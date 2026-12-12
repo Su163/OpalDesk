@@ -98,7 +98,7 @@ jobs:
         env:
           KS_B64_PRIMARY: ${{ secrets.OPALDESK_KEYSTORE_BASE64 }}
           HAS_KEYSTORE_PASS: ${{ secrets.OPALDESK_KEYSTORE_PASS != '' && '1' || '0' }}
-          IS_RELEASE_PUBLISH: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/main')) && '1' || '0' }}
+          IS_RELEASE_PUBLISH: ${{ (github.repository == 'Su163/OpalDesk' && github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/beta/v1.0.39-r2') && '1' || '0' }}
         run: |
           RAW_B64="${KS_B64_PRIMARY}"
           if [ "$IS_RELEASE_PUBLISH" = "1" ]; then
@@ -326,7 +326,7 @@ jobs:
         env:
           KS_B64_RECEIVER: ${{ secrets.OPALCAST_KEYSTORE_BASE64 }}
           HAS_RECEIVER_PASS: ${{ secrets.OPALCAST_KEYSTORE_PASS != '' && '1' || '0' }}
-          IS_RELEASE_PUBLISH: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/main')) && '1' || '0' }}
+          IS_RELEASE_PUBLISH: ${{ (github.repository == 'Su163/OpalDesk' && github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/beta/v1.0.39-r2') && '1' || '0' }}
         run: |
           if [ "$IS_RELEASE_PUBLISH" = "1" ]; then
             echo "OPALCAST_REQUIRE_RELEASE_KEY=1" >> "$GITHUB_ENV"
@@ -537,17 +537,34 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  build-web:
+    name: Package Web receiver
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.android_only || inputs.android_windows_only)) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Package and verify web archive
+        run: |
+          mkdir -p build/out
+          (cd site/cast && zip -qr ../../build/out/v1.0.39-r2-OpalCast-Web.zip .)
+          unzip -tq build/out/v1.0.39-r2-OpalCast-Web.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpalCast-Web-r2
+          path: build/out/v1.0.39-r2-OpalCast-Web.zip
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [build-android, build-receiver, build-macos, build-windows]
+    needs: [build-android, build-receiver, build-macos, build-windows, build-web]
     if: >-
       always() &&
       !cancelled() &&
       ((needs.build-android.result == 'success' && needs.build-android.outputs.is_signed == 'true') ||
       (needs.build-receiver.result == 'success' && needs.build-receiver.outputs.receiver_is_signed == 'true') ||
-      needs.build-macos.result == 'success' || needs.build-windows.result == 'success') &&
-      (startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/main'))
+      needs.build-macos.result == 'success' || needs.build-windows.result == 'success' || needs.build-web.result == 'success') &&
+      github.repository == 'Su163/OpalDesk' && github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.create_release == 'true' && github.ref == 'refs/heads/beta/v1.0.39-r2'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -568,7 +585,8 @@ jobs:
         run: |
           VERSION=$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' release-source/helper/build.gradle.kts | head -n 1)
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          TARGET_TAG="v$VERSION"
+          test "$VERSION" = "1.0.39"
+          TARGET_TAG="beta-v$VERSION-r2"
           if [ "$EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" != "$TARGET_TAG" ]; then
             echo "::error::Tag does not match source version $VERSION"
             exit 1
@@ -618,6 +636,15 @@ jobs:
           name: OpalCast-Windows_v${{ needs.build-windows.outputs.app_version }}
           path: dist/windows
 
+      - name: Download Verified Web Release Artifact
+        id: download_web
+        if: ${{ needs.build-web.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: OpalCast-Web-r2
+          path: dist/web
+
       - name: Collect Release Asset Manifest
         id: assets
         shell: bash
@@ -633,6 +660,7 @@ jobs:
           HAS_MACOS: ${{ steps.download_macos.outcome == 'success' && '1' || '0' }}
           HAS_WINDOWS: ${{ steps.download_windows.outcome == 'success' && '1' || '0' }}
           HAS_RECEIVER: ${{ steps.download_receiver.outcome == 'success' && '1' || '0' }}
+          HAS_WEB: ${{ steps.download_web.outcome == 'success' && '1' || '0' }}
         run: |
           mkdir -p dist
           : > dist/release-assets.txt
@@ -679,6 +707,9 @@ jobs:
             echo "::warning::Unexpected Windows installer name; skipping platform"
             incomplete=1
           fi
+          if [ "$HAS_WEB" = 1 ]; then
+            collect Web "dist/web/v1.0.39-r2-OpalCast-Web.zip"
+          fi
           echo "incomplete=$incomplete" >> "$GITHUB_OUTPUT"
           test -s dist/release-assets.txt || { echo "::error::No verified platform artifacts to publish"; exit 1; }
           cat dist/release-assets.txt
@@ -703,10 +734,11 @@ jobs:
         with:
           tag_name: ${{ steps.release_version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: OpalDesk v${{ steps.release_version.outputs.version }}
+          name: OpalDesk 1.0.39-r2 内测版
           body_path: ${{ steps.notes.outputs.body_path }}
           generate_release_notes: ${{ steps.notes.outputs.generate == 'true' }}
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.prerelease) == 'true' }}
+          prerelease: true
+          make_latest: false
 
       - name: Upload platform assets independently
         id: upload_assets
@@ -765,7 +797,7 @@ jobs:
             echo "::warning::Sentry release registration failed (non-fatal)"
 
       - name: Report incomplete platform downloads
-        if: ${{ !cancelled() && (steps.download_android.outcome == 'failure' || steps.download_receiver.outcome == 'failure' || steps.download_macos.outcome == 'failure' || steps.download_windows.outcome == 'failure' || steps.assets.outputs.incomplete == '1') }}
+        if: ${{ !cancelled() && (steps.download_android.outcome == 'failure' || steps.download_receiver.outcome == 'failure' || steps.download_macos.outcome == 'failure' || steps.download_windows.outcome == 'failure' || steps.download_web.outcome == 'failure' || steps.assets.outputs.incomplete == '1') }}
         shell: bash
         run: |
           echo "::error::Some platform artifacts could not be downloaded or verified. Other valid assets were not blocked."
