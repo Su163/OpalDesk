@@ -57,7 +57,7 @@ internal fun CastHomeActivity.buildContent() {
 
     contentColumn = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(10), dp(14), if (wide) dp(20) else dp(84))
+        setPadding(dp(16), dp(12), dp(16), if (wide) dp(24) else dp(96))
     }
 
     // ---- OpalDesk-Style Compact Large Title Header ----
@@ -73,13 +73,13 @@ internal fun CastHomeActivity.buildContent() {
     val headerTitleText = TextView(this).apply {
         text = getString(R.string.app_name)
         setTextColor(pal.inkPrimary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     val headerSubtitleText = TextView(this).apply {
         text = getString(R.string.home_subtitle)
         setTextColor(pal.inkSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     }
     headerTitleCol.addView(headerTitleText)
     headerTitleCol.addView(
@@ -193,9 +193,9 @@ internal fun CastHomeActivity.buildContent() {
     // ---- Compact Floating Capsule Navigation Bar ----
     val workspaceTabs = LinearLayout(this).apply {
         orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        background = OpalCastTheme.floatingBarSurface(this@buildContent, pal, if (wide) 22 else 26)
-        elevation = dp(if (pal.isDark) 16 else 12).toFloat()
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        background = OpalCastTheme.floatingBarSurface(this@buildContent, pal, if (wide) 22 else 30)
+        elevation = dp(if (pal.isDark) 22 else 18).toFloat()
+        setPadding(dp(6), dp(6), dp(6), dp(6))
     }
 
     val deviceWorkspace = LinearLayout(this).apply {
@@ -252,7 +252,7 @@ internal fun CastHomeActivity.buildContent() {
             container.isSelected = selected
             container.removeAllViews()
             container.addView(
-                OpalCastTheme.buildIconView(this, icon, tint, 15),
+                OpalCastTheme.buildIconView(this, icon, tint, 20),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = dp(6)
                 },
@@ -263,7 +263,7 @@ internal fun CastHomeActivity.buildContent() {
             fun updateNavBackground(focused: Boolean) {
                 val bg = if (selected) pal.accentSoft else Color.TRANSPARENT
                 val border = if (focused) pal.accent else Color.TRANSPARENT
-                container.background = OpalCastTheme.roundedDrawable(this, bg, 20, border, if (focused) 2f else 0f)
+                container.background = OpalCastTheme.roundedDrawable(this, bg, 24, border, if (focused) 2f else 0f)
             }
             container.setOnFocusChangeListener { _, focused -> updateNavBackground(focused) }
             updateNavBackground(container.hasFocus())
@@ -294,8 +294,7 @@ internal fun CastHomeActivity.buildContent() {
     selectWorkspacePage(workspacePage)
 
     // ---- Discovered Nearby Host Devices Section ----
-    deviceColumn.addView(OpalCastTheme.buildSectionTitle(this, pal, getString(R.string.home_discover_title)))
-    val discoverCard = buildSectionCard(pal, getString(R.string.home_discover_subtitle), "") { headerRow ->
+    val discoverCard = buildSectionCard(pal, getString(R.string.home_discover_title), getString(R.string.home_discover_subtitle)) { headerRow ->
         headerRow.addView(
             OpalCastTheme.buildIconButton(
                 this,
@@ -322,7 +321,7 @@ internal fun CastHomeActivity.buildContent() {
         minHeight = dp(48)
         isSingleLine = true
         setText(deviceQuery)
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 14, pal.border, 1f)
+        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
         setPadding(dp(12), dp(9), dp(12), dp(9))
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -411,8 +410,7 @@ internal fun CastHomeActivity.buildContent() {
     deviceColumn.addView(usbSectionCard, cardMargins())
 
     // ---- Manual IP:Port Connect Section (Clear Primary / Secondary Hierarchy) ----
-    connectionColumn.addView(OpalCastTheme.buildSectionTitle(this, pal, getString(R.string.home_manual_title)))
-    val manualCard = buildSectionCard(pal, getString(R.string.home_manual_subtitle), "")
+    val manualCard = buildSectionCard(pal, getString(R.string.home_manual_title), getString(R.string.home_manual_subtitle))
     val manualInputRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -424,7 +422,7 @@ internal fun CastHomeActivity.buildContent() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         minHeight = dp(48)
         isSingleLine = true
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 14, pal.border, 1f)
+        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
         setPadding(dp(12), dp(9), dp(12), dp(9))
     }
     manualInputRow.addView(
@@ -440,7 +438,7 @@ internal fun CastHomeActivity.buildContent() {
             bgColor = pal.secondarySoft,
             tintColor = pal.secondaryAccent,
             borderColor = pal.secondaryAccent,
-            sizeDp = 40,
+            sizeDp = 48,
             iconDp = 18,
         ) {
             startActivityForResult(Intent(this, Ipv6QrScanActivity::class.java).apply {
@@ -468,7 +466,7 @@ internal fun CastHomeActivity.buildContent() {
         gravity = Gravity.CENTER_VERTICAL
     }
     manualSecondaryRow.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
+        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, pal.border) {
             connectManual(OpalCastClient.DISPLAY_MODE_MIRROR)
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
@@ -515,7 +513,7 @@ internal fun CastHomeActivity.buildContent() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         minHeight = dp(48)
         isSingleLine = true
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 14, pal.border, 1f)
+        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
         setPadding(dp(12), dp(9), dp(12), dp(9))
     }
     settingsColumn.addView(settingsSearch, cardMargins())
@@ -529,8 +527,8 @@ internal fun CastHomeActivity.buildContent() {
     val videoCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = OpalCastTheme.homeSurface(this@buildContent, pal)
-        elevation = dp(2).toFloat()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(4).toFloat()
+        setPadding(dp(16), dp(14), dp(16), dp(14))
     }
     codecStatusText = TextView(this).apply {
         setTextColor(pal.inkSecondary)
@@ -564,8 +562,8 @@ internal fun CastHomeActivity.buildContent() {
     val appearanceCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = OpalCastTheme.homeSurface(this@buildContent, pal)
-        elevation = dp(2).toFloat()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(4).toFloat()
+        setPadding(dp(16), dp(14), dp(16), dp(14))
     }
     val themeLabel = TextView(this).apply {
         text = getString(R.string.home_theme_label)
@@ -597,14 +595,14 @@ internal fun CastHomeActivity.buildContent() {
     val securityCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = OpalCastTheme.homeSurface(this@buildContent, pal)
-        elevation = dp(2).toFloat()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(4).toFloat()
+        setPadding(dp(16), dp(14), dp(16), dp(14))
     }
     val usbToggleRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.bgElevated, 14, pal.border, 0.8f)
-        setPadding(dp(12), dp(10), dp(12), dp(10))
+        minimumHeight = dp(48)
+        setPadding(dp(4), dp(8), dp(4), dp(8))
     }
     val usbLabelCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     usbLabelCol.addView(TextView(this).apply {
@@ -620,18 +618,21 @@ internal fun CastHomeActivity.buildContent() {
     })
     val usbOn = ReceiverPrefs.isUsbTetherEnabled(this)
     usbToggleRow.addView(usbLabelCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
-    usbToggleRow.addView(
-        OpalCastTheme.buildPillButton(
-            this,
-            getString(if (usbOn) R.string.common_on else R.string.common_off),
-            if (usbOn) pal.accentSoft else pal.chipBg,
-            if (usbOn) pal.accent else pal.inkSecondary,
-            if (usbOn) pal.accentBorder else pal.border,
-        ) {
-            ReceiverPrefs.setUsbTetherEnabled(this, !usbOn)
+    usbToggleRow.addView(android.widget.Switch(this).apply {
+        showText = false
+        isChecked = usbOn
+        contentDescription = getString(R.string.home_usb_toggle_title)
+        thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        trackTintList = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(pal.accent, pal.borderStrong),
+        )
+        minHeight = dp(48)
+        setOnCheckedChangeListener { _, checked ->
+            ReceiverPrefs.setUsbTetherEnabled(this@buildContent, checked)
             rebuildUi()
-        },
-    )
+        }
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     securityCard.addView(usbToggleRow)
 
     val footerRow = LinearLayout(this).apply {
@@ -738,7 +739,7 @@ internal fun CastHomeActivity.buildContent() {
         shell.addView(rootScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     } else {
         shell.addView(rootScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val barWidth = min(resources.displayMetrics.widthPixels - dp(48), dp(236))
+        val barWidth = min(resources.displayMetrics.widthPixels - dp(36), dp(440))
         val barParams = FrameLayout.LayoutParams(barWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(10)
         }

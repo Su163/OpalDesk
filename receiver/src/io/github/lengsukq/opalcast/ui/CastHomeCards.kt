@@ -36,8 +36,8 @@ internal fun buildCastSectionCard(
     val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = OpalCastTheme.homeSurface(context, pal)
-        elevation = dp(2).toFloat()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(4).toFloat()
+        setPadding(dp(16), dp(14), dp(16), dp(14))
     }
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -47,7 +47,7 @@ internal fun buildCastSectionCard(
     textCol.addView(TextView(context).apply {
         text = title
         setTextColor(pal.inkPrimary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     })
     if (subtitle.isNotBlank()) {
@@ -93,52 +93,27 @@ internal fun buildCastBitrateSelectorRow(
     context: Context,
     pal: OpalCastPalette,
     onChanged: () -> Unit,
-): HorizontalScrollView {
-    val dp = { v: Int -> OpalCastTheme.dp(context, v) }
+): LinearLayout {
     val cur = ReceiverPrefs.getPreferredBitrateKbps(context)
-    val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
-    val row = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        background = OpalCastTheme.roundedDrawable(context, pal.segmentedTrack, 14, pal.border, 0.7f)
-        setPadding(dp(3), dp(3), dp(3), dp(3))
+    val items = ReceiverPrefs.BITRATE_PRESETS_KBPS.map { kbps ->
+        kbps to if (kbps == 0) context.getString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
     }
-    ReceiverPrefs.BITRATE_PRESETS_KBPS.forEachIndexed { idx, kbps ->
-        val selected = (cur == kbps)
-        val label = if (kbps == 0) context.getString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
-        val chip = TextView(context).apply {
-            text = label
-            setTextColor(if (selected) pal.inkPrimary else pal.inkSecondary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
-            gravity = Gravity.CENTER
-            minHeight = dp(48)
-            isSelected = selected
-            isClickable = true
-            isFocusable = true
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = if (selected) {
-                OpalCastTheme.roundedDrawable(context, pal.segmentedSelected, 11, pal.border, 0.7f)
-            } else {
-                null
-            }
-            if (selected) elevation = dp(1).toFloat()
-            setOnClickListener {
+    val config = context.resources.configuration
+    val availableDp = config.screenWidthDp / config.fontScale.coerceAtLeast(1f)
+    val columns = if (availableDp < 360) 2 else 4
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        items.chunked(columns).forEachIndexed { index, group ->
+            addView(OpalCastTheme.buildSegmentedTrack(context, pal, group, cur) { kbps ->
                 if (ReceiverPrefs.getPreferredBitrateKbps(context) != kbps) {
                     ReceiverPrefs.setPreferredBitrateKbps(context, kbps)
                     onChanged()
                 }
-            }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (index > 0) topMargin = OpalCastTheme.dp(context, 5)
+            })
         }
-        if (selected) scroll.post { scroll.scrollTo((chip.left - (scroll.width - chip.width) / 2).coerceAtLeast(0), 0) }
-        row.addView(
-            chip,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                if (idx > 0) leftMargin = dp(3)
-            },
-        )
     }
-    scroll.addView(row)
-    return scroll
 }
 
 internal fun buildCastThemeSelectorRow(

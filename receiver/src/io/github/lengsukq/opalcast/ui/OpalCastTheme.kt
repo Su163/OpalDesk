@@ -57,11 +57,11 @@ object OpalCastTheme {
 
     private val Dark = OpalCastPalette(
         isDark = true,
-        bgCanvas = 0xFF10141E.toInt(),
-        bgCard = 0xC81E2536.toInt(),
-        bgElevated = 0x8C171D2B.toInt(),
+        bgCanvas = 0xFF202124.toInt(),
+        bgCard = 0xF2363638.toInt(),
+        bgElevated = 0xFF2C2C2E.toInt(),
         border = 0x2EFFFFFF,
-        borderStrong = 0x4AFFFFFF,
+        borderStrong = 0x40FFFFFF,
         inkPrimary = 0xFFF5F7FB.toInt(),
         inkSecondary = 0xFFA6AEBC.toInt(),
         inkMuted = 0xFF737B8C.toInt(),
@@ -74,24 +74,24 @@ object OpalCastTheme {
         amberSoft = 0x29FF9F0A,
         danger = 0xFFFF453A.toInt(),
         dangerSoft = 0x29FF453A,
-        chipBg = 0x18FFFFFF,
-        inputBg = 0x7A0A0E17,
+        chipBg = 0x16FFFFFF,
+        inputBg = 0x5E090C14,
         emerald = 0xFF30D158.toInt(),
         emeraldSoft = 0x2930D158,
-        segmentedTrack = 0x660A0D14,
-        segmentedSelected = 0xD63B4152.toInt(),
+        segmentedTrack = 0x5A0A0D14,
+        segmentedSelected = 0xCC3B4152.toInt(),
     )
 
     private val Light = OpalCastPalette(
         isDark = false,
         bgCanvas = 0xFFECEDEF.toInt(),
-        bgCard = 0xE6FFFFFF.toInt(),
-        bgElevated = 0xA8F6F8FC.toInt(),
+        bgCard = 0xF5FFFFFF.toInt(),
+        bgElevated = 0xFFF5F5F7.toInt(),
         border = 0x240F172A,
         borderStrong = 0x380F172A,
         inkPrimary = 0xFF0F172A.toInt(),
         inkSecondary = 0xFF42526B.toInt(),
-        inkMuted = 0xFF647184.toInt(),
+        inkMuted = 0xFF64748B.toInt(),
         accent = 0xFF007AFF.toInt(),
         accentSoft = 0x1F007AFF,
         accentBorder = 0x52007AFF,
@@ -102,11 +102,11 @@ object OpalCastTheme {
         danger = 0xFFDC2626.toInt(),
         dangerSoft = 0x1ADC2626,
         chipBg = 0x120F172A,
-        inputBg = 0xC4FFFFFF.toInt(),
+        inputBg = 0x8CFFFFFF.toInt(),
         emerald = 0xFF16A34A.toInt(),
         emeraldSoft = 0x1A16A34A,
         segmentedTrack = 0x140F172A,
-        segmentedSelected = 0xEBFFFFFF.toInt(),
+        segmentedSelected = 0xE0FFFFFF.toInt(),
     )
 
     fun resolve(ctx: Context): OpalCastPalette {
@@ -137,9 +137,9 @@ object OpalCastTheme {
 
     fun ambientCanvasBackground(ctx: Context, pal: OpalCastPalette): Drawable {
         val colors = if (pal.isDark) {
-            intArrayOf(0xFF0C1018.toInt(), 0xFF141B2B.toInt(), 0xFF1A1E2E.toInt())
+            intArrayOf(0xFF101824.toInt(), 0xFF152031.toInt(), 0xFF111724.toInt())
         } else {
-            intArrayOf(0xFFEFF4FD.toInt(), 0xFFE4ECF9.toInt(), 0xFFEEEAF9.toInt())
+            intArrayOf(0xFFEAF1FA.toInt(), 0xFFE1EBF9.toInt(), 0xFFEEF3FA.toInt())
         }
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
@@ -175,11 +175,11 @@ object OpalCastTheme {
 
     /** Translucent frosted glass with specular rim sits on the home canvas, never on the video surface. */
     fun homeSurface(ctx: Context, pal: OpalCastPalette, interactive: Boolean = false): Drawable {
-        val radiusDp = if (interactive) 18 else 20
+        val radiusDp = if (interactive) 16 else 22
         val fillColors = if (pal.isDark) {
-            intArrayOf(0xCE242C3F.toInt(), 0xB8181E2D.toInt())
+            intArrayOf(0xD62B344B.toInt(), 0xD2141926.toInt())
         } else {
-            intArrayOf(0xEBFFFFFF.toInt(), 0xD2EEF4FC.toInt())
+            intArrayOf(0xE8FFFFFF.toInt(), 0xBDEAF1FD.toInt())
         }
         fun pane(outline: Int? = null, emphasized: Boolean = false): Drawable =
             specularGlassDrawable(ctx, pal, radiusDp, fillColors, outline, if (emphasized) 2 else 1)
@@ -193,7 +193,7 @@ object OpalCastTheme {
     }
 
     /** Floating bottom capsule dock or wide sidebar rail matching OpalDesk's OpalConsoleBottomBar. */
-    fun floatingBarSurface(ctx: Context, pal: OpalCastPalette, radiusDp: Int = 26): Drawable {
+    fun floatingBarSurface(ctx: Context, pal: OpalCastPalette, radiusDp: Int = 30): Drawable {
         val fillColors = if (pal.isDark) {
             intArrayOf(0xEE1D2434.toInt(), 0xE6131824.toInt())
         } else {
@@ -206,9 +206,9 @@ object OpalCastTheme {
     fun buildSectionTitle(ctx: Context, pal: OpalCastPalette, title: String): TextView = TextView(ctx).apply {
         text = title
         setTextColor(pal.inkSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        setPadding(dp(ctx, 4), dp(ctx, 6), dp(ctx, 4), dp(ctx, 2))
+        setPadding(dp(ctx, 5), dp(ctx, 9), dp(ctx, 5), dp(ctx, 2))
     }
 
     /** Frosted capsule status pill with leading dot, matching HostConsoleStatusPill. */
@@ -223,9 +223,9 @@ object OpalCastTheme {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(ctx, 28)
+            minimumHeight = dp(ctx, 36)
             background = roundedDrawable(ctx, softBg, 99)
-            setPadding(dp(ctx, 9), dp(ctx, 4), dp(ctx, 9), dp(ctx, 4))
+            setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6))
             if (onClick != null) {
                 isClickable = true
                 isFocusable = true
@@ -240,7 +240,7 @@ object OpalCastTheme {
             addView(TextView(ctx).apply {
                 text = label
                 setTextColor(pal.inkPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
         }
@@ -258,31 +258,31 @@ object OpalCastTheme {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedDrawable(ctx, pal.segmentedTrack, 14, pal.border, 0.7f)
+            background = roundedDrawable(ctx, pal.segmentedTrack, 99, pal.border, 0.7f)
             setPadding(pad, pad, pad, pad)
             items.forEachIndexed { idx, (value, label) ->
                 val selected = value == selectedValue
                 val itemView = TextView(ctx).apply {
                     text = label
                     setTextColor(if (selected) pal.inkPrimary else pal.inkSecondary)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
                     minHeight = dp(ctx, 48)
                     isSelected = selected
                     isClickable = true
                     isFocusable = true
-                    setPadding(dp(ctx, 8), dp(ctx, 5), dp(ctx, 8), dp(ctx, 5))
+                    setPadding(dp(ctx, 6), dp(ctx, 7), dp(ctx, 6), dp(ctx, 7))
                     fun applyBg(focused: Boolean) {
                         background = when {
                             selected -> roundedDrawable(
                                 ctx,
                                 pal.segmentedSelected,
-                                11,
+                                99,
                                 if (focused) pal.accent else pal.border,
                                 if (focused) 2f else 0.7f,
                             )
-                            focused -> roundedDrawable(ctx, pal.chipBg, 11, pal.accent, 1.5f)
+                            focused -> roundedDrawable(ctx, pal.chipBg, 99, pal.accent, 1.5f)
                             else -> null
                         }
                     }
@@ -398,12 +398,12 @@ object OpalCastTheme {
         isFocusable = true
         minimumWidth = sz
         minimumHeight = sz
-        background = roundedDrawable(ctx, bgColor, 12, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
+        background = roundedDrawable(ctx, bgColor, 99, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
         setOnFocusChangeListener { _, hasFocus ->
             background = roundedDrawable(
                 ctx,
                 bgColor,
-                12,
+                99,
                 if (hasFocus) pal.accent else borderColor,
                 if (hasFocus) 2f else if (borderColor != Color.TRANSPARENT) 1f else 0f,
             )
@@ -441,17 +441,17 @@ object OpalCastTheme {
         val palette = resolve(ctx)
         setTextColor(textColor)
         minHeight = dp(ctx, 48)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
         typeface = if (bold) Typeface.create("sans-serif-medium", Typeface.BOLD) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
         // Native focus traversal works with keyboards and DPAD controllers.
         setOnFocusChangeListener { _, hasFocus ->
-            background = roundedDrawable(ctx, bgColor, 14, if (hasFocus) palette.accent else borderColor, if (hasFocus) 2f else if (borderColor != Color.TRANSPARENT) 1f else 0f)
+            background = roundedDrawable(ctx, bgColor, 99, if (hasFocus) palette.accent else borderColor, if (hasFocus) 2f else if (borderColor != Color.TRANSPARENT) 1f else 0f)
         }
-        background = roundedDrawable(ctx, bgColor, 14, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
-        setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7))
+        background = roundedDrawable(ctx, bgColor, 99, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
+        setPadding(dp(ctx, 16), dp(ctx, 9), dp(ctx, 16), dp(ctx, 9))
         setOnClickListener { onClick() }
     }
 }
