@@ -49,6 +49,16 @@ class AdbHelperLogicTest {
     }
 
     @Test
+    fun shellIdentityRecoveryOnlyMatchesExplicitIdentityFailure() {
+        assertTrue(DaemonBootstrapScripts.isShellIdentityFailure("ERR_DAEMON_DIED\nRoot launch did not enter shell SELinux domain: u:r:ksu:s0"))
+        assertTrue(DaemonBootstrapScripts.isShellIdentityFailure("Root-to-shell re-exec identity verification failed"))
+        assertTrue(DaemonBootstrapScripts.isShellIdentityFailure("ERR_SHELL_IDENTITY"))
+        assertFalse(DaemonBootstrapScripts.isShellIdentityFailure("ERR_DAEMON_DIED"))
+        assertFalse(DaemonBootstrapScripts.isShellIdentityFailure("Permission denied"))
+        assertFalse(DaemonBootstrapScripts.isShellIdentityFailure("LAUNCH_DONE"))
+    }
+
+    @Test
     fun isLocalDeviceAddressAcceptsLoopbackAndLocalNicAndRejectsRemoteAddresses() {
         assertFalse(AdbProcessRunner.isLocalDeviceAddress(null))
         assertTrue(AdbProcessRunner.isLocalDeviceAddress(InetAddress.getByName("127.0.0.1")))
@@ -282,10 +292,11 @@ class AdbHelperLogicTest {
         assertTrue(shizukuLaunch.contains("su 2000 -c"))
         assertTrue(shizukuLaunch.contains("LAUNCH_DONE"))
         assertFalse(shizukuLaunch.contains("unzip -tq"))
-        // Under UID_NOW=0, prep runs in su 2000 -c and app_process drops root inside OpalDeskDaemon
-        // so supplementary groups (AID_INET 3003, AID_UHID 3011) are preserved.
-        val uid0Branch = shizukuLaunch.substringAfter("UID_NOW=").substringBefore("\nelse ")
-        assertFalse(uid0Branch.substringAfter("run_as_shell '").substringAfter("'; RC=\$?;").contains("su 2000"))
+        // A genuine shell supplied by su may launch directly, but numeric UID alone is insufficient.
+        assertTrue(shizukuLaunch.contains("if su 2000 -c"))
+        assertTrue(shizukuLaunch.contains("[ \"\$(id -Z 2>/dev/null)\" = u:r:shell:s0 ]"))
+        assertTrue(shizukuLaunch.contains("ERR_SHELL_IDENTITY"))
+        assertTrue(shizukuLaunch.contains("Root launch did not enter shell SELinux domain:"))
 
         // Root standard (rootEnhance = false)
         val rootPlain = DaemonBootstrapScripts.buildRootBootstrapScript("/data/user/0/app/a'b;id.jar", validSha, userId = 0, rootEnhance = false)
