@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 # A repository descriptor registers build tasks, not new runtime privileges.
 POLICY = runpy.run_path(str(ROOT / "scripts/plugin-policy.py"))["POLICY"]
-HOST_IDS = tuple(name for name, item in POLICY.items() if not item["localOnly"])
+HOST_IDS = tuple(POLICY)
 
 
 def discover_specs(root):
@@ -26,8 +26,6 @@ def discover_specs(root):
     for path in sorted(root.glob("*/plugin.json")):
         data = json.loads(path.read_text())
         identity = data["id"]
-        if identity == path.parent.name and POLICY.get(identity, {}).get("localOnly") and data.get("localOnly") is True:
-            continue
         if identity != path.parent.name or identity not in HOST_IDS or identity in specs:
             raise ValueError(f"Unknown or duplicate host-approved plugin: {identity}")
         trusted = POLICY[identity]
@@ -35,7 +33,10 @@ def discover_specs(root):
             raise ValueError(f"{identity}: unsupported Host API")
         task, abi, native, limit = (data[k] for k in ("stageTask", "abi", "native", "maxDownloadBytes"))
         expected = (trusted["abi"], trusted["native"], trusted["maxDownloadBytes"])
-        if (abi, native, limit) != expected or not re.fullmatch(r"stage[A-Za-z0-9]+PluginPayload", task):
+        projection = trusted.get("connector") is not None
+        expected_task = {"carplay": ":carplay-lab:dexCarPlayLab", "iccoa": ":iccoa-lab:dexIccoaLab"}.get(identity)
+        valid_task = task == expected_task if projection else re.fullmatch(r"stage[A-Za-z0-9]+PluginPayload", task)
+        if (abi, native, limit) != expected or not valid_task or data.get("localOnly", False) != trusted["localOnly"]:
             raise ValueError(f"{identity}: descriptor conflicts with host package policy")
         verify = data.get("verifyTasks", [])
         if not isinstance(verify, list) or len(verify) > 8 or not all(isinstance(v, str) and re.fullmatch(r"test[A-Za-z0-9]+", v) for v in verify):
@@ -121,6 +122,8 @@ def github_baseline(identity, existing):
     # Missing manifest does not permit silently masking a partially published package.
     if read("", existing, SPECS[identity][3]):
         raise ValueError(f"{identity}: repository package is missing manifest")
+    if POLICY[identity].get("connector"):
+        return None
     run("gh", "release", "download", f"plugins-{identity}", "--repo", "lengsukq/OpalDesk",
         "--pattern", existing.name, "--pattern", existing.name + ".manifest", "--dir", str(existing.parent))
     return existing
@@ -152,7 +155,14 @@ def download_baseline(identity, work, legacy_gh=False, github_cli=False):
             "--pattern", existing.name, "--pattern", existing.name + ".manifest", "--dir", str(existing.parent))
         return existing
     # Probe the repository manifest first. Only a missing manifest allows legacy fallback.
-    url = repo if fetch_asset(repo + ".manifest", sidecar(existing), 2048) else legacy
+    if fetch_asset(repo + ".manifest", sidecar(existing), 2048):
+        url = repo
+    elif POLICY[identity].get("connector"):
+        if fetch_asset(repo, existing, SPECS[identity][3]):
+            raise ValueError(f"{identity}: repository package is missing manifest")
+        return None
+    else:
+        url = legacy
     if url == legacy and not fetch_asset(legacy + ".manifest", sidecar(existing), 2048):
         raise ValueError(f"{identity}: no published signed version baseline")
     if not fetch_asset(url, existing, SPECS[identity][3]):
@@ -161,6 +171,8 @@ def download_baseline(identity, work, legacy_gh=False, github_cli=False):
 
 
 def newest_baseline(local, remote):
+    if remote is None:
+        return local
     if local is None:
         return remote
     lv, ld = local[1]
@@ -175,7 +187,9 @@ def baseline(identity, work, public_key, supplied, legacy_gh=False, github_cli=F
     local = (existing, inspect(existing, identity, public_key)) if existing.exists() or sidecar(existing).exists() else None
     # A stale local clone must not silently reuse an already published version.
     remote = path_for(supplied, identity) if supplied is not None else download_baseline(identity, work, legacy_gh, github_cli)
-    return newest_baseline(local, (remote, inspect(remote, identity, public_key)))
+    if supplied is not None and POLICY[identity].get("connector") and not remote.exists() and not sidecar(remote).exists():
+        remote = None
+    return newest_baseline(local, (remote, inspect(remote, identity, public_key)) if remote is not None else None)
 
 
 def payload_digest(dex, native):
@@ -212,10 +226,11 @@ def next_version(previous, old_digest, new_digest, requested=None, bump=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("plugins", nargs="*", help="moonlight, ipv6; omit to build all")
+    parser.add_argument("plugins", nargs="*", help="registered plugin IDs; omit to build all")
     parser.add_argument("--all", action="store_true", help="Build all supported plugins")
     parser.add_argument("--key", type=Path, default=os.environ.get("OPALDESK_PLUGIN_KEY_FILE"), help="External official EC PEM key path")
     parser.add_argument("--baseline-dir", type=Path, help="Optional previously verified release artifacts, same directory layout")
+    parser.add_argument("--import-signed", type=Path, help="Verify already signed candidates and place them in the same repository distribution directory")
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--version", type=PARSE_VERSION, help="Explicit MAJOR.MINOR.PATCH for a single selected plugin")
     versions.add_argument("--bump", choices=("major", "minor", "patch"), help="Force the selected plugin version increment")
@@ -225,7 +240,7 @@ def main():
     parser.add_argument("--github-cli", action="store_true", help="Read the current signed baseline through authenticated gh instead of Raw URLs")
     args = parser.parse_args()
     if args.all and args.plugins or any(p not in SPECS for p in args.plugins):
-        parser.error("Choose moonlight/ipv6 or --all")
+        parser.error("Choose registered plugin IDs or --all")
     selected = list(dict.fromkeys(args.plugins or SPECS))
     if (args.version is not None or args.bump is not None) and len(selected) != 1:
         parser.error("Explicit versions and bumps require exactly one plugin")
@@ -233,9 +248,11 @@ def main():
         parser.error("--legacy-gh requires --migrate and cannot be combined with --baseline-dir")
     if args.github_cli and (args.legacy_gh or args.baseline_dir is not None):
         parser.error("--github-cli cannot be combined with --legacy-gh or --baseline-dir")
-    if not (args.status or args.migrate) and args.key is None:
+    if args.import_signed and (args.status or args.migrate or args.version or args.bump):
+        parser.error("--import-signed cannot be combined with version selection, status or migration")
+    if not (args.status or args.migrate or args.import_signed) and args.key is None:
         parser.error("Supply --key or OPALDESK_PLUGIN_KEY_FILE")
-    key = None if args.status or args.migrate else Path(args.key).expanduser().resolve(strict=True)
+    key = None if args.status or args.migrate or args.import_signed else Path(args.key).expanduser().resolve(strict=True)
     if key is not None and key.is_relative_to(ROOT):
         parser.error("Signing key must be outside the repository")
     baseline_dir = args.baseline_dir.resolve() if args.baseline_dir else None
@@ -249,18 +266,39 @@ def main():
         public_key = work / "public.pem"
         run("openssl", "pkey", "-pubin", "-inform", "DER", "-out", str(public_key), input=base64.b64decode(pinned, validate=True))
         previous = {p: baseline(p, work, public_key, baseline_dir, args.legacy_gh, args.github_cli) for p in selected}
-        for identity, (_, (code, digest)) in previous.items():
-            print(f"{identity}: verified baseline {version_name(code)} ({code}), SHA-256 {digest}")
+        for identity, item in previous.items():
+            if item is None:
+                print(f"{identity}: no published baseline")
+            else:
+                _, (code, digest) = item
+                print(f"{identity}: verified baseline {version_name(code)} ({code}), SHA-256 {digest}")
         if args.status:
             return
-        if not args.migrate:
-            tasks = [f":bridge:{SPECS[p][0]}" for p in selected]
+        if not args.migrate and not args.import_signed:
+            tasks = [SPECS[p][0] if SPECS[p][0].startswith(":") else f":bridge:{SPECS[p][0]}" for p in selected]
+            if "carplay" in selected:
+                tasks += ["-PcarplayLab=true", ":helper:testDebugUnitTest"]
+            if "iccoa" in selected:
+                tasks += ["-PiccoaLab=true", ":iccoa-lab:test"]
             checks = list(dict.fromkeys(f":bridge:{task}" for p in selected for task in VERIFY_TASKS[p]))
             gradle = ["bash", "scripts/verify-android.sh"] if Path("/Volumes/Su-SSD/dependencies/gradle").is_dir() else ["./gradlew"]
             run(*gradle, "-PofficialPluginMode=official", ":bridge:test", *checks, *tasks)
         staged = {}
         for identity in selected:
+            if args.import_signed:
+                target = path_for(args.import_signed.resolve(), identity)
+                code, digest = inspect(target, identity, public_key)
+                header = sidecar(target).read_bytes()
+                if struct.unpack_from(">i", header, 5 + header[4] + 8)[0] != POLICY[identity]["hostApi"]:
+                    raise ValueError(f"{identity}: signed candidate has wrong API for this source")
+                if previous[identity] is not None:
+                    _, (old_code, old_digest) = previous[identity]
+                    next_version(old_code, old_digest, digest, requested=code)
+                staged[identity] = target
+                continue
             if args.migrate:
+                if previous[identity] is None:
+                    raise ValueError(f"{identity}: no package to migrate")
                 old, _ = previous[identity]
                 target = path_for(work / "publish", identity)
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -270,11 +308,17 @@ def main():
                 continue
             _, abi, native_name, _ = SPECS[identity]
             source = ROOT / "bridge/build/plugins" / identity
-            dex = source / "plugin.dex"
+            projection = POLICY[identity].get("connector") is not None
+            dex = ROOT / "plugins" / identity / "build/lab/dex/classes.dex" if projection else source / "plugin.dex"
             native = source / native_name if native_name else None
-            old, (version, digest) = previous[identity]
             new_digest = payload_digest(dex, native)
-            code = next_version(version, digest, new_digest, args.version, args.bump)
+            if previous[identity] is None:
+                descriptor = json.loads((ROOT / "plugins" / identity / "plugin.json").read_text())
+                version = 0
+                code = args.version or PARSE_VERSION(descriptor["version"])
+            else:
+                old, (version, digest) = previous[identity]
+                code = next_version(version, digest, new_digest, args.version, args.bump)
             target = path_for(work / "publish", identity)
             target.parent.mkdir(parents=True, exist_ok=True)
             if code == version:
@@ -283,6 +327,8 @@ def main():
                 print(f"{identity}: unchanged ({version_name(code)})")
             else:
                 extra = ["--native", str(native)] if native else []
+                if projection:
+                    extra += [f"--experimental-{identity}"]
                 run(sys.executable, "scripts/package-official-plugin.py", "--id", identity, "--abi", abi,
                     "--version", str(code), "--dex", str(dex), *extra, "--key", str(key), "--output", str(target))
             if inspect(target, identity, public_key) != (code, new_digest):

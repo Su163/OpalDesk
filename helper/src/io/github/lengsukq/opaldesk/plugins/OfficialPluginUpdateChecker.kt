@@ -68,7 +68,7 @@ internal object OfficialPluginUpdateChecker {
         val now = SystemClock.elapsedRealtime()
         if (lastAutomaticCheck >= 0 && now - lastAutomaticCheck < CHECK_INTERVAL_MS) return@withLock emptyList()
         val state = withContext(Dispatchers.IO) { BridgeClient.officialPluginState() }
-        val installed = OfficialPluginCatalog.entries.filter { !it.localOnly && it.supported(state) && it.version(state) > 0 }
+        val installed = OfficialPluginCatalog.entries.filter { it.supported(state) && it.version(state) > 0 }
         if (installed.isEmpty()) return@withLock emptyList()
         val prefs = ctx.getSharedPreferences("official_plugin_update_reminders", Context.MODE_PRIVATE)
         val updates = mutableListOf<String>()

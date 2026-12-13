@@ -11,7 +11,7 @@ from pathlib import Path
 module = runpy.run_path(str(Path(__file__).with_name("build-plugins.py")))
 policy = runpy.run_path(str(Path(__file__).with_name("plugin-policy.py")))
 rows = list(policy["POLICY"].values())
-assert set(module["HOST_IDS"]) == {"moonlight", "ipv6"}
+assert set(module["HOST_IDS"]) == {"moonlight", "ipv6", "carplay", "iccoa"}
 for invalid in (rows + [rows[0]], [dict(r, localOnly=False) for r in rows]):
     try:
         policy["load_policy"](invalid)
@@ -41,6 +41,8 @@ remote = (Path("remote"), (1000001, "b"))
 assert newest(local, remote) == remote
 assert newest(remote, local) == remote
 assert newest(None, remote) == remote
+assert newest(local, None) == local
+assert newest(None, None) is None
 assert newest(local, (Path("remote"), (1000000, "a"))) == local
 try:
     newest(local, (Path("remote"), (1000000, "b")))
@@ -77,14 +79,14 @@ print("PASS: only HTTP 404 permits fallback; network and other HTTP errors fail 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     source = Path(__file__).resolve().parents[1] / "plugins"
-    for identity in ("moonlight", "ipv6"):
+    for identity in module["HOST_IDS"]:
         (root / identity).mkdir()
         shutil.copyfile(source / identity / "plugin.json", root / identity / "plugin.json")
     specs, checks = module["discover_specs"](root)
-    assert set(specs) == {"moonlight", "ipv6"}
+    assert set(specs) == set(module["HOST_IDS"])
     assert "testGameStreamEnetNative" in checks["moonlight"]
-    (root / "carplay").mkdir()
-    (root / "carplay" / "plugin.json").write_text(json.dumps({"id": "carplay"}))
+    (root / "unknown").mkdir()
+    (root / "unknown" / "plugin.json").write_text(json.dumps({"id": "unknown"}))
     try:
         module["discover_specs"](root)
         raise AssertionError("Unknown host ID must be rejected")

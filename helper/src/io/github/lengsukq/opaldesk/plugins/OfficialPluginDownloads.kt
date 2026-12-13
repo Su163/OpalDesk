@@ -14,12 +14,13 @@ internal object OfficialPluginDownloads {
         "https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/moonlight/opaldesk-moonlight.oplugin"
     const val IPV6_URL =
         "https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/ipv6/opaldesk-ipv6.oplugin"
-    internal fun repositoryUrl(id: String): String = when (id) {
-        "moonlight" -> MOONLIGHT_URL
-        "ipv6" -> IPV6_URL
-        else -> throw IOException("Unknown official plugin")
+    internal fun repositoryUrl(id: String): String {
+        if (io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.values().none { it.value == id }) {
+            throw IOException("Unknown official plugin")
+        }
+        return "https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/$id/opaldesk-$id.oplugin"
     }
-    private val repositoryPaths = listOf(MOONLIGHT_URL, IPV6_URL).flatMap {
+    private val repositoryPaths = io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.values().map { repositoryUrl(it.value) }.flatMap {
         listOf(URI(it).rawPath, URI(it + ".manifest").rawPath)
     }.toSet()
     private val allowedHosts = setOf("github.com", "release-assets.githubusercontent.com",
@@ -52,7 +53,7 @@ internal object OfficialPluginDownloads {
     }
 
     suspend fun manifest(ctx: Context, id: String): PublishedManifest {
-        if (OfficialPluginCatalog.find(id)?.localOnly != false) throw IOException("not_published")
+        val descriptor = OfficialPluginCatalog.find(id) ?: throw IOException("Unknown official plugin")
         suspend fun from(channel: Channel): PublishedManifest {
             val file = downloadFrom(ctx, id, assetUrl(id, channel) + ".manifest", 2048L) {}
             try { return PublishedManifest(file.readBytes(), channel) } finally { file.delete() }
@@ -60,6 +61,7 @@ internal object OfficialPluginDownloads {
         return try {
             from(Channel.REPOSITORY)
         } catch (_: NotPublished) {
+            if (descriptor.key.connector != null) throw NotPublished()
             from(Channel.LEGACY)
         }
     }

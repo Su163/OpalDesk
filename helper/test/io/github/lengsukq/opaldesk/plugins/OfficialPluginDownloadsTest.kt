@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OfficialPluginDownloadsTest {
+    @Test fun allRegisteredPluginsShareTheSameRepositoryChannel() {
+        for (id in listOf("moonlight", "ipv6", "carplay", "iccoa")) {
+            val url = OfficialPluginDownloads.assetUrl(id, OfficialPluginDownloads.Channel.REPOSITORY)
+            assertEquals("https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/$id/opaldesk-$id.oplugin", url)
+            assertTrue(OfficialPluginDownloads.allowed(URI(url)))
+            assertTrue(OfficialPluginDownloads.allowed(URI(url + ".manifest")))
+        }
+    }
     @Test fun packagePathIsBoundToSelectedManifestChannel() {
         assertEquals(OfficialPluginDownloads.MOONLIGHT_URL,
             OfficialPluginDownloads.assetUrl("moonlight", OfficialPluginDownloads.Channel.REPOSITORY))

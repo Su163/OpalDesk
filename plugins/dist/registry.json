@@ -3,23 +3,43 @@
   "plugins": [
     {
       "id": "moonlight",
-      "version": "1.0.0",
-      "versionCode": 1000000,
-      "hostApi": 1,
+      "version": "1.0.1",
+      "versionCode": 1000001,
+      "hostApi": 3,
       "abi": "arm64-v8a",
-      "payloadSha256": "2581b8c3e0cffaba3e7e5c203e4f6d3da96d6fa6eacf3b14e9645dd617608052",
+      "payloadSha256": "ac0f71ef62a9f8ab736f3bf94e0581f056b51175b32014d2216b8a82c35f2ff0",
       "path": "moonlight/opaldesk-moonlight.oplugin",
       "manifest": "moonlight/opaldesk-moonlight.oplugin.manifest"
     },
     {
       "id": "ipv6",
-      "version": "1.0.0",
-      "versionCode": 1000000,
+      "version": "1.0.1",
+      "versionCode": 1000001,
       "hostApi": 1,
       "abi": "any",
       "payloadSha256": "96414c4ce63692084cee172817cb1bb70bd68b43a5a5eca1ffb025e26bf2ab8f",
       "path": "ipv6/opaldesk-ipv6.oplugin",
       "manifest": "ipv6/opaldesk-ipv6.oplugin.manifest"
+    },
+    {
+      "id": "carplay",
+      "version": "0.2.0",
+      "versionCode": 2000,
+      "hostApi": 3,
+      "abi": "any",
+      "payloadSha256": "66f79616d2fa2fa720fe4e53044c4b8f0f37dfb96fcb2376e4e6234413212d89",
+      "path": "carplay/opaldesk-carplay.oplugin",
+      "manifest": "carplay/opaldesk-carplay.oplugin.manifest"
+    },
+    {
+      "id": "iccoa",
+      "version": "0.2.0",
+      "versionCode": 2000,
+      "hostApi": 3,
+      "abi": "any",
+      "payloadSha256": "94feb92f4815e4f43ba6ab57ec23778b894925c8f4e5abe1c2c731ed7b95a57b",
+      "path": "iccoa/opaldesk-iccoa.oplugin",
+      "manifest": "iccoa/opaldesk-iccoa.oplugin.manifest"
     }
   ]
 }
