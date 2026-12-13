@@ -65,6 +65,7 @@ fun ActivationModal(
     onRequestLocalNetworkPerm: () -> Unit = {},
     onDismiss: () -> Unit,
     onActivated: () -> Unit,
+    onOpenFaq: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val daemonStatus by BridgeClient.statusFlow.collectAsState()
@@ -328,6 +329,11 @@ fun ActivationModal(
                     )
                 }
 
+                if (!daemonStatus.connected && !isBusy) {
+                    Spacer(Modifier.height(12.dp))
+                    DashboardFaqCard(onOpenFaq, activationHelp = true)
+                }
+
                 if (feedbackText.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
                     Box(
@@ -495,6 +501,24 @@ private fun ShizukuActivationPane(
             onClick = { ShizukuBootstrap.openShizukuAppOrWebsite(ctx) },
         )
     }
+    Spacer(Modifier.height(8.dp))
+    OpalButton(
+        label = stringResource(R.string.activation_shizuku_tutorial),
+        compact = true,
+        filled = false,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isBusy,
+        onClick = {
+            val url = "https://www.bilibili.com/video/BV1pd1LBFES7/"
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: android.content.ActivityNotFoundException) {
+                val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Shizuku tutorial", url))
+                android.widget.Toast.makeText(ctx, R.string.activation_shizuku_tutorial_copied, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+    )
     Spacer(Modifier.height(8.dp))
     OpalSwitchRow(
         title = stringResource(R.string.activation_shizuku_auto_title),

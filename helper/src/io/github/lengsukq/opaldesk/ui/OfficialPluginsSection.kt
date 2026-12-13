@@ -292,10 +292,21 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                                 onClick = { importId = plugin.id; importLauncher.launch(arrayOf("*/*")) },
                             )
                         }
+                        if (plugin.id == "moonlight" && connected) {
+                            OpalText(text = if (isZh) {
+                                if (version > 0 || bundled) "请进入下方 Moonlight 设置并启用服务；普通无线投屏不提供 Moonlight 自动发现。"
+                                else "使用 Moonlight 前请先安装插件，再启用 Moonlight 服务。"
+                            } else {
+                                if (version > 0 || bundled) "Enable Moonlight below; regular Wi-Fi casting does not advertise Moonlight."
+                                else "Install the plugin before enabling the Moonlight service."
+                            }, fontSize = 11.5.sp, color = OpalPalette.TextSecondary)
+                        }
                         if (connected && (version > 0 || bundled)) {
                             OpalButton(
                                 label = if (expanded == plugin.id) {
                                     if (isZh) "收起配置" else "Hide settings"
+                                } else if (plugin.id == "moonlight") {
+                                    if (isZh) "Moonlight 设置" else "Moonlight settings"
                                 } else if (isZh) "插件设置" else "Plugin settings",
                                 compact = true,
                                 filled = false,

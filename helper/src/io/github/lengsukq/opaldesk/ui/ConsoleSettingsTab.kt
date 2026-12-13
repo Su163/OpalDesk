@@ -74,7 +74,8 @@ fun ConsoleEngineSettingsTab(
     val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
     val languagePref by AppPrefs.languagePrefFlow.collectAsState()
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
-    val currentVersion = remember(ctx) { AppUpdateManager.getCurrentVersionName(ctx) }
+    val currentVersion = remember(ctx) { AppUpdateManager.getInstalledVersion(ctx) }
+    var updateChannel by remember(ctx) { androidx.compose.runtime.mutableStateOf(AppUpdateManager.getUpdateChannel(ctx)) }
     var permRefreshTick by remember { mutableIntStateOf(0) }
 
     val callPermLauncher = rememberLauncherForActivityResult(
@@ -325,6 +326,24 @@ fun ConsoleEngineSettingsTab(
             )
 
             Spacer(Modifier.height(8.dp))
+            OpalText(text = stringResource(R.string.settings_update_channel), fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppUpdateLogic.UpdateChannel.entries.forEach { channel ->
+                    OpalButton(
+                        label = stringResource(if (channel == AppUpdateLogic.UpdateChannel.STABLE) R.string.settings_update_stable else R.string.settings_update_beta),
+                        compact = true,
+                        filled = updateChannel == channel,
+                        enabled = updateState !is AppUpdateManager.UpdateState.Checking && updateState !is AppUpdateManager.UpdateState.Downloading,
+                        onClick = {
+                            if (updateChannel != channel && AppUpdateManager.switchUpdateChannel(ctx, channel)) updateChannel = channel
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            OpalText(text = stringResource(if (updateChannel == AppUpdateLogic.UpdateChannel.STABLE) R.string.settings_update_stable_hint else R.string.settings_update_beta_hint),
+                fontSize = 11.sp, color = OpalPalette.TextSecondary)
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -367,7 +386,7 @@ fun ConsoleEngineSettingsTab(
                     filled = false,
                     accent = OpalPalette.AccentCyan,
                     onClick = {
-                        AppUpdateManager.openReleaseInBrowser(ctx, AppUpdateLogic.ALL_RELEASES_WEB_URL)
+                        AppUpdateManager.openReleaseInBrowser(ctx, updateChannel.releasesUrl)
                     },
                     modifier = Modifier.weight(0.9f),
                 )

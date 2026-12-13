@@ -611,6 +611,8 @@
     <string name="activation_shizuku_go">1-Tap Shizuku Activate</string>
     <string name="activation_shizuku_auth">Authorize &amp; Activate Shizuku</string>
     <string name="activation_shizuku_open">Open Shizuku</string>
+    <string name="activation_shizuku_tutorial">Need help? Watch the Shizuku tutorial ↗</string>
+    <string name="activation_shizuku_tutorial_copied">Tutorial link copied. Open it in your browser.</string>
     <string name="activation_shizuku_auto_title">Auto-Reconnect via Shizuku on Launch</string>
     <string name="activation_shizuku_auto_sub">Automatically restarts daemon after reboot when Shizuku is running</string>
     <string name="activation_pc_desc">Connect phone via USB (with USB Debugging on) and run this single command on macOS / Linux / Windows:</string>
@@ -1101,7 +1103,7 @@
 
     <!-- Frequently Asked Questions (FAQ) -->
     <string name="faq_title">Frequently Asked Questions</string>
-    <string name="faq_subtitle">Quick troubleshooting for touch, peripherals, casting &amp; activation</string>
+    <string name="faq_subtitle">Help with activation, input, casting, windows, plugins and interconnect</string>
     <string name="faq_search_placeholder">Search USB debugging, mouse, cast, DPI…</string>
     <string name="faq_result_count">%1$d items</string>
     <string name="faq_pinned_badge">Top</string>
@@ -1113,7 +1115,7 @@
     <string name="settings_faq_row_sub">Troubleshooting for unresponsive touch, mouse cursor, side buttons &amp; casting</string>
     <string name="settings_faq_open_btn">View FAQ</string>
     <string name="dash_faq_entry_title">Frequently Asked Questions (FAQ)</string>
-    <string name="dash_faq_entry_sub">Unresponsive touch, external mouse, wireless cast &amp; activation fixes</string>
+    <string name="dash_faq_entry_sub">Help with activation, input, casting, windows, plugins and interconnect</string>
     <string name="dash_faq_entry_btn">View ›</string>
     <string name="window_header_more">More window actions</string>
     <string name="window_header_pin">Keep on top</string>
@@ -1316,4 +1318,10 @@
     <string name="report_scene_required">Select the usage scenario where the issue occurred.</string>
     <string name="report_scene_cast_hint">Please also submit a diagnostic report from the OpalCast receiver after reproducing the issue. Logs from both ends help us investigate.</string>
     <string name="report_scene_cast_success_hint">When submitting the OpalCast receiver report, include this feedback code: %1$s.</string>
+    <string name="settings_update_channel">Update channel</string>
+    <string name="settings_update_stable">Stable</string>
+    <string name="settings_update_beta">Beta</string>
+    <string name="settings_update_stable_hint">Stable releases only. Older builds require manual installation; Android may prevent downgrades.</string>
+    <string name="settings_update_beta_hint">Preview builds may be unstable.</string>
+    <string name="faq_activation_help">Not activated? Find help with Shizuku, wireless debugging and setup.</string>
 </resources>

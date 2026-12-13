@@ -380,6 +380,7 @@ internal fun OpalConsoleScreen(
                 onRequestLocalNetworkPerm = onRequestLocalNetworkPerm,
                 onDismiss = { showActivationModal = false },
                 onActivated = { showActivationModal = false },
+                onOpenFaq = { showFaqModal = true },
             )
         }
 
@@ -437,6 +438,8 @@ internal fun OpalConsoleScreen(
         if (showFaqModal) {
             OpalFaqModal(
                 onDismiss = { showFaqModal = false },
+                initialCategory = if (!status.connected) io.github.lengsukq.opaldesk.guide.OpalFaqCategory.DISPLAY_ACTIVATION
+                    else io.github.lengsukq.opaldesk.guide.OpalFaqCategory.ALL,
             )
         }
 
