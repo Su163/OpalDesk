@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -53,7 +54,7 @@ data class OpalCastPalette(
 )
 
 object OpalCastTheme {
-    enum class CastIcon { DISCOVER, SETTINGS, REFRESH, QR_SCAN, COPY, BACK }
+    enum class CastIcon { DISCOVER, SETTINGS, REFRESH, QR_SCAN, COPY, BACK, LOGS }
 
     private val Dark = OpalCastPalette(
         isDark = true,
@@ -268,11 +269,11 @@ object OpalCastTheme {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
-                    minHeight = dp(ctx, 48)
+                    minHeight = dp(ctx, 40)
                     isSelected = selected
                     isClickable = true
                     isFocusable = true
-                    setPadding(dp(ctx, 6), dp(ctx, 7), dp(ctx, 6), dp(ctx, 7))
+                    setPadding(dp(ctx, 5), dp(ctx, 4), dp(ctx, 5), dp(ctx, 4))
                     fun applyBg(focused: Boolean) {
                         background = when {
                             selected -> roundedDrawable(
@@ -368,6 +369,13 @@ object OpalCastTheme {
                         canvas.drawRoundRect(w * 0.32f, h * 0.16f, w * 0.84f, h * 0.68f, r, r, paint)
                         canvas.drawRoundRect(w * 0.16f, h * 0.32f, w * 0.68f, h * 0.84f, r, r, paint)
                     }
+                    CastIcon.LOGS -> {
+                        canvas.drawRoundRect(w * .18f, h * .1f, w * .82f, h * .9f, w * .1f, w * .1f, paint)
+                        for (i in 0..2) {
+                            val y = h * (.32f + i * .18f)
+                            canvas.drawLine(w * .32f, y, w * .68f, y, paint)
+                        }
+                    }
                     CastIcon.BACK -> {
                         canvas.drawLine(w * 0.65f, h * 0.22f, w * 0.32f, h * 0.50f, paint)
                         canvas.drawLine(w * 0.32f, h * 0.50f, w * 0.65f, h * 0.78f, paint)
@@ -398,16 +406,13 @@ object OpalCastTheme {
         isFocusable = true
         minimumWidth = sz
         minimumHeight = sz
-        background = roundedDrawable(ctx, bgColor, 99, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
-        setOnFocusChangeListener { _, hasFocus ->
-            background = roundedDrawable(
-                ctx,
-                bgColor,
-                99,
-                if (hasFocus) pal.accent else borderColor,
-                if (hasFocus) 2f else if (borderColor != Color.TRANSPARENT) 1f else 0f,
-            )
-        }
+        fun iconBackground(focused: Boolean): Drawable = InsetDrawable(
+            roundedDrawable(ctx, bgColor, 12, if (focused) pal.accent else borderColor,
+                if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.8f else 0f),
+            dp(ctx, 5),
+        )
+        background = iconBackground(false)
+        setOnFocusChangeListener { _, focused -> background = iconBackground(focused) }
         addView(buildIconView(ctx, icon, tintColor, iconDp))
         setOnClickListener { onClick() }
     }
@@ -441,17 +446,37 @@ object OpalCastTheme {
         val palette = resolve(ctx)
         setTextColor(textColor)
         minHeight = dp(ctx, 48)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-        typeface = if (bold) Typeface.create("sans-serif-medium", Typeface.BOLD) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
-        // Native focus traversal works with keyboards and DPAD controllers.
-        setOnFocusChangeListener { _, hasFocus ->
-            background = roundedDrawable(ctx, bgColor, 99, if (hasFocus) palette.accent else borderColor, if (hasFocus) 2f else if (borderColor != Color.TRANSPARENT) 1f else 0f)
-        }
-        background = roundedDrawable(ctx, bgColor, 99, borderColor, if (borderColor != Color.TRANSPARENT) 1f else 0f)
-        setPadding(dp(ctx, 16), dp(ctx, 9), dp(ctx, 16), dp(ctx, 9))
+        // 36dp visual control with a 48dp touch and keyboard-focus target.
+        fun buttonBackground(focused: Boolean): Drawable = InsetDrawable(
+            roundedDrawable(ctx, bgColor, 12, if (focused) palette.accent else borderColor,
+                if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.8f else 0f),
+            0, dp(ctx, 6), 0, dp(ctx, 6),
+        )
+        background = buttonBackground(false)
+        setOnFocusChangeListener { _, focused -> background = buttonBackground(focused) }
+        setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
         setOnClickListener { onClick() }
+    }
+
+    /** Keep actions aligned without forcing a giant full-width primary button. */
+    fun buildActionStrip(ctx: Context, vararg actions: View): LinearLayout {
+        val config = ctx.resources.configuration
+        val available = config.screenWidthDp / config.fontScale.coerceAtLeast(1f)
+        val horizontal = available >= 350 && (config.screenWidthDp < 720 || config.screenWidthDp >= 1000)
+        return LinearLayout(ctx).apply {
+            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            actions.forEachIndexed { index, action ->
+                val params = if (horizontal) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(ctx, 6)
+                } else LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(action, params)
+            }
+        }
     }
 }

@@ -4,6 +4,13 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackUsageScene
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.net.URL
+import java.net.HttpURLConnection
 import io.github.lengsukq.opalcast.BuildConfig
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackQuotaStorage
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackRateLimiter
@@ -93,7 +100,46 @@ internal object ReceiverFeedback {
     fun lastCode(context: Context) = prefs(context).getString("last_code", "").orEmpty()
     fun lastName(context: Context) = prefs(context).getString("reporter", "").orEmpty()
 
+    fun history(context: Context): List<String> {
+        val p = prefs(context)
+        val arr = runCatching { JSONArray(p.getString("history", "[]")) }.getOrElse { JSONArray() }
+        return (listOf(lastCode(context)) + (0 until arr.length()).map { arr.optString(it) })
+            .mapNotNull(ReceiverDiagnosticLogs::normalizeCode).distinct().take(50)
+    }
+
+    fun refreshLogs(onComplete: (List<String>) -> Unit) {
+        executor.execute {
+            val lines = ReceiverDiagnosticLogs.collect()
+            main.post { onComplete(lines) }
+        }
+    }
+
+    data class FeedbackStatus(val status: String, val fixedVersion: String, val reply: String)
+
+    fun lookup(rawCode: String, onComplete: (FeedbackStatus?) -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                val code = ReceiverDiagnosticLogs.normalizeCode(rawCode) ?: return@runCatching null
+                val uri = URI(BuildConfig.SENTRY_TUNNEL_URL)
+                if (uri.scheme != "https" || uri.host.isNullOrBlank()) return@runCatching null
+                val origin = URI("https", null, uri.host, uri.port, null, null, null)
+                val conn = URL("$origin/v1/feedback/lookup?code=$code").openConnection() as HttpURLConnection
+                try {
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 12000
+                    conn.instanceFollowRedirects = false
+                    if (conn.responseCode != 200) return@runCatching null
+                    val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val item = obj.optJSONObject("item") ?: return@runCatching null
+                    FeedbackStatus(item.optString("status"), item.optString("fixedVersion"), item.optString("replyNote"))
+                } finally { conn.disconnect() }
+            }.getOrNull()
+            main.post { onComplete(result) }
+        }
+    }
+
     fun submit(context: Context, name: String, description: String, code: String, includeLogs: Boolean,
+               kind: FeedbackKind = FeedbackKind.BUG,
                onComplete: (ManualUploadResult) -> Unit) {
         val ctx = context.applicationContext
         executor.execute {
@@ -129,6 +175,8 @@ internal object ReceiverFeedback {
                     attachmentFilename = "opalcast_android_diag.log.gz",
                     compressedLogBytes = bytes,
                     includeLogs = includeLogs,
+                    kind = kind,
+                    usageScene = FeedbackUsageScene.CAST_ANDROID,
                     buildBatch = BuildConfig.OPAL_BUILD_BATCH,
                     clientPlatform = "android",
                     relatedFeedbackCode = related,
@@ -137,7 +185,8 @@ internal object ReceiverFeedback {
                 SentryEnvelopeTransport.sendEnvelope(BuildConfig.SENTRY_DSN, BuildConfig.SENTRY_TUNNEL_URL, payload).also {
                     if (it is ManualUploadResult.Success) {
                         quota.recordConfirmedUpload()
-                        prefs(ctx).edit().putString("last_code", it.shortCode)
+                        val history = (listOf(it.shortCode) + history(ctx)).distinct().take(50)
+                        prefs(ctx).edit().putString("history", JSONArray(history).toString()).putString("last_code", it.shortCode)
                             .putString("reporter", name.trim().take(64)).apply()
                     }
                 }

@@ -16,23 +16,28 @@ import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.diagnostics.ReceiverDiagnosticLogs
 import io.github.lengsukq.opalcast.diagnostics.ReceiverFeedback
 import io.github.lengsukq.opaldesk.diagnostics.ManualUploadResult
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 
-internal fun showReceiverFeedback(activity: Activity) {
+internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = FeedbackKind.BUG, onSubmitted: () -> Unit = {}) {
     if (!ReceiverFeedback.configured()) {
         Toast.makeText(activity, R.string.feedback_unconfigured, Toast.LENGTH_LONG).show()
         return
     }
+    val pal = OpalCastTheme.resolve(activity)
     val form = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         val padding = OpalCastTheme.dp(activity, 20)
         setPadding(padding, padding / 2, padding, padding / 2)
     }
     fun field(label: Int, max: Int, singleLine: Boolean = true): EditText {
-        form.addView(TextView(activity).apply { setText(label) })
+        form.addView(TextView(activity).apply { setText(label); setTextColor(pal.inkSecondary); textSize = 12f })
         return EditText(activity).apply {
             setSingleLine(singleLine)
             if (!singleLine) minLines = 3
             filters = arrayOf(InputFilter.LengthFilter(max))
+            setTextColor(pal.inkPrimary)
+            background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 12, pal.border, 0.8f)
+            setPadding(12, 12, 12, 12)
             form.addView(this)
         }
     }
@@ -48,11 +53,11 @@ internal fun showReceiverFeedback(activity: Activity) {
     val name = field(R.string.feedback_name, 64).apply { setText(ReceiverFeedback.lastName(activity)) }
     val desc = field(R.string.feedback_description, 2000, false)
     val code = field(R.string.feedback_host_code, 9)
-    val logs = CheckBox(activity).apply { setText(R.string.feedback_include_logs); isChecked = true }
+    val logs = CheckBox(activity).apply { setText(R.string.feedback_include_logs); isChecked = kind == FeedbackKind.BUG }
     form.addView(logs)
     form.addView(TextView(activity).apply { setText(R.string.feedback_privacy) })
     val dialog = AlertDialog.Builder(activity)
-        .setTitle(R.string.feedback_title)
+        .setTitle(if (kind == FeedbackKind.FEATURE) activity.getString(R.string.feedback_feature) else activity.getString(R.string.feedback_bug))
         .setView(ScrollView(activity).apply { addView(form) })
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(R.string.feedback_submit, null)
@@ -77,11 +82,12 @@ internal fun showReceiverFeedback(activity: Activity) {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             listOf(name, desc, code, logs).forEach { it.isEnabled = false }
-            ReceiverFeedback.submit(activity, reporter, description, rawCode, include) { result ->
+            ReceiverFeedback.submit(activity, reporter, description, rawCode, include, kind) { result ->
                 if (activity.isFinishing || (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) || !dialog.isShowing) return@submit
                 when (result) {
                     is ManualUploadResult.Success -> {
                         dialog.dismiss()
+                        onSubmitted()
                         AlertDialog.Builder(activity)
                             .setTitle(R.string.feedback_success)
                             .setMessage(activity.getString(R.string.feedback_success_code, result.shortCode))

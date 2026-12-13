@@ -62,7 +62,7 @@ class CastHomeActivity : Activity() {
     private var usbPeers: List<UsbTetherPolicy.DiscoveredUsbTetherPeer> = emptyList()
     private var usbScanning = false
     internal var workspacePage = 0
-    internal val pageScroll = IntArray(2)
+    internal val pageScroll = IntArray(3)
     private var activeAppPicker: RemoteAppPickerDialog? = null
     private var launchingViewer = false
     private var switchAttempt: Any? = null
@@ -140,10 +140,10 @@ class CastHomeActivity : Activity() {
         super.onCreate(savedInstanceState)
         deviceLayout = ReceiverPrefs.getWorkspaceLayout(this)
         savedInstanceState?.let {
-            workspacePage = it.getInt("page").coerceIn(0, 1)
+            workspacePage = it.getInt("page").coerceIn(0, 2)
             settingsQuery = it.getString("settings").orEmpty()
             deviceQuery = it.getString("devices").orEmpty()
-            it.getIntArray("scroll")?.takeIf { a -> a.size == 2 }?.copyInto(pageScroll)
+            it.getIntArray("scroll")?.let { a -> a.copyInto(pageScroll, endIndex = minOf(a.size, pageScroll.size)) }
             deviceListScrollY = it.getInt("listY")
             it.getString("host")?.let { host ->
                 selectedDevice = WorkspaceDevice(it.getString("label") ?: host, host, it.getInt("port"))
@@ -525,28 +525,20 @@ class CastHomeActivity : Activity() {
             elevation = dp(2).toFloat()
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        panel.addView(OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accent, Color.WHITE) {
-            launchViewer(host, port, title, OpalCastClient.DISPLAY_MODE_DEX)
-        }.apply { tag = "cast" })
-        val secondaryActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        secondaryActions.addView(
-            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
+        val castActions = OpalCastTheme.buildActionStrip(this,
+            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
+                launchViewer(host, port, title, OpalCastClient.DISPLAY_MODE_DEX)
+            }.apply { tag = "cast" },
+            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
                 launchViewer(host, port, title, OpalCastClient.DISPLAY_MODE_MIRROR)
             }.apply { tag = "mirror" },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
-        )
-        secondaryActions.addView(
-            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
+            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
                 showAppPicker(RemoteAppPickerDialog(this, host, port, title,
                     onLaunched = { renderDeviceWorkspace(device) },
                     onFavoritesChanged = { renderDeviceWorkspace(device) }))
             }.apply { tag = "apps" },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        panel.addView(secondaryActions, tightCardMargins())
+        panel.addView(castActions)
         deviceDetail.addView(panel, cardMargins())
 
         // Device Tools Card (2-per-row)
@@ -650,10 +642,10 @@ class CastHomeActivity : Activity() {
             return true
         }
         if (workspacePage == 0) return false
-        if (settingsQuery.isNotEmpty()) {
+        if (workspacePage == 1 && settingsQuery.isNotEmpty()) {
             settingsSearch.setText("")
         } else {
-            pageScroll[1] = rootScroll.scrollY
+            pageScroll[workspacePage] = rootScroll.scrollY
             selectPage(0)
             rootScroll.post { rootScroll.scrollTo(0, pageScroll[0]) }
         }

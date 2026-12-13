@@ -57,7 +57,7 @@ internal fun CastHomeActivity.buildContent() {
 
     contentColumn = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(12), dp(16), if (wide) dp(24) else dp(96))
+        setPadding(dp(16), dp(12), dp(16), if (wide) dp(24) else dp(86))
     }
 
     // ---- OpalDesk-Style Compact Large Title Header ----
@@ -195,7 +195,7 @@ internal fun CastHomeActivity.buildContent() {
         orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         background = OpalCastTheme.floatingBarSurface(this@buildContent, pal, if (wide) 22 else 30)
         elevation = dp(if (pal.isDark) 22 else 18).toFloat()
-        setPadding(dp(6), dp(6), dp(6), dp(6))
+        setPadding(dp(4), dp(4), dp(4), dp(4))
     }
 
     val deviceWorkspace = LinearLayout(this).apply {
@@ -213,12 +213,15 @@ internal fun CastHomeActivity.buildContent() {
     deviceWorkspace.addView(connectionColumn, workspaceColumnParams(false))
     contentColumn.addView(deviceWorkspace)
     contentColumn.addView(settingsColumn)
+    val diagnosticsColumn = buildCastDiagnosticsPanel(this, pal)
+    contentColumn.addView(diagnosticsColumn)
     deviceDetail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     contentColumn.addView(deviceDetail)
 
     val navSpecs = listOf(
         OpalCastTheme.CastIcon.DISCOVER to (if (chinese) "发现" else "Discover"),
         OpalCastTheme.CastIcon.SETTINGS to (if (chinese) "设置" else "Settings"),
+        OpalCastTheme.CastIcon.LOGS to (if (chinese) "日志" else "Logs"),
     )
     val tabViews = navSpecs.map { (icon, label) ->
         val iconHolder = LinearLayout(this).apply {
@@ -238,21 +241,30 @@ internal fun CastHomeActivity.buildContent() {
     }
     fun selectWorkspacePage(page: Int) {
         workspacePage = page
-        headerTitleText.text = if (page == 0) getString(R.string.app_name) else getString(R.string.home_settings_title)
-        headerSubtitleText.text = if (page == 0) getString(R.string.home_subtitle) else getString(R.string.home_settings_subtitle)
+        headerTitleText.text = when (page) {
+            0 -> getString(R.string.app_name)
+            1 -> getString(R.string.home_settings_title)
+            else -> getString(R.string.feedback_title)
+        }
+        headerSubtitleText.text = when (page) {
+            0 -> getString(R.string.home_subtitle)
+            1 -> getString(R.string.home_settings_subtitle)
+            else -> if (chinese) "诊断、问题反馈与处理进度" else "Diagnostics, feedback & tracking"
+        }
         hwPills.forEach { it.visibility = if (page == 1) View.VISIBLE else View.GONE }
         headerBlock.visibility = if (page == 0 && selectedDevice != null) View.GONE else View.VISIBLE
         syncWorkspaceBackCallback()
         deviceWorkspace.visibility = if (page == 0 && selectedDevice == null) View.VISIBLE else View.GONE
         deviceDetail.visibility = if (page == 0 && selectedDevice != null) View.VISIBLE else View.GONE
         settingsColumn.visibility = if (page == 1) View.VISIBLE else View.GONE
+        diagnosticsColumn.visibility = if (page == 2) View.VISIBLE else View.GONE
         tabViews.forEachIndexed { index, (container, icon, labelView) ->
             val selected = index == page
             val tint = if (selected) pal.accent else pal.inkMuted
             container.isSelected = selected
             container.removeAllViews()
             container.addView(
-                OpalCastTheme.buildIconView(this, icon, tint, 20),
+                OpalCastTheme.buildIconView(this, icon, tint, 18),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = dp(6)
                 },
@@ -362,8 +374,8 @@ internal fun CastHomeActivity.buildContent() {
     })
     deviceColumn.addView(discoverCard, tightCardMargins())
 
-    val usbAdbCard = buildSectionCard(pal, getString(R.string.usb_adb_forward_title), getString(R.string.usb_adb_forward_hint))
-    usbAdbCard.addView(OpalCastTheme.buildPillButton(this, getString(R.string.usb_adb_forward_title), pal.accent, Color.WHITE) {
+    val usbAdbCard = buildSectionCard(pal, getString(R.string.usb_adb_forward_title), getString(R.string.usb_adb_forward_hint)) { row ->
+        row.addView(OpalCastTheme.buildPillButton(this, if (chinese) "连接" else "Connect", pal.accentSoft, pal.accent, bold = true) {
         io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.choose(this,
             getString(R.string.usb_adb_forward_title), getString(R.string.usb_adb_forward_empty),
             object : io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.Callback {
@@ -374,7 +386,8 @@ internal fun CastHomeActivity.buildContent() {
                     if (!isFinishing && !isDestroyed) Toast.makeText(this@buildContent, reason, Toast.LENGTH_LONG).show()
                 }
             })
-    })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
     deviceColumn.addView(usbAdbCard, cardMargins())
 
     // ---- Optional USB Tethering Beta Card ----
@@ -451,34 +464,19 @@ internal fun CastHomeActivity.buildContent() {
         topMargin = dp(8)
     })
 
-    // Primary CTA: Cast Desktop
-    manualCard.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accent, Color.WHITE) {
+    val manualActions = OpalCastTheme.buildActionStrip(this,
+        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
             connectManual(OpalCastClient.DISPLAY_MODE_DEX)
         },
-        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
-        },
-    )
-    // Secondary Actions: 2-per-row (Mirror + App Window)
-    val manualSecondaryRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    manualSecondaryRow.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, pal.border) {
+        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
             connectManual(OpalCastClient.DISPLAY_MODE_MIRROR)
         },
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
-    )
-    manualSecondaryRow.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
+        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
             openManualAppPicker()
         },
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
     )
-    manualCard.addView(manualSecondaryRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(8)
+    manualCard.addView(manualActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = dp(2)
     })
     connectionColumn.addView(manualCard, tightCardMargins())
 
@@ -489,7 +487,7 @@ internal fun CastHomeActivity.buildContent() {
         gravity = Gravity.CENTER_VERTICAL
     }
     allDevicesBtns.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
+        OpalCastTheme.buildPillButton(this, getString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, bold = false) {
             startActivity(Intent(this, RemoteTransfersActivity::class.java))
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
@@ -501,7 +499,7 @@ internal fun CastHomeActivity.buildContent() {
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
     )
     allDevicesCard.addView(allDevicesBtns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(10)
+        topMargin = dp(2)
     })
     connectionColumn.addView(allDevicesCard, cardMargins())
 
@@ -674,7 +672,9 @@ internal fun CastHomeActivity.buildContent() {
     val aboutCard = buildCastProjectAboutCard(this, pal)
     aboutCard.addView(
         OpalCastTheme.buildPillButton(this, getString(R.string.feedback_title), pal.chipBg, pal.inkSecondary, pal.border) {
-            showReceiverFeedback(this)
+            pageScroll[workspacePage] = rootScroll.scrollY
+            selectWorkspacePage(2)
+            rootScroll.post { rootScroll.scrollTo(0, pageScroll[2]) }
         },
         tightCardMargins(),
     )
@@ -739,7 +739,7 @@ internal fun CastHomeActivity.buildContent() {
         shell.addView(rootScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     } else {
         shell.addView(rootScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val barWidth = min(resources.displayMetrics.widthPixels - dp(36), dp(440))
+        val barWidth = min(resources.displayMetrics.widthPixels - dp(36), dp(320))
         val barParams = FrameLayout.LayoutParams(barWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(10)
         }
