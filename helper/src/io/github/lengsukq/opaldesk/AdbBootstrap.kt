@@ -268,7 +268,7 @@ object AdbBootstrap {
         }
 
     private fun recoverShellIdentityFailure(appCtx: Context, listener: ProgressListener?, output: String) {
-        val hint = "系统拒绝 Root 进程切换到标准 Shell SELinux 域。请使用无线调试模式启动 Shizuku，或在本应用的无线调试页完成配对后激活。不会修改系统 SELinux 策略。"
+        val hint = "Root 启动未通过运行身份或权限校验。请使用无线调试模式启动 Shizuku，或在本应用的无线调试页完成配对后激活。不会修改系统 SELinux 策略。"
         if (!AdbProcessRunner.isNativeAdbAvailable(appCtx)) {
             postResult(listener, false, "$hint\n$output")
             return
@@ -298,21 +298,31 @@ object AdbBootstrap {
 
     private fun submitBootstrap(ctx: Context, listener: ProgressListener?, label: String, block: (Context) -> Unit) {
         val appCtx = ctx.applicationContext
+        // Auto activation and repeated taps must not queue destructive daemon restarts.
+        if (!bootstrapActiveCount.compareAndSet(0, 1)) {
+            if (listener != null) postResult(listener, false, "已有引擎激活任务正在执行，请勿重复激活。")
+            return
+        }
         // Reset user-stopping flag before any activation attempt so BridgeProvider accepts the
         // newly started daemon's Binder handshake even right after "停止引擎".
-        BridgeService.sUserStopping = false
-        BridgeService.ensureStarted(appCtx)
-        OpalLogStore.i("ADB", "Bootstrap started: $label")
-        bootstrapActiveCount.incrementAndGet()
-        exec.execute {
-            try { block(appCtx) }
-            catch (t: Throwable) {
-                Log.e(TAG, "$label failed", t)
-                OpalLogStore.e("ADB", "$label threw exception", t)
-                postResult(listener, false, "执行异常: ${t.message}")
-            } finally {
-                bootstrapActiveCount.decrementAndGet()
+        try {
+            BridgeService.sUserStopping = false
+            BridgeService.ensureStarted(appCtx)
+            OpalLogStore.i("ADB", "Bootstrap started: $label")
+            exec.execute {
+                try { block(appCtx) }
+                catch (t: Throwable) {
+                    Log.e(TAG, "$label failed", t)
+                    OpalLogStore.e("ADB", "$label threw exception", t)
+                    postResult(listener, false, "执行异常: ${t.message}")
+                } finally {
+                    bootstrapActiveCount.set(0)
+                }
             }
+        } catch (t: Throwable) {
+            bootstrapActiveCount.set(0)
+            Log.e(TAG, "$label submission failed", t)
+            postResult(listener, false, "执行异常: ${t.message}")
         }
     }
 

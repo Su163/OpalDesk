@@ -237,7 +237,7 @@ object DaemonBootstrapScripts {
 
     /**
      * Shizuku Step 2 script: handles both Shizuku ADB (`uid=2000`) and Sui Root (`uid=0`, drops to
-     * `uid=2000` `u:r:shell:s0`), verifying PK + SHA-256 before atomic swap and launch.
+     * verified UID/GID 2000 credentials, preferring the standard shell domain), verifying PK + SHA-256 before atomic swap and launch.
      */
     fun buildShizukuLaunchScript(
         remoteTmp: String,

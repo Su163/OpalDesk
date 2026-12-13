@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
  * 2. Built-in Wireless Debugging (`libadb.so` + mDNS auto-discovery + notification 6-digit reply)
  * 3. Web LAN Activation
  * 4. PC ADB 1-line command
- * 5. Optional Root (`su` -> drops to `uid=2000` `u:r:shell:s0`, with optional `--root-enhance`)
+ * 5. Optional Root (`su` -> verified UID/GID 2000 credentials; prefers the shell domain, optional `--root-enhance`)
  */
 @Composable
 fun ActivationModal(
