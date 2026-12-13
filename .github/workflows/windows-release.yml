@@ -8,6 +8,11 @@ on:
         required: false
         default: ''
         type: string
+      publish_release:
+        description: 'Attach installers to GitHub Release (false = artifact only)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -79,7 +84,18 @@ jobs:
           echo "WIN_PORTABLE_PATH=build/out/$PORTABLE_NAME" >> "$GITHUB_ENV"
           ls -lh build/out
 
+      - name: Store Windows installers as build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpalCast-Windows-${{ env.TARGET_TAG }}
+          path: |
+            ${{ env.WIN_SETUP_PATH }}
+            ${{ env.WIN_MSI_PATH }}
+            ${{ env.WIN_PORTABLE_PATH }}
+          if-no-files-found: error
+
       - name: Upload Windows Installers to GitHub Release
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
