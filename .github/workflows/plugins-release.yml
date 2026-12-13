@@ -57,6 +57,7 @@ jobs:
         env:
           PLUGIN_KEY: ${{ secrets.OPALDESK_PLUGIN_SIGNING_KEY }}
           EXPECTED_PUBLIC_KEY: ${{ vars.OPALDESK_PLUGIN_PUBLIC_KEY }}
+          ORG_GRADLE_PROJECT_officialPluginPublicKey: ${{ vars.OPALDESK_PLUGIN_PUBLIC_KEY }}
           PLUGIN_VERSION: ${{ inputs.version }}
           PLUGIN_ID: ${{ inputs.plugin }}
         shell: bash
