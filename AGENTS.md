@@ -13,7 +13,7 @@ OpalDesk (`io.github.lengsukq.opaldesk`) is a **100% OEM-agnostic, Rootless-Firs
    - Translating (dragging) a window mutates only client GPU matrix offsets (**zero Binder calls and zero `VirtualDisplay.resize()` calls** during pure movement).
 3. **Rootless-First (`uid=2000` `u:r:shell:s0`) + Strictly Optional (~5%) Root Enhancements**:
    - 95%+ of functionality runs rootlessly via Built-in Wireless Debugging (`libadb.so`), Shizuku, or PC ADB.
-   - Even when launched via Root (`su` / Sui), `OpalDeskDaemon` immediately executes `dropRootFailClosed()` to `uid=2000` (`u:r:shell:s0`) before opening sockets or registering Binder IPC.
+   - Even when launched via Root (`su` / Sui), `OpalDeskDaemon` must irreversibly drop to UID/GID 2000, verify all Linux ID slots, permitted supplementary groups, zero inheritable/permitted/effective/ambient capabilities and `NoNewPrivs`, then re-exec and verify again before opening sockets or registering Binder IPC. The standard `u:r:shell:s0` domain remains preferred; an OS-denied domain transition is diagnosed separately rather than treating a retained domain as equivalent to shell. No SELinux policy changes or device-specific exceptions.
    - Optional `--root-enhance` only sets standard AOSP `force_resizable_activities=1` and `enable_non_resizable_multi_window=1` prior to dropping privileges.
 4. **LRU `TaskSnapshot` Hibernation (`VirtualDisplayPool`)**:
    - Bypasses Android 14+ `VirtualDisplayAdapter` per-UID display quotas: foreground windows hold live `VirtualDisplay`s, while older background windows automatically capture a `HardwareBuffer` JPEG `TaskSnapshot` and release their `VirtualDisplay` slot, waking seamlessly when clicked.

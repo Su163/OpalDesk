@@ -7,8 +7,10 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 
 import static io.github.lengsukq.opaldesk.daemon.OpalDeskDaemon.SHELL_DROP_GROUP_CANDIDATES;
+import io.github.lengsukq.opaldesk.daemon.platform.ShellIdentityPolicy;
 
 final class DaemonPrivileges {
+    private static final int PR_SET_NO_NEW_PRIVS = 38;
     private DaemonPrivileges() {}
 
     @SuppressWarnings("deprecation")
@@ -18,11 +20,8 @@ final class DaemonPrivileges {
         int osUid = -1;
         try { osUid = android.system.Os.getuid(); } catch (RuntimeException ignored) {}
         if ("1".equals(System.getenv(reexecMarker))) {
-            if (initUid != 2000 || !io.github.lengsukq.opaldesk.daemon.platform.ShellIdentityPolicy.isVerifiedIdentity(
-                    osUid, android.system.Os.geteuid(), android.system.Os.getgid(), android.system.Os.getegid(),
-                    readSeLinuxContextQuietly())) {
-                throw new SecurityException("Root-to-shell re-exec identity verification failed");
-            }
+            verifyDroppedRootCredentials("re-exec");
+            reportRuntimeDomain();
             return;
         }
         if (initUid != 0 && osUid != 0) return;
@@ -31,24 +30,18 @@ final class DaemonPrivileges {
             android.system.Os.setgid(2000);
             // Change the SELinux domain while still privileged. A uid=2000 alone
             // does not imply adb-shell permissions on root-manager launches.
-            if (!io.github.lengsukq.opaldesk.daemon.platform.ShellIdentityPolicy.isShellContext(readSeLinuxContextQuietly())) {
+            if (!ShellIdentityPolicy.isShellContext(readSeLinuxContextQuietly())) {
                 if (!writeSeLinuxCurrentContext("/proc/thread-self/attr/current")) {
                     writeSeLinuxCurrentContext("/proc/self/attr/current");
                 }
             }
             android.system.Os.setuid(2000);
-            int curUid = android.system.Os.getuid(), curEuid = android.system.Os.geteuid();
-            int curGid = android.system.Os.getgid(), curEgid = android.system.Os.getegid();
-            if (android.os.Process.myUid() != 2000 || curUid != 2000 || curEuid != 2000 || curGid != 2000 || curEgid != 2000) {
-                System.err.println("OPALDESK_FATAL_DROP_ROOT_INCOMPLETE uid=" + curUid + " gid=" + curGid);
-                System.exit(1);
-                return;
-            }
+            // PR_SET_NO_NEW_PRIVS is inherited across exec and prevents setuid/file-capability
+            // executables from reacquiring Linux privileges. Failure is fatal, not a fallback.
+            android.system.Os.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+            verifyDroppedRootCredentials("pre-exec");
             String context = readSeLinuxContextQuietly();
-            if (!io.github.lengsukq.opaldesk.daemon.platform.ShellIdentityPolicy.isShellContext(context)) {
-                throw new SecurityException("Root launch did not enter shell SELinux domain: " + context);
-            }
-            System.out.println("OPALDESK_ROOT_DROPPED_TO_SHELL uid=2000 gid=2000 ctx=" + context);
+            System.out.println("OPALDESK_ROOT_DROPPED uid=2000 gid=2000 ctx=" + context);
             // app_process/ART and framework singletons can cache the UID present at
             // process initialization (notably AttributionSource on vendor ROMs).
             // Re-exec only after the verified irreversible privilege drop, so all
@@ -75,9 +68,27 @@ final class DaemonPrivileges {
         }
     }
 
+    private static void verifyDroppedRootCredentials(String phase) {
+        try {
+            String status = new String(java.nio.file.Files.readAllBytes(new File("/proc/thread-self/status").toPath()), StandardCharsets.US_ASCII);
+            if (android.os.Process.myUid() != 2000 || !ShellIdentityPolicy.hasDroppedRootCredentials(status, SHELL_DROP_GROUP_CANDIDATES[0])) {
+                throw new SecurityException("Root-to-shell re-exec identity verification failed: " + phase);
+            }
+        } catch (IOException e) {
+            throw new SecurityException("Cannot verify dropped Linux credentials: " + phase, e);
+        }
+    }
+
+    private static void reportRuntimeDomain() {
+        String context = readSeLinuxContextQuietly();
+        if (!ShellIdentityPolicy.isShellContext(context)) {
+            System.err.println("OPALDESK_SHELL_DOMAIN_UNAVAILABLE: " + context + " (Linux credentials verified; input permissions depend on system policy)");
+        }
+    }
+
     static boolean writeSeLinuxCurrentContext(String attrPath) {
         try (FileOutputStream out = new FileOutputStream(attrPath)) {
-            out.write("u:r:shell:s0\n".getBytes(StandardCharsets.US_ASCII));
+            out.write("u:r:shell:s0\0".getBytes(StandardCharsets.US_ASCII));
             return true;
         } catch (IOException e) {
             System.err.println("OPALDESK_SETCON_FAILED " + attrPath + ": " + e.getMessage());
