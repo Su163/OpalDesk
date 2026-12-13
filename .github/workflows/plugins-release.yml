@@ -10,6 +10,7 @@ on:
         options:
           - moonlight
           - ipv6
+          - all
       version:
         description: Independent plugin version (MAJOR.MINOR.PATCH)
         required: true
@@ -20,7 +21,7 @@ permissions:
 
 jobs:
   plugin:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.repository == 'Su163/OpalDesk' && github.ref == 'refs/heads/beta/plugins-v1.0.40-r1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -44,7 +45,9 @@ jobs:
         run: |
           test -n "$ORG_GRADLE_PROJECT_officialPluginPublicKey"
           ARGS=(:bridge:test -PofficialPluginMode=official -PallowUnsignedRelease=true --no-daemon --console=plain)
-          if [ "${{ inputs.plugin }}" = "moonlight" ]; then
+          if [ "${{ inputs.plugin }}" = "all" ]; then
+            ARGS+=(:bridge:testGameStreamEnetNative :bridge:stageMoonlightPluginPayload :bridge:stageIpv6PluginPayload -PcarplayLab=true :carplay-lab:dexCarPlayLab -PiccoaLab=true :iccoa-lab:test :iccoa-lab:dexIccoaLab :helper:testDebugUnitTest :bridge:dexBridgeJar)
+          elif [ "${{ inputs.plugin }}" = "moonlight" ]; then
             ARGS+=(:bridge:testGameStreamEnetNative :bridge:stageMoonlightPluginPayload)
           else
             ARGS+=(:bridge:stageIpv6PluginPayload :helper:testDebugUnitTest)
@@ -66,6 +69,23 @@ jobs:
           printf '%s\n' "$PLUGIN_KEY" > "$KEY_FILE"
           ACTUAL="$(openssl pkey -in "$KEY_FILE" -pubout -outform DER | openssl base64 -A)"
           test "$ACTUAL" = "$EXPECTED_PUBLIC_KEY"
+          test "$ACTUAL" = "$(cat plugins/official-public-key.txt)"
+          if [ "$PLUGIN_ID" = "all" ]; then
+            for id in moonlight ipv6 carplay iccoa; do
+              EXTRA=()
+              VER="$PLUGIN_VERSION"
+              DEX="bridge/build/plugins/$id/plugin.dex"
+              case "$id" in
+                moonlight) ABI=arm64-v8a; EXTRA+=(--native bridge/build/plugins/moonlight/libopal_enet.so) ;;
+                ipv6) ABI=any ;;
+                carplay|iccoa) ABI=any; EXTRA+=("--experimental-$id"); DEX="plugins/$id/build/lab/dex/classes.dex"; VER=$(python3 -c 'import json,sys; print(json.load(open("plugins/"+sys.argv[1]+"/plugin.json"))["version"])' "$id") ;;
+              esac
+              python3 scripts/package-official-plugin.py --id "$id" --abi "$ABI" --version-name "$VER" --dex "$DEX" "${EXTRA[@]}" --key "$KEY_FILE" --output "build/plugins/$id/opaldesk-$id.oplugin"
+            done
+            openssl pkey -in "$KEY_FILE" -pubout -out "$RUNNER_TEMP/opaldesk-plugin-public.pem"
+            python3 scripts/verify-official-plugin-artifacts.py --verify-trust-key --core bridge/build/libs/opaldesk.jar --key "$RUNNER_TEMP/opaldesk-plugin-public.pem" --moonlight build/plugins/moonlight/opaldesk-moonlight.oplugin --ipv6 build/plugins/ipv6/opaldesk-ipv6.oplugin --carplay build/plugins/carplay/opaldesk-carplay.oplugin --iccoa build/plugins/iccoa/opaldesk-iccoa.oplugin
+            exit 0
+          fi
           EXTRA=()
           case "$PLUGIN_ID" in
             moonlight) ABI=arm64-v8a; EXTRA+=(--native bridge/build/plugins/moonlight/libopal_enet.so) ;;
@@ -79,5 +99,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: official-${{ inputs.plugin }}-${{ inputs.version }}
-          path: build/plugins/opaldesk-*.oplugin*
+          path: build/plugins/**/*.oplugin*
           if-no-files-found: error
