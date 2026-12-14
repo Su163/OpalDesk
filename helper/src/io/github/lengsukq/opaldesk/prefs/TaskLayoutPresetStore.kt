@@ -1,16 +1,10 @@
 package io.github.lengsukq.opaldesk.prefs
 
-import android.content.Context
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.MiniJson
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.arr
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.long
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.str
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -22,6 +16,8 @@ data class SavedTaskLayoutPreset(
     val name: String,
     val createdAtMs: Long,
     val windows: List<SavedLayoutWindow>,
+    val sourceSlot: Int? = null,
+    val snapshot: WorkspaceSnapshot = WorkspaceSnapshot(WorkspaceLaunchMode.DESKTOP, windows, savedAtMs = createdAtMs),
 )
 
 internal object TaskLayoutPresetCodec {
@@ -91,7 +87,8 @@ internal object TaskLayoutPresetCodec {
     }
 
     fun fromJson(raw: String?): List<SavedTaskLayoutPreset> {
-        if (raw.isNullOrBlank()) return emptyList()
+        if (raw.isNullOrBlank() || raw.length > WorkspaceMemoryCodec.MAX_BYTES || !StageTemplateJson(raw).valid())
+            return emptyList()
         return try {
             val root = MiniJson.parseObject(raw) ?: return emptyList()
             val arr = root.arr("presets") ?: return emptyList()
@@ -99,9 +96,11 @@ internal object TaskLayoutPresetCodec {
             for (item in arr) {
                 val po = item as? Map<*, *> ?: continue
                 val id = po.str("id", "").trim()
-                if (id.isEmpty()) continue
-                val windows = ProfileConfigCodec.parseSavedLayoutJsonArray(po.arr("windows"))
-                if (windows.isEmpty()) continue
+                if (id.length !in 1..128 || out.any { it.id == id }) continue
+                val rawWindows = po.arr("windows") ?: continue
+                if (rawWindows.size !in 1..StageWorkspaceCodec.MAX_WINDOWS) continue
+                val windows = ProfileConfigCodec.parseSavedLayoutJsonArray(rawWindows)
+                if (windows.size != rawWindows.size) continue
                 val name = po.str("name", "").trim().take(MAX_NAME_LEN)
                     .ifEmpty { buildDefaultPresetName(windows) { pkg, _ -> pkg.substringAfterLast('.') } }
                 out.add(
@@ -116,76 +115,6 @@ internal object TaskLayoutPresetCodec {
             out.take(MAX_PRESETS)
         } catch (_: Throwable) {
             emptyList()
-        }
-    }
-}
-
-object TaskLayoutPresetStore {
-    private const val STORE_FILE_NAME = "opaldesk_task_layouts_v1.json"
-    private val lock = Any()
-
-    @Volatile
-    private var hydrated = false
-
-    private val _presetsFlow = MutableStateFlow<List<SavedTaskLayoutPreset>>(emptyList())
-    val presetsFlow: StateFlow<List<SavedTaskLayoutPreset>> = _presetsFlow.asStateFlow()
-
-    fun hydrate(ctx: Context?) {
-        if (hydrated || ctx == null) return
-        synchronized(lock) {
-            if (hydrated) return
-            val file = File(ctx.applicationContext.filesDir, STORE_FILE_NAME)
-            if (file.isFile) {
-                val parsed = runCatching {
-                    TaskLayoutPresetCodec.fromJson(file.readText(StandardCharsets.UTF_8))
-                }.getOrDefault(emptyList())
-                _presetsFlow.value = parsed
-            }
-            hydrated = true
-        }
-    }
-
-    fun saveCurrentScene(
-        ctx: Context?,
-        scene: CompositorScene?,
-        resolveAppLabel: (pkg: String, userId: Int) -> String,
-        customName: String? = null,
-    ): SavedTaskLayoutPreset? {
-        hydrate(ctx)
-        val preset = TaskLayoutPresetCodec.captureFromScene(
-            scene = scene,
-            resolveAppLabel = resolveAppLabel,
-            customName = customName,
-        ) ?: return null
-        synchronized(lock) {
-            val next = TaskLayoutPresetCodec.addOrPrepend(_presetsFlow.value, preset)
-            persistLocked(ctx, next)
-        }
-        return preset
-    }
-
-    fun deletePreset(ctx: Context?, presetId: String) {
-        hydrate(ctx)
-        synchronized(lock) {
-            val next = _presetsFlow.value.filterNot { it.id == presetId }
-            persistLocked(ctx, next)
-        }
-    }
-
-    private fun persistLocked(ctx: Context?, next: List<SavedTaskLayoutPreset>) {
-        _presetsFlow.value = next
-        if (ctx == null) return
-        try {
-            val dir = ctx.applicationContext.filesDir
-            val target = File(dir, STORE_FILE_NAME)
-            val tmp = File(dir, "$STORE_FILE_NAME.tmp")
-            val encoded = TaskLayoutPresetCodec.toJson(next)
-            tmp.writeText(encoded, StandardCharsets.UTF_8)
-            if (!tmp.renameTo(target)) {
-                target.writeText(encoded, StandardCharsets.UTF_8)
-                tmp.delete()
-            }
-        } catch (_: Throwable) {
         }
     }
 }

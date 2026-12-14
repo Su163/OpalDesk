@@ -42,6 +42,7 @@ internal object WindowCloseMotion {
     /** Returns false when no mounted live window can animate; caller dispatches immediately. */
     fun begin(ids: Set<Int>, closeAll: Boolean = false, submit: (() -> Unit) -> Unit): Boolean {
         if (Looper.myLooper() != Looper.getMainLooper()) return false
+        WorkspaceMemoryExit.recordClose(ids, closeAll)
         val visible = ids.filterTo(linkedSetOf()) { WindowExitMotionRegistry.canAnimateClose(it) }
         if (visible.isEmpty()) return false
         val fresh = visible.filterTo(linkedSetOf()) { it !in tokens }

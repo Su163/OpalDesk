@@ -163,6 +163,7 @@ public final class BridgeProtocol {
     public static final int TX_HOST_LINK_PERMISSION = 116;
     public static final int TX_GET_WINDOW_LAYER_FPS = 119;
     public static final int TX_GET_DEVICE_HARDWARE = 120;
+    public static final int TX_WORKSPACE_REPLAY = 121;
     // Transaction 60 retired: old independent-window parcel layout.
     public static final int TX_OPEN_INDEPENDENT_WINDOW = 69;
     public static final int TX_HOLD_RESOURCE_RECLAIM = 61;
@@ -171,6 +172,21 @@ public final class BridgeProtocol {
     public static final int TX_PREPARE_UNINSTALL = 66;
     public static final int TX_AUTOMATION_TAP = 67;
     public static final int TX_SHUTDOWN = 99;
+
+    // Optional workspace replay: subcommands, bit flags and reservation results.
+    public static final int REPLAY_SCENE = 1;
+    public static final int REPLAY_CREATE = 2;
+    public static final int REPLAY_FOCUS = 3;
+    public static final int REPLAY_DISCARD = 4;
+    public static final int REPLAY_CANCEL = 5;
+    public static final int REPLAY_FIRST = 1;
+    public static final int REPLAY_ALLOW_NON_EMPTY = 2;
+    public static final int REPLAY_INDEPENDENT = 4;
+    public static final int REPLAY_CHANGED = WindowContract.REPLAY_CHANGED;
+    public static final int REPLAY_EXISTS = WindowContract.REPLAY_EXISTS;
+    public static final int REPLAY_BUDGET = WindowContract.REPLAY_BUDGET;
+    public static final int REPLAY_INVALID = WindowContract.REPLAY_INVALID;
+    public static final int REPLAY_CONFLICT = WindowContract.REPLAY_CONFLICT;
 
     // ---- Input Binding Capture Mode Ops (TX_INPUT_BINDING_CAPTURE) ----
     public static final int INPUT_CAPTURE_OP_STOP = 0;

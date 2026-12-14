@@ -186,31 +186,7 @@ fun ConsoleSlotsAndLayoutContent(
             checked = working.keepLayoutOnExit,
             onCheckedChange = { ProfileConfigStore.setWorkingKeepLayoutOnExit(it) },
         )
-        OpalSwitchRow(
-            title = stringResource(R.string.slot_auto_restore_title),
-            subtitle = stringResource(R.string.slot_auto_restore_sub),
-            checked = working.autoRestoreLayout,
-            onCheckedChange = { ProfileConfigStore.setWorkingAutoRestoreLayout(it) },
-        )
-
-        if (activeSlot.stageWorkspace?.enabled == true && !activeSlot.stageWorkspace.groups.isEmpty()) {
-            StageSlotRestoreButton(activeSlot, status.connected)
-        }
-        if (activeSlot.stageWorkspace?.enabled != true && activeSlot.savedLayout.isNotEmpty()) {
-            OpalButton(
-                label = stringResource(R.string.slot_restore_now_btn, activeSlot.id + 1, activeSlot.savedLayout.size),
-                compact = true,
-                filled = false,
-                accent = OpalPalette.AccentEmerald,
-                enabled = status.connected,
-                onClick = {
-                    BridgeClient.restoreSavedLayoutAsync(activeSlot, status.canvasWidth, status.canvasHeight) { count ->
-                        Toast.makeText(ctx, ctx.getString(R.string.slot_restored_toast, count), Toast.LENGTH_SHORT).show()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        WorkspaceMemoryButton(activeSlot)
     }
 }
 
@@ -238,6 +214,7 @@ fun QuickSlotSwitcherStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -263,29 +240,7 @@ fun QuickSlotSwitcherStrip(
                     maxLines = 1,
                 )
             }
-            if (showRestoreButton && activeSlot.stageWorkspace?.enabled == true && activeSlot.stageWorkspace.groups.isNotEmpty()) {
-                OpalText(stringResource(R.string.stage_slot_restore), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    color = OpalPalette.AccentBlue, modifier = Modifier.clickable {
-                        if (ProfileConfigStore.requestStageRestore(activeSlot.id))
-                            Toast.makeText(ctx, ctx.getString(R.string.stage_slot_restore_requested), Toast.LENGTH_SHORT).show()
-                    }.padding(horizontal = 6.dp, vertical = 2.dp))
-            }
-            if (showRestoreButton && activeSlot.stageWorkspace?.enabled != true && activeSlot.savedLayout.isNotEmpty()) {
-                OpalText(
-                    text = stringResource(R.string.slot_quick_restore, activeSlot.savedLayout.size),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OpalPalette.AccentBlue,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            BridgeClient.restoreSavedLayoutAsync(activeSlot, canvasW, canvasH) { count ->
-                                Toast.makeText(ctx, ctx.getString(R.string.slot_restored_toast, count), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+            if (showRestoreButton) WorkspaceMemoryButton(activeSlot, compact = true)
         }
         Row(
             modifier = Modifier
@@ -324,14 +279,4 @@ fun QuickSlotSwitcherStrip(
             }
         }
     }
-}
-
-@Composable
-private fun StageSlotRestoreButton(slot: io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig, connected: Boolean) {
-    val ctx = LocalContext.current
-    OpalButton(label = stringResource(R.string.stage_slot_restore), compact = true, filled = false,
-        enabled = connected, onClick = {
-            if (ProfileConfigStore.requestStageRestore(slot.id))
-                Toast.makeText(ctx, ctx.getString(R.string.stage_slot_restore_requested), Toast.LENGTH_SHORT).show()
-        })
 }

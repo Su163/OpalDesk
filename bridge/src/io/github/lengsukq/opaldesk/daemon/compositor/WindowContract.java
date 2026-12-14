@@ -4,6 +4,12 @@ package io.github.lengsukq.opaldesk.daemon.compositor;
 public final class WindowContract {
     private WindowContract() {}
 
+    public static final int REPLAY_CHANGED = -2;
+    public static final int REPLAY_EXISTS = -3;
+    public static final int REPLAY_BUDGET = -4;
+    public static final int REPLAY_INVALID = -5;
+    public static final int REPLAY_CONFLICT = -6;
+
     public static final String STATE_LIVE = "LIVE";
     public static final String STATE_HIBERNATED = "HIBERNATED";
     public static final String STATE_MINIMIZED = "MINIMIZED";

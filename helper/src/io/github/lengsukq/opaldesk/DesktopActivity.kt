@@ -99,9 +99,11 @@ class DesktopActivity : ComponentActivity() {
     private var launchSequence = 0L
     private var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
 
-    private fun acceptWorkspaceLaunch(src: Intent?) {
+    private fun acceptWorkspaceLaunch(src: Intent?, fresh: Boolean = true) {
+        val direct = fresh && src != null && (src.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
         workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
-            ++launchSequence, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(src?.getStringExtra(EXTRA_WORKSPACE_MODE)))
+            ++launchSequence, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(
+                src?.getStringExtra(EXTRA_WORKSPACE_MODE).takeIf { direct }), allowAutomatic = direct)
     }
 
     private var mouseRoot: HardwareMouseDetectingFrameLayout? = null
@@ -119,6 +121,7 @@ class DesktopActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        acceptWorkspaceLaunch(intent, fresh = savedInstanceState == null)
         OpalLogStore.init(applicationContext)
         val currentDisplayId = display?.displayId
             ?: Display.DEFAULT_DISPLAY
@@ -157,7 +160,6 @@ class DesktopActivity : ComponentActivity() {
             return
         }
         ownsDesktopSession = true
-        acceptWorkspaceLaunch(intent)
         applyOrientationPreference(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -480,6 +482,8 @@ class DesktopActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!ownsDesktopSession || !DesktopSessionCoordinator.canEnterLocal()) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN)
+            io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true

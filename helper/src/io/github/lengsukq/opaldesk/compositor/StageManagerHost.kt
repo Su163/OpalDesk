@@ -38,7 +38,8 @@ internal fun CompositorWindow.stageOrphan(): StageOrphan? =
 @Composable
 internal fun RecoverOrphanedStageFrames(ui: WorkspaceUiState, scene: CompositorScene, connected: Boolean) {
     val grant = LocalDesktopRenderGrant.current
-    fun idle() = !ui.stageRequested && ui.stage.groups == null && !ui.stage.busy && ui.stage.managedWindows.isEmpty()
+    fun idle() = !ui.stageRequested && ui.stage.groups == null && !ui.stage.busy && ui.stage.managedWindows.isEmpty() &&
+        !ui.memory.holdFrames(ui, scene, WorkspaceMode.STAGE)
     if (!connected || grant == null || !idle()) return
     val orphans = scene.windows.mapNotNull { it.stageOrphan() }.sortedBy { it.id }
     if (orphans.isEmpty()) return
@@ -308,25 +309,29 @@ internal fun StageManagerHost(
         ui.stage.busy = true
         scope.launch {
             try {
-                restoreStageGroup(ui, groups, area, ::applyStageFrameWithRetry) {
+                restoreStageGroup(ui, groups, area) {
                     Toast.makeText(ctx, label("部分应用无法恢复，切换任务组后可重试", "Some apps could not be restored; switch groups to retry"), Toast.LENGTH_SHORT).show()
                 }
             } finally { ui.stage.busy = false }
         }
     }
 
-    LaunchedEffect(connected, ui.stageRequested, busy, scene, stageWorkArea, ui.stage.slotRestore, ui.stage.slotRevision) {
+    val holdFrames = ui.memory.holdFrames(ui, scene, WorkspaceMode.STAGE)
+    LaunchedEffect(connected, ui.stageRequested, busy, scene, stageWorkArea, ui.stage.slotRestore,
+        ui.stage.slotRevision, ui.stage.deferredPermit, holdFrames) {
         if (!connected) {
             if (!busy) { ui.stageRequested = false; ui.stage.ghosts = emptyList(); ui.stage.clearTransientRequests() }
             return@LaunchedEffect
         }
         if (busy || ui.stage.slotRevision != ProfileConfigStore.stateFlow.value.loadRevision) return@LaunchedEffect
-        if (ui.stage.catalogLaunch != null && (ui.stage.groups?.active?.deferred.isNullOrEmpty() || ui.stage.failedRestoreGroup == ui.stage.groups?.activeId)) return@LaunchedEffect
+        if (holdFrames && ui.stage.slotRestore == null) return@LaunchedEffect
+        if (ui.stage.catalogLaunch != null && ui.stage.deferredPermit == null) return@LaunchedEffect
         val current = ui.stage.groups
         val savedSlot = ui.stage.slotRestore
         if (ui.stageRequested && savedSlot != null) {
             val area = stageWorkArea ?: return@LaunchedEffect
-            val plan = StageSlotPolicy.prepare(savedSlot, BridgeClient.sceneFlow.value, area, current) { label("任务组 $it", "Group $it") }
+            val plan = StageSlotPolicy.prepare(savedSlot, BridgeClient.sceneFlow.value, area, current,
+                preserveDormant = true) { label("任务组 $it", "Group $it") }
             val oldLayouts = ui.stage.savedLayouts.toMap()
             val oldStamps = ui.stage.layoutStamps.toMap()
             val oldFailures = ui.stage.layoutFailures.toMap()
@@ -336,11 +341,11 @@ internal fun StageManagerHost(
             ui.stage.savedLayouts.clear()
             ui.stage.savedLayouts.putAll(plan.layouts)
             if (current == null) ui.stage.groups = plan.groups
-            transition(plan.groups, plan.groups.activeId, explicit = true, afterSuccess = {
-                ProfileConfigStore.finishStageTemplateRestore(ui.stage.slotRevision, true)
+            // Only Stage-parked members are eligible for restore. A template is not a request
+            // to wake a manually minimized or hibernated existing application.
+            transition(plan.groups, plan.groups.activeId, afterSuccess = {
                 ui.stage.slotRestore = null
             }, afterFailure = {
-                ProfileConfigStore.finishStageTemplateRestore(ui.stage.slotRevision, false)
                 ui.stage.savedLayouts.clear(); ui.stage.savedLayouts.putAll(oldLayouts)
                 ui.stage.layoutStamps.clear(); ui.stage.layoutStamps.putAll(oldStamps)
                 ui.stage.layoutFailures.clear(); ui.stage.layoutFailures.putAll(oldFailures)
@@ -372,9 +377,13 @@ internal fun StageManagerHost(
         } else if (!ui.stageRequested && current != null) {
             transition(current, current.activeId, disable = true)
         } else if (current != null) {
-            if (ui.stageRequested && current.active.deferred.isNotEmpty() && ui.stage.failedRestoreGroup != current.activeId) {
-                stageWorkArea?.let { materializeActive(current, it) }
-                return@LaunchedEffect
+            if (ui.stageRequested && ui.stage.deferredPermit == current.activeId) {
+                val area = stageWorkArea ?: return@LaunchedEffect
+                ui.stage.deferredPermit = null
+                if (current.active.deferred.any(WorkspaceSnapshotPolicy::launchable)) {
+                    materializeActive(current, area)
+                    return@LaunchedEffect
+                }
             }
             val existing = scene.windows.map { it.windowId }.toSet()
             val visible = scene.visibleWindows.map { it.windowId }.toSet()
@@ -579,8 +588,8 @@ internal fun StageManagerHost(
             ui.stage.slotRevision != ProfileConfigStore.stateFlow.value.loadRevision) return@LaunchedEffect
         val area = stageWorkArea ?: return@LaunchedEffect
         val current = ui.stage.groups ?: return@LaunchedEffect
-        // Restoring a saved group has priority over adding another app.
-        if (current.active.deferred.isNotEmpty() && ui.stage.failedRestoreGroup != current.activeId) return@LaunchedEffect
+        // Wait only for an explicit group request; merely having deferred entries is not permission.
+        if (ui.stage.deferredPermit == current.activeId) return@LaunchedEffect
         ui.stage.catalogLaunch = null
         if (current.activeId != catalogLaunch.groupId) { ui.stage.pendingSplit = null; return@LaunchedEffect }
         val entry = ui.allApps.firstOrNull { it.appKey == catalogLaunch.appKey } ?: return@LaunchedEffect
@@ -682,12 +691,17 @@ internal fun StageManagerHost(
         val focusId = switchRequest.focusId
         val targetId = switchRequest.groupId
         val current = ui.stage.groups ?: return@LaunchedEffect
-        if (targetId != current.activeId && current.groups.any { it.id == targetId }) {
+        ui.memory.unfreeze()
+        if (targetId == current.activeId && current.active.deferred.any(WorkspaceSnapshotPolicy::launchable)) {
+            ui.stage.failedRestoreGroup = null
+            ui.stage.deferredPermit = targetId
+        } else if (targetId != current.activeId && current.groups.any { it.id == targetId }) {
             ui.stage.splitAssist = null
             ui.stage.pendingSplit = null
             ui.stage.joinNextAppKey = null
             ui.stage.layoutFailures.remove(targetId)
             transition(current, targetId, explicit = true, afterSuccess = {
+                ui.stage.deferredPermit = targetId
                 if (focusId != null && current.groups.firstOrNull { it.id == targetId }?.windows?.contains(focusId) == true) {
                     BridgeClient.sendWindowActionAsync(focusId, BridgeProtocol.WinAction.FOCUS)
                 }

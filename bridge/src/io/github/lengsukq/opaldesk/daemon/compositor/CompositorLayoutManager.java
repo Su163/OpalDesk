@@ -462,6 +462,9 @@ final class CompositorLayoutManager {
                 new IntRect(left, top, left + targetW, top + targetH), cw, ch, canvasDpi, topBarInsetDp);
     }
 
+    /** Preserve saved stacking order without changing an existing window's focus. */
+    void placeReplayLocked(WindowSession target) { target.zOrder = nextZOrder++; }
+
     void focusWindowLocked(Collection<WindowSession> sessions, WindowSession target, long nowMs) {
         int maxZ = Integer.MIN_VALUE;
         for (WindowSession ws : sessions) {

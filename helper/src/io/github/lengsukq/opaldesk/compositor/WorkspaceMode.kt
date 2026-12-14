@@ -12,7 +12,19 @@ import io.github.lengsukq.opaldesk.ui.onTapOrContextAction
 internal enum class WorkspaceMode { DESKTOP, STAGE, MULTITASK }
 
 /** Sequence distinguishes a repeated SINGLE_TOP shortcut from a recomposition. */
-internal data class WorkspaceLaunchRequest(val sequence: Long, val mode: io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode?)
+internal class WorkspaceLaunchRequest(
+    val sequence: Long,
+    val mode: io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode?,
+    val allowAutomatic: Boolean = true,
+) {
+    // The Activity owns the ticket. Replacing a renderer/composition must not replay it.
+    private var consumed = false
+    @Synchronized fun claim(): WorkspaceLaunchRequest? {
+        if (consumed) return null
+        consumed = true
+        return this
+    }
+}
 
 /** Shared input surface, with explicit mode-owned commands. */
 @Composable

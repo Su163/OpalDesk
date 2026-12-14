@@ -13,7 +13,8 @@ internal data class StageSlotPlan(val groups: StageTaskGroups, val layouts: Map<
 internal object StageSlotPolicy {
     fun key(entry: SavedLayoutWindow) = AppProfileKey.format(entry.pkg, entry.userId)
     fun matchesInstance(win: CompositorWindow, entry: SavedLayoutWindow): Boolean =
-        win.appKey == key(entry) && (!entry.independentTask && entry.geometryInstanceSlot == 0 || win.geometryInstanceSlot == entry.geometryInstanceSlot)
+        win.pkg == entry.pkg && win.userId == entry.userId && win.geometryInstanceSlot == entry.geometryInstanceSlot &&
+            win.independentTask == entry.independentTask
 
     fun frame(entry: SavedLayoutWindow, area: WindowRect): WindowRect = StageWorkspaceLayout.clamp(
         WindowRect(
@@ -31,7 +32,8 @@ internal object StageSlotPolicy {
             rightRatio = (rect.right - area.left).toFloat() / area.width,
             bottomRatio = (rect.bottom - area.top).toFloat() / area.height,
             zOrder = win.zOrder, userId = win.userId, geometryInstanceSlot = win.geometryInstanceSlot,
-            independentTask = win.independentTask)
+            independentTask = win.independentTask, minimized = win.isMinimized && !win.stageParked,
+            hibernated = win.isHibernated)
     }
 
     fun capture(groups: StageTaskGroups, scene: CompositorScene, area: WindowRect,
@@ -73,11 +75,13 @@ internal object StageSlotPolicy {
     }
 
     fun prepare(snapshot: SavedStageWorkspace, scene: CompositorScene, area: WindowRect,
-        prior: StageTaskGroups?, name: (Int) -> String): StageSlotPlan {
+        prior: StageTaskGroups?, preserveDormant: Boolean = false, name: (Int) -> String): StageSlotPlan {
         val saved = StageWorkspaceCodec.sanitize(snapshot)
         val available = scene.windows.toMutableList()
         val layouts = linkedMapOf<Int, StageSavedLayout>()
-        val groups = saved.groups.map { group ->
+        // A legacy file may name the same primary slot in two groups. Give the active
+        // group first refusal without changing visible group order.
+        val groups = saved.groups.sortedBy { it.id != saved.activeGroupId }.map { group ->
             val matched = group.windows.mapNotNull { entry ->
                 val oldMembers = prior?.groups?.firstOrNull { it.id == group.id }?.windows.orEmpty()
                 val match = available.firstOrNull { it.windowId in oldMembers && matchesInstance(it, entry) && it.activityClass == entry.activityClass }
@@ -91,7 +95,7 @@ internal object StageSlotPolicy {
             val focus = matched.firstOrNull { it.first.appKey == group.focusAppKey }?.first?.windowId
             if (frames.isNotEmpty()) layouts[group.id] = StageSavedLayout(area, frames, focus, true)
             StageTaskGroup(group.id, group.name, frames.keys, group.windows.filterNot { it in matchedEntries }, group.focusAppKey)
-        }.toMutableList()
+        }.sortedBy { g -> saved.groups.indexOfFirst { it.id == g.id } }.toMutableList()
         var nextId = (groups.maxOfOrNull { it.id } ?: 0) + 1
         // Never close existing applications simply because they were absent from the saved slot.
         val extras = available.sortedBy { it.windowId }
@@ -110,9 +114,12 @@ internal object StageSlotPolicy {
         }
         if (groups.isEmpty()) groups.add(StageTaskGroup(nextId, name(nextId++), emptySet()))
         val active = saved.activeGroupId?.takeIf { id -> groups.any { it.id == id } } ?: groups.first().id
-        val matchedIds = saved.groups.flatMap { it.windows }.map(::key).toSet()
-        val hidden = (prior?.hiddenByStage.orEmpty() + scene.windows.filter { it.isMinimized && it.appKey in matchedIds }.map { it.windowId })
-            .intersect(scene.windows.map { it.windowId }.toSet())
+        val hidden = scene.windows.filter { w ->
+            w.stageParked || (!preserveDormant && w.isMinimized &&
+                (w.windowId in prior?.hiddenByStage.orEmpty() || saved.groups.any { group ->
+                    group.windows.any { matchesInstance(w, it) }
+                }))
+        }.mapTo(mutableSetOf()) { it.windowId }
         return StageSlotPlan(StageTaskGroups(groups, active, hidden, nextId), layouts)
     }
 }

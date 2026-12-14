@@ -286,6 +286,7 @@ class ExternalMonitorPresentation(
                             )
                             OpalCompositorWorkspace(
                                 renderGrant = DesktopSessionCoordinator.renderGrant(hostActivity),
+                                launchRequest = (hostActivity as? io.github.lengsukq.opaldesk.ExternalDesktopActivity)?.workspaceLaunchRequest,
                                 isExternalMonitor = true,
                                 targetBaseDensity = baseDensity.density,
                                 externalNavigationController = navigationController,
@@ -416,6 +417,8 @@ class ExternalMonitorPresentation(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN)
+            io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(hostActivity))
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
         if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true

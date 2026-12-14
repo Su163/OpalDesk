@@ -75,6 +75,7 @@ def verify_binder():
         if host[field] != re.search(r'const val ' + field + r' = ([^\n]+)', kotlin)[1].strip():
             raise ValueError(f'Binder mismatch: {field}')
     mirrors = {
+        'Replay': 'REPLAY_',
         'Tx': 'TX_', 'WinState': 'STATE_', 'WinAction': 'WIN_ACTION_', 'Presentation': 'PRES_',
         'MouseTarget': 'MOUSE_TARGET_', 'HardKbdSoftIme': 'HARD_KBD_SOFT_IME_',
         'AudioRoute': 'AUDIO_ROUTE_', 'TlsBindScope': 'TLS_BIND_SCOPE_',

@@ -316,6 +316,8 @@ public final class BridgeBinderService extends Binder {
                 if (reply != null) reply.writeInt(windowId);
                 return true;
             }
+            case BridgeProtocol.TX_WORKSPACE_REPLAY:
+                return WorkspaceReplayTransactions.dispatch(compositor.workspaceReplay, windowGrantGeneration, data, reply);
             case BridgeProtocol.TX_GET_SCENE_SNAPSHOT: {
                 if (reply != null) {
                     reply.writeString(compositor.toSceneJson());

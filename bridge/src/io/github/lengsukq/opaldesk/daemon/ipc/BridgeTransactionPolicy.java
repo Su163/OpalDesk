@@ -62,6 +62,7 @@ enum BridgeTransactionPolicy {
             case TX_INJECT_WINDOW_MOTION:
             case TX_INJECT_NATIVE_WINDOW_MOTION:
             case TX_INJECT_NATIVE_WINDOW_KEY:
+            case TX_WORKSPACE_REPLAY:
             case TX_REMOTE_INPUT_HIT_MAP:
                 return WINDOW;
             case TX_GET_TRUSTED_PEERS:

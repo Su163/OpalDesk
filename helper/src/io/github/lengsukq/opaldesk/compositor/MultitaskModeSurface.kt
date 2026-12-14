@@ -225,6 +225,9 @@ internal fun MultitaskModeSurface(
                     OpalText(stringResource(R.string.multitask_layout_quota_hint), Modifier.padding(8.dp),
                         fontSize = 11.sp, color = OpalPalette.TextSecondary)
                 }
+                val slot by io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.collectAsState()
+                WorkspaceMemoryButton(slot.activeSavedSlot, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.MULTITASK,
+                    modifier = Modifier.fillMaxWidth(), compact = true)
             }
         }
         // A one-window canvas has no permanent rail. Reveal the exact future rail only

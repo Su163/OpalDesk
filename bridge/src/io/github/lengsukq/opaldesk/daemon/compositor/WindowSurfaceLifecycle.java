@@ -76,85 +76,102 @@ final class WindowSurfaceLifecycle {
             WindowSession concurrent = requestedSlot >= 0 ? self.findGeometrySlotLocked(pkg, safeUserId, requestedSlot)
                     : independent ? null : self.findByPackageAndUserLocked(pkg, safeUserId);
             if (concurrent != null) return concurrent.windowId;
-            int canvasW = self.config.getCanvasWidth();
-            int canvasH = self.config.getCanvasHeight();
-            int canvasDpi = self.config.getCanvasDpi();
+            return allocateLocked(self, pkg, safeCls, safeUserId, reqLeft, reqTop, reqRight, reqBottom,
+                    independent, widgetAction, requestedSlot, now, null);
+        }
+    }
 
-            // Stable lowest free ordinal; closing another instance never changes this window's key.
-            Set<Integer> usedGeometrySlots = new java.util.HashSet<>();
-            for (WindowSession sibling : self.sessionsById.values()) {
-                if (sibling.matchesApp(pkg, safeUserId)) usedGeometrySlots.add(sibling.geometryInstanceSlot);
-            }
-            int geometrySlot = requestedSlot >= 0 ? requestedSlot : 0;
-            while (usedGeometrySlots.contains(geometrySlot)) geometrySlot++;
-            if (geometrySlot > 9999) return -1;
-            String geometryKey = UserProfileAppPolicy.formatAppKey(pkg, safeUserId)
-                    + (geometrySlot == 0 ? "" : "#w" + geometrySlot);
-            IntRect initialFrame;
-            boolean userAdjustedGeometry = false;
-            String initialPres = WindowContract.PRES_FLOATING;
-            int dockInsetDp = self.config.getDockReservedBottomDp();
-            int topBarInsetDp = self.config.getTopBarReservedDp();
-            if (reqRight - reqLeft >= DisplayGeometryUtil.MIN_WINDOW_EDGE_PX
-                    && reqBottom - reqTop >= DisplayGeometryUtil.MIN_WINDOW_EDGE_PX) {
-                userAdjustedGeometry = true;
-                initialFrame = WindowSnapGeometry.clampWindowFrame(
-                        new IntRect(reqLeft, reqTop, reqRight, reqBottom), canvasW, canvasH, canvasDpi, topBarInsetDp);
-            } else {
-                DaemonConfig.SavedWindowBounds remembered = self.config.getSavedWindowBounds(geometryKey);
-                if (remembered != null) {
-                    userAdjustedGeometry = remembered.userAdjusted;
-                    initialPres = remembered.presentation;
-                    if (!WindowContract.PRES_FLOATING.equals(initialPres)
-                            && !WindowContract.PRES_FULLSCREEN.equals(initialPres)) {
-                        initialFrame = WindowSnapGeometry.computeSnapFrame(
-                                initialPres, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                                self.config.getDockReservedLeftDp(), self.config.getDockReservedRightDp());
-                    } else {
-                        initialPres = WindowContract.PRES_FLOATING;
-                        initialFrame = remembered.toCanvasRect(canvasW, canvasH, canvasDpi, topBarInsetDp);
-                    }
+    /** Caller holds the scene lock and has checked this slot is unoccupied. */
+    static int allocateLocked(CompositorEngine self, String pkg, String safeCls, int safeUserId,
+            int reqLeft, int reqTop, int reqRight, int reqBottom, boolean independent, boolean widgetAction,
+            int requestedSlot, long now, WorkspaceReplayController.Reservation replay) {
+        int canvasW = self.config.getCanvasWidth();
+        int canvasH = self.config.getCanvasHeight();
+        int canvasDpi = self.config.getCanvasDpi();
+
+        // Stable lowest free ordinal; closing another instance never changes this window's key.
+        Set<Integer> usedGeometrySlots = new java.util.HashSet<>();
+        for (WindowSession sibling : self.sessionsById.values()) {
+            if (sibling.matchesApp(pkg, safeUserId)) usedGeometrySlots.add(sibling.geometryInstanceSlot);
+        }
+        int geometrySlot = requestedSlot >= 0 ? requestedSlot : 0;
+        while (usedGeometrySlots.contains(geometrySlot)) geometrySlot++;
+        if (geometrySlot > 9999) return -1;
+        String geometryKey = UserProfileAppPolicy.formatAppKey(pkg, safeUserId)
+                + (geometrySlot == 0 ? "" : "#w" + geometrySlot);
+        IntRect initialFrame;
+        boolean userAdjustedGeometry = false;
+        String initialPres = WindowContract.PRES_FLOATING;
+        int dockInsetDp = self.config.getDockReservedBottomDp();
+        int topBarInsetDp = self.config.getTopBarReservedDp();
+        if ((replay == null || !replay.transientFrame())
+                && reqRight - reqLeft >= DisplayGeometryUtil.MIN_WINDOW_EDGE_PX
+                && reqBottom - reqTop >= DisplayGeometryUtil.MIN_WINDOW_EDGE_PX) {
+            userAdjustedGeometry = true;
+            initialFrame = WindowSnapGeometry.clampWindowFrame(
+                    new IntRect(reqLeft, reqTop, reqRight, reqBottom), canvasW, canvasH, canvasDpi, topBarInsetDp);
+        } else {
+            DaemonConfig.SavedWindowBounds remembered = self.config.getSavedWindowBounds(geometryKey);
+            if (remembered != null) {
+                userAdjustedGeometry = remembered.userAdjusted;
+                initialPres = remembered.presentation;
+                if (!WindowContract.PRES_FLOATING.equals(initialPres)
+                        && !WindowContract.PRES_FULLSCREEN.equals(initialPres)) {
+                    initialFrame = WindowSnapGeometry.computeSnapFrame(
+                            initialPres, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
+                            self.config.getDockReservedLeftDp(), self.config.getDockReservedRightDp());
                 } else {
-                    initialFrame = WindowSnapGeometry.computeInitialWindowFrame(
-                            self.sessionsById.size(), canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                            self.config.getDockReservedLeftDp(), self.config.getDockReservedRightDp(), self.config.getDefaultWindowPreset());
+                    initialPres = WindowContract.PRES_FLOATING;
+                    initialFrame = remembered.toCanvasRect(canvasW, canvasH, canvasDpi, topBarInsetDp);
                 }
+            } else {
+                initialFrame = WindowSnapGeometry.computeInitialWindowFrame(
+                        self.sessionsById.size(), canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
+                        self.config.getDockReservedLeftDp(), self.config.getDockReservedRightDp(), self.config.getDefaultWindowPreset());
             }
+        }
 
-            int[] spec = self.layoutManager.computeWindowSpecLocked(initialFrame, false, pkg);
-            int winId = self.nextWindowId.getAndIncrement();
-            String label = self.runtimeBridge.resolveAppLabel(pkg, safeUserId);
-            String profileType = (safeUserId > 0)
-                    ? self.runtimeBridge.resolveProfileType(safeUserId)
-                    : UserProfileAppPolicy.PROFILE_PRIMARY;
+        int[] spec = self.layoutManager.computeWindowSpecLocked(initialFrame, false, pkg);
+        int winId = self.nextWindowId.getAndIncrement();
+        String label = self.runtimeBridge.resolveAppLabel(pkg, safeUserId);
+        String profileType = (safeUserId > 0)
+                ? self.runtimeBridge.resolveProfileType(safeUserId)
+                : UserProfileAppPolicy.PROFILE_PRIMARY;
 
-            WindowSession created = new WindowSession(
-                    winId, pkg, safeUserId, profileType, safeCls, label, initialFrame,
-                    spec[0], spec[1], spec[2], now);
-            created.presentation = initialPres;
-            created.userAdjustedGeometry = userAdjustedGeometry;
-            created.independentTask = independent || !usedGeometrySlots.isEmpty();
-            created.geometryInstanceSlot = geometrySlot;
-            created.renderResolutionPinned = self.config.hasAppRenderResolution(pkg);
-            if (widgetAction) {
-                created.widgetActionUntilMs = now + WIDGET_ACTION_WAIT_MS;
-                created.widgetActionOnly = true;
+        WindowSession created = new WindowSession(
+                winId, pkg, safeUserId, profileType, safeCls, label, initialFrame,
+                spec[0], spec[1], spec[2], now);
+        created.presentation = initialPres;
+        created.userAdjustedGeometry = userAdjustedGeometry;
+        created.independentTask = independent || !usedGeometrySlots.isEmpty();
+        created.geometryInstanceSlot = geometrySlot;
+        created.renderResolutionPinned = self.config.hasAppRenderResolution(pkg);
+        if (widgetAction) {
+            created.widgetActionUntilMs = now + WIDGET_ACTION_WAIT_MS;
+            created.widgetActionOnly = true;
+        }
+        if (created.independentTask && replay == null) {
+            for (WindowSession sibling : self.sessionsById.values()) {
+                if (sibling.matchesApp(pkg, safeUserId)) sibling.independentTask = true;
             }
-            if (created.independentTask) {
-                for (WindowSession sibling : self.sessionsById.values()) {
-                    if (sibling.matchesApp(pkg, safeUserId)) sibling.independentTask = true;
-                }
-            }
-            if (!WindowContract.PRES_FLOATING.equals(initialPres)) {
-                DaemonConfig.SavedWindowBounds remembered = self.config.getSavedWindowBounds(geometryKey);
-                if (remembered != null) created.restoreFrame = remembered.toCanvasRect(canvasW, canvasH, canvasDpi, topBarInsetDp);
-            }
-            self.sessionsById.put(winId, created);
+        }
+        if (!WindowContract.PRES_FLOATING.equals(initialPres)) {
+            DaemonConfig.SavedWindowBounds remembered = self.config.getSavedWindowBounds(geometryKey);
+            if (remembered != null) created.restoreFrame = remembered.toCanvasRect(canvasW, canvasH, canvasDpi, topBarInsetDp);
+        }
+        if (replay != null) {
+            // Pre-stage/pre-multitask geometry is the ordinary remembered frame, not the preview.
+            created.replay = replay;
+            replay.applyFrameLocked(self, created, reqLeft, reqTop, reqRight, reqBottom);
+            self.layoutManager.placeReplayLocked(created);
+        }
+        self.sessionsById.put(winId, created);
+        if (replay == null) {
             self.layoutManager.focusWindowLocked(self.sessionsById.values(), created, now);
             self.config.recordAppLaunch(pkg);
-            self.markDirtyAndNotifyLocked();
-            return winId;
         }
+        self.markDirtyAndNotifyLocked();
+        return winId;
     }
 
     static int attachWindowSurface(CompositorEngine self,
@@ -164,10 +181,16 @@ final class WindowSurfaceLifecycle {
         int userIdToLaunch, prevTaskId, assignedDisplayId;
         boolean reusedExistingLease, forceExplicitLaunch, independentTask, waitForWidgetAction, reattachingHelper, restoreFocus;
         long attachmentGeneration;
+        WorkspaceReplayController.Reservation replay;
 
         synchronized (self.lock) {
             WindowSession ws = self.sessionsById.get(windowId);
             if (ws == null) {
+                self.runtimeBridge.releaseSurfaceHandle(surface);
+                return -1;
+            }
+            replay = ws.replay;
+            if (replay != null && !self.workspaceReplay.canAttachLocked(ws)) {
                 self.runtimeBridge.releaseSurfaceHandle(surface);
                 return -1;
             }
@@ -238,6 +261,9 @@ final class WindowSurfaceLifecycle {
         // Never pre-launch an app homepage or force-stop a package for a widget click:
         // either operation could invalidate the original PendingIntent.
         if (waitForWidgetAction) return assignedDisplayId;
+        if (replay != null) {
+            return self.workspaceReplay.attach(replay, windowId, assignedDisplayId, attachmentGeneration);
+        }
 
         int existingTopTid = (reusedExistingLease && !forceExplicitLaunch)
                 ? self.runtimeBridge.findTopVisibleTaskIdOnDisplay(assignedDisplayId, pkgToLaunch, userIdToLaunch) : -1;
@@ -331,6 +357,7 @@ final class WindowSurfaceLifecycle {
     }
 
     static void detachAllClientSurfaces(CompositorEngine self, boolean recoveringHelper) {
+        self.workspaceReplay.onRendererDetached();
         List<Object> surfacesToRelease = new ArrayList<>();
         boolean hadAny;
         boolean failed = false;

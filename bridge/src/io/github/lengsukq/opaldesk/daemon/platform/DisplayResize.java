@@ -126,11 +126,15 @@ final class DisplayResize {
             Intent intent = self.resolveSafeLaunchIntent(pkg, cls, userId);
             if (intent == null || intent.getComponent() == null || userId != 0) return false;
             android.content.pm.ActivityInfo info = self.services.context.getPackageManager().getActivityInfo(intent.getComponent(), 0);
-            return (info.launchMode == android.content.pm.ActivityInfo.LAUNCH_MULTIPLE ||
-                    info.launchMode == android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP)
-                    && info.documentLaunchMode != android.content.pm.ActivityInfo.DOCUMENT_LAUNCH_NEVER
-                    && info.documentLaunchMode != android.content.pm.ActivityInfo.DOCUMENT_LAUNCH_INTO_EXISTING;
+            return canCreateSeparateTask(info);
         } catch (Exception e) { return false; }
+    }
+
+    static boolean canCreateSeparateTask(android.content.pm.ActivityInfo info) {
+        return (info.launchMode == android.content.pm.ActivityInfo.LAUNCH_MULTIPLE ||
+                info.launchMode == android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP)
+                && info.documentLaunchMode != android.content.pm.ActivityInfo.DOCUMENT_LAUNCH_NEVER
+                && info.documentLaunchMode != android.content.pm.ActivityInfo.DOCUMENT_LAUNCH_INTO_EXISTING;
     }
 
     static int launchIndependentFullscreenApp(AndroidDisplayDriver self, String pkg, String cls, int userId, int displayId, int ownedTaskId) {

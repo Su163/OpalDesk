@@ -17,6 +17,7 @@ import java.util.Set;
  */
 final class CompositorTaskReconciler {
     static final long MINIMIZED_VD_IDLE_RELEASE_MS = 45_000L;
+    private enum TaskMatch { TOP, OWNED, REPLAY }
 
     interface ActionDispatcher {
         void markDirtyAndNotifyLocked();
@@ -73,7 +74,7 @@ final class CompositorTaskReconciler {
             synchronized (lock) {
                 WindowSession ws = sessionsById.get(winId);
                 Object surf = attachedSurfaces.get(winId);
-                if (ws == null || !ws.isLive() || surf == null) continue;
+                if (ws == null || ws.replay != null || !ws.isLive() || surf == null) continue;
                 rebind = vdPool.recreateLease(ws, surf, ws.contentWidth, ws.contentHeight, ws.contentDpi, effFps);
                 if (rebind == null || rebind.newLease == null) continue;
                 ws.taskConfirmedDisplayId = -1;
@@ -131,7 +132,7 @@ final class CompositorTaskReconciler {
         WindowSession original;
         synchronized (lock) {
             WindowSession ws = sessionsById.get(windowId);
-            if (ws == null || !ws.isLive() || ws.stageParked || ws.helperReattachDeadlineMs > System.currentTimeMillis()) return false;
+            if (ws == null || ws.replay != null || !ws.isLive() || ws.stageParked || ws.helperReattachDeadlineMs > System.currentTimeMillis()) return false;
             original = ws;
             displayId = ws.displayId;
             taskId = ws.taskId;
@@ -204,7 +205,7 @@ final class CompositorTaskReconciler {
         List<Integer> checkTaskIds = new ArrayList<>();
         List<String> checkPkgs = new ArrayList<>();
         List<Integer> checkUserIds = new ArrayList<>();
-        List<Boolean> independentChecks = new ArrayList<>();
+        List<TaskMatch> taskMatches = new ArrayList<>();
         Map<Integer, WindowSession> observedSessions = new LinkedHashMap<>();
         Map<Integer, String> observedUniqueIds = new LinkedHashMap<>();
         Map<Integer, Long> observedLaunchTimes = new LinkedHashMap<>();
@@ -220,7 +221,7 @@ final class CompositorTaskReconciler {
         synchronized (lock) {
             if (sessionsById.isEmpty()) return;
             for (WindowSession ws : sessionsById.values()) {
-                if (ws.isHelperRecoveryProtected(now)) continue;
+                if (ws.isHelperRecoveryProtected(now) || ws.replay != null && !ws.replay.issued) continue;
                 observedSessions.put(ws.windowId, ws);
                 observedUniqueIds.put(ws.windowId, ws.vdUniqueId);
                 observedLaunchTimes.put(ws.windowId, ws.lastLaunchAtMs);
@@ -238,7 +239,7 @@ final class CompositorTaskReconciler {
                     checkTaskIds.add(ws.taskId);
                     checkPkgs.add(ws.pkg);
                     checkUserIds.add(ws.userId);
-                    independentChecks.add(ws.independentTask);
+                    taskMatches.add(ws.replay != null ? TaskMatch.REPLAY : ws.independentTask ? TaskMatch.OWNED : TaskMatch.TOP);
                 }
             }
         }
@@ -267,8 +268,10 @@ final class CompositorTaskReconciler {
                 }
                 continue;
             }
-            int topVisibleTid = minimized.contains(wid) ? -1 : independentChecks.get(i)
-                    ? runtimeBridge.findOwnedVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), checkTaskIds.get(i))
+            TaskMatch match = taskMatches.get(i);
+            int topVisibleTid = minimized.contains(wid) ? -1
+                    : match == TaskMatch.REPLAY ? runtimeBridge.findReplayVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), tid)
+                    : match == TaskMatch.OWNED ? runtimeBridge.findOwnedVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), tid)
                     : runtimeBridge.findTopVisibleTaskIdOnDisplay(dId, checkPkgs.get(i), checkUserIds.get(i));
             if (topVisibleTid > 0) {
                 discoveredVisibleTasks.put(wid, topVisibleTid);
@@ -307,6 +310,7 @@ final class CompositorTaskReconciler {
                 if (liveTid != null && liveTid > 0 && checkedDisplays.get(ws.windowId) == ws.displayId
                         && !claimedBySiblingLocked(ws.windowId, liveTid)) {
                     ws.widgetActionOnly = false;
+                    ws.replay = null; // Task visible on this exact VD; normal lifecycle resumes.
                     ws.widgetActionUntilMs = 0L;
                     ws.emptyDisplayTicks = 0;
                     ws.emptySinceMs = 0L;
@@ -315,6 +319,9 @@ final class CompositorTaskReconciler {
                         ws.taskConfirmedDisplayId = ws.displayId;
                         dirty = true;
                     }
+                } else if (ws.replay != null) {
+                    // An unconfirmed launch is not evidence of an empty VD. Leave it for explicit user action.
+                    continue;
                 } else if (ws.widgetActionUntilMs > now) {
                     continue;
                 } else if (ws.widgetActionOnly && ws.displayId <= 0 && ws.taskId <= 0) {

@@ -343,7 +343,7 @@ private fun SavedTaskLayoutCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        MiniTaskLayoutWireframe(windows = preset.windows)
+        WorkspaceLayoutDiagram(preset.snapshot)
 
         Column(
             modifier = Modifier.weight(1f),
@@ -395,7 +395,24 @@ private fun SavedTaskLayoutCard(
 }
 
 @Composable
-private fun MiniTaskLayoutWireframe(windows: List<SavedLayoutWindow>) {
+internal fun WorkspaceLayoutDiagram(snapshot: io.github.lengsukq.opaldesk.prefs.WorkspaceSnapshot) {
+    val windows = remember(snapshot) {
+        val groups = snapshot.stage?.groups
+        when {
+            groups != null -> groups.firstOrNull { it.id == snapshot.stage?.activeGroupId }?.windows.orEmpty()
+            snapshot.mode == io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.MULTITASK -> {
+                val preset = MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO
+                val ids = (1..snapshot.order.size.coerceAtLeast(1)).toList()
+                val layout = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, ids, snapshot.page, preset)
+                layout?.slots?.map { (id, frame) ->
+                    SavedLayoutWindow("", leftRatio = frame.left / 1000f, topRatio = frame.top / 800f,
+                        rightRatio = frame.right / 1000f, bottomRatio = frame.bottom / 800f,
+                        zOrder = if (layout.isMain(id)) 1 else 0)
+                }.orEmpty()
+            }
+            else -> snapshot.windows
+        }
+    }
     val accent = OpalPalette.AccentBlue
     val secondary = OpalPalette.AccentCyan
     val borderCol = OpalPalette.BorderSubtle

@@ -26,6 +26,7 @@ enum class PopoverAnchorSource {
 
 @Stable
 class WorkspaceUiState(initialSpotlightPulse: Long) {
+    internal val memory = WorkspaceMemorySession(this)
     internal val stage = StageSessionState()
     internal val multitask = MultitaskState()
     internal var windowDockInsets by mutableStateOf(DockEdgeInsetsDp())
@@ -43,6 +44,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
 
     internal fun switchWorkspace(next: WorkspaceMode) {
         if (next == workMode) return
+        memory.changingMode()
         dismissAllPopovers()
         exposeMotion.clear()
         desktopDropGrid = null
@@ -173,7 +175,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
 
     fun appTopCropPreviewFor(pkg: String): Int? =
         if (appDisplayTarget?.first == pkg) appCropPreviewDp else null
-    var autoRestoredOnce by mutableStateOf(false)
+    // Replay ownership belongs to the Activity ticket, not to this composition.
     var contextMenuTarget by mutableStateOf<Triple<String, CompositorWindow?, Offset>?>(null)
     var windowHeaderMenu by mutableStateOf<WindowHeaderMenuRequest?>(null)
 

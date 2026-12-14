@@ -18,6 +18,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -96,12 +99,16 @@ internal fun OpalCompositorWorkspace(
             ui.stage.ghosts = emptyList()
         }
     }
-    LaunchedEffect(renderGrant, extSession.displayId, hostView) {
-        // A composed workspace is ready to host windows; this is not an app first-frame guarantee.
-        if (renderGrant != null) {
+    LaunchedEffect(renderGrant, extSession.displayId, hostView, status.connected) {
+        val attempt = ++ui.memory.ackAttempt
+        ui.memory.readyGrant = null
+        // A composed workspace is not permission to restore. Wait for the daemon's acknowledgement.
+        if (renderGrant != null && status.connected) {
             androidx.compose.runtime.withFrameNanos { }
             val displayId = hostView.display?.takeIf { it.isValid }?.displayId ?: -1
-            io.github.lengsukq.opaldesk.DesktopSessionCoordinator.reportRendererReady(renderGrant, displayId)
+            io.github.lengsukq.opaldesk.DesktopSessionCoordinator.reportRendererReady(renderGrant, displayId) {
+                if (attempt == ui.memory.ackAttempt) ui.memory.readyGrant = renderGrant
+            }
         }
     }
     LaunchedEffect(status.connected) {
@@ -132,7 +139,18 @@ internal fun OpalCompositorWorkspace(
         LiveWindowPreviewRegistry.prunePreviews(ids)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent {
+        ui.memory.onInput()
+        false
+    }.pointerInput(ui) {
+        // Observe before child gestures consume DOWN, never intercept the native input path.
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.pressed && !it.previousPressed }) ui.memory.onInput()
+            }
+        }
+    }) {
     val safeDensity = Density(
         io.github.lengsukq.opaldesk.prefs.DesktopScalePolicy.fitViewport(
             workspaceDensity.density, constraints.maxWidth, constraints.maxHeight),
@@ -491,7 +509,10 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
 
     // Automatically select & sync the matching profile slot for the active display / cast receiver
     var matchedLaunchTarget by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var syncingSlot by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     LaunchedEffect(status.connected, currentTarget.key, profileState.autoMatchTargetSlot) {
+        matchedLaunchTarget = null
+        syncingSlot = null
         if (status.connected && profileState.autoMatchTargetSlot) {
             val prevNative1To1 = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.workingConfig.externalNative1To1
             val (matched, changed) = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.autoSelectSlotForTarget(ctx, currentTarget)
@@ -504,16 +525,29 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
                     restoreNativeIfUnset = false,
                     reason = "workspace_auto_match",
                 )
+                // A superseded sync is deliberately dropped by BridgeClient (no callback).
+                // Never wait on that stale revision or let its ACK admit a new target.
+                val pending = matched.id to io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value.loadRevision
+                syncingSlot = pending
                 BridgeClient.syncProfileToDaemonAsync(matched) {
-                    Toast.makeText(ctx, ctx.getString(R.string.workspace_auto_slot_toast, matched.id + 1, matched.name), Toast.LENGTH_SHORT).show()
+                    if (syncingSlot === pending) {
+                        syncingSlot = null
+                        val current = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value
+                        if (pending == (current.activeSlotId to current.loadRevision))
+                            Toast.makeText(ctx, ctx.getString(R.string.workspace_auto_slot_toast, matched.id + 1, matched.name), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
         matchedLaunchTarget = if (status.connected) currentTarget.key to profileState.autoMatchTargetSlot else null
     }
 
-    val launchTargetReady = matchedLaunchTarget == (currentTarget.key to profileState.autoMatchTargetSlot)
-    StageSlotCoordinator(ui, profileState, status.connected, scene, ctx, launchRequest, launchTargetReady)
+    val launchTargetReady = matchedLaunchTarget == (currentTarget.key to profileState.autoMatchTargetSlot) &&
+        syncingSlot != (profileState.activeSlotId to profileState.loadRevision)
+    WorkspaceMemoryCoordinator(ui, profileState, scene, ctx, launchRequest,
+        target = currentTarget.key.takeIf { launchTargetReady && status.connected },
+        local = !isExternalMonitor && !remote.connected && !remote.moonlightActive,
+        canvasW = canvasW, canvasH = canvasH, density = density.density)
 
     // Sync physical canvas dimensions, effective DPI & dynamic top/bottom insets with daemon compositor
     val geometryGrant = LocalDesktopRenderGrant.current
@@ -533,18 +567,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
             )
         }
     }
-    LaunchedEffect(status.connected, geometryGrant, canvasW, canvasH, profileState.loadRevision,
-        ui.stage.slotRevision, ui.consumedLaunchRequest, ui.workMode, launchTargetReady, launchRequest) {
-        val activeSlot = profileState.activeSavedSlot
-        if (status.connected && geometryGrant != null && canvasW >= 360 && canvasH >= 360 && launchTargetReady &&
-            ui.stage.slotRevision == profileState.loadRevision &&
-            (launchRequest == null || ui.consumedLaunchRequest == launchRequest.sequence) &&
-            !ui.autoRestoredOnce && !ui.stageRequested && !profileState.stageRestoreRequested &&
-            activeSlot.autoRestoreLayout && scene.windows.isEmpty() && activeSlot.savedLayout.isNotEmpty()) {
-            ui.autoRestoredOnce = true
-            BridgeClient.restoreSavedLayoutAsync(activeSlot, canvasW, canvasH)
-        }
-    }
+    // WorkspaceMemoryCoordinator owns the only launch ticket for all three modes.
 
     DockShortcutDragHost(
         ui = ui,

@@ -148,6 +148,7 @@ object BridgeProtocol {
         const val HOST_LINK_PERMISSION = 116
         const val GET_WINDOW_LAYER_FPS = 119
         const val GET_DEVICE_HARDWARE = 120
+        const val WORKSPACE_REPLAY = 121
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61
@@ -156,6 +157,22 @@ object BridgeProtocol {
         const val PREPARE_UNINSTALL = 66
         const val AUTOMATION_TAP = 67
         const val SHUTDOWN = 99
+    }
+
+    object Replay {
+        const val SCENE = 1
+        const val CREATE = 2
+        const val FOCUS = 3
+        const val DISCARD = 4
+        const val CANCEL = 5
+        const val FIRST = 1
+        const val ALLOW_NON_EMPTY = 2
+        const val INDEPENDENT = 4
+        const val CHANGED = -2
+        const val EXISTS = -3
+        const val BUDGET = -4
+        const val INVALID = -5
+        const val CONFLICT = -6
     }
 
 

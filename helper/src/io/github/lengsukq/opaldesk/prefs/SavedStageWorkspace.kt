@@ -34,7 +34,7 @@ internal object StageWorkspaceCodec {
                     w.rightRatio > w.leftRatio && w.bottomRatio > w.topRatio
             }.filter { remaining > 0 && apps.add(it.pkg to it.userId) }.map {
                 remaining--
-                it.copy(presentation = io.github.lengsukq.opaldesk.protocol.BridgeProtocol.Presentation.FLOATING, minimized = false)
+                it.copy(presentation = io.github.lengsukq.opaldesk.protocol.BridgeProtocol.Presentation.FLOATING)
             }.toList()
             if (windows.isEmpty()) null else group.copy(name = group.name.trim().take(60).ifBlank { "Group ${group.id}" }, windows = windows)
         }

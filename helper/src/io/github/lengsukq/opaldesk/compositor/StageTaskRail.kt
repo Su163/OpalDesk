@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -40,8 +39,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.prefs.TaskLayoutPresetStore
-import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
+import io.github.lengsukq.opaldesk.prefs.WorkspaceSnapshot
+import kotlinx.coroutines.launch
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -52,6 +54,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     railTopInsetDp: Float, railBottomInsetDp: Float, railSideInsetDp: Float,
     railRightInsetDp: Float, autoHideRail: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val templateScope = rememberCoroutineScope()
     val language by AppPrefs.languagePrefFlow.collectAsState()
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
@@ -308,14 +311,17 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             StageGroupEditor(
                 group = editingGroup, appCount = members.size + editingGroup.deferred.size,
                 busy = busy, canMerge = !StageCatalogDropPolicy.conflicts(editingGroup, state.active, scene.windows.associate { it.windowId to it.appKey }),
-                canSave = members.isNotEmpty(), width = menuWidth, maxHeight = menuHeight,
+                canSave = editingGroup.hasMembers, width = menuWidth, maxHeight = menuHeight,
                 onRename = { name -> ui.stage.groups = state.rename(editingGroup.id, name); ui.stage.menuGroupId = null },
                 onMerge = { ui.stage.mergeRequest = editingGroup.id; ui.stage.menuGroupId = null },
                 onSave = {
-                    val saved = TaskLayoutPresetStore.saveCurrentScene(ctx, scene.copy(windows = members.map { win ->
-                        if (win.windowId in state.hiddenByStage) win.copy(state = BridgeProtocol.WinState.LIVE, stageParked = false) else win
-                    }), { pkg, userId -> ui.allApps.firstOrNull { it.pkg == pkg && it.userId == userId }?.label ?: pkg }, editingGroup.name)
-                    Toast.makeText(ctx, if (saved != null) label("已保存任务布局", "Layout saved") else label("没有可保存的窗口", "No windows to save"), Toast.LENGTH_SHORT).show()
+                    // Capture the logical group, including deferred apps, never the rail's parked thumbnail frame.
+                    val slot = ProfileConfigStore.stateFlow.value.activeSlotId
+                    val stage = captureStageSlot(ui, scene, ctx)
+                    val group = stage?.groups?.firstOrNull { it.id == editingGroup.id }
+                    val snapshot = if (stage != null && group != null) WorkspaceSnapshot(WorkspaceLaunchMode.STAGE,
+                        stage = stage.copy(groups = listOf(group), activeGroupId = group.id)) else null
+                    templateScope.launch { saveWorkspaceTemplate(ctx, slot, snapshot, editingGroup.name) }
                     ui.stage.menuGroupId = null
                 },
                 onDismiss = { ui.stage.menuGroupId = null },

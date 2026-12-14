@@ -19,6 +19,8 @@ public final class WindowSession {
     public long widgetActionUntilMs = 0L;
     public boolean widgetActionOnly = false;
     public boolean independentTask = false;
+    // Transient reservation only; never exported in a scene or stored in the window profile.
+    WorkspaceReplayController.Reservation replay;
     public int geometryInstanceSlot = 0;
     public String geometryMemoryKey() {
         String key = UserProfileAppPolicy.formatAppKey(pkg, userId);

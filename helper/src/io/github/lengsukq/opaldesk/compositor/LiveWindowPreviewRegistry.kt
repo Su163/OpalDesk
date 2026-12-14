@@ -23,7 +23,8 @@ object LiveWindowPreviewRegistry {
     const val RESIZE_BRIDGE_MAX_LONG_EDGE = 768
     private val liveViews = ConcurrentHashMap<Int, WeakReference<TextureView>>()
     private val liveContainers = ConcurrentHashMap<Int, WeakReference<WindowSurfaceContainerView>>()
-    private val renderedTextures = ConcurrentHashMap<Int, WeakReference<TextureView>>()
+    private class RenderedTexture(view: TextureView, val generation: Long) : WeakReference<TextureView>(view)
+    private val renderedTextures = ConcurrentHashMap<Int, RenderedTexture>()
     // Main-thread owned: never queue multiple GPU preview readbacks.
     private var previewCopyInFlight = false
     private val previewHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -61,13 +62,21 @@ object LiveWindowPreviewRegistry {
     }
 
     /** Updated only after a real buffer arrives, not merely when a Surface is attached. */
-    fun markRendered(windowId: Int, view: TextureView) {
+    fun markRendered(windowId: Int, view: TextureView) = markRendered(windowId, view, 0L)
+
+    internal fun markRendered(windowId: Int, view: TextureView, generation: Long) {
         if (liveViews[windowId]?.get() === view) {
             val first = io.github.lengsukq.opaldesk.automation.McpTraceHooks.enabled() &&
                 renderedTextures[windowId]?.get() !== view
-            renderedTextures[windowId] = WeakReference(view)
+            renderedTextures[windowId] = RenderedTexture(view, generation)
             if (first) io.github.lengsukq.opaldesk.automation.McpTraceHooks.surface(windowId, "first_frame")
         }
+    }
+
+    /** Use only for replay confirmation. A restarted daemon may reuse the previous renderer's window IDs. */
+    internal fun renderedGeneration(windowId: Int): Long {
+        val stamp = renderedTextures[windowId] ?: return 0L
+        return if (hasRenderedSurface(windowId) && renderedTextures[windowId] === stamp) stamp.generation else 0L
     }
 
     fun hasRenderedSurface(windowId: Int): Boolean {

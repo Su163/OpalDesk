@@ -26,7 +26,8 @@ internal object ProfileConfigCodec {
                 rightRatio = (frame.right / cw).coerceIn(0.1f, 1.5f),
                 bottomRatio = (frame.bottom / ch).coerceIn(0.1f, 1.2f),
                 presentation = if (w.isFullscreen) BridgeProtocol.Presentation.FLOATING else w.presentation,
-                minimized = w.isMinimized,
+                minimized = w.isMinimized && !w.stageParked,
+                hibernated = w.isHibernated,
                 zOrder = w.zOrder,
                 userId = w.userId,
                 geometryInstanceSlot = w.geometryInstanceSlot,
@@ -47,6 +48,7 @@ internal object ProfileConfigCodec {
             sb.append(",\"b\":").append((w.bottomRatio * 10000f).roundToInt())
             sb.append(",\"p\":").append(MiniJson.quote(w.presentation))
             sb.append(",\"min\":").append(w.minimized)
+            if (w.hibernated) sb.append(",\"hibernated\":true")
             sb.append(",\"z\":").append(w.zOrder)
             if (w.userId > 0) {
                 sb.append(",\"userId\":").append(w.userId)
@@ -63,6 +65,14 @@ internal object ProfileConfigCodec {
         val layoutList = ArrayList<SavedLayoutWindow>(layoutArr.size)
         for (j in layoutArr.indices) {
             val wo = layoutArr[j] as? Map<*, *> ?: continue
+            // Missing fields are valid v1 defaults. A malformed identity must never become user 0.
+            fun validId(field: String, max: Int): Boolean {
+                if (!wo.containsKey(field)) return true
+                val raw = wo[field] as? Number ?: return false
+                return raw.toInt() in 0..max && raw.toDouble() == raw.toInt().toDouble()
+            }
+            if (!validId("userId", Int.MAX_VALUE) || !validId("instanceSlot", 9999) ||
+                listOf("min", "hibernated", "independent").any { wo.containsKey(it) && wo[it] !is Boolean }) continue
             val pkg = wo.str("pkg", "").trim()
             if (pkg.isEmpty()) continue
             layoutList.add(
@@ -76,6 +86,7 @@ internal object ProfileConfigCodec {
                     presentation = wo.str("p", BridgeProtocol.Presentation.FLOATING),
                     minimized = wo.bool("min", false),
                     zOrder = wo.int("z", j),
+                    hibernated = wo.bool("hibernated", false),
                     userId = wo.int("userId", 0).coerceAtLeast(0),
                     geometryInstanceSlot = wo.int("instanceSlot", 0).coerceIn(0, 9999),
                     independentTask = wo.bool("independent", false),

@@ -90,13 +90,17 @@ internal data class MultitaskFitAttempt(
         w.taskVerified, w.multitaskFrame, w.frame, w.contentWidth, w.contentHeight)
 }
 
-internal data class MultitaskOriginal(val fit: MultitaskFit, val frame: WindowRect, val presentation: String)
+internal data class MultitaskOriginal(val fit: MultitaskFit, val frame: WindowRect, val presentation: String,
+    val hasDesktopFrame: Boolean = true)
 
 @Stable
 internal class MultitaskState {
     var order by mutableStateOf(emptyList<Int>())
     var page by mutableIntStateOf(0)
     var preset by mutableStateOf<MultitaskPreset?>(null)
+    var requestedPreset by mutableStateOf(MultitaskPreset.AUTO)
+    var currentLayout by mutableStateOf<MultitaskLayout?>(null)
+    var restoredMain by mutableStateOf<Int?>(null)
     var drag by mutableStateOf<MultitaskDrag?>(null)
     var originals by mutableStateOf<Map<Int, MultitaskOriginal>>(emptyMap())
     var busy by mutableStateOf(false)
@@ -109,9 +113,13 @@ internal class MultitaskState {
     /** A transient working area must never become a saved DeX window, including an explicit slot save. */
     fun desktopScene(scene: CompositorScene): CompositorScene {
         if (originals.isEmpty()) return scene
-        return scene.copy(windows = scene.windows.map { window ->
+        return scene.copy(windows = scene.windows.mapNotNull { window ->
             val saved = originals[window.windowId]?.takeIf { it.fit.matches(window) }
-            if (saved == null) window else window.copy(frame = saved.frame, presentation = saved.presentation)
+            when {
+                saved == null -> window
+                !saved.hasDesktopFrame -> null // only the daemon knows pre-replay bounds
+                else -> window.copy(frame = saved.frame, presentation = saved.presentation)
+            }
         })
     }
 }
@@ -137,16 +145,19 @@ internal fun rememberMultitaskLayout(
     val twin = ready && MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp,
         state.order, state.page, preset)?.preset?.isTwin == true
     val requested = state.pendingMainTarget
-    val focus = state.launchHoldPrimary ?: scene.focusedWindow?.windowId
-    val order = if (ready) remember(scene.windows, state.order, state.launchHoldPrimary, twin, state.lastMainFocus, requested) {
-        if (twin) MultitaskLayoutPolicy.reconcileTwin(state.order, scene, state.lastMainFocus, state.launchHoldPrimary, requested)
-        else MultitaskLayoutPolicy.reconcile(state.order, scene, state.launchHoldPrimary)
+    val held = state.launchHoldPrimary ?: state.restoredMain
+    val focus = held ?: scene.focusedWindow?.windowId
+    val order = if (ready) remember(scene.windows, state.order, held, twin, state.lastMainFocus, requested) {
+        if (twin) MultitaskLayoutPolicy.reconcileTwin(state.order, scene, state.lastMainFocus, held, requested)
+        else MultitaskLayoutPolicy.reconcile(state.order, scene, held)
     } else emptyList()
     val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus) {
         MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus)
     } else null
     SideEffect {
-        if (layout != null) {
+        state.requestedPreset = preset
+        state.currentLayout = layout
+        if (layout != null && !ui.memory.busy) {
             state.order = layout.order
             state.page = layout.page
             state.lastMainFocus = layout.primary
@@ -209,8 +220,9 @@ private fun MultitaskFrameEffect(
         else MultitaskFitAttempt(fit, w)
     }
     val dragging = state.drag != null || state.launchInProgress
-    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, attempts, dragging) {
-        if (state.busy) return@LaunchedEffect
+    val held = ui.memory.holdFrames(ui, scene, WorkspaceMode.MULTITASK)
+    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, attempts, dragging, held) {
+        if (state.busy || held) return@LaunchedEffect
         if (!connected || grant == null || !DesktopSessionCoordinator.isCurrent(grant)) {
             state.originals = emptyMap()
             state.order = emptyList()

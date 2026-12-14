@@ -12,7 +12,8 @@ internal enum class SettingId(
 ) {
     PROFILE_SLOTS(DexSettingsCategory.APPEARANCE, "桌面配置插槽 (1–5)", "Profile Slots (1–5)"),
     STARTUP_MODE(DexSettingsCategory.APPEARANCE, "默认启动模式", "Default startup mode", "槽位 插槽 启动 桌面 台前调度 多任务 launch slot stage multitask"),
-    AUTO_RESTORE(DexSettingsCategory.APPEARANCE, "自动恢复桌面布局", "Auto-restore Desktop Layout"),
+    AUTO_RESTORE(DexSettingsCategory.APPEARANCE, "工作区记忆", "Workspace memory",
+        "自动恢复桌面布局 保存布局 继续上次 工作区模板 Auto-restore Desktop Layout resume templates"),
     AUTO_MATCH(DexSettingsCategory.APPEARANCE, "按显示设备自动匹配插槽", "Auto-match slot by display"),
     WIDGETS(DexSettingsCategory.APPEARANCE, "桌面小组件", "Desktop Widgets"),
     WIDGET_STORE(DexSettingsCategory.APPEARANCE, "组件商店", "Widget Store"),

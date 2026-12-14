@@ -147,6 +147,12 @@ public final class DesktopOwnership {
         return true;
     }
 
+    /** The Binder dispatcher has already checked the owner as well as the generation. */
+    public synchronized boolean replayReady(long token) {
+        return token > 0 && token == helperGeneration && helper != null && rendererReady
+                && !draining && !processCleanup && (!remoteRenderer || rendererDisplayId == expectedRemoteDisplay);
+    }
+
     /** A local fallback on Display 0, an in-flight launch or a draining renderer is not an extended desktop. */
     public synchronized int activePhysicalRendererDisplayId() {
         return helper != null && !remoteRenderer && !draining && !processCleanup && rendererReady && physicalRendererReady

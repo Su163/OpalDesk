@@ -234,6 +234,9 @@ public final class VirtualDisplayPool {
             }
         }
 
+        // Background replay never borrows budget from an existing window, even on OEM quota failure.
+        if (target.replay != null && (getMemoryPressureLevel() >= 2 ||
+                activeLeases.size() >= Math.min(getEffectiveMaxDisplays(), getSoftBudget()))) return null;
         reclaimSoftLocked(target.windowId, allSessions, evictionListener, true);
         long nowNanos = System.nanoTime();
         boolean probe = !isProtectedActivity() && getMemoryPressureLevel() == 0
@@ -259,7 +262,7 @@ public final class VirtualDisplayPool {
             dynamicRuntimeCeiling = Math.min(configuredMaxDisplays, activeLeases.size() + 1);
             quotaRecoveryCount++;
         }
-        if (created == null && activeLeases.size() >= 2) {
+        if (created == null && target.replay == null && activeLeases.size() >= 2) {
             dynamicRuntimeCeiling = activeLeases.size();
             lastQuotaProbeNanos = System.nanoTime();
             System.err.println("OPALDESK_VD_QUOTA_ADAPT wid=" + target.windowId

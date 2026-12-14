@@ -200,6 +200,35 @@ public final class TaskApiAdapter {
         return invokeTaskQuery("getRecentTasks", DEFAULT_MAX_TASKS, Math.max(0, userId));
     }
 
+    /** Replay needs positive evidence of absence. A null/truncated task query is not that evidence. */
+    boolean replayConflictFree(String pkg, int userId, java.util.Map<Integer, Integer> ownedTasks) {
+        final int limit = 256;
+        List<?> running = invokeTaskQuery("getTasks", limit, userId);
+        List<?> recent = invokeTaskQuery("getRecentTasks", limit, userId);
+        if (running == null || running.isEmpty() || recent == null || running.size() >= limit || recent.size() >= limit) {
+            return false;
+        }
+        Set<Integer> verified = new HashSet<>();
+        for (List<?> tasks : java.util.Arrays.<List<?>>asList(running, recent)) {
+            for (Object task : tasks) {
+                if (task == null) return false;
+                String name = extractTaskPkg(task);
+                if (name == null || name.isEmpty()) return false;
+                if (!pkg.equals(name) && !pkg.equals(readComponentPkg(task, "topActivity"))
+                        && !pkg.equals(readComponentPkg(task, "baseActivity"))) continue;
+                int observedUser = readIntField(task, "userId", -1);
+                if (observedUser < 0) return false;
+                if (observedUser != userId) continue;
+                int taskId = extractTaskId(task);
+                int displayId = readIntField(task, "displayId", -1);
+                if (taskId <= 0 || displayId <= 0 || !pkg.equals(name) ||
+                        !Integer.valueOf(displayId).equals(ownedTasks.get(taskId))) return false;
+                if (tasks == running) verified.add(taskId);
+            }
+        }
+        return verified.equals(ownedTasks.keySet());
+    }
+
     public Set<Integer> collectAliveTaskIds() {
         Set<Integer> alive = new HashSet<>();
         List<?> running = getTasks();
@@ -411,12 +440,17 @@ public final class TaskApiAdapter {
     }
 
     public int findExactVisibleTaskOnDisplay(int displayId, String pkg, int userId, int ownedTaskId) {
+        return findExactVisibleTaskOnDisplay(displayId, pkg, userId, ownedTaskId, false);
+    }
+
+    int findExactVisibleTaskOnDisplay(int displayId, String pkg, int userId, int ownedTaskId, boolean strictUser) {
         if (displayId <= 0 || pkg == null) return -1;
         List<?> running = getTasks();
         if (running == null) return -1;
         for (Object t : running) {
-            if (t == null || readIntField(t, "displayId", -1) != displayId || !isTaskVisibleAndActive(t)
-                    || !pkg.equals(extractTaskPkg(t)) || extractTaskUserId(t) != userId) continue;
+            if (t == null || readIntField(t, "displayId", -1) != displayId || !isTaskVisibleAndActive(t, strictUser)
+                    || !pkg.equals(extractTaskPkg(t))
+                    || (strictUser ? readIntField(t, "userId", -1) : extractTaskUserId(t)) != userId) continue;
             int id = extractTaskId(t);
             if (id > 0 && (ownedTaskId <= 0 || id == ownedTaskId)) return id;
         }
@@ -550,9 +584,14 @@ public final class TaskApiAdapter {
     }
 
     private static boolean isTaskVisibleAndActive(Object taskInfo) {
-        if (!readBooleanField(taskInfo, "isVisible", true)) return false;
-        if (!readBooleanField(taskInfo, "isRunning", true)) return false;
-        if (readIntField(taskInfo, "numActivities", 1) <= 0) return false;
+        return isTaskVisibleAndActive(taskInfo, false);
+    }
+
+    // Legacy reconciliation tolerates absent OEM fields. Replay cannot infer a successful launch from them.
+    static boolean isTaskVisibleAndActive(Object taskInfo, boolean strict) {
+        if (!readBooleanField(taskInfo, "isVisible", !strict)) return false;
+        if (!readBooleanField(taskInfo, "isRunning", !strict)) return false;
+        if (readIntField(taskInfo, "numActivities", strict ? 0 : 1) <= 0) return false;
         return readObjField(taskInfo, "topActivity") != null;
     }
 

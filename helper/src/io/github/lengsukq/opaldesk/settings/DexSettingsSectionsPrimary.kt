@@ -130,12 +130,20 @@ internal fun DexAppearanceSettingsSection(
                 filled = profileState.hasUnsavedChanges,
                 enabled = !uiState.stage.busy,
                 onClick = {
+                    val mode = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.valueOf(uiState.workMode.name)
+                    val settled = uiState.memory.settled() &&
+                        io.github.lengsukq.opaldesk.compositor.WorkspaceSnapshotPolicy.stable(scene, mode)
+                    val desktop = scene.takeIf {
+                        settled && !uiState.stageRequested && !uiState.multitaskRequested && it.windows.isNotEmpty()
+                    }
+                    val stage = if (settled) io.github.lengsukq.opaldesk.compositor.captureStageSlot(uiState, scene, ctx) else null
                     ProfileConfigStore.saveWorkingToSlot(
                         ctx = ctx,
                         targetSlotId = profileState.activeSlotId,
-                        scene = uiState.multitask.desktopScene(scene),
-                        saveCurrentLayout = true,
-                        stageSnapshot = io.github.lengsukq.opaldesk.compositor.captureStageSlot(uiState, scene, ctx),
+                        scene = desktop,
+                        saveCurrentLayout = desktop != null || stage != null,
+                        stageSnapshot = stage,
+                        workspaceMode = mode,
                     )
                     Toast.makeText(
                         ctx,
@@ -158,24 +166,11 @@ internal fun DexAppearanceSettingsSection(
         OpalText(if (isZh) "保存到当前插槽，下次启动时生效；快捷入口可临时选择其他模式。"
             else "Saved to this slot for the next launch. A quick entry can override it once.",
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
-        val savedStage = activeSlot.stageWorkspace
-        if (savedStage?.enabled == true) {
-            OpalText(if (isZh) "工作台 · 已保存 \${savedStage.groups.size} 个任务组 / \${savedStage.windowCount} 个应用"
-                else "Stage · \${savedStage.groups.size} saved groups / \${savedStage.windowCount} apps",
-                color = OpalPalette.TextSecondary, fontSize = 12.sp)
-        }
-        OpalSwitchRow(
+        io.github.lengsukq.opaldesk.ui.WorkspaceMemoryButton(
+            slot = activeSlot,
+            initialMode = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.valueOf(uiState.workMode.name),
             modifier = Modifier.settingSearchHighlight(SettingId.AUTO_RESTORE),
-            title = stringResource(R.string.slot_auto_restore_title),
-            subtitle = stringResource(R.string.slot_auto_restore_sub),
-            checked = profileState.workingConfig.autoRestoreLayout,
-            onCheckedChange = { ProfileConfigStore.setWorkingAutoRestoreLayout(it) },
         )
-        if (!savedStage?.groups.isNullOrEmpty()) {
-            OpalButton(label = if (isZh) "恢复已保存的工作台" else "Restore saved Stage",
-                compact = true, enabled = !uiState.stage.busy, filled = false,
-                onClick = { ProfileConfigStore.requestStageRestore(activeSlot.id) })
-        }
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.AUTO_MATCH),
             title = SettingId.AUTO_MATCH.title(isZh),

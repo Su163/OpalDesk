@@ -1,84 +1,62 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import io.github.lengsukq.opaldesk.BridgeClient
-import io.github.lengsukq.opaldesk.performWindowActionSync
-import io.github.lengsukq.opaldesk.prefs.SavedLayoutWindow
-import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
+import io.github.lengsukq.opaldesk.WorkspaceReplay
 import io.github.lengsukq.opaldesk.protocol.WindowRect
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 
-/** Restore one group only. Failed members remain deferred, without a tight automatic retry loop. */
-internal suspend fun restoreStageGroup(ui: WorkspaceUiState, groups: StageTaskGroups, area: WindowRect,
-    applyFrame: (Int, WindowRect) -> Boolean, onPartial: () -> Unit) {
+/** A tap on a dormant group is a new explicit request. Never revive a minimized or hibernated member. */
+internal suspend fun restoreStageGroup(ui: WorkspaceUiState, groups: StageTaskGroups, area: WindowRect, onPartial: () -> Unit) {
+    val session = ui.memory
+    val owner = session.binding ?: return
     val group = groups.active
-    val revision = ui.stage.slotRevision
-    val oldFrames = ui.stage.savedLayouts[group.id]?.let { saved ->
-        saved.frames.mapValues { StageWorkspaceLayout.remap(it.value, saved.area, area) }
-    }.orEmpty()
-    val opened = linkedMapOf<Int, WindowRect>()
-    val succeeded = mutableSetOf<SavedLayoutWindow>()
-    val taken = groups.groups.flatMap { it.windows }.toMutableSet()
-    for (entry in group.deferred.sortedBy { it.zOrder }) {
-        if (!StageLaunchController.isCurrent(revision) || ui.stage.groups?.activeId != group.id) break
-        val rect = StageSlotPolicy.frame(entry, area)
-        val key = StageSlotPolicy.key(entry)
-        val prior = withContext(Dispatchers.IO) { BridgeClient.refreshSceneSnapshot() }
-        val priorIds = prior.windows.map { it.windowId }.toSet()
-        val existing = prior.windows.firstOrNull { it.appKey == key && it.geometryInstanceSlot == entry.geometryInstanceSlot && it.windowId !in taken }
-            ?: prior.windows.firstOrNull { !entry.independentTask && entry.geometryInstanceSlot == 0 && it.appKey == key && it.windowId !in taken }
-        val requestedSlot = entry.geometryInstanceSlot.takeUnless { slot ->
-            !entry.independentTask && slot == 0 && prior.windows.any { it.appKey == key && it.geometryInstanceSlot == slot && it.windowId in taken }
-        }
-        var id = -1
-        var success = false
-        try {
-            id = withContext(Dispatchers.IO) {
-                val allocated = existing?.windowId ?: BridgeClient.openWindow(entry.pkg, entry.activityClass,
-                    rect.left, rect.top, rect.right, rect.bottom, entry.userId,
-                    independent = entry.independentTask || entry.geometryInstanceSlot > 0 || prior.windows.any { it.appKey == key },
-                    geometryInstanceSlot = requestedSlot)
-                BridgeClient.refreshSceneSnapshot()
-                allocated
-            }
-            if (id <= 0 || id in taken || (existing == null && id in priorIds)) continue
-            val applied = withContext(Dispatchers.IO) {
-                val ok = applyFrame(id, rect)
-                if (existing?.isMinimized == true) BridgeClient.performWindowActionSync(id, BridgeProtocol.WinAction.FOCUS)
-                BridgeClient.refreshSceneSnapshot()
-                ok
-            }
-            if (!applied || !StageLaunchController.awaitConfirmed(id, key, revision)) continue
-            val latest = ui.stage.groups ?: break
-            if (latest.activeId != group.id || !StageLaunchController.isCurrent(revision)) break
-            taken.add(id)
-            opened[id] = rect
-            succeeded.add(entry)
-            success = true
+    val epoch = session.epoch
+    val job = currentCoroutineContext().job
+    val key = session.key()
+    fun current() = job.isActive && session.epoch == epoch && session.current(owner) && !session.busy &&
+        ui.stageRequested && ui.stage.workArea == area && ui.stage.groups?.activeId == group.id
+    if (!current()) return
+    val lease = WorkspaceReplay.begin(owner.grant, owner.width, owner.height, allowNonEmpty = true)
+    if (lease == null || !current()) {
+        lease?.let(WorkspaceReplay::cancel)
+        if (current()) { ui.stage.failedRestoreGroup = group.id; onPartial() }
+        return
+    }
+    session.activeLease = lease
+    var complete = false
+    try {
+        val entries = group.deferred.sortedBy { it.zOrder }.filter(WorkspaceSnapshotPolicy::launchable)
+        val missing = entries.filter { e -> lease.initial.windows.none { WorkspaceReplay.sameSlot(it, e) } }
+        val old = ui.stage.savedLayouts[group.id]
+        val frames = old?.frames?.mapValues { StageWorkspaceLayout.remap(it.value, old.area, area) }.orEmpty().toMutableMap()
+        var focusId = old?.focusId
+        val accepted = session.replayMissing(lease, missing, { StageSlotPolicy.frame(it, area) }, ::current) { entry, id, frame ->
+            val latest = ui.stage.groups ?: return@replayMissing
+            val active = latest.active
+            frames[id] = frame
+            if (StageSlotPolicy.key(entry) == group.deferredFocusKey) focusId = id
             ui.stage.managedWindows.add(id)
             ui.stage.groups = latest.copy(groups = latest.groups.map {
-                if (it.id == group.id) it.copy(windows = it.windows + id, deferred = it.deferred - entry) else it
+                if (it.id == active.id) it.copy(windows = it.windows + id, deferred = it.deferred - entry) else it
             })
-        } finally {
-            if (!success && existing == null) StageLaunchController.rollback(id, priorIds, key, revision)
+            ui.stage.savedLayouts[group.id] = StageSavedLayout(area, frames.toMap(), focusId, true)
         }
-    }
-    if (!StageLaunchController.isCurrent(revision) || ui.stage.groups?.activeId != group.id) return
-    val latest = ui.stage.groups ?: return
-    val current = BridgeClient.sceneFlow.value
-    val ids = latest.active.windows intersect current.windows.map { it.windowId }.toSet()
-    val frames = (oldFrames + opened).filterKeys { it in ids }
-    val focus = current.windows.firstOrNull { it.windowId in ids && it.appKey == group.deferredFocusKey }?.windowId
-    if (focus != null) withContext(Dispatchers.IO) {
-        BridgeClient.performWindowActionSync(focus, BridgeProtocol.WinAction.FOCUS)
-        BridgeClient.refreshSceneSnapshot()
-    }
-    ui.stage.savedLayouts[group.id] = StageSavedLayout(area, frames, focus, true)
-    val actual = BridgeClient.sceneFlow.value.windows.filter { it.windowId in ids }.associate { it.windowId to it.frame }
-    if (actual == frames) ui.stage.layoutStamps[group.id] = StageLayoutStamp(area, ids)
-    else ui.stage.layoutStamps.remove(group.id)
-    if (succeeded.size < group.deferred.size) {
-        ui.stage.failedRestoreGroup = group.id
-        onPartial()
+        if (!current()) return
+        val scene = owner.fresh() ?: return
+        if (!current()) return
+        val visible = scene.visibleWindows.filter { it.windowId in frames }.map { it.windowId }.toSet()
+        if (visible.isNotEmpty()) ui.stage.layoutStamps[group.id] = StageLayoutStamp(area, visible)
+        if (lease.initial.windows.isEmpty() && focusId != null) WorkspaceReplay.focus(lease, requireNotNull(focusId))
+        complete = accepted && missing.size == entries.size
+    } finally {
+        WorkspaceReplay.cancel(lease)
+        if (session.activeLease === lease) session.activeLease = null
+        if (!complete) {
+            session.guard(key, true)
+            if (current()) {
+                ui.stage.failedRestoreGroup = group.id
+                onPartial()
+            }
+        }
     }
 }

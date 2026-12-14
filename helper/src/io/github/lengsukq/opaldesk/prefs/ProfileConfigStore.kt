@@ -44,6 +44,7 @@ data class SavedLayoutWindow(
     val userId: Int = 0,
     val geometryInstanceSlot: Int = 0,
     val independentTask: Boolean = false,
+    val hibernated: Boolean = false,
 ) {
     val geometryMemoryKey: String get() = io.github.lengsukq.opaldesk.protocol.AppProfileKey.format(pkg, userId) +
         (if (geometryInstanceSlot > 0) "#w$geometryInstanceSlot" else "")
@@ -683,6 +684,7 @@ object ProfileConfigStore {
         customSlotName: String? = null,
         bindTargetKey: String? = null,
         stageSnapshot: SavedStageWorkspace? = null,
+        workspaceMode: WorkspaceLaunchMode? = null,
     ): WorkspaceProfileConfig {
         hydrate(ctx)
         val clamped = targetSlotId.coerceIn(0, SLOT_COUNT - 1)
@@ -693,12 +695,18 @@ object ProfileConfigStore {
             val resolvedName = customSlotName?.trim()?.take(24)?.takeIf { it.isNotEmpty() } ?: existingTarget.name
 
             val stage = stageSnapshot ?: cur.workingConfig.stageWorkspace
-            val nextStage = StageWorkspaceCodec.forSave(stage, existingTarget.stageWorkspace, saveCurrentLayout)
+            // A named mode owns its own snapshot only. Legacy callers retain their v4 behavior.
+            val nextStage = when (workspaceMode) {
+                WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.MULTITASK -> existingTarget.stageWorkspace
+                else -> StageWorkspaceCodec.forSave(stage, existingTarget.stageWorkspace, saveCurrentLayout)
+            }
             val mergedBounds = LinkedHashMap(cur.workingConfig.appWindowBounds)
-            val nextLayout: List<SavedLayoutWindow> = if (stage?.enabled == true) {
-                // Stage frames must not overwrite ordinary saved bounds.
+            val saveDesktop = workspaceMode?.let { it == WorkspaceLaunchMode.DESKTOP } ?: (stage?.enabled != true)
+            val nextLayout: List<SavedLayoutWindow> = if (!saveDesktop) {
+                // Neither Stage nor Multitask working frames are ordinary DeX geometry.
                 existingTarget.savedLayout
-            } else if (saveCurrentLayout && scene != null && scene.windows.isNotEmpty()) {
+            } else if (saveCurrentLayout && scene != null && scene.windows.isNotEmpty() &&
+                scene.windows.none { it.stageFrame || it.stageParked || it.multitaskFrame == true }) {
                 ProfileConfigCodec.captureSceneLayoutWindows(scene).onEach { entry ->
                     mergedBounds[entry.geometryMemoryKey] = SavedAppWindowBounds(
                         leftRatio = entry.leftRatio,
@@ -708,7 +716,7 @@ object ProfileConfigStore {
                         presentation = entry.presentation,
                     )
                 }
-            } else if (!saveCurrentLayout) {
+            } else if (!saveCurrentLayout || workspaceMode != null) {
                 existingTarget.savedLayout
             } else {
                 cur.workingConfig.savedLayout

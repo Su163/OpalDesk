@@ -3,7 +3,6 @@ package io.github.lengsukq.opaldesk.compositor
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -66,14 +65,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
-import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
+import io.github.lengsukq.opaldesk.prefs.WorkspaceMemoryActions
+import io.github.lengsukq.opaldesk.prefs.WorkspaceMemoryStore
+import io.github.lengsukq.opaldesk.ui.WorkspaceTemplateConfirm
+import io.github.lengsukq.opaldesk.ui.saveWorkspaceTemplate
+import kotlinx.coroutines.launch
 import io.github.lengsukq.opaldesk.prefs.SavedTaskLayoutPreset
 import io.github.lengsukq.opaldesk.prefs.TaskLayoutPresetCodec
-import io.github.lengsukq.opaldesk.prefs.TaskLayoutPresetStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowTilingLayout
-import io.github.lengsukq.opaldesk.restoreLayoutWindowsAsync
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.OpalButton
 import io.github.lengsukq.opaldesk.ui.OpalGlyphButton
@@ -104,24 +108,24 @@ internal fun WorkspaceExposeHost(
 ) {
     val ctx = LocalContext.current
     val scene by BridgeClient.sceneFlow.collectAsState()
-    val taskPresets by TaskLayoutPresetStore.presetsFlow.collectAsState()
+    val scope = rememberCoroutineScope()
+    val memory by WorkspaceMemoryStore.stateFlow.collectAsState()
+    val mode = WorkspaceLaunchMode.valueOf(ui.workMode.name)
+    val taskPresets = remember(memory.templates, mode) { memory.templates.filter { it.snapshot.mode == mode } }
     var showMoreTiling by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) { TaskLayoutPresetStore.hydrate(ctx) }
-
-    val resolveAppLabel: (String, Int) -> String = remember(scene.windows, ui.allApps) {
-        { pkg, userId ->
-            ui.allApps.firstOrNull { it.pkg == pkg && it.userId == userId }?.label
-                ?: scene.windows.firstOrNull { it.pkg == pkg && it.userId == userId }
-                    ?.title?.trim()?.takeIf { it.isNotEmpty() && it != pkg }
-                ?: pkg.substringAfterLast('.').ifEmpty { pkg }
-        }
-    }
+    var confirm by remember(mode, ui.showExposeOverview) { mutableStateOf<Pair<SavedTaskLayoutPreset, Boolean>?>(null) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { WorkspaceMemoryStore.hydrate(ctx) } }
     val suggestedTaskName = remember(scene.windows, ui.allApps) {
+        // Only launcher metadata is a safe suggestion. A window title can contain private document names.
         TaskLayoutPresetCodec.buildDefaultPresetName(
-            windows = ProfileConfigCodec.captureSceneLayoutWindows(scene),
-            resolveAppLabel = resolveAppLabel,
-        )
+            windows = io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.captureSceneLayoutWindows(scene),
+        ) { pkg, userId -> ui.allApps.firstOrNull { it.pkg == pkg && it.userId == userId }?.label.orEmpty() }
+    }
+    confirm?.let { (item, delete) ->
+        WorkspaceTemplateConfirm(item, delete, onDismiss = { confirm = null }) {
+            confirm = null
+            if (!delete) ui.closeExposeOverview()
+        }
     }
 
     ExposeWindowSwitcherOverlay(
@@ -141,36 +145,17 @@ internal fun WorkspaceExposeHost(
         onToggleTools = { ui.showExposeTools = !ui.showExposeTools },
         onToggleMoreTiling = { showMoreTiling = !showMoreTiling },
         onSaveTaskLayout = { customName ->
-            val saved = TaskLayoutPresetStore.saveCurrentScene(ctx, scene, resolveAppLabel, customName)
-            if (saved != null) {
-                Toast.makeText(
-                    ctx,
-                    ctx.getString(R.string.workspace_task_layout_saved_toast, saved.name, saved.windows.size),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+            val current = WorkspaceMemoryActions.live.value
+            val slot = ProfileConfigStore.stateFlow.value.activeSlotId
+            val owner = ui.memory.binding
+            val snapshot = current?.takeIf {
+                owner != null && ui.memory.current(owner) && ui.memory.settled() && it.generation == owner.grant.generation &&
+                    it.slotId == slot && owner.slot == slot && it.snapshot.mode == mode
+            }?.snapshot
+            scope.launch { saveWorkspaceTemplate(ctx, slot, snapshot, customName.ifBlank { suggestedTaskName }) }
         },
-        onRestoreTaskLayout = { preset ->
-            ui.closeExposeOverview()
-            Toast.makeText(
-                ctx,
-                ctx.getString(R.string.workspace_task_layout_restoring_toast, preset.name, preset.windows.size),
-                Toast.LENGTH_SHORT,
-            ).show()
-            BridgeClient.restoreLayoutWindowsAsync(
-                windows = preset.windows,
-                canvasW = canvasW,
-                canvasH = canvasH,
-            )
-        },
-        onDeleteTaskLayout = { preset ->
-            TaskLayoutPresetStore.deletePreset(ctx, preset.id)
-            Toast.makeText(
-                ctx,
-                ctx.getString(R.string.workspace_task_layout_deleted_toast, preset.name),
-                Toast.LENGTH_SHORT,
-            ).show()
-        },
+        onRestoreTaskLayout = { confirm = it to false },
+        onDeleteTaskLayout = { confirm = it to true },
         onSelectWindow = { win ->
             ui.closeExposeOverview()
             WorkspaceWindowActions.focus(ui, win)

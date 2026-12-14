@@ -75,7 +75,11 @@ public final class CompositorEngine {
             return LAUNCH_REJECTED;
         }
         default boolean supportsIndependentLaunch(String pkg, String cls, int userId) { return false; }
+        /** Strict launcher-only path; failure must never fall through to launchOrMoveFullscreenApp. */
+        default boolean launchReplayApp(String pkg, String cls, int userId, int displayId, boolean independent,
+                Map<Integer, Integer> ownedTasks, java.util.function.BooleanSupplier current) { return false; }
         default int findOwnedVisibleTask(int displayId, String pkg, int userId, int ownedTaskId) { return -1; }
+        default int findReplayVisibleTask(int displayId, String pkg, int userId, int ownedTaskId) { return -1; }
         default boolean taskIdentityMatches(int taskId, String pkg, int userId) { return false; }
         default int relaunchFreshFullscreenApp(String pkg, String cls, int displayId) {
             return launchOrMoveFullscreenApp(pkg, cls, displayId, -1);
@@ -146,6 +150,7 @@ public final class CompositorEngine {
     final Map<Integer, Object> attachedSurfaces = new LinkedHashMap<>();
     final AtomicInteger nextWindowId = new AtomicInteger(1);
     final AtomicLong stateSeq = new AtomicLong(1L);
+    public final WorkspaceReplayController workspaceReplay = new WorkspaceReplayController(this);
     private volatile IntConsumer backReconcileScheduler;
     private volatile java.util.function.BooleanSupplier comboKeyboardOuterSupplier;
 

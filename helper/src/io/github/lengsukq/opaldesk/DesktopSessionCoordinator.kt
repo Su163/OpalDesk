@@ -73,7 +73,7 @@ internal object DesktopSessionCoordinator {
     @Synchronized fun mustWaitForRemoteHandoff(displayId: Int): Boolean =
         displayId > 0 && grant?.remoteDisplayId?.let { it > 0 && it != displayId } == true
 
-    fun reportRendererReady(value: DesktopRenderGrant, actualDisplayId: Int) {
+    fun reportRendererReady(value: DesktopRenderGrant, actualDisplayId: Int, onAccepted: () -> Unit = {}) {
         BridgeClient.ioExec.execute {
             if (!isCurrent(value)) return@execute
             val accepted = BridgeClient.transact(value.daemon, BridgeProtocol.Tx.DESKTOP_RENDERER_READY, false, { p ->
@@ -85,6 +85,7 @@ internal object DesktopSessionCoordinator {
             if (accepted == true) BridgeClient.mainHandler.post {
                 val owner = synchronized(this) { renderer.takeIf { isCurrent(value) } }
                 (owner as? ExternalDesktopActivity)?.onRendererReady()
+                if (owner != null && isCurrent(value)) onAccepted()
             }
         }
     }

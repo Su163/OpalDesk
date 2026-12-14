@@ -140,7 +140,7 @@ final class WindowActions {
                         pkgToClose = ws.pkg;
                         closeUserId = ws.userId;
                     }
-                    if (forceStopOnClose && !ws.widgetActionOnly && !ws.independentTask && ws.pkg != null && !ws.pkg.isEmpty()
+                    if (forceStopOnClose && ws.replay == null && !ws.widgetActionOnly && !ws.independentTask && ws.pkg != null && !ws.pkg.isEmpty()
                             && !PackagePolicy.shouldSkipForceStopOnClose(ws.pkg)) {
                         boolean hasOther = false;
                         for (WindowSession other : self.sessionsById.values()) {

@@ -21,6 +21,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +104,7 @@ internal fun OpalConsoleScreen(
     onCompleteExitApp: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val exitScope = rememberCoroutineScope()
     val status by BridgeClient.statusFlow.collectAsState()
     val scene by BridgeClient.sceneFlow.collectAsState()
     val remote by BridgeClient.remoteStatusFlow.collectAsState()
@@ -471,6 +475,7 @@ internal fun OpalConsoleScreen(
         }
 
         if (showExitConfirmModal) {
+            val exitOwner = remember { WorkspaceMemoryExit.currentBinding() }
             val detailText = buildString {
                 append(ctx.getString(R.string.exit_app_subtitle_base))
                 if (scene.windows.isNotEmpty()) {
@@ -487,14 +492,19 @@ internal fun OpalConsoleScreen(
                 onExitWithoutSaving = {
                     if (!exitingApp) {
                         exitingApp = true
-                        onCompleteExitApp()
+                        exitScope.launch {
+                            if (WorkspaceMemoryExit.skip(ctx, exitOwner)) onCompleteExitApp()
+                            else {
+                                exitingApp = false
+                                Toast.makeText(ctx, R.string.wm_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 },
                 onSaveToSlotAndExit = { slotId, saveLayout ->
                     if (!exitingApp) {
                         exitingApp = true
-                        Thread({
-                            BridgeClient.pullDaemonWindowBoundsSync()
+                        exitScope.launch {
                             val curTarget = ProfileConfigStore.resolveDisplayTarget(
                                 isExternalMonitor = extDisplay != null,
                                 remoteConnected = remote.connected,
@@ -505,17 +515,11 @@ internal fun OpalConsoleScreen(
                                 externalNativeWidth = extDisplay?.nativeWidth ?: 0,
                                 externalNativeHeight = extDisplay?.nativeHeight ?: 0,
                             )
-                            ProfileConfigStore.saveWorkingToSlot(
-                                ctx = ctx,
-                                targetSlotId = slotId,
-                                scene = scene,
-                                saveCurrentLayout = saveLayout,
-                                bindTargetKey = curTarget.key,
-                            )
-                            Handler(Looper.getMainLooper()).post {
-                                onCompleteExitApp()
-                            }
-                        }, "OpalSaveAndExit").start()
+                            if (WorkspaceMemoryExit.save(ctx, slotId, saveLayout, curTarget.key, exitOwner) == null) {
+                                exitingApp = false
+                                Toast.makeText(ctx, R.string.wm_failed, Toast.LENGTH_SHORT).show()
+                            } else onCompleteExitApp()
+                        }
                     }
                 },
             )

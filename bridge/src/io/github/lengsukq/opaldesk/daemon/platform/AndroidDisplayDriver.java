@@ -337,6 +337,46 @@ public final class AndroidDisplayDriver
         return services.resolveProfileTypeForUser(userId);
     }
 
+    /**
+     * Launcher-only, one attempt. No arbitrary saved activity, reparent, task clearing,
+     * focus promotion, package force-stop or second launch after an ambiguous response.
+     */
+    @Override
+    public boolean launchReplayApp(String pkg, String cls, int userId, int displayId, boolean independent,
+            Map<Integer, Integer> ownedTasks, java.util.function.BooleanSupplier current) {
+        if (displayId <= 0 || services.context == null || PackagePolicy.isBlockedWindowPkg(pkg)
+                || userId < 0 || !independent && !ownedTasks.isEmpty()) return false;
+        ComponentName launcher = services.resolveLaunchComponentForUser(pkg, userId);
+        if (launcher == null || !pkg.equals(launcher.getPackageName())
+                || !cls.isEmpty() && !cls.equals(launcher.getClassName())) return false;
+        Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg);
+        android.content.pm.ActivityInfo matched = null;
+        for (android.content.pm.ResolveInfo item : services.queryIntentActivitiesForUser(intent, userId)) {
+            android.content.pm.ActivityInfo info = item == null ? null : item.activityInfo;
+            if (info != null && pkg.equals(info.packageName) && launcher.getClassName().equals(info.name)) {
+                matched = info;
+                break;
+            }
+        }
+        if (matched == null || !matched.exported || !matched.enabled || matched.applicationInfo == null
+                || !matched.applicationInfo.enabled || matched.applicationInfo.uid < 0 ||
+                (matched.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SUSPENDED) != 0) return false;
+        android.os.UserHandle profile = android.os.UserHandle.getUserHandleForUid(matched.applicationInfo.uid);
+        android.os.UserManager users = services.context.getSystemService(android.os.UserManager.class);
+        if (matched.applicationInfo.uid / UserProfileAppPolicy.PER_USER_UID_RANGE != userId || users == null || !users.isUserUnlocked(profile)
+                || userId > 0 && users.isQuietModeEnabled(profile)) return false;
+        // A launch mode which forces reuse can silently move another task despite MULTIPLE_TASK.
+        if (!DisplayResize.canCreateSeparateTask(matched)) return false;
+        intent.setPackage(null).setComponent(launcher)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        Bundle opts = TaskApiAdapter.makeFullscreenLaunchOptions(displayId).toBundle();
+        if (!taskApi.replayConflictFree(pkg, userId, ownedTasks) || !current.getAsBoolean()) return false;
+        if (!services.startActivityAsShellForUser(intent, opts, userId)) return false;
+        int task = findReplayVisibleTask(displayId, pkg, userId, -1);
+        if (task > 0) reconcileTaskLocalInset(displayId, task);
+        return true;
+    }
+
     @Override
     public boolean supportsIndependentLaunch(String pkg, String cls, int userId) {
         return DisplayResize.supportsIndependentLaunch(this, pkg, cls, userId);
@@ -608,6 +648,15 @@ public final class AndroidDisplayDriver
     @Override
     public int findOwnedVisibleTask(int displayId, String pkg, int userId, int ownedTaskId) {
         return taskApi.findExactVisibleTaskOnDisplay(displayId, pkg, userId, ownedTaskId);
+    }
+
+    @Override
+    public int findReplayVisibleTask(int displayId, String pkg, int userId, int ownedTaskId) {
+        try {
+            return taskApi.findExactVisibleTaskOnDisplay(displayId, pkg, userId, ownedTaskId, true);
+        } catch (RuntimeException unreadable) {
+            return -1; // A restricted task query cannot verify a replay.
+        }
     }
 
     @Override

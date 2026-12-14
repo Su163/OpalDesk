@@ -215,16 +215,21 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     private var launchSequence = 0L
-    private var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
+    internal var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
+        private set
 
     private fun acceptExplicitWorkspaceLaunch(src: Intent?) {
         val mode = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(
-            src?.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE)) ?: return
-        workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(++launchSequence, mode)
+            src?.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE))
+        workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
+            ++launchSequence, mode, allowAutomatic = false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        acceptExplicitWorkspaceLaunch(intent?.takeIf {
+            savedInstanceState == null && (it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        })
         val target = display?.takeIf { ExternalDisplayPolicy.isRemoteCastDisplay(it.displayId, it.name, BridgeClient.remoteStatusFlow.value) }?.displayId ?: -1
         if (BridgeClient.currentBinderFast() == null || DesktopSessionCoordinator.phase.value == DesktopSessionPhase.STOPPING ||
             DesktopSessionCoordinator.phase.value == DesktopSessionPhase.RECOVERING ||
@@ -242,7 +247,6 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     private fun initializeDesktop() {
-        acceptExplicitWorkspaceLaunch(intent)
         val launchDisplay = display
         val launchDisplayId = launchDisplay?.displayId ?: Display.DEFAULT_DISPLAY
         val remoteHost = ExternalDisplayPolicy.isRemoteCastDisplay(
@@ -733,6 +737,8 @@ class ExternalDesktopActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!desktopSessionAdmitted || isFinishing) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN)
+            io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         return dispatchExternalDesktopKeyEvent(
             event = event,
             runningInPresentationMode = runningInPresentationMode,

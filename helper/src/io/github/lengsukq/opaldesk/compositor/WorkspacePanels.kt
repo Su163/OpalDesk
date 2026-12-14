@@ -41,9 +41,7 @@ import io.github.lengsukq.opaldesk.prefs.DockPosition
 import io.github.lengsukq.opaldesk.ui.DesktopMotion
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.PairingConsentModal
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun BoxScope.WorkspaceNotificationsHost(
@@ -304,36 +302,39 @@ internal fun BoxScope.WorkspaceUtilityModalsHost(
 
     // Exit DeX modal: lets user pick which of the 5 slots to save current config & layout into
     if (ui.showExitSlotModal) {
+        val exitOwner = remember { ui.memory.binding }
         io.github.lengsukq.opaldesk.ui.ExitSaveSlotModal(
             title = stringResource(R.string.workspace_exit_dex_title),
             subtitle = stringResource(R.string.workspace_exit_dex_sub),
             confirmLabel = stringResource(R.string.exit_app_save_and_exit),
             openWindowCount = scene.windows.size + ui.stage.groups?.groups.orEmpty().sumOf { it.deferred.size },
-            busy = ui.savingOnExit || ui.stage.busy,
+            busy = ui.savingOnExit || ui.stage.busy || ui.memory.busy,
             onDismiss = { if (!ui.savingOnExit) ui.showExitSlotModal = false },
             onExitWithoutSaving = {
                 if (!ui.savingOnExit) {
-                    ui.showExitSlotModal = false
-                    onExitDesktop()
+                    ui.savingOnExit = true
+                    scope.launch {
+                        if (exitOwner != null && WorkspaceMemoryExit.skip(ctx, exitOwner)) {
+                            ui.showExitSlotModal = false
+                            onExitDesktop()
+                        } else {
+                            ui.savingOnExit = false
+                            Toast.makeText(ctx, R.string.wm_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             },
             onSaveToSlotAndExit = { slotId, saveLayout ->
                 if (!ui.savingOnExit) {
                     ui.savingOnExit = true
-                    val stageSnapshot = captureStageSlot(ui, scene, ctx)
-                    val desktopScene = ui.multitask.desktopScene(scene)
-                    scope.launch(Dispatchers.IO) {
-                        BridgeClient.pullDaemonWindowBoundsSync()
-                        val saved = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.saveWorkingToSlot(
-                            ctx = ctx,
-                            targetSlotId = slotId,
-                            scene = desktopScene,
-                            saveCurrentLayout = saveLayout,
-                            bindTargetKey = currentTargetKey,
-                            stageSnapshot = stageSnapshot,
-                        )
-                        withContext(Dispatchers.Main) {
-                            ui.savingOnExit = false
+                    scope.launch {
+                        val saved = exitOwner?.let {
+                            WorkspaceMemoryExit.save(ctx, slotId, saveLayout, currentTargetKey, it)
+                        }
+                        ui.savingOnExit = false
+                        if (saved == null) {
+                            Toast.makeText(ctx, R.string.wm_failed, Toast.LENGTH_SHORT).show()
+                        } else {
                             ui.showExitSlotModal = false
                             Toast.makeText(ctx, ctx.getString(R.string.slot_saved_toast, slotId + 1, saved.name), Toast.LENGTH_SHORT).show()
                             onExitDesktop()

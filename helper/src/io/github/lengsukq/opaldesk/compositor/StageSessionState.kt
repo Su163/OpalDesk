@@ -12,6 +12,8 @@ internal class StageSessionState {
     var slotRestore by mutableStateOf<io.github.lengsukq.opaldesk.prefs.SavedStageWorkspace?>(null)
     var failedSlotRevision by mutableStateOf<Long?>(null)
     var failedRestoreGroup by mutableStateOf<Int?>(null)
+    // Only explicit group selection may materialize a deferred group, never reconciliation.
+    var deferredPermit by mutableStateOf<Int?>(null)
     var slotRevision by mutableStateOf<Long?>(null)
     var workArea by mutableStateOf<io.github.lengsukq.opaldesk.protocol.WindowRect?>(null)
     var busy by mutableStateOf(false)
@@ -57,6 +59,7 @@ internal class StageSessionState {
         switchRequest = null
         appDropRequest = null
         failedRestoreGroup = null
+        deferredPermit = null
         catalogDrop = null
         catalogLaunch = null
         catalogReturnGroup = null
