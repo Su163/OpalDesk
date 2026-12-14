@@ -77,6 +77,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/**
+ * null lets an ordinary DeX window use its saved crop; zero explicitly keeps the full app.
+ * Mode owns this policy, not card geometry or active-group membership: those arrive later
+ * on entry and can linger while the daemon restores windows on exit.
+ */
+internal fun WorkspaceUiState.windowTopCropOverrideDp(win: CompositorWindow): Int? {
+    if (workMode != WorkspaceMode.DESKTOP || stage.groups != null || stage.busy ||
+        win.stageParked || win.stageFrame == true || win.multitaskFrame == true) return 0
+    return appTopCropPreviewFor(win.pkg)
+}
+
 @Composable
 internal fun BoxScope.WorkspaceWindowLayer(
     ui: WorkspaceUiState,
@@ -159,6 +170,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.ensureStartedIfPermitted(ctx)
     }
 
+    RecoverOrphanedStageFrames(ui, scene, status.connected)
     val multitask = rememberMultitaskLayout(ui, scene, status.connected, fullscreenWin != null,
         canvasW, canvasH, density.density, effectiveTopWorkInsetDp)
 
@@ -292,7 +304,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         ui.stage.hoverId = target
                         target != null
                     },
-                    topCropPreviewDp = ui.appTopCropPreviewFor(win.pkg),
+                    topCropPreviewDp = ui.windowTopCropOverrideDp(win),
                     modifier = if (pagedOut) Modifier.zIndex(-1f).graphicsLayer {
                         translationX = -canvasW * 3f
                         alpha = 0f

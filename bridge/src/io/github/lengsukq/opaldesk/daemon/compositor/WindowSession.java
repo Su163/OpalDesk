@@ -173,6 +173,9 @@ public final class WindowSession {
                 .put("title", title)
                 .put("state", state)
                 .put("stageParked", stageParked)
+                // Parking controls visibility. The active Stage window also owns a transient
+                // frame across renderer recreation, even though it was never parked.
+                .put("stageFrame", preStageFrame != null && !multitaskFrame)
                 .put("multitaskFrame", multitaskFrame)
                 .put("presentation", presentation)
                 .put("left", frame.left)

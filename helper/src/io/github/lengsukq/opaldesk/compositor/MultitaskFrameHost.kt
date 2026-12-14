@@ -65,6 +65,29 @@ internal data class MultitaskFit(val id: Int, val appKey: String, val area: Wind
         id == other.id && appKey == other.appKey && generation == other.generation &&
             area.width == other.area.width && area.height == other.area.height
     fun ownedBy(window: CompositorWindow, currentGeneration: Long?) = generation == currentGeneration && matches(window)
+
+    // A remembered request isn't an acknowledgement. The daemon aligns edges to even
+    // pixels and may supersample proportionally; neither should trigger another resize.
+    fun confirmedBy(window: CompositorWindow): Boolean {
+        if (!matches(window) || window.multitaskFrame != true || window.stageFrame) return false
+        if (kotlin.math.abs(window.frame.width - area.width) > 1 ||
+            kotlin.math.abs(window.frame.height - area.height) > 1) return false
+        // WindowSnapGeometry limits the native buffer to 4096px per edge.
+        val w = window.frame.width.coerceAtMost(4096)
+        val h = window.frame.height.coerceAtMost(4096)
+        if (window.contentWidth < w || window.contentHeight < h) return false
+        return kotlin.math.abs(window.contentWidth.toLong() * h - window.contentHeight.toLong() * w) <= 2L * (w + h)
+    }
+}
+
+// Suppress repeated refusals only while this exact display/task and geometry are unchanged.
+// Title, z-order and focus changes do not create work.
+internal data class MultitaskFitAttempt(
+    val fit: MultitaskFit, val displayId: Int, val displayUniqueId: String, val taskId: Int,
+    val verified: Boolean, val applied: Boolean?, val frame: WindowRect, val contentW: Int, val contentH: Int,
+) {
+    constructor(fit: MultitaskFit, w: CompositorWindow) : this(fit, w.displayId, w.displayUniqueId, w.taskId,
+        w.taskVerified, w.multitaskFrame, w.frame, w.contentWidth, w.contentHeight)
 }
 
 internal data class MultitaskOriginal(val fit: MultitaskFit, val frame: WindowRect, val presentation: String)
@@ -156,7 +179,7 @@ internal fun multitaskFitTargets(
     val allowPrewarm = !scene.resourceProtected && scene.memoryPressure < 2 &&
         layout.main.width.toLong() * layout.main.height * layout.slots.size <= 14_000_000L
     return scene.visibleWindows.asSequence()
-        .filter { it.windowId in layout.slots && it.multitaskFrame != null && it.isLive &&
+        .filter { it.windowId in layout.slots && it.multitaskFrame != null && !it.stageFrame && it.isLive &&
             !it.renderResolutionPinned && !it.isFullscreen && (allowPrewarm || layout.isMain(it.windowId)) }
         .map { MultitaskFit(it.windowId, it.appKey, layout.main, generation) }
         .sortedBy { it.id }.toList()
@@ -174,17 +197,19 @@ private fun MultitaskFrameEffect(
     val latestActive by rememberUpdatedState(active)
     val saved = state.originals
     val targets = if (grant == null) emptyList() else multitaskFitTargets(scene, layout, grant.generation)
-    val failed = remember { mutableStateMapOf<Int, MultitaskFit>() }
+    val failed = remember { mutableMapOf<Int, MultitaskFitAttempt>() }
     val liveOriginals = saved.filterValues { entry ->
         scene.windows.any { entry.fit.ownedBy(it, grant?.generation) }
     }
     val restore = scene.windows.filter { it.multitaskFrame == true &&
         (!active || liveOriginals[it.windowId] == null) }.sortedBy { it.windowId }
-    val pending = targets.filter {
-        (liveOriginals[it.id]?.fit?.sameBufferAs(it) != true || scene.windows.none { w -> w.windowId == it.id && w.multitaskFrame == true }) && failed[it.id]?.sameBufferAs(it) != true
+    val attempts = targets.mapNotNull { fit ->
+        val w = scene.windows.firstOrNull { fit.matches(it) } ?: return@mapNotNull null
+        if (liveOriginals[fit.id]?.fit?.sameBufferAs(fit) == true && fit.confirmedBy(w)) null
+        else MultitaskFitAttempt(fit, w)
     }
     val dragging = state.drag != null || state.launchInProgress
-    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, pending, dragging) {
+    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, attempts, dragging) {
         if (state.busy) return@LaunchedEffect
         if (!connected || grant == null || !DesktopSessionCoordinator.isCurrent(grant)) {
             state.originals = emptyMap()
@@ -195,24 +220,27 @@ private fun MultitaskFrameEffect(
             return@LaunchedEffect
         }
         state.originals = liveOriginals
-        if (!active) failed.clear()
+        failed.entries.removeAll { it.value !in attempts }
+        val pending = attempts.filterNot { failed[it.fit.id] == it }
         // Restore every original on exit, including off-page/minimized apps; also recover
         // daemon markers after a UI restart. No restore on ordinary focus swaps.
         val release = restore.firstOrNull()
         if (release == null && (!active || dragging || pending.isEmpty())) return@LaunchedEffect
         if (release == null) delay(110L) // coalesce geometry changes and leave gestures alone
         val current = BridgeClient.sceneFlow.value
-        val target = if (release == null) {
+        val request = if (release == null) {
             val allowed = multitaskFitTargets(current, latestLayout, grant.generation)
-            pending.filter { it in allowed }.let { candidates ->
-                candidates.firstOrNull { it.id == latestLayout?.primary } ?: candidates.firstOrNull()
+            pending.filter { it.fit in allowed }.let { candidates ->
+                candidates.firstOrNull { it.fit.id == latestLayout?.primary } ?: candidates.firstOrNull()
             } ?: return@LaunchedEffect
         } else null
+        val target = request?.fit
         if (target != null && (!latestActive || state.drag != null || state.launchInProgress)) return@LaunchedEffect
         val window = if (release != null) current.windows.firstOrNull {
             it.windowId == release.windowId && it.appKey == release.appKey && it.multitaskFrame == true
         } else current.windows.firstOrNull { target?.matches(it) == true }
         if (window == null) return@LaunchedEffect
+        if (request != null && request != MultitaskFitAttempt(request.fit, window)) return@LaunchedEffect
         val previous = state.originals[window.windowId]?.takeIf { it.fit.ownedBy(window, grant.generation) }
         state.busy = true
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -245,10 +273,10 @@ private fun MultitaskFrameEffect(
                 if (release != null) {
                     if (ok || after?.multitaskFrame != true) state.originals = state.originals - window.windowId
                     else delay(500L) // bound recovery retries; preserve the original until confirmed
-                } else if (!ok && target != null) {
-                    failed[target.id] = target
-                    if (after?.multitaskFrame != true) state.originals = state.originals - target.id
-                    else if (previous != null) state.originals = state.originals + (target.id to previous)
+                } else if (request != null && (!ok || after == null || !request.fit.confirmedBy(after))) {
+                    failed[request.fit.id] = request
+                    if (!ok && after?.multitaskFrame != true) state.originals = state.originals - request.fit.id
+                    else if (!ok && previous != null) state.originals = state.originals + (request.fit.id to previous)
                 }
                 // Do not issue a burst of simultaneous native resizes to six live displays.
                 if (target != null) delay(100L)

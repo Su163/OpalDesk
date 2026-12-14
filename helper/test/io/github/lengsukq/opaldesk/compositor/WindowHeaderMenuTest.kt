@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.bar.BarComponentRegistry
 import io.github.lengsukq.opaldesk.bar.BarKind
 import io.github.lengsukq.opaldesk.bar.BarRegion
+import io.github.lengsukq.opaldesk.protocol.CompositorWindow
+import io.github.lengsukq.opaldesk.protocol.WindowRect
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -19,6 +21,51 @@ class WindowHeaderMenuTest {
         assertEquals(117, crop(false))
         assertEquals(0, crop(false, 0))
         assertEquals(68, crop(false, 28))
+    }
+
+    @Test fun stagePreservesToolbarAndFirstInputRowAcrossParkingResizeAndExit() {
+        val ui = WorkspaceUiState(0L)
+        val active = CompositorWindow(
+            windowId = 5, pkg = "example.chat", activityClass = "Chat", title = "Chat",
+            state = "LIVE", presentation = "FLOATING", frame = WindowRect(0, 0, 1440, 2674),
+            contentWidth = 1440, contentHeight = 2674, contentDpi = 390,
+            displayId = 89, taskId = 11, zOrder = 1, focused = true,
+            snapshotVersion = 0, hasSnapshot = false, userId = 10,
+        )
+        val parked = active.copy(stageParked = true, focused = false)
+        fun crop(win: CompositorWindow) = windowSurfaceTopCropPx(
+            false, ui.windowTopCropOverrideDp(win), savedDp = 48,
+            contentDpi = win.contentDpi, contentHeight = win.contentHeight,
+        )
+        assertEquals(117, crop(active))
+        ui.switchWorkspace(WorkspaceMode.STAGE)
+        assertEquals(0, crop(active)) // Before the first group or work area is ready.
+        ui.stage.groups = StageTaskGroups(listOf(StageTaskGroup(1, "Chat", setOf(5))), activeId = 1)
+        ui.editingAppDpiTarget = active.pkg to active.title
+        ui.previewAppTopCrop(active.pkg, 28)
+        for (win in listOf(parked, active, active.copy(contentHeight = 1260))) {
+            val px = crop(win)
+            assertEquals(0, px)
+            val h = win.contentHeight
+            assertEquals(0f, mapViewYToDisplayY(0f, h / 2, h, px), 0.001f)
+            assertEquals(60f, mapViewYToDisplayY(30f, h / 2, h, px), 0.001f)
+        }
+        ui.editingAppDpiTarget = null // End preview without changing the saved desktop setting.
+        ui.switchWorkspace(WorkspaceMode.DESKTOP)
+        assertEquals(0, crop(active)) // Group teardown is not complete yet.
+        ui.stage.groups = null
+        assertEquals(0, crop(parked))
+        // An Activity restart can lose the group state before the daemon releases its Stage frame.
+        assertEquals(0, crop(active.copy(stageFrame = true)))
+        assertEquals(117, crop(active.copy(stageFrame = false)))
+        ui.switchWorkspace(WorkspaceMode.MULTITASK)
+        assertEquals(0, crop(active)) // No card yet, including a fullscreen transition.
+        ui.switchWorkspace(WorkspaceMode.DESKTOP)
+        assertEquals(0, crop(active.copy(multitaskFrame = true)))
+        assertEquals(117, crop(active))
+        ui.editingAppDpiTarget = active.pkg to active.title
+        ui.previewAppTopCrop(active.pkg, 28)
+        assertEquals(68, crop(active))
     }
 
     @Test fun configuredMoreAndVisibleActionsRespectWindowWidth() {

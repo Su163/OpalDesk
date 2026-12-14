@@ -9,6 +9,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.performWindowActionSync
 import io.github.lengsukq.opaldesk.updateWindowFrameSync
 import io.github.lengsukq.opaldesk.protocol.WindowRect
@@ -18,11 +19,50 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
+import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+internal data class StageOrphan(val id: Int, val appKey: String, val parked: Boolean)
+
+internal fun CompositorWindow.stageOrphan(): StageOrphan? =
+    if ((stageParked || stageFrame) && multitaskFrame != true) StageOrphan(windowId, appKey, stageParked) else null
+
+// An Activity can exit Stage without its normal transition. Both the parked tasks and
+// the active app retain daemon geometry. Run outside either mode's conditional UI so
+// restoring a different app in Multitask cannot unmount this recovery mid-handoff.
+@Composable
+internal fun RecoverOrphanedStageFrames(ui: WorkspaceUiState, scene: CompositorScene, connected: Boolean) {
+    val grant = LocalDesktopRenderGrant.current
+    fun idle() = !ui.stageRequested && ui.stage.groups == null && !ui.stage.busy && ui.stage.managedWindows.isEmpty()
+    if (!connected || grant == null || !idle()) return
+    val orphans = scene.windows.mapNotNull { it.stageOrphan() }.sortedBy { it.id }
+    if (orphans.isEmpty()) return
+    LaunchedEffect(grant, orphans) {
+        for (entry in orphans) {
+            fun stillOwned() = BridgeClient.sceneFlow.value.windows.any { it.windowId == entry.id && it.stageOrphan() == entry }
+            for (attempt in 0..1) {
+                if (attempt > 0) delay(180L)
+                if (!idle() || !DesktopSessionCoordinator.isCurrent(grant)) return@LaunchedEffect
+                if (!stillOwned()) break
+                val restored = withContext(Dispatchers.IO) {
+                    BridgeClient.updateWindowFrameSync(entry.id, 0, 0, 0, 0, BridgeProtocol.Presentation.STAGE_RESTORE, grant)
+                }
+                if (!restored) continue
+                // Releasing geometry must never focus a manually minimized or hibernated app.
+                if (!entry.parked || !stillOwned() || !idle()) break
+                if (withContext(Dispatchers.IO) {
+                    BridgeClient.performWindowActionSync(entry.id, BridgeProtocol.WinAction.FOCUS, grant)
+                }) break
+            }
+        }
+        if (DesktopSessionCoordinator.isCurrent(grant)) withContext(Dispatchers.IO) { BridgeClient.refreshSceneSnapshot() }
+    }
+}
 
 /**
  * Stage Manager is an opt-in desktop window mode. It reuses daemon minimize/focus rather
@@ -56,20 +96,6 @@ internal fun StageManagerHost(
     val density = LocalDensity.current
     val state = ui.stage.groups
     val busy = ui.stage.busy
-
-    // A renderer/Activity may be recreated while the daemon still owns live parked tasks.
-    // If Stage is no longer enabled, unpark those tasks instead of stranding them invisibly.
-    val orphanedParkedIds = if (!ui.stageRequested && state == null && !busy)
-        scene.windows.filter { it.stageParked }.map { it.windowId }.sorted() else emptyList()
-    LaunchedEffect(connected, orphanedParkedIds) {
-        if (connected && orphanedParkedIds.isNotEmpty()) withContext(Dispatchers.IO) {
-            for (id in orphanedParkedIds) {
-                BridgeClient.updateWindowFrameSync(id, 0, 0, 0, 0, BridgeProtocol.Presentation.STAGE_RESTORE)
-                BridgeClient.performWindowActionSync(id, BridgeProtocol.WinAction.FOCUS)
-            }
-            BridgeClient.refreshSceneSnapshot()
-        }
-    }
 
     fun planForGroup(groupId: Int, windows: List<io.github.lengsukq.opaldesk.protocol.CompositorWindow>): Pair<StageLayoutStamp, Map<Int, WindowRect>>? {
         val area = stageWorkArea ?: return null

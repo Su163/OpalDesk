@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.compositor
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
+import io.github.lengsukq.opaldesk.protocol.CompositorSceneParser
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import org.junit.Assert.*
@@ -179,6 +180,45 @@ class MultitaskWorkspaceTest {
             if (it.windowId == 2) it.copy(state = BridgeProtocol.WinState.HIBERNATED) else it
         })
         assertFalse(multitaskFitTargets(asleep, swapped, 3).any { it.id == 2 })
+    }
+
+    @Test fun recreatedStageOwnerIsReleasedBeforeFittingThePortraitMainPane() {
+        val parsed = CompositorSceneParser.parse("""{"windows":[
+            {"windowId":5,"pkg":"sample.app","userId":999,"state":"LIVE","displayId":89,"taskId":11223,
+             "stageFrame":true,"stageParked":false,"multitaskFrame":false,"contentW":1440,"contentH":2674},
+            {"windowId":2,"pkg":"old.app","stageParked":true},
+            {"windowId":1,"pkg":"legacy.app"}
+        ]}""")
+        val old = parsed.windows.first { it.windowId == 5 }
+        assertEquals(StageOrphan(5, old.appKey, parked = false), old.stageOrphan())
+        assertFalse(old.copy(state = BridgeProtocol.WinState.MINIMIZED).stageOrphan()!!.parked)
+        assertTrue(parsed.windows.first { it.windowId == 2 }.stageOrphan()!!.parked)
+        assertNull(parsed.windows.first { it.windowId == 1 }.stageOrphan())
+        assertNull(old.copy(multitaskFrame = true).stageOrphan())
+        val layout = MultitaskLayoutPolicy.plan(1440, 3200, 3.5f, 0f, listOf(5, 2, 6, 7), 0)!!
+        assertTrue(multitaskFitTargets(scene(old), layout, 17).isEmpty())
+        val released = old.copy(stageFrame = false)
+        assertNull(released.stageOrphan())
+        val fit = multitaskFitTargets(scene(released), layout, 17).single()
+        assertEquals(1080, fit.area.width)
+        assertEquals(2892, fit.area.height)
+        assertFalse(fit.confirmedBy(released.copy(multitaskFrame = true)))
+        val staleBuffer = released.copy(multitaskFrame = true, frame = fit.area)
+        assertFalse(fit.confirmedBy(staleBuffer))
+        assertTrue(fit.confirmedBy(staleBuffer.copy(contentWidth = 1080, contentHeight = 2892)))
+        assertTrue(fit.confirmedBy(staleBuffer.copy(contentWidth = 1350, contentHeight = 3616)))
+        assertTrue(multitaskFitTargets(scene(released.copy(renderResolutionPinned = true)), layout, 17).isEmpty())
+    }
+
+    @Test fun rejectedFitCanRetryOnReattachmentOrTaskConfirmationButNotFocusNoise() {
+        val w = window(1).copy(multitaskFrame = false, taskVerified = false)
+        val fit = multitaskFitTargets(scene(w), plan(), 9).single()
+        val failed = MultitaskFitAttempt(fit, w)
+        assertEquals(failed, MultitaskFitAttempt(fit, w.copy(focused = true, zOrder = 10)))
+        assertNotEquals(failed, MultitaskFitAttempt(fit, w.copy(taskVerified = true)))
+        assertNotEquals(failed, MultitaskFitAttempt(fit, w.copy(taskId = 22)))
+        assertNotEquals(failed, MultitaskFitAttempt(fit, w.copy(displayUniqueId = "new-lease")))
+        assertNotEquals(failed, MultitaskFitAttempt(fit, w.copy(contentHeight = 2674)))
     }
 
     @Test fun twinLayoutHasTwoInteractiveMainPanesAndRightStack() {

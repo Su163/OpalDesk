@@ -48,6 +48,32 @@ public class MultitaskFrameTest {
         assertEquals(ordinary, engine.getWindowSnapshot(window).frame);
     }
 
+    @Test public void rendererRecreationExposesUnparkedStageOwnerBeforePortraitMultitaskFit() {
+        DaemonConfig config = new DaemonConfig(new File(tmp.getRoot(), "portrait.conf"));
+        config.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 1440, 3200, 560);
+        config.setAppCustomDpi("com.example.notes", 390);
+        engine = new CompositorEngine(config, new VirtualDisplayPool(driver, 4, false),
+                new CompositorEngineTest.FakeRuntime(), null);
+        window = engine.openOrFocusWindow("com.example.notes", "", 0, 0, 0, 0);
+        engine.attachWindowSurface(window, new Object(), 0, 0, 0, 60f);
+        IntRect original = engine.getWindowSnapshot(window).frame;
+        assertTrue(engine.updateWindowFrame(window, 0, 364, 1440, 3164, BridgeProtocol.PRES_STAGE_AREA));
+        assertEquals(2674, engine.getWindowSnapshot(window).contentHeight);
+        engine.detachAllClientSurfaces();
+        assertFalse(engine.getWindowSnapshot(window).stageParked);
+        assertTrue(engine.getWindowSnapshot(window).toJson().contains("\"stageFrame\":true"));
+        assertFalse(engine.updateWindowFrame(window, 360, 308, 1440, 3200, BridgeProtocol.PRES_MULTITASK_AREA));
+        assertTrue(command(BridgeProtocol.PRES_STAGE_RESTORE));
+        assertEquals(original, engine.getWindowSnapshot(window).frame);
+        assertTrue(engine.updateWindowFrame(window, 360, 308, 1440, 3200, BridgeProtocol.PRES_MULTITASK_AREA));
+        assertTrue(engine.getWindowSnapshot(window).toJson().contains("\"stageFrame\":false"));
+        assertEquals(1080, engine.getWindowSnapshot(window).contentWidth);
+        assertEquals(2892, engine.getWindowSnapshot(window).contentHeight);
+        assertEquals(390, engine.getWindowSnapshot(window).contentDpi);
+        assertTrue(command(BridgeProtocol.PRES_MULTITASK_RESTORE));
+        assertEquals(original, engine.getWindowSnapshot(window).frame);
+    }
+
     @Test public void repeatedFitsAndRendererLossKeepOneRestorableOriginal() {
         assertTrue(command(BridgeProtocol.PRES_MULTITASK_AREA));
         assertTrue(engine.updateWindowFrame(window, 450, 140, 1850, 1120, BridgeProtocol.PRES_MULTITASK_AREA));
