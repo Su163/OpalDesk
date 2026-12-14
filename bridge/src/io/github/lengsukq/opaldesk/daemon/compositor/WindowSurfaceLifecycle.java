@@ -44,7 +44,7 @@ final class WindowSurfaceLifecycle {
                     existing.pendingActivitySwitch = true;
                 }
                 if (wasHidden) {
-                    existing.stageParked = false;
+                    existing.setStageParked(false);
                     existing.state = WindowContract.STATE_LIVE;
                     existing.minimizedAtMs = 0L;
                 } else if (clsChanged && existing.isLive() && existing.displayId > 0) {

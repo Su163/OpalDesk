@@ -584,6 +584,10 @@ public final class AndroidDisplayDriver
         return taskApi.findTopTaskIdOnDisplay(displayId, expectedPkg, Math.max(0, userId));
     }
 
+    @Override public ParkedTaskState inspectParkedTask(int taskId, int displayId) {
+        return ParkedTaskState.inspect(taskApi.getTasks(), taskId, displayId);
+    }
+
     /** Negative means the OEM task service did not expose a trustworthy current location. */
     public int inspectTaskDisplayId(int taskId) {
         if (taskId <= 0) return -1;

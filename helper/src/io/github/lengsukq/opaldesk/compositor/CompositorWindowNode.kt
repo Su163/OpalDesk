@@ -649,6 +649,7 @@ fun CompositorWindowFrameNode(
                     resizeCommitToken = resizeCommitToken,
                     resizeCommitShrink = resizeCommitShrink,
                     topCropPreviewDp = topCropPreviewDp,
+                    multitaskCard = managed,
                     previewOnly = multitaskPreview,
                     modifier = when {
                         managed -> {

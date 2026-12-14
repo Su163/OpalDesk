@@ -65,6 +65,17 @@ public final class WindowSession {
     public boolean focused = false;
     /** Hidden by Stage Manager only; its live display and task remain attached. */
     public boolean stageParked = false;
+    /** Invalidates in-flight task observations even across park/restore within one clock tick. */
+    long stageGeneration;
+
+    void setStageParked(boolean parked) {
+        if (stageParked == parked) return;
+        stageParked = parked;
+        stageGeneration++;
+        emptyDisplayTicks = 0;
+        emptySinceMs = 0L;
+    }
+
     public long lastActiveAtMs = 0L;
     public long lastLaunchAtMs = 0L;
     public long lastResizeAtMs = 0L;

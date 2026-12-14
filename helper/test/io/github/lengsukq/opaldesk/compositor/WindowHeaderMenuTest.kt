@@ -8,6 +8,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WindowHeaderMenuTest {
+    @Test fun multitaskKeepsAppToolbarAndTopRowInputAcrossModeSwitches() {
+        fun crop(card: Boolean, preview: Int? = null) =
+            windowSurfaceTopCropPx(card, preview, savedDp = 48, contentDpi = 390, contentHeight = 2674)
+        assertEquals(117, crop(false))
+        assertEquals(0, crop(true))
+        assertEquals(0, crop(true, 28))
+        assertEquals(0f, mapViewYToDisplayY(0f, 1337, 2674, crop(true)), 0.001f)
+        assertEquals(60f, mapViewYToDisplayY(30f, 1337, 2674, crop(true)), 0.001f)
+        assertEquals(117, crop(false))
+        assertEquals(0, crop(false, 0))
+        assertEquals(68, crop(false, 28))
+    }
+
     @Test fun configuredMoreAndVisibleActionsRespectWindowWidth() {
         val layout = BarComponentRegistry.default(BarKind.WINDOW).move("more", BarRegion.LEFT, 0)
         val available = WindowHeaderCommand.entries.toSet()

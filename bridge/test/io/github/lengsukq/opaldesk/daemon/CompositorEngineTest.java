@@ -5,6 +5,7 @@ import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol;
+import io.github.lengsukq.opaldesk.daemon.platform.ParkedTaskState;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -495,6 +496,13 @@ public class CompositorEngineTest {
         final Set<Integer> aliveTasks = new HashSet<>();
         final Set<Integer> runningBgTasks = new HashSet<>();
         final Map<Integer, Integer> taskDisplayOverride = new HashMap<>();
+
+        @Override public ParkedTaskState inspectParkedTask(int taskId, int displayId) {
+            int actual = inspectTaskDisplayId(taskId);
+            if (actual == 0) return ParkedTaskState.ON_HOST;
+            if (actual > 0 || isTaskRunningWithActivities(taskId, displayId)) return ParkedTaskState.KEEP;
+            return ParkedTaskState.EMPTY;
+        }
 
         @Override public int inspectTaskDisplayId(int taskId) {
             return taskDisplayOverride.getOrDefault(taskId, -1);

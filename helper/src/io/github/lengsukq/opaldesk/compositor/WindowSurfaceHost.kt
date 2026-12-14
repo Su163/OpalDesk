@@ -57,6 +57,18 @@ internal fun drainWindowSurfaceOperations(onDrained: () -> Unit) =
 internal fun completeWindowSurfaceRelease(grant: DesktopRenderGrant) =
     WindowSurfaceCoordinator.completeRelease(grant)
 
+// Multitask cards already fit the full buffer without window chrome. A desktop crop
+// can remove the app's own toolbar. Resolve once for both the texture and input.
+internal fun windowSurfaceTopCropPx(
+    multitaskCard: Boolean, previewDp: Int?, savedDp: Int?, contentDpi: Int, contentHeight: Int,
+): Int {
+    if (multitaskCard) return 0
+    val dp = previewDp ?: savedDp ?: 0
+    if (dp <= 0) return 0
+    val maxCrop = (contentHeight * 0.14f).roundToInt().coerceAtLeast(0)
+    return (dp * (contentDpi.coerceAtLeast(120) / 160f)).roundToInt().coerceIn(0, maxCrop)
+}
+
 /**
  * Hardware-accelerated `TextureView` (`GL_TEXTURE_EXTERNAL_OES`) client surface host for a single
  * isolated VirtualDisplay window, paired with seamless LRU hibernation snapshot fallback.
@@ -77,19 +89,16 @@ fun WindowSurfaceHost(
     modifier: Modifier = Modifier,
     topCropPreviewDp: Int? = null,
     previewOnly: Boolean = false,
+    multitaskCard: Boolean = false,
 ) {
     val hostCtx = LocalContext.current
     val renderGrant = LocalDesktopRenderGrant.current
     val visualGeometry = LocalWindowVisualGeometry.current
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
-    val cropDp = topCropPreviewDp ?: profileState.workingConfig.appTopCropDps[window.pkg] ?: 0
-    val cropTopDisplayPx = if (cropDp > 0) {
-        val dpi = window.contentDpi.coerceAtLeast(120)
-        val maxCrop = (window.contentHeight * 0.14f).roundToInt().coerceAtLeast(0)
-        (cropDp * (dpi / 160f)).roundToInt().coerceIn(0, maxCrop)
-    } else {
-        0
-    }
+    val cropTopDisplayPx = windowSurfaceTopCropPx(
+        multitaskCard, topCropPreviewDp, profileState.workingConfig.appTopCropDps[window.pkg],
+        window.contentDpi, window.contentHeight,
+    )
 
     val currentWin by rememberUpdatedState(window)
     val currentPreviewOnly by rememberUpdatedState(previewOnly)

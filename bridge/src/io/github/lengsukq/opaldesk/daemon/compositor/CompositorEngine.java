@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
+import io.github.lengsukq.opaldesk.daemon.platform.ParkedTaskState;
+
 import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
@@ -97,6 +99,10 @@ public final class CompositorEngine {
             return alive != null && alive.contains(taskId);
         }
         default int inspectTaskDisplayId(int taskId) { return -1; }
+        /** Never infer exit from a failed or unsupported task query. */
+        default ParkedTaskState inspectParkedTask(int taskId, int displayId) {
+            return inspectTaskDisplayId(taskId) == 0 ? ParkedTaskState.ON_HOST : ParkedTaskState.KEEP;
+        }
         Set<Integer> collectAliveTaskIds();
         void removeTask(int taskId);
         /** Guard against a task returning to the host between scene reconciliation and close. */
@@ -575,7 +581,7 @@ public final class CompositorEngine {
             boolean changed = false;
             for (WindowSession ws : sessionsById.values()) {
                 if (ws.isMinimized() && !ws.stageParked) continue;
-                ws.stageParked = false;
+                ws.setStageParked(false);
                 if (ws.displayId > 0) vdPool.detachSurfaceOnly(ws.windowId);
                 Object surf = attachedSurfaces.remove(ws.windowId);
                 if (surf != null) surfacesToRelease.add(surf);

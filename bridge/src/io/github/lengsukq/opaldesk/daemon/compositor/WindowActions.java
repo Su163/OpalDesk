@@ -77,7 +77,7 @@ final class WindowActions {
                 case WindowContract.WIN_ACTION_FOCUS:
                 case WindowContract.WIN_ACTION_WAKE:
                     if (ws.isMinimized() || ws.isHibernated()) {
-                        ws.stageParked = false;
+                        ws.setStageParked(false);
                         ws.state = WindowContract.STATE_LIVE;
                         ws.minimizedAtMs = 0L;
                     }
@@ -89,7 +89,7 @@ final class WindowActions {
                     if (ws.stageParked) return true;
                     if (ws.isMinimized()) return true;
                     self.layoutManager.restoreFullscreenBeforeMinimizeLocked(ws);
-                    ws.stageParked = true;
+                    ws.setStageParked(true);
                     ws.minimizedAtMs = 0L;
                     ws.focused = false;
                     self.layoutManager.promoteTopVisibleFocusLocked(self.sessionsById.values(), now);
@@ -97,7 +97,7 @@ final class WindowActions {
                     self.markDirtyAndNotifyLocked();
                     return true;
                 case WindowContract.WIN_ACTION_MINIMIZE:
-                    ws.stageParked = false;
+                    ws.setStageParked(false);
                     if (optionalPreMinimizeSnapshot != null && optionalPreMinimizeSnapshot.length > 0) {
                         ws.hibernatedSnapshotBytes = optionalPreMinimizeSnapshot;
                         ws.snapshotVersion++;

@@ -29,7 +29,7 @@ import java.util.Set;
  */
 public final class TaskApiAdapter {
     public static final int WINDOWING_MODE_FULLSCREEN = 1;
-    private static final int DEFAULT_MAX_TASKS = 40;
+    static final int DEFAULT_MAX_TASKS = 40;
     private static final int SNAPSHOT_RESOLUTION_ANY = 3;
 
     private static volatile Method sSetLaunchWindowingMode;
