@@ -100,6 +100,7 @@ data class WorkspaceProfileConfig(
     val savedLayout: List<SavedLayoutWindow> = emptyList(),
     val stageWorkspace: SavedStageWorkspace? = null,
     val displayPreferences: SlotDisplayPreferences = SlotDisplayPreferences(),
+    val startupMode: WorkspaceLaunchMode = WorkspaceLaunchMode.DESKTOP,
 ) {
     val isLocalOnlySlot: Boolean
         get() = id == 0
@@ -252,6 +253,19 @@ object ProfileConfigStore {
             val updated = cur.workingConfig.copy(displayPreferences = transform(cur.workingConfig.displayPreferences).normalized())
             val slots = cur.slots.map { slot -> if (slot.id == cur.activeSlotId) slot.copy(displayPreferences = updated.displayPreferences) else slot }
             persistSlotsLocked(ctx, cur.copy(slots = slots, workingConfig = updated))
+            updated
+        }
+    }
+
+    /** A startup preference is per-slot and immediately saved, without committing unrelated tweaks. */
+    fun persistSlotStartupMode(ctx: Context?, slotId: Int, mode: WorkspaceLaunchMode): WorkspaceProfileConfig {
+        hydrate(ctx)
+        return synchronized(lock) {
+            val cur = _stateFlow.value
+            val target = cur.slots.firstOrNull { it.id == slotId } ?: return@synchronized cur.workingConfig
+            val updated = target.copy(startupMode = mode)
+            val working = if (slotId == cur.activeSlotId) cur.workingConfig.copy(startupMode = mode) else cur.workingConfig
+            persistSlotsLocked(ctx, cur.copy(slots = cur.slots.map { if (it.id == slotId) updated else it }, workingConfig = working))
             updated
         }
     }
@@ -715,6 +729,7 @@ object ProfileConfigStore {
                 appWindowBounds = mergedBounds,
                 savedLayout = nextLayout,
                 stageWorkspace = nextStage,
+                startupMode = existingTarget.startupMode,
             )
             val nextSlots = cur.slots.map { p ->
                 when {

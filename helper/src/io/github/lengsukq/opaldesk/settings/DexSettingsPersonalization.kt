@@ -45,7 +45,7 @@ internal object DexSettingsPersonalizationPolicy {
     /** Only anchored destinations. Pinning navigates to the row; it never executes its action. */
     val pinnable = listOf(
         SettingId.THEME_WALLPAPER, SettingId.ACCENT, SettingId.CHROME_SPEED, SettingId.CHROME_GLASS,
-        SettingId.PROFILE_SLOTS, SettingId.WIDGET_STORE, SettingId.LANGUAGE, SettingId.DOCK_EDGE,
+        SettingId.PROFILE_SLOTS, SettingId.STARTUP_MODE, SettingId.WIDGET_STORE, SettingId.LANGUAGE, SettingId.DOCK_EDGE,
         SettingId.BAR_LAYOUT, SettingId.DOCK_SIZE, SettingId.DOCK_HIDE, SettingId.DISPLAY, SettingId.DESKTOP_SCALE,
         SettingId.FPS, SettingId.WIFI, SettingId.BITRATE, SettingId.HOST_SCREEN_POWER, SettingId.AUDIO_OUTPUT,
         SettingId.IME_LOCATION, SettingId.KEY_BINDINGS, SettingId.TRACKPAD_SPEED, SettingId.SHORTCUTS,

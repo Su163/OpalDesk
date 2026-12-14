@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ internal fun OpalCompositorWorkspace(
     onOpenConsoleSection: ((tabIndex: Int, sectionKey: String) -> Unit)? = null,
     onExitDesktop: () -> Unit,
     externalNavigationController: ExternalNavigationController? = null,
+    launchRequest: WorkspaceLaunchRequest? = null,
 ) {
     val ctx = LocalContext.current
     val hostView = LocalView.current
@@ -328,6 +330,7 @@ internal fun OpalCompositorWorkspace(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 WorkspaceCanvasContent(
                     ui = ui,
+                    launchRequest = launchRequest,
                     appBaseDpi = appBaseDpi,
                     directInputAllowed = directInputAllowed,
                     trayInfo = trayInfo,
@@ -353,6 +356,7 @@ internal fun OpalCompositorWorkspace(
 @Composable
 private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     ui: WorkspaceUiState,
+    launchRequest: WorkspaceLaunchRequest?,
     appBaseDpi: Int,
     directInputAllowed: Boolean,
     trayInfo: SystemTrayInfo,
@@ -486,6 +490,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     }
 
     // Automatically select & sync the matching profile slot for the active display / cast receiver
+    var matchedLaunchTarget by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     LaunchedEffect(status.connected, currentTarget.key, profileState.autoMatchTargetSlot) {
         if (status.connected && profileState.autoMatchTargetSlot) {
             val prevNative1To1 = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.workingConfig.externalNative1To1
@@ -504,9 +509,11 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
                 }
             }
         }
+        matchedLaunchTarget = if (status.connected) currentTarget.key to profileState.autoMatchTargetSlot else null
     }
 
-    StageSlotCoordinator(ui, profileState, status.connected, scene, ctx)
+    val launchTargetReady = matchedLaunchTarget == (currentTarget.key to profileState.autoMatchTargetSlot)
+    StageSlotCoordinator(ui, profileState, status.connected, scene, ctx, launchRequest, launchTargetReady)
 
     // Sync physical canvas dimensions, effective DPI & dynamic top/bottom insets with daemon compositor
     val geometryGrant = LocalDesktopRenderGrant.current
@@ -524,11 +531,18 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
                 leftDockInsetDp = dockEdgeInsets.left.roundToInt(),
                 rightDockInsetDp = dockEdgeInsets.right.roundToInt(),
             )
-            val activeSlot = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value.activeSavedSlot
-            if (!ui.autoRestoredOnce && activeSlot.stageWorkspace?.enabled != true && !io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value.stageRestoreRequested && activeSlot.autoRestoreLayout && scene.windows.isEmpty() && activeSlot.savedLayout.isNotEmpty()) {
-                ui.autoRestoredOnce = true
-                BridgeClient.restoreSavedLayoutAsync(activeSlot, canvasW, canvasH)
-            }
+        }
+    }
+    LaunchedEffect(status.connected, geometryGrant, canvasW, canvasH, profileState.loadRevision,
+        ui.stage.slotRevision, ui.consumedLaunchRequest, ui.workMode, launchTargetReady, launchRequest) {
+        val activeSlot = profileState.activeSavedSlot
+        if (status.connected && geometryGrant != null && canvasW >= 360 && canvasH >= 360 && launchTargetReady &&
+            ui.stage.slotRevision == profileState.loadRevision &&
+            (launchRequest == null || ui.consumedLaunchRequest == launchRequest.sequence) &&
+            !ui.autoRestoredOnce && !ui.stageRequested && !profileState.stageRestoreRequested &&
+            activeSlot.autoRestoreLayout && scene.windows.isEmpty() && activeSlot.savedLayout.isNotEmpty()) {
+            ui.autoRestoredOnce = true
+            BridgeClient.restoreSavedLayoutAsync(activeSlot, canvasW, canvasH)
         }
     }
 

@@ -126,6 +126,7 @@ internal object ProfileConfigCodec {
             append(",\"inputBackendMode\":").append(p.inputBackendMode)
             append(",\"keepLayoutOnExit\":").append(p.keepLayoutOnExit)
             append(",\"autoRestoreLayout\":").append(p.autoRestoreLayout)
+            append(",\"startupMode\":").append(MiniJson.quote(p.startupMode.name))
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
             val resSpec = if (!p.isLocalOnlySlot) p.customResolution else null
@@ -268,6 +269,7 @@ internal object ProfileConfigCodec {
                     val autoCustomRes = id > 0 && po.bool("autoCustomResolutionEnabled", false)
                     val native1To1 = id > 0 && po.bool("externalNative1To1", false)
 
+                    val savedStage = StageWorkspaceCodec.parse(po.obj("stageWorkspace"))
                     byId[id] = WorkspaceProfileConfig(
                         id = id,
                         name = po.str("name", base.name).trim().ifEmpty { base.name },
@@ -287,7 +289,8 @@ internal object ProfileConfigCodec {
                         appTopCropDps = topCropMap,
                         appWindowBounds = boundsMap,
                         savedLayout = layoutList,
-                        stageWorkspace = StageWorkspaceCodec.parse(po.obj("stageWorkspace")),
+                        stageWorkspace = savedStage,
+                        startupMode = WorkspaceLaunchMode.fromSaved(po["startupMode"] as? String, savedStage?.enabled == true),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),
                             windowSupersampleMode = po.int("windowSupersampleMode", legacy.windowSupersampleMode ?: -1).takeIf { it in 0..2 },

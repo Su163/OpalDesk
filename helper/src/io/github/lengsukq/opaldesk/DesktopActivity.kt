@@ -93,6 +93,15 @@ class DesktopActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_FORCE_LANDSCAPE = "force_landscape"
+        const val EXTRA_WORKSPACE_MODE = "workspace_mode"
+    }
+
+    private var launchSequence = 0L
+    private var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
+
+    private fun acceptWorkspaceLaunch(src: Intent?) {
+        workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
+            ++launchSequence, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(src?.getStringExtra(EXTRA_WORKSPACE_MODE)))
     }
 
     private var mouseRoot: HardwareMouseDetectingFrameLayout? = null
@@ -118,6 +127,7 @@ class DesktopActivity : ComponentActivity() {
             val extIntent = Intent(this, ExternalDesktopActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra("targetDisplayId", currentDisplayId)
+                intent?.getStringExtra(EXTRA_WORKSPACE_MODE)?.let { putExtra(EXTRA_WORKSPACE_MODE, it) }
             }
             DisplayLaunchHelper.launchOnDisplay(this, extIntent, currentDisplayId)
             finish()
@@ -147,6 +157,7 @@ class DesktopActivity : ComponentActivity() {
             return
         }
         ownsDesktopSession = true
+        acceptWorkspaceLaunch(intent)
         applyOrientationPreference(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -300,6 +311,7 @@ class DesktopActivity : ComponentActivity() {
                     OpalCompositorWorkspace(
                         renderGrant = DesktopSessionCoordinator.renderGrant(this@DesktopActivity),
                         isExternalMonitor = false,
+                        launchRequest = workspaceLaunchRequest,
                         virtualCursorPx = pointer.cursorPosState.value.takeIf { pointer.showVirtualCursorState.value },
                         imeActive = imeVisible,
                         onToggleSoftKeyboard = { imeController.toggleKeyboard(imeVisible) },
@@ -347,6 +359,7 @@ class DesktopActivity : ComponentActivity() {
             finish()
             return
         }
+        acceptWorkspaceLaunch(intent)
         applyOrientationPreference(intent)
     }
 

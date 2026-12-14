@@ -214,6 +214,15 @@ class ExternalDesktopActivity : ComponentActivity() {
         }
     }
 
+    private var launchSequence = 0L
+    private var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
+
+    private fun acceptExplicitWorkspaceLaunch(src: Intent?) {
+        val mode = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(
+            src?.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE)) ?: return
+        workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(++launchSequence, mode)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val target = display?.takeIf { ExternalDisplayPolicy.isRemoteCastDisplay(it.displayId, it.name, BridgeClient.remoteStatusFlow.value) }?.displayId ?: -1
@@ -233,6 +242,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     private fun initializeDesktop() {
+        acceptExplicitWorkspaceLaunch(intent)
         val launchDisplay = display
         val launchDisplayId = launchDisplay?.displayId ?: Display.DEFAULT_DISPLAY
         val remoteHost = ExternalDisplayPolicy.isRemoteCastDisplay(
@@ -477,6 +487,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                             )
                             OpalCompositorWorkspace(
                                 renderGrant = DesktopSessionCoordinator.renderGrant(this@ExternalDesktopActivity),
+                                launchRequest = workspaceLaunchRequest,
                                 isExternalMonitor = true,
                                 targetBaseDensity = actualBaseDensity,
                                 externalNavigationController = directNavigationController,
@@ -591,6 +602,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             finishAndRemoveTask()
             return
         }
+        acceptExplicitWorkspaceLaunch(intent)
         val currentDisplayId = display?.displayId
             ?: Display.DEFAULT_DISPLAY
         if (runningInPresentationMode && intent.getBooleanExtra(EXTRA_OPEN_TRACKPAD, false)) {

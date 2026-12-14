@@ -8,30 +8,38 @@ import io.github.lengsukq.opaldesk.protocol.CompositorScene
 /** The load revision distinguishes explicit slot loads from saving into a different slot. */
 @Composable
 internal fun StageSlotCoordinator(ui: WorkspaceUiState, profile: ProfileStoreState,
-    connected: Boolean, scene: CompositorScene, ctx: Context) {
+    connected: Boolean, scene: CompositorScene, ctx: Context,
+    launchRequest: WorkspaceLaunchRequest? = null, targetReady: Boolean = true) {
     val revision = profile.loadRevision
-    LaunchedEffect(revision, connected, ui.stage.busy) {
+    LaunchedEffect(revision, connected, ui.stage.busy, launchRequest, targetReady) {
         if (!connected) {
             ui.stage.slotRevision = null
             ui.stage.slotRestore = null
             return@LaunchedEffect
         }
-        if (revision == 0L || ui.stage.busy || ui.stage.slotRevision == revision) return@LaunchedEffect
+        val newLaunch = launchRequest != null && ui.consumedLaunchRequest != launchRequest.sequence
+        // Wait until target auto-matching reaches the correct saved slot, otherwise a later
+        // load revision could override the user's one-shot choice.
+        if (!targetReady || revision == 0L || ui.stage.busy || (!newLaunch && ui.stage.slotRevision == revision)) return@LaunchedEffect
         val latest = ProfileConfigStore.stateFlow.value
         if (latest.loadRevision != revision) return@LaunchedEffect
         val force = latest.stageRestoreRequested || latest.pendingStageTemplate != null
+        val explicit = if (newLaunch) launchRequest?.mode else null
+        val mode = WorkspaceLaunchMode.resolve(explicit, latest.workingConfig.startupMode, force)
         val snapshot = latest.pendingStageTemplate ?: if (force) latest.activeSavedSlot.stageWorkspace else latest.workingConfig.stageWorkspace
-        val enable = force || snapshot?.enabled == true
+        val enable = mode == WorkspaceLaunchMode.STAGE
+        val newRevision = ui.stage.slotRevision != revision
         ui.stage.failedSlotRevision = null
         ui.stage.failedRestoreGroup = null
         ui.stage.slotRevision = revision
         val launchSaved = force || latest.workingConfig.autoRestoreLayout
-        // With auto-restore disabled, keep currently running apps and apply their
-        // matching saved groups, but do not launch any absent app.
-        ui.stage.slotRestore = if (enable && snapshot != null) {
+        // A warm invocation of the already-active Stage must keep the existing task groups.
+        ui.stage.slotRestore = if (enable && snapshot != null && (newRevision || force || !ui.stageRequested)) {
             if (launchSaved) snapshot else StageSlotPolicy.runningOnly(snapshot, scene.windows.map { it.appKey })
         } else null
-        ui.stageRequested = enable
+        ui.switchWorkspace(WorkspaceMode.valueOf(mode.name))
+        if (newLaunch) ui.consumedLaunchRequest = launchRequest?.sequence
+        if (!enable && latest.pendingStageTemplate != null) ProfileConfigStore.finishStageTemplateRestore(revision, false)
         ProfileConfigStore.consumeStageRestore(revision)
     }
     LaunchedEffect(revision, connected, ui.stageRequested, ui.stage.groups,

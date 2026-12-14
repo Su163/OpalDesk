@@ -9,10 +9,33 @@ import io.github.lengsukq.opaldesk.service.QuickEntryPolicy
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.AutoEnterDecision
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.AutoEnterDexInput
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.QuickTileVisualState
+import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.WorkspaceEntry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickEntryPolicyTest {
+
+    @Test
+    fun explicitWorkspaceActionsRoundTripAndKeepDistinctIdentities() {
+        val explicitlyEntered = listOf(WorkspaceEntry.DESKTOP, WorkspaceEntry.STAGE, WorkspaceEntry.MULTITASK)
+        assertEquals(listOf("DESKTOP", "STAGE", "MULTITASK"), explicitlyEntered.map { it.mode })
+        assertEquals(WorkspaceEntry.entries.size, WorkspaceEntry.entries.map { it.action }.distinct().size)
+        assertEquals(WorkspaceEntry.entries.size, WorkspaceEntry.entries.map { it.action.hashCode() }.distinct().size)
+        WorkspaceEntry.entries.forEach { assertEquals(it, WorkspaceEntry.fromAction(it.action)) }
+        assertEquals(listOf(false, false, false), explicitlyEntered.map { it.forceLandscape })
+    }
+
+    @Test
+    fun legacyDefaultAndLandscapeActionsInheritTheSlotMode() {
+        val default = WorkspaceEntry.fromAction("io.github.lengsukq.opaldesk.action.ENTER_DEX")
+        val landscape = WorkspaceEntry.fromAction("io.github.lengsukq.opaldesk.action.ENTER_LANDSCAPE_DEX")
+        assertEquals(null, default.mode)
+        assertEquals(null, landscape.mode)
+        assertEquals(false, default.forceLandscape)
+        assertEquals(true, landscape.forceLandscape)
+        assertEquals(default, WorkspaceEntry.fromAction(null))
+        assertEquals(default, WorkspaceEntry.fromAction("unknown"))
+    }
 
     private fun baseAutoEnterInput() = AutoEnterDexInput(
         autoEnterEnabled = true,

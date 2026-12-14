@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onEnterDesktop = { launchDesktopWorkstation(forceLandscape = false) },
+                    onEnterWorkspaceMode = { mode -> launchDesktopWorkstation(workspaceMode = mode) },
                     onEnterLandscapeMirrorDesktop = { launchDesktopWorkstation(forceLandscape = true) },
                     onOpenRemoteTrackpad = ::launchRemoteTrackpad,
                     onProjectExternalOrTrackpad = ::launchExternalOrTrackpad,
@@ -301,7 +302,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun launchDesktopWorkstation(forceLandscape: Boolean = false) {
+    private fun launchDesktopWorkstation(forceLandscape: Boolean = false, workspaceMode: String? = null) {
         if (!DesktopSessionCoordinator.canEnterLocal()) {
             Toast.makeText(
                 this,
@@ -315,6 +316,7 @@ class MainActivity : ComponentActivity() {
                 Intent(this, DesktopActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
+                    workspaceMode?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it) }
                 },
             )
         } catch (e: SecurityException) {

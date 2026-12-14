@@ -29,3 +29,7 @@ internal fun hostHeroSideBySide(availableWidthDp: Float, fontScale: Float): Bool
 
 internal fun hostNavInline(availableWidthDp: Float, fontScale: Float): Boolean =
     availableWidthDp >= 560f * fontScale.coerceAtLeast(1f)
+
+/** Expose the one-shot selector only when the same session gate allows the ready-state launcher. */
+internal fun hostCanChooseWorkspaceMode(stage: HostSessionStage, localEntryAllowed: Boolean): Boolean =
+    stage == HostSessionStage.READY && localEntryAllowed

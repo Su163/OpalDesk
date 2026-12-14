@@ -11,6 +11,9 @@ import io.github.lengsukq.opaldesk.ui.onTapOrContextAction
 
 internal enum class WorkspaceMode { DESKTOP, STAGE, MULTITASK }
 
+/** Sequence distinguishes a repeated SINGLE_TOP shortcut from a recomposition. */
+internal data class WorkspaceLaunchRequest(val sequence: Long, val mode: io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode?)
+
 /** Shared input surface, with explicit mode-owned commands. */
 @Composable
 internal fun WorkspaceModeBackdrop(ui: WorkspaceUiState, stage: Boolean, fullscreen: Boolean) {

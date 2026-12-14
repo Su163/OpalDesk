@@ -39,7 +39,9 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
         get() = workMode == WorkspaceMode.MULTITASK
         set(value) = switchWorkspace(if (value) WorkspaceMode.MULTITASK else WorkspaceMode.DESKTOP)
 
-    private fun switchWorkspace(next: WorkspaceMode) {
+    internal var consumedLaunchRequest by mutableStateOf<Long?>(null)
+
+    internal fun switchWorkspace(next: WorkspaceMode) {
         if (next == workMode) return
         dismissAllPopovers()
         exposeMotion.clear()

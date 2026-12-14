@@ -14,6 +14,19 @@ object QuickEntryPolicy {
     const val EXISTING_DAEMON_WAIT_BUDGET_MS = 1500L
     const val SILENT_BOOTSTRAP_WAIT_BUDGET_MS = 5000L
 
+    /** These actions are shared by the launcher and Quick Settings; no mode extra means slot default. */
+    enum class WorkspaceEntry(val action: String, val mode: String? = null, val forceLandscape: Boolean = false) {
+        DEFAULT("io.github.lengsukq.opaldesk.action.ENTER_DEX"),
+        LANDSCAPE("io.github.lengsukq.opaldesk.action.ENTER_LANDSCAPE_DEX", forceLandscape = true),
+        DESKTOP("io.github.lengsukq.opaldesk.action.ENTER_DESKTOP_MODE", "DESKTOP"),
+        STAGE("io.github.lengsukq.opaldesk.action.ENTER_STAGE_MODE", "STAGE"),
+        MULTITASK("io.github.lengsukq.opaldesk.action.ENTER_MULTITASK_MODE", "MULTITASK");
+
+        companion object {
+            fun fromAction(action: String?): WorkspaceEntry = entries.firstOrNull { it.action == action } ?: DEFAULT
+        }
+    }
+
     data class AutoEnterDexInput(
         val autoEnterEnabled: Boolean,
         val isColdLaunch: Boolean,

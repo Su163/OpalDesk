@@ -145,6 +145,19 @@ internal fun DexAppearanceSettingsSection(
                 },
             )
         }
+        OpalText(SettingId.STARTUP_MODE.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.STARTUP_MODE),
+            fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
+        val modes = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.entries
+        OpalSegmentedRow(
+            options = if (isZh) listOf("DeX 桌面", "台前调度", "多任务") else listOf("DeX", "Stage", "Multitask"),
+            selectedIndex = modes.indexOf(activeSlot.startupMode).coerceAtLeast(0),
+            onSelect = { index -> modes.getOrNull(index)?.let {
+                ProfileConfigStore.persistSlotStartupMode(ctx, activeSlot.id, it)
+            } },
+        )
+        OpalText(if (isZh) "保存到当前插槽，下次启动时生效；快捷入口可临时选择其他模式。"
+            else "Saved to this slot for the next launch. A quick entry can override it once.",
+            fontSize = 11.sp, color = OpalPalette.TextSecondary)
         val savedStage = activeSlot.stageWorkspace
         if (savedStage?.enabled == true) {
             OpalText(if (isZh) "工作台 · 已保存 \${savedStage.groups.size} 个任务组 / \${savedStage.windowCount} 个应用"

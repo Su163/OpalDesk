@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 
@@ -37,13 +43,26 @@ import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 @Composable
 internal fun HostSessionHero(
     stage: HostSessionStage, status: DaemonStatus, remote: RemoteStreamStatus,
-    localEntryAllowed: Boolean,
+    localEntryAllowed: Boolean, startupSlot: WorkspaceProfileConfig,
     extDisplay: BridgeService.ExternalDisplayInfo?, wireless: Boolean, displaySummary: String,
     windowCount: Int, nav: ConsoleNavigationController?, onActivation: () -> Unit,
-    onEnter: () -> Unit, onRemoteTrackpad: () -> Unit, onPhysicalTrackpad: () -> Unit,
+    onEnter: () -> Unit, onEnterWorkspaceMode: (String) -> Unit, onRemoteTrackpad: () -> Unit, onPhysicalTrackpad: () -> Unit,
     onProject: () -> Unit, onDisconnect: () -> Unit, onShowDesktop: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val canChooseMode = hostCanChooseWorkspaceMode(stage, localEntryAllowed)
+    var showModePicker by remember { mutableStateOf(false) }
+    LaunchedEffect(canChooseMode) { if (!canChooseMode) showModePicker = false }
+    if (showModePicker && canChooseMode) {
+        HostWorkspaceModePicker(
+            slot = startupSlot,
+            onDismiss = { showModePicker = false },
+            onEnter = { mode ->
+                showModePicker = false
+                onEnterWorkspaceMode(mode.name)
+            },
+        )
+    }
     val external = stage == HostSessionStage.EXTERNAL
     val casting = stage == HostSessionStage.REMOTE_DESKTOP || stage == HostSessionStage.REMOTE_APP
     val local = stage == HostSessionStage.READY || stage == HostSessionStage.REACTIVATE
@@ -138,14 +157,21 @@ internal fun HostSessionHero(
                     horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     HostSessionCopy(title, summary, Modifier.weight(1f), tone, working)
                     if (stage != HostSessionStage.READY || localEntryAllowed) {
-                        HostSessionLauncher(primaryLabel, glyph, launch)
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            HostSessionLauncher(primaryLabel, glyph, launch)
+                            if (canChooseMode) HostWorkspaceModeButton { showModePicker = true }
+                        }
                     }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     HostSessionCopy(title, summary, tone = tone, active = working)
                     if (stage != HostSessionStage.READY || localEntryAllowed) {
-                        HostSessionLauncher(primaryLabel, glyph, launch, Modifier.fillMaxWidth())
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            HostSessionLauncher(primaryLabel, glyph, launch, Modifier.fillMaxWidth())
+                            if (canChooseMode) HostWorkspaceModeButton { showModePicker = true }
+                        }
                     }
                 }
             }

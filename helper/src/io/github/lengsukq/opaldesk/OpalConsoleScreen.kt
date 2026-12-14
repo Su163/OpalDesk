@@ -90,6 +90,7 @@ internal fun OpalConsoleScreen(
     onDisarmAutoEnterDex: () -> Unit,
     onRequestLocalNetworkPerm: () -> Unit,
     onEnterDesktop: () -> Unit,
+    onEnterWorkspaceMode: (String) -> Unit,
     onEnterLandscapeMirrorDesktop: () -> Unit,
     onOpenRemoteTrackpad: () -> Unit,
     onProjectExternalOrTrackpad: (Int) -> Unit,
@@ -294,6 +295,10 @@ internal fun OpalConsoleScreen(
                             onEnterLocalDesktop = {
                                 onDisarmAutoEnterDex()
                                 onEnterDesktop()
+                            },
+                            onEnterWorkspaceMode = { mode ->
+                                onDisarmAutoEnterDex()
+                                onEnterWorkspaceMode(mode)
                             },
                             onEnterLandscapeMirrorDesktop = {
                                 onDisarmAutoEnterDex()

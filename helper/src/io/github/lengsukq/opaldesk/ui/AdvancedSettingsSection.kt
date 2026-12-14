@@ -59,6 +59,13 @@ fun ConsoleSlotsAndLayoutContent(
 
     var editingProfileName by remember(activeSlot.id, activeSlot.name) { mutableStateOf(activeSlot.name) }
     var showRenameRow by remember(activeSlot.id) { mutableStateOf(false) }
+    var showStartupModePicker by remember(activeSlot.id) { mutableStateOf(false) }
+    if (showStartupModePicker) {
+        HostWorkspaceModePicker(activeSlot, onDismiss = { showStartupModePicker = false }, onEnter = { mode ->
+            if (mode != activeSlot.startupMode) ProfileConfigStore.persistSlotStartupMode(ctx, activeSlot.id, mode)
+            showStartupModePicker = false
+        }, configureDefault = true)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -163,6 +170,16 @@ fun ConsoleSlotsAndLayoutContent(
                 .background(OpalPalette.DividerColor),
         )
 
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OpalText(stringResource(R.string.host_mode_default_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            OpalText(stringResource(R.string.host_mode_default_hint), fontSize = 11.5.sp, color = OpalPalette.TextSecondary)
+            HostSessionAction(
+                label = stringResource(R.string.host_mode_slot_summary, activeSlot.id + 1, activeSlot.name,
+                    hostWorkspaceModeLabel(activeSlot.startupMode)),
+                onClick = { showStartupModePicker = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         OpalSwitchRow(
             title = stringResource(R.string.slot_keep_layout_title),
             subtitle = stringResource(R.string.slot_keep_layout_sub),

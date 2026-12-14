@@ -13,7 +13,6 @@ import android.service.quicksettings.TileService
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.BridgeService
-import io.github.lengsukq.opaldesk.DesktopActivity
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.MainActivity
 import io.github.lengsukq.opaldesk.R
@@ -40,6 +39,9 @@ abstract class BaseOpalTileService : TileService() {
             val appCtx = ctx?.applicationContext ?: return
             val tileClasses = listOf(
                 EnterDexTileService::class.java,
+                EnterDesktopModeTileService::class.java,
+                EnterStageModeTileService::class.java,
+                EnterMultitaskModeTileService::class.java,
                 HostScreenOffTileService::class.java,
                 WifiShareTileService::class.java,
             )
@@ -134,8 +136,10 @@ abstract class BaseOpalTileService : TileService() {
     }
 }
 
-/** Quick Settings Tile: Enter OpalDesk local DeX workstation (or jump to activation if inactive). */
-class EnterDexTileService : BaseOpalTileService() {
+/** Shared launch path for the saved default tile and the three explicit mode tiles. */
+abstract class WorkspaceEntryTileService : BaseOpalTileService() {
+    protected abstract val entry: QuickEntryPolicy.WorkspaceEntry
+
     override fun computeTileSpec(): QuickEntryPolicy.QuickTileSpec =
         QuickEntryPolicy.resolveEnterDexTileState(
             status = BridgeClient.statusFlow.value,
@@ -174,19 +178,31 @@ class EnterDexTileService : BaseOpalTileService() {
                     ),
                 )
             } else {
-                OpalLogStore.i("Tile", "EnterDexTileService -> launching DesktopActivity")
-                launchAndCollapse(
-                    Intent(this, DesktopActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    },
-                )
+                OpalLogStore.i("Tile", "Workspace entry ${entry.name} -> launching DesktopActivity")
+                launchAndCollapse(QuickActionActivity.createDesktopIntent(this, entry))
             }
             return
         }
 
-        OpalLogStore.i("Tile", "EnterDexTileService -> routing via QuickActionActivity")
-        launchAndCollapse(QuickActionActivity.createIntent(this, QuickActionActivity.ACTION_ENTER_DEX))
+        OpalLogStore.i("Tile", "Workspace entry ${entry.name} -> routing via QuickActionActivity")
+        launchAndCollapse(QuickActionActivity.createIntent(this, entry.action))
     }
+}
+
+class EnterDexTileService : WorkspaceEntryTileService() {
+    override val entry = QuickEntryPolicy.WorkspaceEntry.DEFAULT
+}
+
+class EnterDesktopModeTileService : WorkspaceEntryTileService() {
+    override val entry = QuickEntryPolicy.WorkspaceEntry.DESKTOP
+}
+
+class EnterStageModeTileService : WorkspaceEntryTileService() {
+    override val entry = QuickEntryPolicy.WorkspaceEntry.STAGE
+}
+
+class EnterMultitaskModeTileService : WorkspaceEntryTileService() {
+    override val entry = QuickEntryPolicy.WorkspaceEntry.MULTITASK
 }
 
 /** Quick Settings Tile: Toggle physical Display 0 screen power off/on while casting or running DeX. */

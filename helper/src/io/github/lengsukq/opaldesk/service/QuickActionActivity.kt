@@ -55,6 +55,15 @@ class QuickActionActivity : ComponentActivity() {
         const val ACTION_OPEN_ACTIVATION = "io.github.lengsukq.opaldesk.action.OPEN_ACTIVATION"
         const val ACTION_OPEN_CONSOLE = "io.github.lengsukq.opaldesk.action.OPEN_CONSOLE"
 
+        /** Distinct action identities avoid collisions between API 34+ tile PendingIntents. */
+        internal fun createDesktopIntent(ctx: Context, entry: QuickEntryPolicy.WorkspaceEntry): Intent =
+            Intent(ctx, DesktopActivity::class.java).apply {
+                action = entry.action
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, entry.forceLandscape)
+                entry.mode?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it) }
+            }
+
         fun createIntent(ctx: Context, actionName: String): Intent =
             Intent(ctx, QuickActionActivity::class.java).apply {
                 action = actionName
@@ -63,6 +72,7 @@ class QuickActionActivity : ComponentActivity() {
     }
 
     private val completed = AtomicBoolean(false)
+    private var pendingEntry = QuickEntryPolicy.WorkspaceEntry.DEFAULT
     private var statusMessage by mutableStateOf("正在检查多窗引擎状态…")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,33 +81,14 @@ class QuickActionActivity : ComponentActivity() {
         OpalLogStore.init(applicationContext)
         BridgeClient.bindAppContext(applicationContext)
 
-        val act = intent?.action ?: ACTION_ENTER_DEX
-        when (act) {
-            ACTION_OPEN_CONSOLE -> {
-                startActivityAndFinish(
-                    MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true),
-                )
-                return
-            }
-            ACTION_OPEN_ACTIVATION -> {
-                startActivityAndFinish(
-                    MainActivity.createLaunchIntent(
-                        ctx = this,
-                        bypassAutoEnterDex = true,
-                        openActivation = true,
-                    ),
-                )
-                return
-            }
-        }
-
-        val forceLandscape = act == ACTION_ENTER_LANDSCAPE_DEX
+        if (dispatchConsoleAction(intent?.action)) return
+        pendingEntry = QuickEntryPolicy.WorkspaceEntry.fromAction(intent?.action)
         BridgeService.sUserStopping = false
         BridgeService.ensureStarted(this)
 
         // Instant zero-flicker fast path when Binder is already alive
         if (BridgeClient.isBinderAliveFast() && BridgeClient.statusFlow.value.connected) {
-            routeAfterEngineCheck(connected = true, remoteConnected = BridgeClient.remoteStatusFlow.value.connected, forceLandscape = forceLandscape)
+            routeAfterEngineCheck(connected = true, remoteConnected = BridgeClient.remoteStatusFlow.value.connected)
             return
         }
 
@@ -149,10 +140,29 @@ class QuickActionActivity : ComponentActivity() {
                 routeAfterEngineCheck(
                     connected = status.connected,
                     remoteConnected = remote.connected,
-                    forceLandscape = forceLandscape,
                 )
             }
         }, "OpalQuickAction").start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!completed.get() && !dispatchConsoleAction(intent.action)) {
+            // A second launcher action while activation is running changes only its eventual destination.
+            pendingEntry = QuickEntryPolicy.WorkspaceEntry.fromAction(intent.action)
+        }
+    }
+
+    private fun dispatchConsoleAction(action: String?): Boolean {
+        val activate = action == ACTION_OPEN_ACTIVATION
+        if (!activate && action != ACTION_OPEN_CONSOLE) return false
+        if (completed.compareAndSet(false, true)) {
+            startActivityAndFinish(MainActivity.createLaunchIntent(
+                ctx = this, bypassAutoEnterDex = true, openActivation = activate,
+            ))
+        }
+        return true
     }
 
     private fun trySilentAutoBootstrapBlocking(): Boolean {
@@ -187,7 +197,6 @@ class QuickActionActivity : ComponentActivity() {
     private fun routeAfterEngineCheck(
         connected: Boolean,
         remoteConnected: Boolean,
-        forceLandscape: Boolean,
     ) {
         if (!completed.compareAndSet(false, true)) return
         if (isFinishing || isDestroyed) return
@@ -195,10 +204,7 @@ class QuickActionActivity : ComponentActivity() {
         when {
             connected && !remoteConnected && DesktopSessionCoordinator.canEnterLocal() -> {
                 startActivityAndFinish(
-                    Intent(this, DesktopActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
-                    },
+                    createDesktopIntent(this, pendingEntry),
                 )
             }
             connected -> {

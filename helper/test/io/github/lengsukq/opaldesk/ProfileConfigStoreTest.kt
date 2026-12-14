@@ -7,6 +7,7 @@ import io.github.lengsukq.opaldesk.prefs.ProfileStoreState
 import io.github.lengsukq.opaldesk.prefs.SavedAppWindowBounds
 import io.github.lengsukq.opaldesk.prefs.SavedLayoutWindow
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +16,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileConfigStoreTest {
+
+    @Test fun startupModeRoundTripsBySlotAndMigratesOldStagePreference() {
+        val slots = ProfileConfigStore.defaultSlots().mapIndexed { index, slot ->
+            slot.copy(startupMode = WorkspaceLaunchMode.entries[index % 3])
+        }
+        val parsed = ProfileConfigStore.fromJson(ProfileConfigStore.toJson(
+            ProfileStoreState(activeSlotId = 2, slots = slots, workingConfig = slots[2])
+        ))!!
+        assertEquals(slots.map { it.startupMode }, parsed.slots.map { it.startupMode })
+        assertEquals(WorkspaceLaunchMode.MULTITASK, parsed.workingConfig.startupMode)
+        val legacy = ProfileConfigStore.fromJson("""{"version":4,"activeProfileId":0,"profiles":[{"id":0,"stageWorkspace":{"enabled":true,"groups":[]}}]}""")!!
+        assertEquals(WorkspaceLaunchMode.STAGE, legacy.activeSavedSlot.startupMode)
+        assertEquals(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.fromSaved("unknown", true))
+        assertEquals(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.fromSaved(null, false))
+    }
+
+    @Test fun oneShotModeOverridesSlotWithoutChangingSavedPreference() {
+        assertEquals(WorkspaceLaunchMode.MULTITASK, WorkspaceLaunchMode.resolve(WorkspaceLaunchMode.MULTITASK, WorkspaceLaunchMode.STAGE, false))
+        assertEquals(WorkspaceLaunchMode.STAGE, WorkspaceLaunchMode.resolve(null, WorkspaceLaunchMode.STAGE, false))
+        assertEquals(WorkspaceLaunchMode.STAGE, WorkspaceLaunchMode.resolve(null, WorkspaceLaunchMode.DESKTOP, true))
+        assertEquals(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.resolve(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.MULTITASK, true))
+        assertEquals(null, WorkspaceLaunchMode.parse("unrecognized"))
+    }
+
+    @Test fun updatingStartupModeDoesNotCommitOtherUnsavedChangesOrOtherSlots() {
+        val original = ProfileConfigStore.stateFlow.value
+        try {
+            ProfileConfigStore.loadSlot(null, 0)
+            val oldSavedFps = ProfileConfigStore.stateFlow.value.activeSavedSlot.targetFps
+            val changedFps = if (oldSavedFps == 90) 60 else 90
+            ProfileConfigStore.updateWorkingConfig { it.copy(targetFps = changedFps) }
+            ProfileConfigStore.persistSlotStartupMode(null, 0, WorkspaceLaunchMode.MULTITASK)
+            ProfileConfigStore.persistSlotStartupMode(null, 1, WorkspaceLaunchMode.STAGE)
+            val state = ProfileConfigStore.stateFlow.value
+            assertEquals(WorkspaceLaunchMode.MULTITASK, state.workingConfig.startupMode)
+            assertEquals(changedFps, state.workingConfig.targetFps)
+            assertEquals(oldSavedFps, state.activeSavedSlot.targetFps)
+            assertEquals(WorkspaceLaunchMode.STAGE, state.slots[1].startupMode)
+            assertTrue(state.hasUnsavedChanges)
+            ProfileConfigStore.loadSlot(null, 1)
+            assertEquals(WorkspaceLaunchMode.STAGE, ProfileConfigStore.workingConfig.startupMode)
+        } finally {
+            original.slots.forEach { slot -> ProfileConfigStore.persistSlotStartupMode(null, slot.id, slot.startupMode) }
+            ProfileConfigStore.loadSlot(null, original.activeSlotId)
+        }
+    }
 
     @Test
     fun windowMemoryAdjustmentFlagSurvivesSlotRoundTrip() {

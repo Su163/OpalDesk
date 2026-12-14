@@ -36,7 +36,7 @@
     <string name="shortcut_activate_long">Open Multi-Window Engine Activation</string>
     <string name="shortcut_console_short">Console</string>
     <string name="shortcut_console_long">Open OpalDesk Console</string>
-    <string name="tile_enter_dex_label">OpalDesk Desktop</string>
+    <string name="tile_enter_dex_label">OpalDesk Default Mode</string>
     <string name="tile_host_screen_label">Host Screen Off</string>
     <string name="tile_wifi_share_label">Wireless Share</string>
     <string name="opaldesk_ime_label">OpalDesk Channel IME</string>

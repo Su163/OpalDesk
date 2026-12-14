@@ -267,6 +267,39 @@
         </service>
 
         <service
+            android:name=".service.EnterDesktopModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_opaldesk"
+            android:label="@string/tile_workspace_desktop"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.EnterStageModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_stage_mode"
+            android:label="@string/tile_workspace_stage"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.EnterMultitaskModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_multitask_mode"
+            android:label="@string/tile_workspace_multitask"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".service.HostScreenOffTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_screen_off"

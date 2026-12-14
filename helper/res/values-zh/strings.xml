@@ -36,7 +36,7 @@
     <string name="shortcut_activate_long">打开多窗引擎激活引导</string>
     <string name="shortcut_console_short">控制台</string>
     <string name="shortcut_console_long">直接打开 OpalDesk 控制台</string>
-    <string name="tile_enter_dex_label">OpalDesk 桌面</string>
+    <string name="tile_enter_dex_label">OpalDesk 默认模式</string>
     <string name="tile_host_screen_label">物理息屏</string>
     <string name="tile_wifi_share_label">无线共享</string>
     <string name="opaldesk_ime_label">OpalDesk 通道输入法</string>
