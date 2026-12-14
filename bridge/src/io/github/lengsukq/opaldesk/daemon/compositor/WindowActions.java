@@ -14,10 +14,15 @@ final class WindowActions {
 
     static boolean detachWindowMovedToHostInternal(CompositorEngine self, int windowId, java.util.function.Predicate<WindowSession> guard) {
         int displayToRelease = -1;
+        int taskId, userId;
+        String pkg;
         boolean allSurfacesNowDetached;
         synchronized (self.lock) {
             WindowSession ws = self.sessionsById.get(windowId);
             if (ws == null || !guard.test(ws)) return false;
+            taskId = ws.taskId;
+            userId = ws.userId;
+            pkg = ws.pkg;
             long now = System.currentTimeMillis();
             self.layoutManager.rememberWindowBoundsLocked(ws);
             self.sessionsById.remove(windowId);
@@ -32,9 +37,11 @@ final class WindowActions {
             self.markDirtyAndNotifyLocked();
         }
         if (displayToRelease > 0) {
+            self.runtimeBridge.prepareDisplayRelease(displayToRelease);
             self.vdPool.releaseLease(windowId);
             self.runtimeBridge.onDisplayReleased(displayToRelease);
         }
+        self.runtimeBridge.onTaskReturnedToHost(taskId, pkg, userId);
         if (allSurfacesNowDetached) self.runtimeBridge.onAllClientSurfacesDetached();
         return true;
     }
@@ -187,6 +194,9 @@ final class WindowActions {
         }
 
         Set<Integer> tasksToRemoveOnClose = new LinkedHashSet<>();
+        if (displayToRelease > 0 && pkgToClose != null) {
+            self.runtimeBridge.watchHostTaskAfterClose(pkgToClose, closeUserId);
+        }
         if (taskToRemove > 0) tasksToRemoveOnClose.add(taskToRemove);
         if (displayToRelease > 0) {
             List<Integer> displayTasks = self.runtimeBridge.findAllTaskIdsOnDisplay(displayToRelease);
@@ -201,12 +211,18 @@ final class WindowActions {
         synchronized (self.lock) {
             for (WindowSession sibling : self.sessionsById.values()) tasksToRemoveOnClose.remove(sibling.taskId);
         }
-        for (int tid : tasksToRemoveOnClose) self.runtimeBridge.removeTask(tid);
+        if (displayToRelease > 0) self.runtimeBridge.prepareDisplayRelease(displayToRelease);
+        for (int tid : tasksToRemoveOnClose) {
+            if (!self.runtimeBridge.removeTaskOnOwnedDisplay(tid, displayToRelease)) {
+                shouldForceStopPkg = false;
+            }
+        }
         if (displayToRelease > 0) {
             self.vdPool.releaseLease(windowId);
             self.runtimeBridge.onDisplayReleased(displayToRelease);
         }
-        if (shouldForceStopPkg && pkgToClose != null && !pkgToClose.isEmpty()) {
+        if (shouldForceStopPkg && pkgToClose != null && !pkgToClose.isEmpty()
+                && !self.runtimeBridge.hasHostTask(pkgToClose, closeUserId)) {
             self.runtimeBridge.forceStopPackage(pkgToClose, closeUserId);
         }
         if (allSurfacesNowDetached) self.runtimeBridge.onAllClientSurfacesDetached();

@@ -101,6 +101,13 @@ internal fun DexSettingsOverlay(
 
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var searchQuery by remember { mutableStateOf("") }
+    var personalization by remember(ctx) { mutableStateOf(DexSettingsPersonalizationStore.read(ctx)) }
+    var editingPersonalization by remember { mutableStateOf(false) }
+    val customCategoryOrder = personalization.categories != DexSettingsPersonalizationPolicy.defaultCategories
+    fun savePersonalization(value: DexSettingsPersonalization) {
+        personalization = value
+        DexSettingsPersonalizationStore.write(ctx, value)
+    }
     var searchTarget by remember { mutableStateOf<SettingSearchTarget?>(null) }
     var searchSequence by remember { mutableStateOf(0L) }
     var phoneInDetail by remember(initialCategory) { mutableStateOf(initialCategory != DexSettingsCategory.APPEARANCE) }
@@ -113,8 +120,9 @@ internal fun DexSettingsOverlay(
     val searchResults = remember(searchQuery, daemonStatus.connected) {
         DexSettingsSearchIndex.search(searchQuery, daemonStatus.connected)
     }
-    val filteredCategories = remember(searchQuery, searchResults) {
-        (filterDexSettingsCategories(searchQuery) + searchResults.map { it.category }).distinct()
+    val filteredCategories = remember(searchQuery, searchResults, personalization.categories) {
+        val matches = (filterDexSettingsCategories(searchQuery) + searchResults.map { it.category }).toSet()
+        personalization.categories.filter { it in matches }
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     fun selectResult(result: SettingId) {
@@ -149,6 +157,7 @@ internal fun DexSettingsOverlay(
         val compact = layoutMode == DexSettingsLayoutMode.COMPACT_PHONE
         val navigateBack: () -> Unit = {
             when {
+                editingPersonalization -> editingPersonalization = false
                 compact && phoneInDetail -> {
                     phoneInDetail = false
                     searchTarget = null
@@ -244,8 +253,18 @@ internal fun DexSettingsOverlay(
                 }
             }
             Box(Modifier.fillMaxWidth().height(0.8.dp).background(OpalPalette.DividerColor))
+            val quickLinks: @Composable () -> Unit = {
+                if (searchQuery.isBlank()) DexSettingsQuickLinks(
+                    personalization = personalization, isZh = isZh, connected = daemonStatus.connected,
+                    onEdit = { focusManager.clearFocus(); editingPersonalization = true },
+                    onOpen = ::selectResult,
+                )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (layoutMode) {
+            if (editingPersonalization) {
+                DexSettingsPersonalizationEditor(personalization, isZh, daemonStatus.connected,
+                    ::savePersonalization, onDone = { editingPersonalization = false })
+            } else when (layoutMode) {
                 DexSettingsLayoutMode.EXPANDED_PC,
                 DexSettingsLayoutMode.MEDIUM_TABLET,
                 -> {
@@ -258,6 +277,8 @@ internal fun DexSettingsOverlay(
                         searchResults = searchResults,
                         onSelectResult = ::selectResult,
                         categories = filteredCategories,
+                        customCategoryOrder = customCategoryOrder,
+                        quickLinks = quickLinks,
                         selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it; searchTarget = null; phoneInDetail = true },
                         onDismiss = onDismiss,
@@ -289,6 +310,8 @@ internal fun DexSettingsOverlay(
                         searchResults = searchResults,
                         onSelectResult = ::selectResult,
                         categories = filteredCategories,
+                        customCategoryOrder = customCategoryOrder,
+                        quickLinks = quickLinks,
                         selectedCategory = selectedCategory,
                         onOpenCategory = { cat ->
                             selectedCategory = cat
@@ -330,6 +353,8 @@ private fun DexSettingsDualPaneLayout(
     searchResults: List<SettingId>,
     onSelectResult: (SettingId) -> Unit,
     categories: List<DexSettingsCategory>,
+    customCategoryOrder: Boolean,
+    quickLinks: @Composable () -> Unit,
     selectedCategory: DexSettingsCategory,
     onSelectCategory: (DexSettingsCategory) -> Unit,
     onDismiss: () -> Unit,
@@ -375,6 +400,7 @@ private fun DexSettingsDualPaneLayout(
                     .desktopVerticalScroll(navScroll),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                quickLinks()
                 DexSettingResultList(searchResults, isZh, onSelectResult)
                 if (categories.isEmpty()) {
                     OpalText(
@@ -384,7 +410,7 @@ private fun DexSettingsDualPaneLayout(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                     )
                 } else {
-                    settingsNavigationGroups(categories, isZh).forEach { (heading, entries) ->
+                    settingsNavigationGroups(categories, isZh, customCategoryOrder).forEach { (heading, entries) ->
                         OpalText(heading, fontSize = 10.sp, color = OpalPalette.TextMuted,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp, top = 9.dp, bottom = 3.dp))
                         entries.forEach { cat ->
@@ -439,6 +465,8 @@ private fun DexSettingsPhoneLayout(
     searchResults: List<SettingId>,
     onSelectResult: (SettingId) -> Unit,
     categories: List<DexSettingsCategory>,
+    customCategoryOrder: Boolean,
+    quickLinks: @Composable () -> Unit,
     selectedCategory: DexSettingsCategory,
     onOpenCategory: (DexSettingsCategory) -> Unit,
     onBackToList: () -> Unit,
@@ -489,6 +517,7 @@ private fun DexSettingsPhoneLayout(
                     .desktopVerticalScroll(listScroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                quickLinks()
                 DexSettingResultList(searchResults, isZh, onSelectResult)
                 if (categories.isEmpty()) {
                     OpalText(
@@ -498,7 +527,7 @@ private fun DexSettingsPhoneLayout(
                         modifier = Modifier.padding(vertical = 20.dp),
                     )
                 } else {
-                    settingsNavigationGroups(categories, isZh).forEach { (heading, entries) ->
+                    settingsNavigationGroups(categories, isZh, customCategoryOrder).forEach { (heading, entries) ->
                         OpalText(heading, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                             color = OpalPalette.TextMuted, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OpalPalette.GlassSurface)) {

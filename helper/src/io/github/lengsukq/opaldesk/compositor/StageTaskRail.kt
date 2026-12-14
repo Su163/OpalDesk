@@ -59,6 +59,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     var draggingId by remember { mutableStateOf<Int?>(null) }
     var dragPosition by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
+    val appearance = LocalDesktopChromeAppearance.current
     val currentState by rememberUpdatedState(ui.stage.groups)
     val currentBusy by rememberUpdatedState(ui.stage.busy)
     val state = ui.stage.groups
@@ -96,9 +97,10 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             .filter { it.stageParked && it.isLive }.map { it.windowId }
     }.distinct()
     val currentMemoryPressure by rememberUpdatedState(scene.memoryPressure)
-    LaunchedEffect(previewIds, collapsed) {
+    val paused = busy || ui.stage.ghosts.isNotEmpty() || draggingId != null || ui.stage.catalogDragging
+    LaunchedEffect(previewIds, collapsed, paused) {
         livePreviews.keys.retainAll(previewIds.toSet())
-        if (collapsed || previewIds.isEmpty()) return@LaunchedEffect
+        if (collapsed || paused || previewIds.isEmpty()) return@LaunchedEffect
         var cursor = 0
         var lastSlowLog = -30_000L
         while (true) {
@@ -124,7 +126,8 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             kotlinx.coroutines.delay(StagePreviewSamplingPolicy.nextDelayMs(previewIds.size, elapsed))
         }
     }
-    val slide by animateFloatAsState(if (collapsed) 0f else 1f, tween(230, easing = DesktopMotion.Ease), label = "stageRailReveal")
+    val slide by animateFloatAsState(if (collapsed) 0f else 1f, tween(appearance.duration(230), easing = DesktopMotion.Ease), label = "stageRailReveal")
+    val railAnimatingOut by remember { derivedStateOf { slide > .01f } }
     LaunchedEffect(collapsed) {
         if (collapsed) { ui.stage.dropTargets.clear(); ui.stage.railBounds = null; ui.stage.menuGroupId = null }
     }
@@ -158,8 +161,8 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val members = scene.windows.filter { it.windowId in group.windows }.sortedByDescending { it.zOrder }
                     val hovered = ui.stage.hoverId == group.id || (draggingId != null && draggingId != group.id && ui.stage.dropTargets[group.id]?.contains(dragPosition) == true)
                     var origin by remember { mutableStateOf(Offset.Zero) }
-                    val scale by animateFloatAsState(if (hovered || draggingId == group.id) 1.06f else 1f, tween(160), label = "stageThumbnailScale")
-                    val alpha by animateFloatAsState(if (draggingId == group.id) .45f else 1f, tween(140), label = "stageThumbnailAlpha")
+                    val scale by animateFloatAsState(if (hovered || draggingId == group.id) 1.06f else 1f, tween(appearance.duration(DesktopMotion.RELEASE), easing = DesktopMotion.Ease), label = "stageThumbnailScale")
+                    val alpha by animateFloatAsState(if (draggingId == group.id) .45f else 1f, tween(appearance.duration(DesktopMotion.EXIT), easing = DesktopMotion.Ease), label = "stageThumbnailAlpha")
                     Box((if (topRail) Modifier.width(railWidth) else Modifier.fillMaxWidth()).height(82.dp)
                         .onGloballyPositioned {
                             origin = it.positionInRoot()
@@ -266,12 +269,13 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             }
             if ((autoHideRail || activeOverlaps) && reveal && !ui.showAppDrawer && !ui.stage.catalogDragging) OpalButton(label = if (topRail) "⌃" else if (towardRight) "›" else "‹", compact = true, filled = false, onClick = { ui.stage.railRevealed = false })
         }
-        if (!collapsed || slide > .01f) {
+        if (!collapsed || railAnimatingOut) {
             val railModifier = Modifier.fillMaxWidth().graphicsLayer {
                 alpha = slide
                 if (topRail) translationY = -(1f - slide) * 82.dp.toPx()
                 else translationX = (1f - slide) * railWidth.toPx() * if (towardRight) 1f else -1f
-            }.onGloballyPositioned { if (!collapsed) ui.stage.railBounds = it.boundsInRoot() }
+            }.liquidGlassSurface(OpalShapes.panel, elevation = 6.dp)
+                .onGloballyPositioned { if (!collapsed) ui.stage.railBounds = it.boundsInRoot() }
             if (topRail) {
                 Row(railModifier.height(82.dp).desktopHorizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

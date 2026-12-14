@@ -191,8 +191,11 @@ internal fun DexSettingsInlineChip(
     }
 }
 
-internal fun settingsNavigationGroups(categories: List<DexSettingsCategory>, isZh: Boolean): List<Pair<String, List<DexSettingsCategory>>> =
-    listOf(
+internal fun settingsNavigationGroups(
+    categories: List<DexSettingsCategory>, isZh: Boolean, customOrder: Boolean = false,
+): List<Pair<String, List<DexSettingsCategory>>> =
+    if (customOrder && categories.isNotEmpty()) listOf((if (isZh) "分类" else "Categories") to categories)
+    else listOf(
         (if (isZh) "个性化" else "Personalization") to listOf(DexSettingsCategory.APPEARANCE, DexSettingsCategory.THEME, DexSettingsCategory.DOCK),
         (if (isZh) "工作空间" else "Workspace") to listOf(DexSettingsCategory.WINDOWS, DexSettingsCategory.DISPLAY_CAST, DexSettingsCategory.INPUT_IME, DexSettingsCategory.AUDIO),
         (if (isZh) "扩展" else "Extensions") to listOf(DexSettingsCategory.PLUGINS),

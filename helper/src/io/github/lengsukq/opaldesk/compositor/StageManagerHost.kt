@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
@@ -48,6 +49,7 @@ internal fun StageManagerHost(
 ) {
     val ctx = LocalContext.current
     val scope = rememberDesktopCommandScope()
+    val appearance = LocalDesktopChromeAppearance.current
     val language by AppPrefs.languagePrefFlow.collectAsState()
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
@@ -154,31 +156,42 @@ internal fun StageManagerHost(
         val layout = if (disable) null else planForGroup(target, latest.windows.filter { it.windowId in targetVisible && it.windowId in targetMembers })
         val targetFrames = layout?.second.orEmpty()
         ui.stage.busy = true
-        val outgoingWindows = latest.windows.filter { it.windowId in change.minimize }.take(6)
+        val outgoingWindows = latest.visibleWindows.filter { it.windowId in change.minimize }
+            .sortedByDescending { it.zOrder }.take(6)
+        val anchors = ui.stage.dropTargets.toMap()
         val managed = ui.stage.managedWindows.toSet()
         val priorFocus = latest.focusedWindow?.windowId
         val savedFocus = ui.stage.savedLayouts[target]?.focusId
         scope.launch {
             try {
-            // Animation previews are optional. Bound the entire capture batch and never
-            // wait synchronously for TextureView/HWUI on the desktop input thread.
-            val captured = mutableMapOf<Int, android.graphics.Bitmap>()
-            withTimeoutOrNull(120L) {
-                for (win in outgoingWindows) {
-                    LiveWindowPreviewRegistry.capturePassivePreview(win.windowId)?.let { captured[win.windowId] = it }
+            val animate = StageSwitchMotionPolicy.enabled(appearance.speed,
+                coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
+            ui.stage.ghosts = if (animate) {
+                val captured = mutableMapOf<Int, android.graphics.Bitmap>()
+                val budget = StageSwitchMotionPolicy.captureBudgetMs(animate, latest.memoryPressure)
+                if (budget > 0L) withTimeoutOrNull(budget) {
+                    for ((index, win) in outgoingWindows.withIndex()) {
+                        // Refresh the frontmost app; reuse cached backgrounds when possible.
+                        if (index == 0 || LiveWindowPreviewRegistry.getCachedPreview(win.windowId) == null) {
+                            LiveWindowPreviewRegistry.capturePassivePreview(win.windowId)?.let { captured[win.windowId] = it }
+                        }
+                    }
                 }
-            }
-            val outgoing = outgoingWindows.mapNotNull { win ->
-                (captured[win.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(win.windowId))?.takeUnless { it.isRecycled }?.let {
-                    StageWindowGhost(win.windowId, win.frame, it, ui.stage.dropTargets[next.groups.firstOrNull { group -> win.windowId in group.windows }?.id], false)
+                val outgoing = outgoingWindows.asReversed().mapNotNull { win ->
+                    (captured[win.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(win.windowId))
+                        ?.takeUnless { it.isRecycled }?.let {
+                            StageWindowGhost(win.windowId, win.frame, it,
+                                anchors[next.groups.firstOrNull { group -> win.windowId in group.windows }?.id], false)
+                        }
                 }
-            }
-            val incoming = latest.windows.filter { it.windowId in change.restore }.take(6).mapNotNull { win ->
-                LiveWindowPreviewRegistry.getCachedPreview(win.windowId)?.takeUnless { it.isRecycled }?.let {
-                    StageWindowGhost(win.windowId, targetFrames[win.windowId] ?: win.frame, it, ui.stage.dropTargets[target], true)
-                }
-            }
-            ui.stage.ghosts = outgoing + incoming
+                val incoming = latest.windows.filter { it.windowId in change.restore }
+                    .sortedByDescending { it.zOrder }.take(6).asReversed().mapNotNull { win ->
+                        LiveWindowPreviewRegistry.getCachedPreview(win.windowId)?.let {
+                            StageWindowGhost(win.windowId, targetFrames[win.windowId] ?: win.frame, it, anchors[target], true)
+                        }
+                    }
+                outgoing + incoming
+            } else emptyList()
             val outcome = withContext(Dispatchers.IO) {
                 val stageApplied = mutableSetOf<Int>()
                 val minimized = mutableSetOf<Int>()

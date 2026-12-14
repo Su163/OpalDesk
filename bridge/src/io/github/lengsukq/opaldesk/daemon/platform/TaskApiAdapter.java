@@ -36,6 +36,8 @@ public final class TaskApiAdapter {
     private static volatile boolean sSetLaunchWindowingModeChecked;
 
     private final Object atm;
+    private final java.util.Map<String, Long> hostConfigWatches = new java.util.LinkedHashMap<>();
+    private static final long HOST_CONFIG_WATCH_MS = 120_000L;
     private volatile Object taskSnapshotMgr;
     private volatile boolean taskSnapshotMgrChecked;
 
@@ -183,6 +185,63 @@ public final class TaskApiAdapter {
         return null;
     }
 
+    /** TaskInfo is a server-side snapshot, not proof of the Activity's Resources configuration. */
+    public void logHostTaskConfiguration(int taskId, String pkg, int userId) {
+        List<?> running = getTasks();
+        if (running == null) return;
+        for (Object task : running) {
+            if (extractTaskId(task) != taskId || readIntField(task, "displayId", -1) != 0
+                    || !pkg.equals(extractTaskPkg(task)) || extractTaskUserId(task) != userId) continue;
+            logHostConfiguration(task, "migrated");
+            return;
+        }
+        System.out.println("OPALDESK_HOST_TASK_CONFIG_UNVERIFIED tid=" + taskId);
+        watchHostTaskAfterClose(pkg, userId);
+    }
+
+    private static String hostWatchKey(String pkg, int userId) { return userId + ":" + pkg; }
+
+    public void watchHostTaskAfterClose(String pkg, int userId) {
+        if (pkg == null || pkg.isEmpty()) return;
+        synchronized (hostConfigWatches) {
+            if (hostConfigWatches.size() >= 64) {
+                hostConfigWatches.remove(hostConfigWatches.keySet().iterator().next());
+            }
+            hostConfigWatches.put(hostWatchKey(pkg, userId), android.os.SystemClock.uptimeMillis() + HOST_CONFIG_WATCH_MS);
+        }
+    }
+
+    /** Only inspect previously managed packages, once on a visible host reopen. No per-frame polling. */
+    public void logWatchedHostTasks() {
+        synchronized (hostConfigWatches) {
+            long now = android.os.SystemClock.uptimeMillis();
+            hostConfigWatches.entrySet().removeIf(e -> e.getValue() <= now);
+            if (hostConfigWatches.isEmpty()) return;
+        }
+        List<?> tasks = getTasks();
+        if (tasks == null) return;
+        for (Object task : tasks) {
+            if (readIntField(task, "displayId", -1) != 0 || !isTaskVisibleAndActive(task)) continue;
+            String key = hostWatchKey(extractTaskPkg(task), extractTaskUserId(task));
+            synchronized (hostConfigWatches) {
+                if (hostConfigWatches.remove(key) == null) continue;
+            }
+            logHostConfiguration(task, "reopened");
+        }
+    }
+
+    private static void logHostConfiguration(Object task, String reason) {
+        Object cfg = readObjField(task, "configuration");
+        System.out.println("OPALDESK_HOST_TASK_CONFIG reason=" + reason + " tid=" + extractTaskId(task)
+                + " pkg=" + extractTaskPkg(task) + " user=" + extractTaskUserId(task)
+                + " display=0 dpi=" + readIntField(cfg, "densityDpi", -1)
+                + " dp=" + readIntField(cfg, "screenWidthDp", -1) + "x" + readIntField(cfg, "screenHeightDp", -1)
+                + " smallestDp=" + readIntField(cfg, "smallestScreenWidthDp", -1)
+                + " fontScale=" + readObjField(cfg, "fontScale")
+                + " window=" + readObjField(cfg, "windowConfiguration")
+                + " compat=" + TaskLaunchPolicy.describeCleanLaunchReason(task));
+    }
+
     public TaskCandidate inspectTaskById(int taskId) {
         if (taskId <= 0) return null;
         List<?> running = getTasks();
@@ -225,7 +284,7 @@ public final class TaskApiAdapter {
     }
 
     public int findExactTaskOnDisplay(int displayId, String pkg, int userId) {
-        if (displayId <= 0 || pkg == null) return -1;
+        if (displayId < 0 || pkg == null) return -1;
         List<?> running = getTasks();
         if (running == null) return -1;
         for (Object t : running) {
@@ -325,18 +384,23 @@ public final class TaskApiAdapter {
     }
 
     /**
-     * Returns {@code true} if {@code taskId} (or another task on {@code displayId}) is still in
+     * Returns {@code true} if a task on the specified display is still in
      * {@code getTasks()} with {@code isRunning && numActivities > 0} (e.g. moved to back rather than
      * exited). Ignores {@code getRecentTasks()}, which retains finished/dead tasks indefinitely.
      */
     public boolean isTaskRunningWithActivities(int taskId, int displayId) {
-        List<?> running = getTasks();
+        return hasRunningActivitiesOnDisplay(getTasks(), taskId, displayId);
+    }
+
+    static boolean hasRunningActivitiesOnDisplay(List<?> running, int taskId, int displayId) {
         if (running == null) return false;
         for (Object t : running) {
             if (t == null) continue;
             int tid = extractTaskId(t);
             int dId = readIntField(t, "displayId", -1);
-            boolean matches = (taskId > 0 && tid == taskId) || (displayId > 0 && dId == displayId);
+            // A matching task ID on Display 0 (or another VD) is not a background
+            // task on this display. Keep the same-display fallback for nested activities.
+            boolean matches = displayId >= 0 ? dId == displayId : taskId > 0 && tid == taskId;
             if (!matches) continue;
             if (readBooleanField(t, "isRunning", true) && readIntField(t, "numActivities", 1) > 0) {
                 return true;

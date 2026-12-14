@@ -99,6 +99,17 @@ public final class CompositorEngine {
         default int inspectTaskDisplayId(int taskId) { return -1; }
         Set<Integer> collectAliveTaskIds();
         void removeTask(int taskId);
+        /** Guard against a task returning to the host between scene reconciliation and close. */
+        default boolean removeTaskOnOwnedDisplay(int taskId, int expectedDisplayId) {
+            int actual = inspectTaskDisplayId(taskId);
+            if (actual == 0 || (actual > 0 && actual != expectedDisplayId)) return false;
+            removeTask(taskId);
+            return true;
+        }
+        default void prepareDisplayRelease(int displayId) {}
+        default void onTaskReturnedToHost(int taskId, String pkg, int userId) {}
+        default void watchHostTaskAfterClose(String pkg, int userId) {}
+        default boolean hasHostTask(String pkg, int userId) { return false; }
         void forceStopPackage(String pkg);
         default void forceStopPackage(String pkg, int userId) { forceStopPackage(pkg); }
         default void focusDisplay(int displayId) {}

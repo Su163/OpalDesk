@@ -295,6 +295,7 @@ public final class OpalDeskDaemon implements Runnable {
                 services.iActivityTaskManager,
                 mainHandler,
                 () -> bgExec.execute(() -> {
+                    displayDriver.reconcileTaskInsetLocations();
                     compositor.reconcileWithSystemTasks();
                     remoteBridge.refreshHostTopAppIfChanged();
                 }),
@@ -538,8 +539,11 @@ public final class OpalDeskDaemon implements Runnable {
                     }
                 });
             }
-            if (compositor.getWindowCount() > 0 && (tick % TASK_RECONCILE_EVERY_N_TICKS == 0)) {
-                bgExec.execute(compositor::reconcileWithSystemTasks);
+            if (tick % TASK_RECONCILE_EVERY_N_TICKS == 0) {
+                bgExec.execute(() -> {
+                    displayDriver.reconcileTaskInsetLocations();
+                    if (compositor.getWindowCount() > 0) compositor.reconcileWithSystemTasks();
+                });
             }
             if (remoteBridge.hasDesktopOrCompanionSession()) {
                 bgExec.execute(remoteBridge::refreshHostTopAppIfChanged);

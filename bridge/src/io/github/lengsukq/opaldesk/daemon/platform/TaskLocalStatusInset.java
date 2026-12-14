@@ -33,6 +33,33 @@ final class TaskLocalStatusInset {
         }
     }
 
+    /** Revalidate task-scoped sources after a system task-stack event, even without a resize. */
+    synchronized void reconcileTaskLocations() {
+        if (entries.isEmpty()) return;
+        List<?> tasks = taskApi.getTasks();
+        if (tasks == null) return;
+        for (Integer displayId : new java.util.ArrayList<>(entries.keySet())) {
+            Entry entry = entries.get(displayId);
+            if (entry == null) continue;
+            if (entry.removalPending) {
+                detach(displayId);
+                continue;
+            }
+            for (Object task : tasks) {
+                if (TaskApiAdapter.extractTaskId(task) != entry.taskId) continue;
+                int actualDisplay = TaskApiAdapter.readIntField(task, "displayId", -1);
+                Object token = TaskApiAdapter.readObjField(task, "token");
+                if (actualDisplay >= 0 && (actualDisplay != displayId
+                        || (token != null && !entry.token.equals(token)))) {
+                    System.out.println("OPALDESK_TASK_INSET_OWNER_CHANGED tid=" + entry.taskId
+                            + " from=" + displayId + " to=" + actualDisplay);
+                    detach(displayId);
+                }
+                break;
+            }
+        }
+    }
+
     TaskLocalStatusInset(TaskApiAdapter taskApi) {
         this.taskApi = taskApi;
     }
@@ -44,7 +71,7 @@ final class TaskLocalStatusInset {
             if (!detach(displayId)) return;
             old = null;
         }
-        if (old != null && old.taskId == taskId && old.width == width) return;
+        if (old != null && old.width == width) return;
         // Resolve the exact live task on the owned display, never a recent task
         // or a task belonging to the physical desktop.
         Object token = findToken(displayId, taskId);

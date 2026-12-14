@@ -176,7 +176,7 @@ final class CompositorTaskReconciler {
             }
             if (ws.lastActiveAtMs != activeAt) return false;
         }
-        if (!stillRunningInBg && taskId > 0
+        if (taskId > 0
                 && runtimeBridge.taskIdentityMatches(taskId, pkg, userId)
                 && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(taskId), displayId)) {
             dispatcher.detachMovedToHostWindow(windowId, ws -> sameTarget.test(ws)
@@ -222,7 +222,7 @@ final class CompositorTaskReconciler {
                 observedResizeTimes.put(ws.windowId, ws.lastResizeAtMs);
                 observedTasks.put(ws.windowId, ws.taskId);
                 observedDisplays.put(ws.windowId, ws.displayId);
-                if (ws.isLive() && ws.displayId > 0) {
+                if (ws.displayId > 0 && (ws.isLive() || ws.isMinimized())) {
                     checkWindowIds.add(ws.windowId);
                     checkDisplayIds.add(ws.displayId);
                     checkTaskIds.add(ws.taskId);
@@ -246,21 +246,23 @@ final class CompositorTaskReconciler {
             checkedDisplays.put(wid, dId);
             int tid = checkTaskIds.get(i);
             checkedTasks.put(wid, tid);
-            int topVisibleTid = independentChecks.get(i)
+            WindowSession observed = observedSessions.get(wid);
+            boolean minimized = observed != null && observed.isMinimized();
+            int topVisibleTid = minimized ? -1 : independentChecks.get(i)
                     ? runtimeBridge.findOwnedVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), checkTaskIds.get(i))
                     : runtimeBridge.findTopVisibleTaskIdOnDisplay(dId, checkPkgs.get(i), checkUserIds.get(i));
             if (topVisibleTid > 0) {
                 discoveredVisibleTasks.put(wid, topVisibleTid);
             } else {
+                // A tracked task can migrate to Display 0 while still running.
+                if (tid > 0 && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(tid), dId)
+                        && runtimeBridge.taskIdentityMatches(tid, checkPkgs.get(i), checkUserIds.get(i))) {
+                    movedToHostDisplay.put(wid, Boolean.TRUE);
+                    continue;
+                }
+                if (minimized) continue;
                 boolean bgOnSameDisplay = runtimeBridge.isTaskRunningWithActivities(tid, dId);
                 stillRunningBg.put(wid, bgOnSameDisplay);
-                if (!bgOnSameDisplay && tid > 0) {
-                    int currentTaskDisp = runtimeBridge.inspectTaskDisplayId(tid);
-                    if (TaskLaunchPolicy.isTaskMovedToHostDisplay(currentTaskDisp, dId)
-                            && runtimeBridge.taskIdentityMatches(tid, checkPkgs.get(i), checkUserIds.get(i))) {
-                        movedToHostDisplay.put(wid, Boolean.TRUE);
-                    }
-                }
             }
         }
 
@@ -335,7 +337,8 @@ final class CompositorTaskReconciler {
             }
             List<WindowSession> idleMinimizedToRelease = new ArrayList<>();
             for (WindowSession ws : sessionsById.values()) {
-                if (ws.helperReattachDeadlineMs <= now && ws.isMinimized() && !ws.stageParked
+                if (!Boolean.TRUE.equals(movedToHostDisplay.get(ws.windowId))
+                        && ws.helperReattachDeadlineMs <= now && ws.isMinimized() && !ws.stageParked
                         && ws.displayId > 0
                         && ws.minimizedAtMs > 0L
                         && (now - ws.minimizedAtMs) >= MINIMIZED_VD_IDLE_RELEASE_MS) {
@@ -381,7 +384,7 @@ final class CompositorTaskReconciler {
             if (observed != null && runtimeBridge.taskIdentityMatches(expectedTask, observed.pkg, observed.userId)
                     && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(expectedTask), expectedDisplay)) {
                 dispatcher.detachMovedToHostWindow(wid, ws -> stillObserved.test(ws)
-                        && ws.isLive() && !inResizeGrace(ws, now));
+                        && (ws.isLive() || ws.isMinimized()) && !inResizeGrace(ws, now));
             }
         }
         for (int wid : toClose) {

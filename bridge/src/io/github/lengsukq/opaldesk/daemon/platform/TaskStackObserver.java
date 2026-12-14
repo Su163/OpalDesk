@@ -29,7 +29,9 @@ public final class TaskStackObserver {
     private final Runnable onTaskStackDirty;
     private final Consumer<Map<Integer, Integer>> orientationConsumer;
     private final PendingOrientationRequests pendingOrientations = new PendingOrientationRequests();
+    private final PendingOrientationRequests pendingDisplayChanges = new PendingOrientationRequests();
     private int orientationTransaction = -1;
+    private int displayChangedTransaction = -1;
     private final AtomicBoolean registered = new AtomicBoolean(false);
     private final AtomicBoolean pendingDispatch = new AtomicBoolean(false);
 
@@ -57,7 +59,9 @@ public final class TaskStackObserver {
     private void runDispatch() {
         pendingDispatch.set(false);
         Map<Integer, Integer> requests = pendingOrientations.drain();
+        Map<Integer, Integer> displayChanges = pendingDisplayChanges.drain();
         try {
+            if (!displayChanges.isEmpty()) System.out.println("OPALDESK_TASK_DISPLAY_EVENTS " + displayChanges);
             if (onTaskStackDirty != null) onTaskStackDirty.run();
             if (!requests.isEmpty()) System.out.println("OPALDESK_ORIENTATION_EVENTS " + requests);
             if (orientationConsumer != null) orientationConsumer.accept(requests);
@@ -81,6 +85,14 @@ public final class TaskStackObserver {
                 orientationTransaction = -1;
             }
             System.out.println("OPALDESK_ORIENTATION_CALLBACK available=" + (orientationTransaction > 0));
+            try {
+                Class<?> stub = Class.forName(I_TASK_STACK_LISTENER + "$Stub");
+                java.lang.reflect.Field field = stub.getDeclaredField("TRANSACTION_onTaskDisplayChanged");
+                field.setAccessible(true);
+                displayChangedTransaction = field.getInt(null);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                displayChangedTransaction = -1;
+            }
             RawTaskStackBinder rawBinder = new RawTaskStackBinder();
             Object proxy = Proxy.newProxyInstance(
                     listenerIface.getClassLoader(),
@@ -94,6 +106,10 @@ public final class TaskStackObserver {
                         if ("onActivityRequestedOrientationChanged".equals(name) && args != null && args.length == 2
                                 && args[0] instanceof Integer && args[1] instanceof Integer) {
                             recordOrientation((Integer) args[0], (Integer) args[1]);
+                        }
+                        if ("onTaskDisplayChanged".equals(name) && args != null && args.length == 2
+                                && args[0] instanceof Integer && args[1] instanceof Integer && registered.get()) {
+                            pendingDisplayChanges.record((Integer) args[0], (Integer) args[1]);
                         }
                         scheduleDebouncedSync();
                         return null;
@@ -118,6 +134,7 @@ public final class TaskStackObserver {
         }
         pendingDispatch.set(false);
         pendingOrientations.clear();
+        pendingDisplayChanges.clear();
         if (!registered.getAndSet(false) || proxy == null || atm == null) return;
         try {
             Class<?> listenerIface = Class.forName(I_TASK_STACK_LISTENER);
@@ -162,6 +179,8 @@ public final class TaskStackObserver {
                 }
                 if (validDescriptor && code == orientationTransaction && data.dataAvail() == 8) {
                     recordOrientation(data.readInt(), data.readInt());
+                } else if (validDescriptor && code == displayChangedTransaction && data.dataAvail() == 8 && registered.get()) {
+                    pendingDisplayChanges.record(data.readInt(), data.readInt());
                 }
                 scheduleDebouncedSync();
                 return true;

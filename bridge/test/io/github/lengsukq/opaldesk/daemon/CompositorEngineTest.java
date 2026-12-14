@@ -115,13 +115,47 @@ public class CompositorEngineTest {
         int tid = ws.taskId;
         runtime.topTaskByDisplay.remove(ws.displayId);
         runtime.visibleTaskByDisplay.remove(ws.displayId);
-        runtime.runningBgTasks.remove(tid);
+        // The task is still running after reparenting; do not erase the background flag.
         runtime.taskDisplayOverride.put(tid, 0);
         engine.reconcileWithSystemTasks(ws.lastLaunchAtMs + 5000L);
         assertNull(engine.getWindowSnapshot(wid));
         assertFalse(runtime.removedTasks.contains(tid));
         assertTrue(runtime.forceStoppedPackages.isEmpty());
         assertTrue(runtime.aliveTasks.contains(tid));
+    }
+
+    @Test public void minimizedTaskReturningToHostIsDetachedWithoutKillingIt() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "minimized-host.conf"));
+        RecordingDriver driver = new RecordingDriver();
+        FakeRuntime runtime = new FakeRuntime(driver.events);
+        CompositorEngine engine = new CompositorEngine(cfg, new VirtualDisplayPool(driver, 4, false), runtime, null);
+        int wid = engine.openOrFocusWindow("com.example.migrate", "", 0, 0, 0, 0);
+        engine.attachWindowSurface(wid, new Object(), 0, 0, 0, 60f);
+        WindowSession ws = engine.getWindowSnapshot(wid);
+        int tid = ws.taskId;
+        assertTrue(engine.performWindowAction(wid, BridgeProtocol.WIN_ACTION_MINIMIZE, null));
+        runtime.taskDisplayOverride.put(tid, 0);
+        runtime.topTaskByDisplay.remove(ws.displayId);
+        runtime.visibleTaskByDisplay.remove(ws.displayId);
+        engine.reconcileWithSystemTasks(ws.lastLaunchAtMs + 5000L);
+        assertNull(engine.getWindowSnapshot(wid));
+        assertFalse(runtime.removedTasks.contains(tid));
+        assertTrue(runtime.aliveTasks.contains(tid));
+    }
+
+    @Test public void closeDoesNotRemoveTaskAlreadyReturnedToHost() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "close-host.conf"));
+        RecordingDriver driver = new RecordingDriver();
+        FakeRuntime runtime = new FakeRuntime(driver.events);
+        CompositorEngine engine = new CompositorEngine(cfg, new VirtualDisplayPool(driver, 4, false), runtime, null);
+        int wid = engine.openOrFocusWindow("com.example.migrate", "", 0, 0, 0, 0);
+        engine.attachWindowSurface(wid, new Object(), 0, 0, 0, 60f);
+        int tid = engine.getWindowSnapshot(wid).taskId;
+        runtime.taskDisplayOverride.put(tid, 0);
+        assertTrue(engine.performWindowAction(wid, BridgeProtocol.WIN_ACTION_CLOSE, null));
+        assertTrue(runtime.aliveTasks.contains(tid));
+        assertFalse(runtime.removedTasks.contains(tid));
+        assertTrue(runtime.forceStoppedPackages.isEmpty());
     }
 
 
