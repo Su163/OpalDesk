@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class DaemonLogBuffer {
     public static final int DEFAULT_MAX_LINES = 500;
     public static final int MAX_STICKY_LINES = 8;
+    public static final int MAX_DISPLAY_DIAGNOSTIC_LINES = 100;
     public static final int MAX_PREV_CRASH_LINES = 48;
     public static final int MAX_LINE_CHARS = 1024;
     public static final int MAX_SNAPSHOT_CHARS = 96 * 1024;
@@ -51,6 +52,7 @@ public final class DaemonLogBuffer {
     private static File boundedOutputFile;
     private static int bytesSinceFileCheck;
     private static final ArrayDeque<String> RING = new ArrayDeque<>(DEFAULT_MAX_LINES);
+    private static final ArrayDeque<String> DISPLAY_DIAGNOSTICS = new ArrayDeque<>(MAX_DISPLAY_DIAGNOSTIC_LINES);
     private static final List<StickyEntry> STICKY_HEADERS = new ArrayList<>(MAX_STICKY_LINES);
     private static final List<String> PREV_CRASH_LINES = new ArrayList<>(MAX_PREV_CRASH_LINES);
     private static final AtomicBoolean TEE_INSTALLED = new AtomicBoolean(false);
@@ -96,7 +98,19 @@ public final class DaemonLogBuffer {
                 RING.pollFirst();
             }
             RING.addLast(entry);
+            if (isDisplayDiagnostic(clean)) {
+                while (DISPLAY_DIAGNOSTICS.size() >= MAX_DISPLAY_DIAGNOSTIC_LINES) DISPLAY_DIAGNOSTICS.pollFirst();
+                DISPLAY_DIAGNOSTICS.addLast(entry);
+            }
         }
+    }
+
+    private static boolean isDisplayDiagnostic(String line) {
+        return line.startsWith("OPALDESK_DISPLAY_DIAG ")
+                || line.startsWith("OPALDESK_HOST_TASK_CONFIG")
+                || line.startsWith("OPALDESK_TASK_INSET_")
+                || line.startsWith("OPALDESK_TASK_DISPLAY_EVENTS")
+                || line.startsWith("OPALDESK_DENSITY ");
     }
 
     /**
@@ -232,9 +246,11 @@ public final class DaemonLogBuffer {
         String[] tailLines;
         List<StickyEntry> stickyCopy;
         List<String> prevCopy;
+        List<String> displayCopy;
         synchronized (LOCK) {
             stickyCopy = STICKY_HEADERS.isEmpty() ? null : new ArrayList<>(STICKY_HEADERS);
             prevCopy = PREV_CRASH_LINES.isEmpty() ? null : new ArrayList<>(PREV_CRASH_LINES);
+            displayCopy = new ArrayList<>(DISPLAY_DIAGNOSTICS);
             int total = RING.size();
             if (total == 0 && stickyCopy == null && prevCopy == null) return "";
             int skip = Math.max(0, total - limit);
@@ -288,11 +304,40 @@ public final class DaemonLogBuffer {
             if (tailLines[i] != null) combined.add(tailLines[i]);
         }
 
+        // Reserve a bounded share of the existing IPC budget for display diagnostics
+        // that would otherwise disappear under ordinary high-frequency logs.
+        int diagnosticBudget = Math.min(MAX_DISPLAY_DIAGNOSTIC_LINES, limit / 2);
+        List<String> retainedDisplay = new ArrayList<>();
+        int retainedChars = 0;
+        for (int i = displayCopy.size() - 1; i >= 0 && retainedDisplay.size() < diagnosticBudget; i--) {
+            String line = displayCopy.get(i);
+            String marked = "[DISPLAY_DIAG] " + line;
+            if (retainedChars + marked.length() + 1 > MAX_SNAPSHOT_CHARS / 3) break;
+            retainedDisplay.add(0, marked);
+            retainedChars += marked.length() + 1;
+        }
+        java.util.Set<String> reserved = new java.util.HashSet<>();
+        for (String line : retainedDisplay) reserved.add(line.substring("[DISPLAY_DIAG] ".length()));
+        // Avoid duplicating a reserved line even if it is still in the normal tail.
+        for (int i = combined.size() - 1; i >= stickyCount + prevCount; i--) {
+            if (reserved.contains(combined.get(i))) combined.remove(i);
+        }
+        int remove = Math.max(0, combined.size() + retainedDisplay.size() - limit);
+        int firstLive = stickyCount + prevCount;
+        while (remove > 0 && firstLive < combined.size()) {
+            combined.remove(firstLive);
+            remove--;
+        }
+        while (remove > 0 && !retainedDisplay.isEmpty()) {
+            retainedDisplay.remove(0);
+            remove--;
+        }
+
         StringBuilder sb = new StringBuilder(Math.min(MAX_SNAPSHOT_CHARS, combined.size() * 80));
         for (int i = 0; i < combined.size(); i++) {
             String ln = combined.get(i);
             if (ln == null) continue;
-            if (sb.length() + ln.length() + 1 > MAX_SNAPSHOT_CHARS) {
+            if (sb.length() + ln.length() + 1 > MAX_SNAPSHOT_CHARS - retainedChars) {
                 // Keep the newest lines when hitting IPC parcel safety cap
                 int trimTarget = Math.min(sb.length(), ln.length() + 256);
                 int cut = sb.indexOf("\n", trimTarget);
@@ -305,7 +350,9 @@ public final class DaemonLogBuffer {
             if (sb.length() > 0) sb.append('\n');
             sb.append(ln);
         }
-        return sb.toString();
+        if (retainedDisplay.isEmpty()) return sb.toString();
+        String prefix = String.join("\n", retainedDisplay);
+        return sb.length() == 0 ? prefix : prefix + "\n" + sb;
     }
 
     public static int size() {
@@ -317,6 +364,7 @@ public final class DaemonLogBuffer {
     public static void clear() {
         synchronized (LOCK) {
             RING.clear();
+            DISPLAY_DIAGNOSTICS.clear();
             STICKY_HEADERS.clear();
             PREV_CRASH_LINES.clear();
         }

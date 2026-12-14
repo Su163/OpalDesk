@@ -260,6 +260,7 @@ object OpalSentry {
                     generatedAtText = generatedAt,
                     env = env,
                     usageScene = usageScene,
+                    displayDiagnosticEntries = OpalLogStore.displayDiagnosticsSnapshot(),
                 )
                 gzipBytes = DiagnosticSanitizer.gzipCompress(sanitizedReport)
                 helperLogCount = helperEntries.size.coerceAtMost(DiagnosticSanitizer.DEFAULT_MAX_HELPER_ENTRIES)

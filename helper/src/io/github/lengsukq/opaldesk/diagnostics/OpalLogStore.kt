@@ -323,6 +323,8 @@ object OpalLogStore {
     private const val KEEP_DAEMON_FILE_TAIL_LINES = 350
 
     private val ring = LogRingStore(LogRingStore.DEFAULT_MAX_ENTRIES)
+    private val displayDiagnosticRing = LogRingStore(DiagnosticSanitizer.MAX_DISPLAY_DIAGNOSTICS)
+    fun displayDiagnosticsSnapshot(): List<OpalLogEntry> = displayDiagnosticRing.snapshot()
     private val daemonLock = Any()
     private val fileExec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "OpalLogDisk").apply { isDaemon = true }
@@ -339,6 +341,7 @@ object OpalLogStore {
 
     @Volatile
     private var lastUploadedDaemonTail: List<String> = emptyList()
+    private var lastUploadedDisplayLines: Set<String> = emptySet()
 
     @Volatile
     private var logFile: File? = null
@@ -448,7 +451,7 @@ object OpalLogStore {
         val trimmed = rawText.trimEnd()
         if (trimmed.isBlank()) return
         val updated = synchronized(daemonLock) {
-            val filtered = stripUploadedDaemonPrefix(trimmed, lastUploadedDaemonTail)
+            val filtered = stripUploadedDaemonPrefix(trimmed, lastUploadedDaemonTail, lastUploadedDisplayLines)
             if (filtered == _daemonLogsFlow.value) return@synchronized null
             _daemonLogsFlow.value = filtered
             filtered
@@ -465,7 +468,7 @@ object OpalLogStore {
                 postmortemBlock = cleanPost,
                 maxLines = KEEP_DAEMON_FILE_TAIL_LINES,
             )
-            val filtered = stripUploadedDaemonPrefix(merged, lastUploadedDaemonTail)
+            val filtered = stripUploadedDaemonPrefix(merged, lastUploadedDaemonTail, lastUploadedDisplayLines)
             if (filtered == _daemonLogsFlow.value) return@synchronized null
             _daemonLogsFlow.value = filtered
             filtered
@@ -478,16 +481,19 @@ object OpalLogStore {
      * upload so reporting a second issue right afterwards only includes newly generated logs.
      */
     fun clearAfterConfirmedUpload(uploadedDaemonText: String) {
-        val tailLines = uploadedDaemonText
+        val uploadedLines = uploadedDaemonText
             .lineSequence()
             .map { it.trimEnd() }
             .filter { it.isNotBlank() }
             .toList()
-            .takeLast(5)
+        val tailLines = uploadedLines.filterNot(DiagnosticSanitizer::isDisplayDiagnosticLine).takeLast(5)
         synchronized(daemonLock) {
             if (tailLines.isNotEmpty()) {
                 lastUploadedDaemonTail = tailLines
             }
+            lastUploadedDisplayLines = (lastUploadedDisplayLines + uploadedLines
+                .filter(DiagnosticSanitizer::isDisplayDiagnosticLine)
+                .map { it.removePrefix("[DISPLAY_DIAG] ") }).toList().takeLast(500).toSet()
         }
         clearDaemonLogs(resetWatermark = false)
         clearHelperLogs()
@@ -497,6 +503,7 @@ object OpalLogStore {
         synchronized(daemonLock) {
             if (resetWatermark) {
                 lastUploadedDaemonTail = emptyList()
+                lastUploadedDisplayLines = emptySet()
             }
             _daemonLogsFlow.value = ""
         }
@@ -511,9 +518,17 @@ object OpalLogStore {
         }
     }
 
-    internal fun stripUploadedDaemonPrefix(rawText: String, uploadedTail: List<String>): String {
-        if (rawText.isBlank() || uploadedTail.isEmpty()) return rawText
-        val lines = rawText.lines()
+    internal fun stripUploadedDaemonPrefix(
+        rawText: String,
+        uploadedTail: List<String>,
+        uploadedDisplayLines: Set<String> = emptySet(),
+    ): String {
+        if (rawText.isBlank() || (uploadedTail.isEmpty() && uploadedDisplayLines.isEmpty())) return rawText
+        val allLines = rawText.lines()
+        val newDisplay = allLines.filter(DiagnosticSanitizer::isDisplayDiagnosticLine)
+            .filterNot { it.removePrefix("[DISPLAY_DIAG] ") in uploadedDisplayLines }
+        val lines = allLines.filterNot(DiagnosticSanitizer::isDisplayDiagnosticLine)
+        if (uploadedTail.isEmpty()) return (newDisplay + lines).joinToString("\n").trimEnd()
         val tailSize = uploadedTail.size
         for (idx in lines.size - tailSize downTo 0) {
             var matched = true
@@ -525,14 +540,15 @@ object OpalLogStore {
             }
             if (matched) {
                 val remaining = lines.subList(idx + tailSize, lines.size)
-                return remaining.joinToString("\n").trimStart('\n').trimEnd()
+                return (newDisplay + remaining).joinToString("\n").trimStart('\n').trimEnd()
             }
         }
-        return rawText
+        return (newDisplay + lines).joinToString("\n").trimEnd()
     }
 
     fun clearHelperLogs() {
         ring.clear()
+        displayDiagnosticRing.clear()
         _entriesFlow.value = emptyList()
         val file = logFile ?: return
         fileExec.execute {
@@ -612,6 +628,7 @@ object OpalLogStore {
 
     private fun record(level: OpalLogLevel, tag: String, message: String) {
         val entry = ring.append(level, tag, message)
+        if (tag == "DisplayDiag") displayDiagnosticRing.append(level, tag, message, entry.timestampMs)
         _entriesFlow.value = ring.snapshot()
         entryListener?.let { listener ->
             runCatching { listener(entry) }
@@ -662,7 +679,7 @@ object OpalLogStore {
             val text = kept.joinToString("\n")
             synchronized(daemonLock) {
                 if (_daemonLogsFlow.value.isBlank() && text.isNotBlank()) {
-                    _daemonLogsFlow.value = stripUploadedDaemonPrefix(text, lastUploadedDaemonTail)
+                    _daemonLogsFlow.value = stripUploadedDaemonPrefix(text, lastUploadedDaemonTail, lastUploadedDisplayLines)
                 }
             }
             if (file.length() > MAX_DAEMON_FILE_BYTES) {

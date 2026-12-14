@@ -200,6 +200,12 @@ public final class BridgeBinderService extends Binder {
                 long token = data.readLong();
                 boolean ok = DesktopOwnership.INSTANCE.releaseConfirmed(owner, token, () -> {
                     inputRouter.clearRemoteInputHitMap(token);
+                    AndroidDisplayDriver driver = displayDriver;
+                    if (driver != null) {
+                        for (CompositorEngine.WindowAppTarget target : compositor.getOpenWindowAppTargets()) {
+                            driver.watchHostTaskAfterClose(target.pkg, target.userId);
+                        }
+                    }
                     compositor.detachAllClientSurfaces();
                 });
                 if (reply != null) reply.writeInt(ok ? 1 : 0);

@@ -302,6 +302,8 @@ public final class OpalDeskDaemon implements Runnable {
                 requests -> {
                     if (config.isFollowAppOrientation() && compositor.getWindowCount() > 0) {
                         bgExec.execute(() -> taskApi.dispatchAppOrientations(requests, compositor));
+                    } else if (!requests.isEmpty()) {
+                        System.out.println("OPALDESK_DISPLAY_DIAG orientation_skipped reason=policy_or_no_window requests=" + requests);
                     }
                 });
 

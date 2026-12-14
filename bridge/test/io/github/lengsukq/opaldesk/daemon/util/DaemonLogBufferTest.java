@@ -24,6 +24,35 @@ public class DaemonLogBufferTest {
     }
 
     @Test
+    public void displayDiagnosticsSurviveOrdinaryRingOverflowAndRemainBounded() {
+        for (int i = 0; i < 120; i++) {
+            DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG sample=" + i + " end");
+        }
+        for (int i = 0; i < DaemonLogBuffer.DEFAULT_MAX_LINES + 20; i++) {
+            DaemonLogBuffer.recordLine(false, "ordinary-noise-" + i);
+        }
+        String tail = DaemonLogBuffer.snapshotTail(400);
+        assertEquals(400, tail.split("\n").length);
+        assertTrue(tail.contains("sample=20 end"));
+        assertTrue(tail.contains("sample=119 end"));
+        assertFalse(tail.contains("sample=19 end"));
+        assertTrue(tail.contains("ordinary-noise-519"));
+        assertTrue(tail.length() <= DaemonLogBuffer.MAX_SNAPSHOT_CHARS);
+        DaemonLogBuffer.clear();
+        assertEquals("", DaemonLogBuffer.snapshotTail(400));
+    }
+
+    @Test
+    public void displayDiagnosticsDoNotDuplicateWhenStillInNormalTail() {
+        DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG sample=unique");
+        DaemonLogBuffer.recordLine(false, "normal-tail");
+        String tail = DaemonLogBuffer.snapshotTail(400);
+        assertEquals(2, tail.split("\n").length);
+        assertTrue(tail.contains("sample=unique"));
+        assertEquals(tail.indexOf("sample=unique"), tail.lastIndexOf("sample=unique"));
+    }
+
+    @Test
     public void recordLineRespectsBoundedCapacityAndTailOrdering() {
         int total = DaemonLogBuffer.DEFAULT_MAX_LINES + 35;
         for (int i = 0; i < total; i++) {

@@ -12,6 +12,7 @@ import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 object DiagnosticSanitizer {
     const val DEFAULT_MAX_HELPER_ENTRIES = 200
     const val DEFAULT_MAX_DAEMON_LINES = 200
+    const val MAX_DISPLAY_DIAGNOSTICS = 100
     const val DEFAULT_MAX_GZIP_BYTES = 512 * 1024
 
     private val USER_HOME_PATH_REGEX = Regex("""(/(?:Users|home)/)([^/\s"'`]+)""")
@@ -62,6 +63,7 @@ object DiagnosticSanitizer {
         maxDaemonLines: Int = DEFAULT_MAX_DAEMON_LINES,
         env: DiagnosticEnvironmentSnapshot = DiagnosticEnvironmentSnapshot(),
         usageScene: FeedbackUsageScene? = null,
+        displayDiagnosticEntries: List<OpalLogEntry> = emptyList(),
     ): String {
         val recentHelper = if (helperEntries.size > maxHelperEntries) {
             helperEntries.takeLast(maxHelperEntries)
@@ -73,6 +75,10 @@ object DiagnosticSanitizer {
             .filter { it.isNotBlank() }
             .toList()
         val recentDaemon = selectDaemonLinesPreservingStartup(daemonLines, maxDaemonLines)
+        val displayDaemon = daemonLines.filter(::isDisplayDiagnosticLine)
+            .map { it.removePrefix("[DISPLAY_DIAG] ") }.distinct().takeLast(MAX_DISPLAY_DIAGNOSTICS)
+        val displayHelper = (displayDiagnosticEntries + helperEntries.filter { it.tag == "DisplayDiag" })
+            .distinctBy { it.formatLine() }.takeLast(MAX_DISPLAY_DIAGNOSTICS)
         val baseReport = OpalLogFilter.buildDiagnosticReport(
             appVersion = appVersion,
             deviceSummary = deviceSummary,
@@ -91,7 +97,15 @@ object DiagnosticSanitizer {
             usageScene?.let { appendLine("使用场景: ${it.wireValue}") }
             appendLine()
         }
-        return sanitizeText(header + baseReport)
+        val displayReport = buildString {
+            if (displayHelper.isNotEmpty() || displayDaemon.isNotEmpty()) {
+                appendLine()
+                appendLine("=== 显示配置专项诊断 (TaskInfo 非应用进程 Resources) ===")
+                displayHelper.forEach { appendLine(it.formatLine()) }
+                displayDaemon.forEach { appendLine(it) }
+            }
+        }
+        return sanitizeText(header + baseReport + displayReport)
     }
 
     internal fun selectDaemonLinesPreservingStartup(
@@ -108,7 +122,9 @@ object DiagnosticSanitizer {
         } else {
             emptyList()
         }
-        val sticky = stickyStartup + stickyPrevCrash
+        val displayBudget = minOf(MAX_DISPLAY_DIAGNOSTICS, maxDaemonLines / 3)
+        val stickyDisplay = daemonLines.filter(::isDisplayDiagnosticLine).takeLast(displayBudget)
+        val sticky = (stickyStartup + stickyPrevCrash + stickyDisplay).distinct()
         if (sticky.isEmpty()) return daemonLines.takeLast(maxDaemonLines)
         val tailBudget = (maxDaemonLines - sticky.size).coerceAtLeast(0)
         val tail = if (tailBudget > 0) daemonLines.takeLast(tailBudget) else emptyList()
@@ -121,6 +137,11 @@ object DiagnosticSanitizer {
 
     private fun isStickyStartupLine(line: String): Boolean =
         line.contains("[STARTUP]") || line.contains("OPALDESK_UNIVERSAL_COMPOSITOR_DAEMON_STARTED")
+
+    internal fun isDisplayDiagnosticLine(line: String): Boolean =
+        line.startsWith("[DISPLAY_DIAG] ") || line.contains("/Daemon: OPALDESK_DISPLAY_DIAG ") ||
+            line.contains("/Daemon: OPALDESK_HOST_TASK_CONFIG") || line.contains("/Daemon: OPALDESK_TASK_INSET_") ||
+            line.contains("/Daemon: OPALDESK_TASK_DISPLAY_EVENTS") || line.contains("/Daemon: OPALDESK_DENSITY ")
 
     private fun isStickyPrevCrashLine(line: String): Boolean =
         line.contains("[PREV_CRASH]") && (

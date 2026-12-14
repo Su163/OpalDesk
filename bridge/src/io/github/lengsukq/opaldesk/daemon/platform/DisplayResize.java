@@ -24,6 +24,7 @@ final class DisplayResize {
         Surface savedSurface = vd.getSurface();
         int displayId = (disp != null) ? disp.getDisplayId() : -1;
         try {
+            String before = describeDisplay(disp);
             PerDisplayInputRouter router = self.inputRouter;
             if (router != null && !displayMatchesSpec(disp, width, height, dpi)) {
                 router.cancelMotionsForDisplay(displayId);
@@ -95,11 +96,28 @@ final class DisplayResize {
                 self.ownedDisplayWidths.put(displayId, width);
                 self.taskLocalStatusInset.resize(displayId, width);
             }
+            System.out.println("OPALDESK_DISPLAY_DIAG stage=resize display=" + displayId
+                    + " before=" + before + " requested=" + width + "x" + height + "@" + dpi
+                    + " after=" + describeDisplay(disp) + " verified=" + verified
+                    + " surfaceAttached=" + (vd.getSurface() != null));
+            self.taskApi.scheduleDisplayConfigSample(displayId, "after_resize");
             return verified;
         } catch (RuntimeException e) {
             System.err.println("OPALDESK_VD_RESIZE_WARN: " + e.getMessage());
             return false;
         }
+    }
+
+    private static String describeDisplay(Display display) {
+        if (display == null) return "unavailable";
+        try {
+            android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+            display.getRealMetrics(metrics);
+            Display.Mode mode = display.getMode();
+            return "logical=" + metrics.widthPixels + "x" + metrics.heightPixels + "@" + metrics.densityDpi
+                    + ",mode=" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight()
+                    + ",rotation=" + display.getRotation();
+        } catch (RuntimeException ignored) { return "unavailable"; }
     }
 
     static boolean supportsIndependentLaunch(AndroidDisplayDriver self, String pkg, String cls, int userId) {

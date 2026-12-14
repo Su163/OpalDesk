@@ -145,6 +145,7 @@ public final class AndroidDisplayDriver
     }
 
     public void shutdown() {
+        taskApi.shutdownDisplayDiagnostics();
         taskLocalStatusInset.detachAll();
         ownedDisplayWidths.clear();
         trustedByDisplayId.clear();
@@ -390,6 +391,7 @@ public final class AndroidDisplayDriver
                 ? existingTaskId
                 : (candidate != null ? candidate.taskId : -1);
         int candidateDisplayId = (candidate != null) ? candidate.displayId : -1;
+        taskApi.logTaskBeforeLaunch(candidateTid, pkg, safeUserId);
         String preCleanReason = (candidate != null) ? candidate.cleanLaunchReason : null;
         boolean cleanedBeforeLaunch = false;
         if (TaskLaunchPolicy.shouldCleanLaunchBeforeReparent(
@@ -559,6 +561,7 @@ public final class AndroidDisplayDriver
                 && Boolean.TRUE.equals(trustedByDisplayId.get(displayId))) {
             taskLocalStatusInset.reconcile(displayId, taskId, width);
         }
+        taskApi.scheduleDisplayConfigSample(displayId, "after_launch");
     }
 
     /**
@@ -674,6 +677,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public void prepareDisplayRelease(int displayId) {
+        taskApi.logDisplayTaskConfigurations(displayId, "before_release");
         taskLocalStatusInset.detach(displayId);
     }
 

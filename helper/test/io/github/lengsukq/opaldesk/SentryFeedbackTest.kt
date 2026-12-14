@@ -41,6 +41,33 @@ class SentryFeedbackTest {
     }
 
     @Test
+    fun uploadWatermarkPreservesNewReservedDisplayDiagnostic() {
+        val oldDisplay = "09:00:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG old"
+        val newDisplay = "[DISPLAY_DIAG] 09:00:01.000 I/Daemon: OPALDESK_DISPLAY_DIAG new"
+        val oldNormal = "09:00:00.000 I/Daemon: previously uploaded"
+        val newNormal = "09:00:02.000 I/Daemon: new normal"
+        val raw = listOf("[DISPLAY_DIAG] $oldDisplay", newDisplay, oldNormal, newNormal).joinToString("\n")
+        val result = io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.stripUploadedDaemonPrefix(
+            raw, listOf(oldNormal), setOf(oldDisplay),
+        )
+        assertEquals("$newDisplay\n$newNormal", result)
+    }
+
+    @Test
+    fun sanitizerPreservesDisplayDiagnosticsAfterOrdinaryLogFlood() {
+        val lines = buildList {
+            add("[DISPLAY_DIAG] 09:00:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG stage=before_launch dpi=420")
+            add("09:00:01.000 I/Daemon: OPALDESK_HOST_TASK_CONFIG reason=reopened dpi=420")
+            for (i in 1..300) add("09:01:00.000 I/Daemon: noise-$i")
+        }
+        val selected = DiagnosticSanitizer.selectDaemonLinesPreservingStartup(lines, 200)
+        assertEquals(200, selected.size)
+        assertTrue(selected.any { it.contains("stage=before_launch") })
+        assertTrue(selected.any { it.contains("reason=reopened") })
+        assertTrue(selected.last().contains("noise-300"))
+    }
+
+    @Test
     fun rateLimiterEnforcesFivePerDayAndResetsNextNaturalDay() {
         var currentDay = "2026-11-24"
         val storage = InMemoryQuotaStorage("anon-device-001")

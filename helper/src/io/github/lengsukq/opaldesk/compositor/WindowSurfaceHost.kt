@@ -117,6 +117,8 @@ fun WindowSurfaceHost(
         mutableStateOf(window.contentWidth to window.contentHeight)
     }
     val liveFrameCounter = remember(window.windowId) { AtomicLong(0L) }
+    // UI-thread-only probe. Observe the existing frame callback without logging on every frame.
+    val resizeFrameProbe = remember(window.windowId) { LongArray(2) }
     val hoverInputState = remember(window.windowId) { WindowHoverInputState() }
 
     LaunchedEffect(window.windowId, window.isHibernated, window.snapshotVersion, occludedByFullscreen) {
@@ -219,6 +221,12 @@ fun WindowSurfaceHost(
                     }
                 }
                 holderState.updateBufferSize(cw, ch)
+                if (prevW != window.contentWidth || prevH != window.contentHeight) {
+                    val tv = surfaceContainer?.textureView
+                    OpalLogStore.i("DisplayDiag", "scene_resize wid=${window.windowId} tid=${window.taskId} display=${window.displayId} " +
+                        "old=${prevW}x${prevH} content=${cw}x${ch}@${window.contentDpi}dpi " +
+                        "presentation=${window.presentation} view=${tv?.width}x${tv?.height} requestedBuffer=${cw}x${ch} actualProducerBuffer=unavailable")
+                }
             }
 
             // Hold the pre-resize freeze frame across BLASTSync + SurfaceFlinger setDisplaySize + ShellTransition,
@@ -228,6 +236,10 @@ fun WindowSurfaceHost(
                 val container = surfaceContainer ?: return@LaunchedEffect
                 if (!container.isResizeBridgeShowing) return@LaunchedEffect
                 val startMs = SystemClock.uptimeMillis()
+                val framesAtStart = liveFrameCounter.get()
+                resizeFrameProbe[0] = startMs
+                resizeFrameProbe[1] = 0L
+                try {
                 delay(resizeBridgeSettleMs)
                 val cw = currentWin.contentWidth.coerceAtLeast(240)
                 val ch = currentWin.contentHeight.coerceAtLeast(200)
@@ -243,7 +255,23 @@ fun WindowSurfaceHost(
                     "ResizeBridge",
                     "release wid=${window.windowId} postFrames=${liveFrameCounter.get() - framesAtSettle} elapsedMs=${SystemClock.uptimeMillis() - startMs} confirmed=${liveFrameCounter.get() - framesAtSettle >= 2L}",
                 )
+                val tv = container.textureView
+                val matrix = android.graphics.Matrix()
+                tv.getTransform(matrix)
+                val values = FloatArray(9)
+                matrix.getValues(values)
+                val first = resizeFrameProbe[1]
+                OpalLogStore.i("DisplayDiag", "resize_bridge wid=${currentWin.windowId} tid=${currentWin.taskId} display=${currentWin.displayId} " +
+                    "generation=$resizeBridgeGen content=${cw}x${ch}@${currentWin.contentDpi}dpi " +
+                    "view=${tv.width}x${tv.height} requestedBuffer=${cw}x${ch} actualProducerBuffer=unavailable " +
+                    "transformScale=${values[0]},${values[4]} transformTranslate=${values[2]},${values[5]} cropPx=$currentCropTopPx " +
+                    "framesDuringSettle=${framesAtSettle - framesAtStart} framesAfterSettle=${liveFrameCounter.get() - framesAtSettle} " +
+                    "firstCallbackMs=${if (first > 0L) first - startMs else -1L} totalMs=${SystemClock.uptimeMillis() - startMs}")
                 container.fadeOutResizeBridge(ResizeBridgePolicy.FADE_OUT_MS)
+                } finally {
+                    resizeFrameProbe[0] = 0L
+                    resizeFrameProbe[1] = 0L
+                }
             }
 
             AndroidView(
@@ -312,6 +340,9 @@ fun WindowSurfaceHost(
                             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
                                 if (tv.surfaceTexture !== st || !holderState.isCurrentTexture(st)) return
                                 liveFrameCounter.incrementAndGet()
+                                if (resizeFrameProbe[0] > 0L && resizeFrameProbe[1] == 0L) {
+                                    resizeFrameProbe[1] = SystemClock.uptimeMillis()
+                                }
                                 if (!hasRenderedLiveFrame) {
                                     LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv)
                                     val cw = currentWin.contentWidth.coerceAtLeast(240)
