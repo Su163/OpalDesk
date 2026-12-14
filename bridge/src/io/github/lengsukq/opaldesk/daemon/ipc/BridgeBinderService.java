@@ -238,7 +238,8 @@ public final class BridgeBinderService extends Binder {
                     reply.writeInt(mouseRouter != null ? mouseRouter.getBoundMouseCount() : 0);
                     reply.writeInt(mouseRouter != null ? mouseRouter.getConnectedMouseCount() : 0);
                     reply.writeInt(mouseRouter != null ? mouseRouter.getBoundDisplayId() : -1);
-                    reply.writeInt(services != null && services.isHostScreenOff() ? 1 : 0);
+                    String blackoutMode = services == null ? null : services.hostBlackoutMode();
+                    reply.writeInt(blackoutMode != null ? 1 : 0);
                     reply.writeInt(config.getGlobalCustomDpi());
                     reply.writeInt(config.isRemoteMicEnabled() ? 1 : 0);
                     reply.writeInt(config.isRemoteCameraEnabled() ? 1 : 0);
@@ -252,6 +253,7 @@ public final class BridgeBinderService extends Binder {
                     reply.writeInt(config.isMouseTouchCompatibility() ? 1 : 0);
                     reply.writeInt(inputRouter.supportsNativeWindowMotion() ? 1 : 0);
                     reply.writeInt(inputRouter.supportsNativeWindowMotion() ? 1 : 0);
+                    reply.writeString(blackoutMode); // Optional tail; keep the v4 prefix unchanged.
                 }
                 return true;
             }

@@ -1,4 +1,8 @@
 <resources>
+    <string name="host_mode_launch_default">默认启动：%1$s</string>
+    <string name="host_mode_short_desktop">DeX</string>
+    <string name="host_mode_short_stage">台前</string>
+    <string name="host_mode_short_multitask">多任务</string>
     <string name="host_mode_choose">选择启动模式</string>
     <string name="host_mode_one_shot">仅本次进入所选模式，不更改槽位默认设置。</string>
     <string name="host_mode_desktop">DeX 桌面</string>

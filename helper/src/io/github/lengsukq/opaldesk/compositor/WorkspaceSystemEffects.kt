@@ -178,15 +178,7 @@ internal fun WorkspaceAutoBlackoutEffect(
             if (!BridgeClient.statusFlow.value.hostScreenOff) {
                 autoBlackoutAttemptedForSession = true
                 triggeredAutoBlackout = true
-                BridgeClient.setHostScreenPowerAsync(false) { ok ->
-                    if (ok) {
-                        Toast.makeText(
-                            ctx,
-                            ctx.getString(R.string.workspace_auto_blackout_toast),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
+                io.github.lengsukq.opaldesk.ui.toggleHostScreenPowerWithToast(ctx, screenOn = false)
             }
         }
     }

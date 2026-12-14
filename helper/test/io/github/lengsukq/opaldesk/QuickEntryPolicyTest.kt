@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.protocol.HostBlackoutMode
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy
@@ -14,6 +15,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickEntryPolicyTest {
+    @Test
+    fun hostPowerMessagesDistinguishRequestsOverlaysAndUnconfirmedResults() {
+        val legacy = DaemonStatus(connected = true, hostScreenOff = true)
+        val physical = legacy.copy(hostBlackoutMode = HostBlackoutMode.fromWire("physical_requested"))
+        val overlay = legacy.copy(hostBlackoutMode = HostBlackoutMode.fromWire("overlay_preferred"))
+        assertEquals(HostBlackoutMode.UNKNOWN, HostBlackoutMode.fromWire(null))
+        assertEquals(HostBlackoutMode.UNKNOWN, HostBlackoutMode.fromWire("future"))
+        assertEquals(R.string.toast_host_screen_off_hint, hostPowerMessage(false, true, physical))
+        assertEquals(R.string.toast_host_screen_overlay, hostPowerMessage(false, true, overlay, true))
+        assertEquals(R.string.toast_host_screen_unconfirmed, hostPowerMessage(false, true, legacy))
+        assertEquals(R.string.toast_host_screen_unconfirmed, hostPowerMessage(false, true, null))
+        assertEquals(R.string.toast_host_screen_unconfirmed, hostPowerMessage(false, null, physical))
+        assertEquals(R.string.toast_host_screen_unconfirmed, hostPowerMessage(true, true, physical))
+        assertEquals(R.string.toast_host_screen_unsupported, hostPowerMessage(false, false, physical))
+        assertEquals(R.string.toast_host_screen_overlay_failed, hostPowerMessage(false, false, overlay, true))
+        assertEquals(R.string.toast_host_screen_wake_failed, hostPowerMessage(true, false, physical))
+        assertEquals(R.string.toast_host_screen_on, hostPowerMessage(true, true, legacy.copy(hostScreenOff = false)))
+        assertEquals("已请求物理息屏", QuickEntryPolicy.resolveHostScreenTileState(physical).subtitle)
+        assertEquals("伪息屏中", QuickEntryPolicy.resolveHostScreenTileState(overlay).subtitle)
+    }
 
     @Test
     fun explicitWorkspaceActionsRoundTripAndKeepDistinctIdentities() {
@@ -150,7 +171,7 @@ class QuickEntryPolicyTest {
             QuickEntryPolicy.resolveHostScreenTileState(DaemonStatus(connected = true, hostScreenOff = false)),
         )
         assertEquals(
-            QuickEntryPolicy.QuickTileSpec(QuickTileVisualState.ACTIVE, "已物理息屏"),
+            QuickEntryPolicy.QuickTileSpec(QuickTileVisualState.ACTIVE, "状态待确认"),
             QuickEntryPolicy.resolveHostScreenTileState(DaemonStatus(connected = true, hostScreenOff = true)),
         )
 

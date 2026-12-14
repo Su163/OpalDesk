@@ -10,17 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +33,7 @@ import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 
-/** One dominant action per state; utility and destructive actions never take its visual weight. */
+/** Local mode shortcuts share one row; utility and destructive actions stay secondary. */
 @Composable
 internal fun HostSessionHero(
     stage: HostSessionStage, status: DaemonStatus, remote: RemoteStreamStatus,
@@ -51,18 +45,6 @@ internal fun HostSessionHero(
 ) {
     val ctx = LocalContext.current
     val canChooseMode = hostCanChooseWorkspaceMode(stage, localEntryAllowed)
-    var showModePicker by remember { mutableStateOf(false) }
-    LaunchedEffect(canChooseMode) { if (!canChooseMode) showModePicker = false }
-    if (showModePicker && canChooseMode) {
-        HostWorkspaceModePicker(
-            slot = startupSlot,
-            onDismiss = { showModePicker = false },
-            onEnter = { mode ->
-                showModePicker = false
-                onEnterWorkspaceMode(mode.name)
-            },
-        )
-    }
     val external = stage == HostSessionStage.EXTERNAL
     val casting = stage == HostSessionStage.REMOTE_DESKTOP || stage == HostSessionStage.REMOTE_APP
     val local = stage == HostSessionStage.READY || stage == HostSessionStage.REACTIVATE
@@ -95,8 +77,10 @@ internal fun HostSessionHero(
         external -> displaySummary.ifBlank {
             stringResource(if (wireless) R.string.dash_hero_wireless_tv_connected else R.string.dash_hero_ext_connected)
         }
-        windowCount > 0 -> stringResource(R.string.dash_hero_window_count, windowCount) + " · " + stringResource(R.string.dash_hero_running_hint)
-        else -> stringResource(R.string.dash_hero_ready_hint)
+        else -> buildList {
+            if (windowCount > 0) add(stringResource(R.string.dash_hero_window_count, windowCount))
+            add(stringResource(R.string.host_mode_launch_default, hostWorkspaceModeLabel(startupSlot.startupMode)))
+        }.joinToString(" · ")
     }
     val powerLabel = stringResource(if (status.hostScreenOff) R.string.dash_hero_screen_on else R.string.dash_hero_screen_off)
     val power = { toggleHostScreenPowerWithToast(ctx, screenOn = status.hostScreenOff) }
@@ -132,14 +116,14 @@ internal fun HostSessionHero(
             HostSessionStage.REACTIVATE -> stringResource(R.string.engine_upgrade_reactivate)
             HostSessionStage.REMOTE_DESKTOP, HostSessionStage.EXTERNAL -> stringResource(R.string.dash_hero_open_trackpad)
             HostSessionStage.REMOTE_APP -> if (nav != null && !status.hostScreenOff) stringResource(R.string.host_manage_connection) else powerLabel
-            HostSessionStage.READY -> stringResource(R.string.host_launch_local_desktop)
+            HostSessionStage.READY -> null // Three explicit one-shot launches, never a second default button.
         }
         val launch: () -> Unit = {
             when (stage) {
                 HostSessionStage.OFFLINE, HostSessionStage.REACTIVATE -> onActivation()
                 HostSessionStage.REMOTE_DESKTOP -> onRemoteTrackpad()
                 HostSessionStage.EXTERNAL -> onPhysicalTrackpad()
-                HostSessionStage.READY -> onEnter()
+                HostSessionStage.READY -> Unit
                 HostSessionStage.REMOTE_APP -> if (nav != null && !status.hostScreenOff)
                     nav.jumpToSection(0, ConsoleSectionKeys.INTERCONNECT) else power()
             }
@@ -152,27 +136,25 @@ internal fun HostSessionHero(
             HostSessionStage.READY -> ChromeGlyph.EXTERNAL_MONITOR
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (hostHeroSideBySide(maxWidth.value, LocalDensity.current.fontScale)) {
+            val fontScale = LocalDensity.current.fontScale
+            val actions: @Composable (Modifier) -> Unit = { modifier ->
+                if (canChooseMode) {
+                    HostWorkspaceQuickLaunch(startupSlot.startupMode, onEnterWorkspaceMode,
+                        Modifier.width(hostWorkspaceRowWidth(maxWidth.value, fontScale).dp))
+                } else if (primaryLabel != null) {
+                    HostSessionLauncher(primaryLabel, glyph, launch, modifier)
+                }
+            }
+            if (hostHeroSideBySide(maxWidth.value, fontScale)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     HostSessionCopy(title, summary, Modifier.weight(1f), tone, working)
-                    if (stage != HostSessionStage.READY || localEntryAllowed) {
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            HostSessionLauncher(primaryLabel, glyph, launch)
-                            if (canChooseMode) HostWorkspaceModeButton { showModePicker = true }
-                        }
-                    }
+                    actions(Modifier)
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     HostSessionCopy(title, summary, tone = tone, active = working)
-                    if (stage != HostSessionStage.READY || localEntryAllowed) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            HostSessionLauncher(primaryLabel, glyph, launch, Modifier.fillMaxWidth())
-                            if (canChooseMode) HostWorkspaceModeButton { showModePicker = true }
-                        }
-                    }
+                    actions(Modifier.fillMaxWidth())
                 }
             }
         }

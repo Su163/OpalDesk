@@ -44,6 +44,7 @@ data class DaemonStatus(
     val mouseTouchCompatibility: Boolean = false,
     val nativeMotionPassthrough: Boolean = false,
     val nativeKeyPassthrough: Boolean = false,
+    val hostBlackoutMode: HostBlackoutMode = HostBlackoutMode.UNKNOWN,
 ) {
     val restartRequired: Boolean get() = connected && versionState == DaemonVersionState.RESTART_REQUIRED
     val injectBackendLabel: String
@@ -60,6 +61,19 @@ data class DaemonStatus(
             rootEnhanced -> "Shell 沙盒 (uid=$daemonUid) · 已启用可选 Root 增强"
             else -> "免 Root 纯净模式 (uid=$daemonUid)"
         }
+}
+
+/** Optional status metadata. Legacy daemons only report the combined off flag. */
+enum class HostBlackoutMode(val isOverlay: Boolean = false) {
+    UNKNOWN, PHYSICAL_REQUESTED, OVERLAY_PREFERRED(true);
+
+    companion object {
+        fun fromWire(value: String?): HostBlackoutMode = when (value) {
+            "physical_requested" -> PHYSICAL_REQUESTED
+            "overlay_preferred" -> OVERLAY_PREFERRED
+            else -> UNKNOWN
+        }
+    }
 }
 
 data class RemoteStreamStatus(

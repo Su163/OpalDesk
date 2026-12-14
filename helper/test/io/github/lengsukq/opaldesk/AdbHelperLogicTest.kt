@@ -49,6 +49,25 @@ class AdbHelperLogicTest {
     }
 
     @Test
+    fun verifiedRootLaunchInitializesLogInTheFreshShell() {
+        val sha = "0123456789abcdef".repeat(4)
+        val scripts = listOf(
+            DaemonBootstrapScripts.buildRootBootstrapScript("/data/user/0/app/stage.jar", sha, 0),
+            DaemonBootstrapScripts.buildShizukuLaunchScript("/data/local/tmp/opd_test.jar", true, sha, 0),
+        )
+        for (script in scripts) {
+            // The second su runs in a fresh shell; the prep command's variables are not inherited.
+            val launch = script.substringAfter("then su 2000 -c '", "").substringBefore("'; else ", "")
+            val beforeRedirect = launch.substringBefore(">>\"\$LOG_DST\"", "")
+            assertTrue("Missing verified shell launch", beforeRedirect.isNotEmpty())
+            assertTrue("No safe default when the log cannot be opened", beforeRedirect.contains("LOG_DST=/dev/null;"))
+            val log = "${DaemonBootstrapScripts.STORAGE_ROOT}/logs/opaldesk.log"
+            assertTrue("Use only a regular non-symlink log", beforeRedirect.contains(
+                "if [ -f $log ] && [ ! -L $log ]; then LOG_DST=$log; fi;"))
+        }
+    }
+
+    @Test
     fun shellIdentityRecoveryOnlyMatchesExplicitIdentityFailure() {
         assertTrue(DaemonBootstrapScripts.isShellIdentityFailure("ERR_DAEMON_DIED\nRoot launch did not enter shell SELinux domain: u:r:ksu:s0"))
         assertTrue(DaemonBootstrapScripts.isShellIdentityFailure("Root-to-shell re-exec identity verification failed"))

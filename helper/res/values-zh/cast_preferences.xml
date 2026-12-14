@@ -8,5 +8,5 @@
     <string name="cast_blackout_mode_title">息屏方式</string>
     <string name="cast_blackout_physical">真正息屏优先</string>
     <string name="cast_blackout_pseudo">伪息屏</string>
-    <string name="cast_blackout_mode_hint">真正息屏优先。未投屏或独立外接桌面下，如果无法确认安全唤醒能力或物理息屏失败，将尝试伪息屏，双击黑屏恢复。镜像投屏不支持伪息屏。</string>
+    <string name="cast_blackout_mode_hint">物理息屏无效时，可手动切换为伪息屏，不会自动切换。伪息屏只显示黑色遮罩，双击恢复；镜像投屏不支持。</string>
 </resources>

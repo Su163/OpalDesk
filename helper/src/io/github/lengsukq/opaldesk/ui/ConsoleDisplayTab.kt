@@ -119,7 +119,10 @@ fun ConsoleDisplaySettingsTab(
             )
             DashboardBentoTile(
                 title = stringResource(if (status.hostScreenOff) R.string.dash_hero_screen_on else R.string.display_screen_off_title),
-                subtitle = stringResource(if (status.hostScreenOff) R.string.display_screen_off_sub_on else R.string.display_screen_off_sub_off),
+                subtitle = stringResource(
+                    if (status.hostScreenOff) io.github.lengsukq.opaldesk.hostScreenStateLabel(status)
+                    else R.string.display_screen_off_sub_off,
+                ),
                 badgeText = stringResource(if (status.hostScreenOff) R.string.display_screen_off_badge_on else R.string.display_screen_off_badge_off),
                 accent = if (status.hostScreenOff) OpalPalette.AccentEmerald else OpalPalette.AccentCyan,
                 active = status.hostScreenOff,
@@ -133,6 +136,10 @@ fun ConsoleDisplaySettingsTab(
                 },
                 modifier = Modifier.weight(1f),
             )
+        }
+
+        MacGlassSectionCard(contentPadding = PaddingValues(15.dp)) {
+            CastBlackoutModeSetting()
         }
 
         // 1. Expanded by default: Appearance Style (Light / Follow System / Dark)
@@ -265,7 +272,6 @@ fun ConsoleDisplaySettingsTab(
                     AppPrefs.setAutoBlackoutOnCast(ctx, enabled)
                 },
             )
-            CastBlackoutModeSetting()
             CastAudioQualitySetting()
         }
 

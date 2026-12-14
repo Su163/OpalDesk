@@ -8,6 +8,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.protocol.HostBlackoutMode
 import java.nio.charset.StandardCharsets
 
 internal fun BridgeClient.requestBinderImpl(ctx: Context?) {
@@ -146,6 +147,8 @@ internal fun BridgeClient.refreshStatusImpl(): DaemonStatus {
             mouseTouchCompatibility = reply.readInt() != 0,
             nativeMotionPassthrough = reply.readInt() != 0,
             nativeKeyPassthrough = reply.readInt() != 0,
+            hostBlackoutMode = if (reply.dataAvail() >= 4) HostBlackoutMode.fromWire(reply.readString())
+                else HostBlackoutMode.UNKNOWN,
         )
     }?.let { st ->
         st.copy(versionState = io.github.lengsukq.opaldesk.protocol.DaemonVersionPolicy.evaluate(

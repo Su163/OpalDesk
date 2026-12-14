@@ -219,7 +219,8 @@ internal fun ControlCenterQuickTab(
                 QuickBentoSpec(
                     title = stringResource(R.string.taskbar_cc_host_off),
                     subtitle = stringResource(
-                        if (hostScreenOff) R.string.taskbar_cc_host_off_sub_on else R.string.taskbar_cc_host_off_sub_off,
+                        if (hostScreenOff) io.github.lengsukq.opaldesk.hostScreenStateLabel(BridgeClient.statusFlow.collectAsState().value)
+                        else R.string.taskbar_cc_host_off_sub_off,
                     ),
                     active = hostScreenOff,
                     accent = OpalPalette.AccentEmerald,
@@ -351,6 +352,10 @@ internal fun ControlCenterQuickTab(
                 )
             }
         }
+    }
+
+    if (showHostScreenToggle && !hostScreenOff) {
+        io.github.lengsukq.opaldesk.ui.CastBlackoutModeSetting()
     }
 
     // Sliders + Media Controls Card

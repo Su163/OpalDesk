@@ -12,6 +12,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.requestHostPowerFeedback
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.MainActivity
@@ -214,7 +215,7 @@ class HostScreenOffTileService : BaseOpalTileService() {
         val status = BridgeClient.statusFlow.value
         return when {
             !status.connected -> getString(R.string.tile_engine_inactive_sub)
-            status.hostScreenOff -> getString(R.string.tile_host_screen_off_sub)
+            status.hostScreenOff -> getString(io.github.lengsukq.opaldesk.hostScreenStateLabel(status))
             else -> getString(R.string.tile_host_screen_on_sub)
         }
     }
@@ -231,15 +232,10 @@ class HostScreenOffTileService : BaseOpalTileService() {
         }
         val nextScreenOn = curStatus.hostScreenOff
         OpalLogStore.i("Tile", "HostScreenOffTileService -> setHostScreenPower(on=$nextScreenOn)")
-        BridgeClient.setHostScreenPowerAsync(nextScreenOn) { ok ->
+        BridgeClient.requestHostPowerFeedback(nextScreenOn) { message ->
             renderFromFlows()
             requestAllTilesUpdate(applicationContext)
-            val msg = when {
-                !ok -> getString(R.string.toast_host_screen_unsupported)
-                nextScreenOn -> getString(R.string.toast_host_screen_on)
-                else -> getString(R.string.toast_host_screen_off_short)
-            }
-            showToast(msg)
+            showToast(getString(message))
         }
     }
 }

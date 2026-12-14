@@ -169,7 +169,7 @@
     <string name="taskbar_cc_orient_port">锁定竖屏</string>
     <string name="taskbar_cc_orient_auto">自动旋转</string>
     <string name="taskbar_cc_host_off">本机息屏</string>
-    <string name="taskbar_cc_host_off_sub_on">已息屏省电</string>
+    <string name="taskbar_cc_host_off_sub_on">点按恢复显示</string>
     <string name="taskbar_cc_host_off_sub_off">点击息屏</string>
     <string name="taskbar_cc_trackpad">手机触控板</string>
     <string name="taskbar_cc_trackpad_on">运行中 · 点击关闭</string>
@@ -419,7 +419,7 @@
     <string name="tile_enter_dex_cast_blocked_toast">投屏进行中，无法进入本机桌面</string>
     <string name="tile_engine_inactive_sub">引擎未激活</string>
     <string name="tile_host_screen_on_sub">亮屏运行中</string>
-    <string name="tile_host_screen_off_sub">已物理息屏</string>
+    <string name="tile_host_screen_off_sub">已请求物理息屏</string>
     <string name="tile_wifi_receiving_sub">接收投屏中</string>
     <string name="tile_wifi_on_addr_toast">无线共享已开启 (%1$s:%2$d)</string>
     <string name="tile_wifi_on_toast">无线共享已开启</string>

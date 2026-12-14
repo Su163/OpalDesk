@@ -10,6 +10,8 @@ import io.github.lengsukq.opaldesk.external.SlotResolutionPolicy
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
+import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.protocol.HostBlackoutMode
 import kotlin.math.roundToInt
 
 internal fun BridgeClient.setExternalDisplayModeAsyncImpl(
@@ -108,7 +110,34 @@ internal fun BridgeClient.updateDefaultWindowPresetAsyncImpl(preset: Int) {
     }
 }
 
-internal fun BridgeClient.setHostScreenPowerAsyncImpl(screenOn: Boolean, onDone: ((Boolean) -> Unit)?) {
+internal fun hostScreenStateLabel(status: DaemonStatus): Int = when (status.hostBlackoutMode) {
+    HostBlackoutMode.PHYSICAL_REQUESTED -> R.string.tile_host_screen_off_sub
+    HostBlackoutMode.OVERLAY_PREFERRED -> R.string.host_screen_overlay_active
+    HostBlackoutMode.UNKNOWN -> R.string.host_screen_state_unknown
+}
+
+internal fun hostPowerMessage(
+    screenOn: Boolean, accepted: Boolean?, status: DaemonStatus?, pseudoRequested: Boolean = false,
+): Int = when {
+    accepted == false && screenOn -> R.string.toast_host_screen_wake_failed
+    accepted == false && pseudoRequested -> R.string.toast_host_screen_overlay_failed
+    accepted == false -> R.string.toast_host_screen_unsupported
+    accepted == null || status?.connected != true || status.restartRequired || status.hostScreenOff == screenOn ->
+        R.string.toast_host_screen_unconfirmed
+    screenOn -> R.string.toast_host_screen_on
+    else -> when (status.hostBlackoutMode) {
+        HostBlackoutMode.PHYSICAL_REQUESTED -> R.string.toast_host_screen_off_hint
+        HostBlackoutMode.OVERLAY_PREFERRED -> R.string.toast_host_screen_overlay
+        HostBlackoutMode.UNKNOWN -> R.string.toast_host_screen_unconfirmed
+    }
+}
+
+internal fun BridgeClient.requestHostPowerFeedback(screenOn: Boolean, onFeedback: (Int) -> Unit) =
+    setHostScreenPowerAsyncImpl(screenOn, null, onFeedback)
+
+internal fun BridgeClient.setHostScreenPowerAsyncImpl(
+    screenOn: Boolean, onDone: ((Boolean) -> Unit)?, onFeedback: ((Int) -> Unit)? = null,
+) {
     val requestedBinder = currentBinderFast()
     val originGrant = DesktopSessionCoordinator.commandGrant()
     desktopControlExec.execute {
@@ -118,26 +147,32 @@ internal fun BridgeClient.setHostScreenPowerAsyncImpl(screenOn: Boolean, onDone:
             (screenOn || DesktopSessionCoordinator.isControlOriginCurrent(originGrant)) }
         val start = android.os.SystemClock.elapsedRealtime()
         OpalLogStore.i("ScreenPower", "request on=$screenOn daemon=${svc != null} previouslyOff=${_statusFlow.value.hostScreenOff} cast=${_remoteStatusFlow.value.connected}")
-        val ok = if (svc != null) {
-            // Read the current slot preference at execution time, before any blackout request.
-            if (!screenOn) {
-                transact(svc, BridgeProtocol.Tx.SET_PSEUDO_BLACKOUT_MODE, oneway = false, writeArgs = { d ->
-                    d.writeInt(if (ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout) 1 else 0)
-                }) { it.readInt() }
-            }
+        val pseudoRequested = !screenOn && ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout
+        // Do not use a stale slot mode when syncing the user's choice failed. Wake is independent.
+        val modeReady = screenOn || (svc != null &&
+            transact(svc, BridgeProtocol.Tx.SET_PSEUDO_BLACKOUT_MODE, oneway = false, writeArgs = { d ->
+                d.writeInt(if (pseudoRequested) 1 else 0)
+            }) { it.readInt() } == 1)
+        val accepted = if (svc != null && modeReady) {
             transact(
                 svc,
                 BridgeProtocol.Tx.SET_HOST_SCREEN_POWER,
                 oneway = false,
                 writeArgs = { d -> d.writeInt(if (screenOn) 1 else 0) },
-            ) { it.readInt() != 0 } ?: false
-        } else {
-            false
+            ) { it.readInt() != 0 }
+        } else null
+        val ok = accepted == true
+        val status = refreshStatus().takeIf { svc != null && currentBinderFast() === svc }
+        val message = hostPowerMessage(screenOn, accepted, status, pseudoRequested)
+        val result = "result on=$screenOn pseudo=$pseudoRequested modeReady=$modeReady accepted=$accepted reportedOff=${status?.hostScreenOff}" +
+            " mode=${status?.hostBlackoutMode} uid=${status?.daemonUid} rootEnhanced=${status?.rootEnhanced}" +
+            " lastActivationAttempt=${AdbBootstrap.lastActivationAttemptLabel()} elapsedMs=${android.os.SystemClock.elapsedRealtime() - start}"
+        if (ok && message != R.string.toast_host_screen_unconfirmed) OpalLogStore.i("ScreenPower", result)
+        else OpalLogStore.w("ScreenPower", result)
+        if (onDone != null || onFeedback != null) mainHandler.post {
+            onDone?.invoke(ok)
+            onFeedback?.invoke(message)
         }
-        refreshStatus()
-        val result = "result on=$screenOn ok=$ok reportedOff=${_statusFlow.value.hostScreenOff} elapsedMs=${android.os.SystemClock.elapsedRealtime() - start}"
-        if (ok) OpalLogStore.i("ScreenPower", result) else OpalLogStore.w("ScreenPower", result)
-        if (onDone != null) mainHandler.post { onDone(ok) }
     }
 }
 

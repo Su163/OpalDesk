@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.requestHostPowerFeedback
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
@@ -347,12 +348,7 @@ internal fun TouchInputTroubleshootingTipCard(
 }
 
 internal fun toggleHostScreenPowerWithToast(ctx: Context, screenOn: Boolean) {
-    BridgeClient.setHostScreenPowerAsync(screenOn) { ok ->
-        val msg = when {
-            !ok -> ctx.getString(R.string.toast_host_screen_unsupported)
-            screenOn -> ctx.getString(R.string.toast_host_screen_on)
-            else -> ctx.getString(R.string.toast_host_screen_off_hint)
-        }
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    BridgeClient.requestHostPowerFeedback(screenOn) { message ->
+        Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 }

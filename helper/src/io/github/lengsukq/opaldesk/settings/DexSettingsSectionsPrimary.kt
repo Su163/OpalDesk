@@ -708,10 +708,10 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean) 
             DexSettingsActionRow(
                 settingId = SettingId.HOST_SCREEN_POWER,
                 title = SettingId.HOST_SCREEN_POWER.title(isZh),
-                subtitle = if (status.hostScreenOff) (if (isZh) "已息屏（可用音量键唤醒）" else "Off (volume keys to wake)") else "",
+                subtitle = if (status.hostScreenOff) ctx.getString(io.github.lengsukq.opaldesk.hostScreenStateLabel(status)) else "",
                 actionLabel = if (status.hostScreenOff) (if (isZh) "点亮" else "Wake") else (if (isZh) "息屏" else "Off"),
                 accent = if (status.hostScreenOff) OpalPalette.AccentEmerald else OpalPalette.AccentAmber,
-                onClick = { bridge.setHostScreenPowerAsync(screenOn = status.hostScreenOff) },
+                onClick = { io.github.lengsukq.opaldesk.ui.toggleHostScreenPowerWithToast(ctx, screenOn = status.hostScreenOff) },
             )
         }
         OpalSwitchRow(

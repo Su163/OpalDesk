@@ -40,6 +40,14 @@ object AdbBootstrap {
 
     fun wasRootActivatedRecently(): Boolean = lastActivationMethod == DIAG_ROOT
 
+    // Last attempt in this process, not proof of the currently connected daemon identity.
+    internal fun lastActivationAttemptLabel(): String = when (lastActivationMethod) {
+        DIAG_ROOT -> "root"
+        DIAG_SHIZUKU -> "shizuku"
+        DIAG_WIRELESS -> "wireless"
+        else -> "unknown"
+    }
+
     private val PAIR_SPLIT_REGEX = Regex("[\\s:]+")
     private val exec = Executors.newSingleThreadExecutor()
     private val postmortemExec = Executors.newSingleThreadExecutor { r ->

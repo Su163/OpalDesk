@@ -437,8 +437,7 @@ object DaemonBootstrapScripts {
         val launchBody = if (preserveRootGroupsDropInDaemon) {
             // Let OpalDeskDaemon.dropRootFailClosed() drop uid/gid 0->2000 internally so supplementary
             // groups (3003 inet, 3011 uhid, 1004 input) are never stripped by `su 2000` prior to exec.
-            logSetup +
-                "(CLASSPATH=$DST_JAR setsid /system/bin/app_process /data/local/tmp $daemonArgs </dev/null >>\"\$LOG_DST\" 2>&1 &); sleep 0.6; "
+            "(CLASSPATH=$DST_JAR setsid /system/bin/app_process /data/local/tmp $daemonArgs </dev/null >>\"\$LOG_DST\" 2>&1 &); sleep 0.6; "
         } else {
             "CUR_CTX=\$(id -Z 2>/dev/null || echo ''); " +
                 "case \"\$CUR_CTX\" in " +
@@ -450,7 +449,9 @@ object DaemonBootstrapScripts {
                 "(CLASSPATH=$DST_JAR setsid /system/bin/app_process /data/local/tmp $daemonArgs </dev/null >>\"\$LOG_DST\" 2>&1 &); sleep 0.6; fi ;; " +
                 "esac; "
         }
-        return launchBody +
+        // Preparation may have run in a different su shell. Initialize the redirect here
+        // too, otherwise the verified shell would try to open an empty filename.
+        return logSetup + launchBody +
             "if ! $aliveExpr && [ \"\$LOG_DST\" != /dev/null ] && grep -Eq 'Root launch did not enter shell SELinux domain:|Root-to-shell re-exec identity verification failed' \"\$LOG_DST\" 2>/dev/null; then " +
             "echo ERR_SHELL_IDENTITY; cat \"\$LOG_DST\" 2>/dev/null; exit 24; fi; " +
             "if ! $aliveExpr; then " +

@@ -113,7 +113,11 @@ object QuickEntryPolicy {
             return QuickTileSpec(QuickTileVisualState.INACTIVE, "引擎未激活")
         }
         return if (status.hostScreenOff) {
-            QuickTileSpec(QuickTileVisualState.ACTIVE, "已物理息屏")
+            QuickTileSpec(QuickTileVisualState.ACTIVE, when {
+                status.hostBlackoutMode.isOverlay -> "伪息屏中"
+                status.hostBlackoutMode == io.github.lengsukq.opaldesk.protocol.HostBlackoutMode.PHYSICAL_REQUESTED -> "已请求物理息屏"
+                else -> "状态待确认"
+            })
         } else {
             QuickTileSpec(QuickTileVisualState.INACTIVE, "亮屏运行中")
         }

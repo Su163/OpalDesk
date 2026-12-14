@@ -169,7 +169,7 @@
     <string name="taskbar_cc_orient_port">Portrait</string>
     <string name="taskbar_cc_orient_auto">Auto-Rotate</string>
     <string name="taskbar_cc_host_off">Host Screen Off</string>
-    <string name="taskbar_cc_host_off_sub_on">Power saver · Tap to wake</string>
+    <string name="taskbar_cc_host_off_sub_on">Tap to restore</string>
     <string name="taskbar_cc_host_off_sub_off">Tap to turn off</string>
     <string name="taskbar_cc_trackpad">Phone Trackpad</string>
     <string name="taskbar_cc_trackpad_on">Active · Tap to close</string>
@@ -419,7 +419,7 @@
     <string name="tile_enter_dex_cast_blocked_toast">Casting active; cannot enter local desktop</string>
     <string name="tile_engine_inactive_sub">Engine inactive</string>
     <string name="tile_host_screen_on_sub">Screen on</string>
-    <string name="tile_host_screen_off_sub">Screen off</string>
+    <string name="tile_host_screen_off_sub">Screen-off requested</string>
     <string name="tile_wifi_receiving_sub">Receiving cast</string>
     <string name="tile_wifi_on_addr_toast">Wireless Share enabled (%1$s:%2$d)</string>
     <string name="tile_wifi_on_toast">Wireless Share enabled</string>

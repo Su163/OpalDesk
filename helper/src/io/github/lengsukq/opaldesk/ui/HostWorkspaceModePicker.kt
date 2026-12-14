@@ -2,14 +2,19 @@ package io.github.lengsukq.opaldesk.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,40 +24,91 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 
-private enum class HostWorkspaceEntry(
+internal enum class HostWorkspaceEntry(
     val mode: WorkspaceLaunchMode,
     @StringRes val title: Int,
+    @StringRes val shortTitle: Int,
     @StringRes val detail: Int,
     val glyph: ChromeGlyph,
 ) {
-    DESKTOP(WorkspaceLaunchMode.DESKTOP, R.string.host_mode_desktop, R.string.host_mode_desktop_detail, ChromeGlyph.HOME_DESKTOP),
-    STAGE(WorkspaceLaunchMode.STAGE, R.string.host_mode_stage, R.string.host_mode_stage_detail, ChromeGlyph.STAGE_MANAGER),
-    MULTITASK(WorkspaceLaunchMode.MULTITASK, R.string.multitask_name, R.string.host_mode_multitask_detail, ChromeGlyph.TILE_LEFT),
+    DESKTOP(WorkspaceLaunchMode.DESKTOP, R.string.host_mode_desktop, R.string.host_mode_short_desktop,
+        R.string.host_mode_desktop_detail, ChromeGlyph.HOME_DESKTOP),
+    STAGE(WorkspaceLaunchMode.STAGE, R.string.host_mode_stage, R.string.host_mode_short_stage,
+        R.string.host_mode_stage_detail, ChromeGlyph.STAGE_MANAGER),
+    MULTITASK(WorkspaceLaunchMode.MULTITASK, R.string.multitask_name, R.string.host_mode_short_multitask,
+        R.string.host_mode_multitask_detail, ChromeGlyph.TILE_LEFT);
+
+    val launchGlyph get() = if (this == DESKTOP) ChromeGlyph.EXTERNAL_MONITOR else glyph
+    fun launch(onEnter: (String) -> Unit) = onEnter(mode.name)
 }
 
-/** Secondary action: normal entry remains a one-tap launch using the active slot default. */
+/** One-shot buttons, not a selector: neither a click nor the emphasis changes the saved slot. */
 @Composable
-internal fun HostWorkspaceModeButton(onClick: () -> Unit) {
-    Row(
-        Modifier.clip(OpalShapes.capsule).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OpalText(stringResource(R.string.host_mode_choose), fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold, color = OpalPalette.AccentBlue)
-        OpalGlyphIcon(ChromeGlyph.CHEVRON_DOWN, tint = OpalPalette.AccentBlue, size = 12.dp)
+internal fun HostWorkspaceQuickLaunch(
+    defaultMode: WorkspaceLaunchMode, onEnter: (String) -> Unit, modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val entries = HostWorkspaceEntry.entries
+        val gap = if (maxWidth < 260.dp) 6.dp else 8.dp
+        val inset = 4.dp
+        val textWidth = with(LocalDensity.current) {
+            (constraints.maxWidth - gap.roundToPx() * (entries.size - 1)) / entries.size - 2 * inset.roundToPx()
+        }
+        val measurer = rememberTextMeasurer()
+        val labelStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        val defaultDescription = stringResource(R.string.host_mode_default_title)
+        val accent = OpalPalette.AccentBlue
+        val shape = OpalShapes.control
+        val glass = LocalDesktopChromeAppearance.current.glass > 0
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            entries.forEach { entry ->
+                val isDefault = entry.mode == defaultMode
+                val title = stringResource(entry.title)
+                val fits = measurer.measure(title, style = labelStyle, softWrap = false).size.width <= textWidth
+                // The hero already supplies the blurred backdrop. Add just a film and rim per tile.
+                val film = when {
+                    isDefault -> Modifier.background(OpalPalette.ChipActiveFill).border(1.dp, accent.copy(alpha = .54f), shape)
+                    glass -> Modifier.background(OpalPalette.LiquidDockFill).border(.85.dp, OpalPalette.LiquidGlassRim, shape)
+                    else -> Modifier.background(OpalPalette.ChipFill).border(.85.dp, OpalPalette.BorderSubtle, shape)
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape).then(film)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = title
+                            if (isDefault) stateDescription = defaultDescription
+                        }
+                        .desktopMotionClick { entry.launch(onEnter) }
+                        .heightIn(min = 72.dp).padding(horizontal = inset, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OpalGlyphIcon(entry.launchGlyph, tint = if (isDefault) accent else OpalPalette.TextSecondary, size = 24.dp)
+                    OpalText(if (fits) title else stringResource(entry.shortTitle),
+                        Modifier.clearAndSetSemantics {}, fontSize = labelStyle.fontSize,
+                        fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 

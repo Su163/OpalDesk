@@ -162,20 +162,23 @@ final class AndroidDisplayPowerHelper {
     }
 
     boolean isHostScreenOff() {
-        return hostScreenOff || pseudoScreenOff;
+        return hostBlackoutMode() != null;
+    }
+
+    String hostBlackoutMode() {
+        if (pseudoScreenOff) return "overlay_preferred";
+        // SurfaceControl acceptance does not prove the panel changed power state.
+        return hostScreenOff ? "physical_requested" : null;
     }
 
     boolean setPrimaryPhysicalDisplayPower(boolean screenOn) {
         synchronized (screenTransitionLock) {
+            // Restore the active mode regardless of subsequent slot/preference changes.
             if (pseudoScreenOff) return !screenOn || setPseudoScreenOff(false);
-            if (!screenOn && hostScreenOff) return true;
-            boolean preferredPseudo = !screenOn && !hostScreenOff && preferPseudoBlackout.getAsBoolean();
-            boolean wakeReadable = screenOn || hostScreenOff || preferredPseudo || wakeMonitor.hasReadableWakeDevice();
-            // Never time-limit blackout. If physical wake cannot be verified, use the
-            // dismissible overlay instead of switching the panel off unsafely.
-            if (!screenOn && !hostScreenOff && (preferredPseudo || !wakeReadable)) {
-                System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=" + preferredPseudo
-                        + " wakePreflight=" + (preferredPseudo ? "skipped" : Boolean.toString(wakeReadable)));
+            if (screenOn) return setActualPhysicalDisplayPower(true);
+            if (hostScreenOff) return true;
+            if (preferPseudoBlackout.getAsBoolean()) {
+                System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=true wakePreflight=skipped");
                 if (pendingMirrorCaptures > 0 || !allowPseudoBlackout.getAsBoolean()) {
                     System.out.println("OPALDESK_PSEUDO_BLACKOUT_UNAVAILABLE reason="
                             + (pendingMirrorCaptures > 0 ? "mirror_capture" : "session_not_eligible"));
@@ -183,15 +186,10 @@ final class AndroidDisplayPowerHelper {
                 }
                 return setPseudoScreenOff(true);
             }
-            boolean ok = setActualPhysicalDisplayPower(screenOn);
-            if (ok || screenOn || hostScreenOff) return ok;
-            if (pendingMirrorCaptures > 0 || !allowPseudoBlackout.getAsBoolean()) {
-                System.out.println("OPALDESK_PSEUDO_BLACKOUT_FALLBACK_SKIPPED reason=mirror_or_no_extended_session");
-                return false;
-            }
-            boolean fallbackOk = setPseudoScreenOff(true);
-            System.out.println("OPALDESK_PSEUDO_BLACKOUT_FALLBACK reason=physical_off_failed ok=" + fallbackOk);
-            return fallbackOk;
+            // Never substitute a black overlay for an unsafe or failed physical request.
+            boolean wakeReadable = wakeMonitor.hasReadableWakeDevice();
+            System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=false wakePreflight=" + wakeReadable);
+            return wakeReadable && setActualPhysicalDisplayPower(false);
         }
     }
 

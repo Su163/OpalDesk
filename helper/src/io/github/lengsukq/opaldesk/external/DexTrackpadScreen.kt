@@ -489,12 +489,5 @@ private fun TrackpadImeBar(
 }
 
 private fun toggleTrackpadHostScreenPower(ctx: Context, screenOn: Boolean) {
-    BridgeClient.setHostScreenPowerAsync(screenOn) { ok ->
-        val msg = when {
-            !ok -> ctx.getString(R.string.toast_host_screen_unsupported)
-            screenOn -> ctx.getString(R.string.toast_host_screen_on)
-            else -> ctx.getString(R.string.toast_host_screen_off_hint)
-        }
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-    }
+    io.github.lengsukq.opaldesk.ui.toggleHostScreenPowerWithToast(ctx, screenOn)
 }
