@@ -356,12 +356,20 @@ object OpalLogStore {
         val appCtx = ctx.applicationContext
         val displaySummary = runCatching {
             val dm = appCtx.resources.displayMetrics
-            val orient = if (appCtx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            val config = appCtx.resources.configuration
+            val orient = if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 "LANDSCAPE"
             } else {
                 "PORTRAIT"
             }
-            "${dm.widthPixels}x${dm.heightPixels}@${String.format(Locale.US, "%.2f", dm.density)}x($orient)"
+            val primary = (appCtx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
+                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            val real = android.util.DisplayMetrics()
+            primary?.getRealMetrics(real)
+            "${dm.widthPixels}x${dm.heightPixels}@${String.format(Locale.US, "%.2f", dm.density)}x($orient)" +
+                " configDpi=${config.densityDpi} fontScale=${config.fontScale}" +
+                " dp=${config.screenWidthDp}x${config.screenHeightDp} smallestDp=${config.smallestScreenWidthDp}" +
+                " primary=${real.widthPixels}x${real.heightPixels}@${real.densityDpi}dpi"
         }.getOrDefault("")
 
         val externalSummary = runCatching {

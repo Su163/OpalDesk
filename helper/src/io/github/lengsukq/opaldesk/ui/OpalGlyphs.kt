@@ -403,8 +403,7 @@ fun TilingLayoutPreviewIcon(
         val innerH = h - pad * 2f
 
         fun drawPane(x: Float, y: Float, pw: Float, ph: Float) {
-            drawRoundRect(fill, Offset(x, y), Size(pw, ph), cr)
-            drawRoundRect(tint, Offset(x, y), Size(pw, ph), cr, style = stroke)
+            drawTilingPreviewPane(tint, fill, Offset(x, y), Size(pw, ph), cr, stroke)
         }
 
         when (layout) {
@@ -474,6 +473,34 @@ fun TilingLayoutPreviewIcon(
                 drawPane(pad + innerW * 0.19f, pad + innerH * 0.18f, pw, ph)
                 drawPane(pad + innerW * 0.38f, pad + innerH * 0.36f, pw, ph)
             }
+        }
+    }
+}
+
+/** The same miniature tile paint is shared by normal tiling and independent workspace presets. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTilingPreviewPane(
+    tint: Color, fill: Color, origin: Offset, dimensions: Size, radius: CornerRadius, stroke: Stroke,
+) {
+    drawRoundRect(fill, origin, dimensions, radius)
+    drawRoundRect(tint, origin, dimensions, radius, style = stroke)
+}
+
+/** Render normalized, mode-specific geometry without coupling the DeX tiling command to that mode. */
+@Composable
+internal fun TilingLayoutPreviewIcon(
+    panes: List<androidx.compose.ui.geometry.Rect>, primary: Int,
+    tint: Color = OpalPalette.TextPrimary, size: Dp = 26.dp, secondaryPrimary: Int? = null,
+) {
+    Canvas(modifier = Modifier.size(width = size * 1.45f, height = size)) {
+        val pad = 1.5.dp.toPx()
+        val gap = 1.dp.toPx()
+        val innerW = this.size.width - 2 * pad
+        val innerH = this.size.height - 2 * pad
+        panes.forEachIndexed { index, pane ->
+            drawTilingPreviewPane(tint, tint.copy(alpha = if (index == primary || index == secondaryPrimary) .48f else .20f),
+                Offset(pad + pane.left * innerW + gap / 2, pad + pane.top * innerH + gap / 2),
+                Size((pane.width * innerW - gap).coerceAtLeast(0f), (pane.height * innerH - gap).coerceAtLeast(0f)),
+                CornerRadius(1.8.dp.toPx()), Stroke(width = 0.9.dp.toPx()))
         }
     }
 }

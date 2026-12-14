@@ -666,7 +666,7 @@ object BridgeClient {
     fun fetchWindowSnapshotBitmap(windowId: Int, snapshotVer: Long): Bitmap? =
         fetchWindowSnapshotBitmapImpl(windowId, snapshotVer)
 
-    fun updateCompositorConfigAsync(
+    internal fun updateCompositorConfigAsync(
         inputBackendMode: Int = -1,
         maxVdCount: Int = -1,
         canvasW: Int = -1,
@@ -675,8 +675,11 @@ object BridgeClient {
         dockInsetDp: Int = -1, topBarInsetDp: Int = -1,
         leftDockInsetDp: Int = -1, rightDockInsetDp: Int = -1,
         resourceMode: Int = -1,
+        appBaseDpi: Int = -1,
+        nativeLocalAppDensity: Boolean = false,
+        geometryGrant: DesktopRenderGrant? = null,
     ) = updateCompositorConfigAsyncImpl(inputBackendMode, maxVdCount, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-        leftDockInsetDp, rightDockInsetDp, resourceMode)
+        leftDockInsetDp, rightDockInsetDp, resourceMode, appBaseDpi, nativeLocalAppDensity, geometryGrant)
 
     /** Best-effort compatibility with older daemons; bounded, renewable protection lease. */
     fun holdResourceReclaim(durationMs: Int) {

@@ -457,6 +457,27 @@ public class WindowConfigurationTest {
     }
 
     @Test
+    public void nativeLocalApplicationDensityIgnoresDesktopChromeScale() throws Exception {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "local_density.conf"));
+        cfg.updateRuntimeConfig(-1, 4, 1080, 2400, 315, 0, 0, 0, 0, 420, true);
+        cfg.updateDisplayPrefs(0, 100, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+        RecordingDriver driver = new RecordingDriver();
+        CompositorEngine engine = new CompositorEngine(cfg,
+                new VirtualDisplayPool(driver, 4, false), new FakeRuntime(driver.events), null);
+        int w = engine.openOrFocusWindow("com.android.settings", "", 100, 100, 700, 1000);
+        engine.attachWindowSurface(w, new Object(), 0, 0, 0, 60f);
+        assertEquals(420, engine.getWindowSnapshot(w).contentDpi);
+        cfg.updateRuntimeConfig(-1, -1, 1080, 2400, 500, 0, 0, 0, 0, 420, true);
+        engine.reapplyWindowDpiScale();
+        assertEquals(420, engine.getWindowSnapshot(w).contentDpi);
+        assertTrue(engine.performWindowAction(w, BridgeProtocol.WIN_ACTION_TOGGLE_FULLSCREEN, null));
+        assertEquals(420, engine.getWindowSnapshot(w).contentDpi);
+        cfg.updateDisplayPrefs(0, 125, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+        engine.reapplyWindowDpiScale();
+        assertEquals(525, engine.getWindowSnapshot(w).contentDpi);
+    }
+
+    @Test
     public void responsiveLayoutResizesAndScalesWithoutForceStop() throws Exception {
         File confF = new File(tmpDir.getRoot(), "responsive_main.conf");
         File profF = new File(tmpDir.getRoot(), "responsive_prof.conf");

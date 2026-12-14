@@ -452,9 +452,16 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
     leftDockInsetDp: Int = -1,
     rightDockInsetDp: Int = -1,
     resourceMode: Int = -1,
+    appBaseDpi: Int = -1,
+    nativeLocalAppDensity: Boolean = false,
+    geometryGrant: DesktopRenderGrant? = null,
 ) {
-    ioExec.execute {
-        val svc = getService() ?: return@execute
+    val executor = if (geometryGrant != null) desktopControlExec else ioExec
+    executor.execute {
+        val svc = if (geometryGrant != null) {
+            if (!DesktopSessionCoordinator.isCurrent(geometryGrant)) return@execute
+            geometryGrant.daemon
+        } else getService() ?: return@execute
         transact(
             svc,
             BridgeProtocol.Tx.UPDATE_COMPOSITOR_CONFIG,
@@ -470,6 +477,11 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
                 d.writeInt(leftDockInsetDp)
                 d.writeInt(rightDockInsetDp)
                 d.writeInt(resourceMode)
+                if (geometryGrant != null) {
+                    d.writeInt(appBaseDpi)
+                    d.writeInt(if (nativeLocalAppDensity) 1 else 0)
+                    d.writeDesktopGrant(geometryGrant)
+                }
             },
         ) { it.readInt() }
         refreshStatus()

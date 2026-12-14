@@ -478,6 +478,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                             OpalCompositorWorkspace(
                                 renderGrant = DesktopSessionCoordinator.renderGrant(this@ExternalDesktopActivity),
                                 isExternalMonitor = true,
+                                targetBaseDensity = actualBaseDensity,
                                 externalNavigationController = directNavigationController,
                                 externalMonitorSummary = directDisplaySummary,
                                 suppressFullscreenExitOverlay = curExtSession.isRemoteCastDisplay,

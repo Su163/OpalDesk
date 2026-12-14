@@ -146,7 +146,7 @@ public final class WindowSession {
     }
 
     public boolean isStageProtected() {
-        return stageParked || (!isMinimized() && preStageFrame != null);
+        return stageParked || (!isMinimized() && preStageFrame != null && !multitaskFrame);
     }
 
     public boolean isHibernated() {

@@ -228,7 +228,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
             val stagePreviewOnly = win.stageParked || (ui.stageRequested && fullscreenWin != null && win.windowId != fullscreenWin.windowId)
             val displayTitle = rememberWindowAppTitle(win, appLabels[win.appKey])
             val card = multitask?.slots?.get(win.windowId)
-            val secondary = card != null && win.windowId != multitask?.primary
+            val secondary = card != null && !multitask.isMain(win.windowId)
             val pagedOut = multitask != null && card == null
             CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry) {
                 CompositorWindowFrameNode(
@@ -296,7 +296,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     modifier = if (pagedOut) Modifier.zIndex(-1f).graphicsLayer {
                         translationX = -canvasW * 3f
                         alpha = 0f
-                    } else if (card != null) Modifier.zIndex(if (secondary) 1f else 2f)
+                    } else if (card != null) Modifier.zIndex(if (secondary) 1f else if (win.focused) 3f else 2f)
                     else if (stagePreviewOnly) Modifier.zIndex(-1f).graphicsLayer {
                         // Nonzero scale/alpha keep the native texture attached and consuming frames,
                         // without leaving a full-sized interactive window over the active group.
@@ -308,8 +308,10 @@ internal fun BoxScope.WorkspaceWindowLayer(
     }
 
     if (multitask != null) {
-        MultitaskModeSurface(ui, scene, multitask, trayInfo, topBarVisible, dockPinnedPkgs, appLabels,
-            Modifier.fillMaxSize().zIndex(10_005f))
+        CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry) {
+            MultitaskModeSurface(ui, scene, multitask, trayInfo, dockPinnedPkgs, appLabels,
+                Modifier.fillMaxSize().zIndex(10_005f))
+        }
     }
 
     // Optional Global 28dp Translucent Workstation Top Menu Bar (default OFF; hidden during true app fullscreen)

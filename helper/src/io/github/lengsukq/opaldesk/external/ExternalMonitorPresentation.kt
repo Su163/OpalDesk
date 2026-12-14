@@ -287,6 +287,7 @@ class ExternalMonitorPresentation(
                             OpalCompositorWorkspace(
                                 renderGrant = DesktopSessionCoordinator.renderGrant(hostActivity),
                                 isExternalMonitor = true,
+                                targetBaseDensity = baseDensity.density,
                                 externalNavigationController = navigationController,
                                 externalMonitorSummary = monitorSummary,
                                 imeActive = imeVisible,

@@ -82,6 +82,29 @@ private fun geometrySpec(from: GeometryTarget, to: GeometryTarget, appearance: D
         easing = DesktopMotion.Ease,
     )
 
+/** Draw-only state shared by a pane and its content. It never drives native measurement. */
+internal class WindowGeometryScales {
+    data class Source(val width: State<Float>, val height: State<Float>,
+        val nominalW: Float, val nominalH: Float, val immediate: Boolean)
+    var source by mutableStateOf<Source?>(null)
+
+    fun correction(w: Int, h: Int, paneW: Int, paneH: Int): Pair<Float, Float> {
+        val state = source ?: return 1f to 1f
+        if (state.immediate) return 1f to 1f
+        val sx = (state.width.value / state.nominalW).coerceAtLeast(.001f)
+        val sy = (state.height.value / state.nominalH).coerceAtLeast(.001f)
+        return aspectCorrection(sx, sy, w, h, paneW, paneH)
+    }
+
+    companion object {
+        fun aspectCorrection(sx: Float, sy: Float, w: Int, h: Int, paneW: Int, paneH: Int): Pair<Float, Float> {
+            if (sx == 1f && sy == 1f) return 1f to 1f
+            val fit = minOf(paneW * sx / w.coerceAtLeast(1), paneH * sy / h.coerceAtLeast(1))
+            return fit / sx to fit / sy
+        }
+    }
+}
+
 /**
  * Layout stays at committed geometry; only a GPU matrix interpolates between visual bounds.
  * Drag/resize directly follows the pointer. A new target interrupts the running transition.
@@ -91,6 +114,7 @@ internal fun Modifier.windowGeometryMotion(
     appKey: String, restoring: Boolean,
     closeWindowId: Int, closeToken: Long?, softenFloatingClose: Boolean,
     minimumEdge: Int = 220,
+    contentScales: WindowGeometryScales? = null,
 ): Modifier = composed {
     val appearance = LocalDesktopChromeAppearance.current
     val followFrame = immediate || appearance.speed == 0
@@ -99,6 +123,10 @@ internal fun Modifier.windowGeometryMotion(
     val top = transition.animateFloat(transitionSpec = { geometrySpec(initialState, targetState, appearance) }, label = "windowTop") { it.frame.top.toFloat() }
     val width = transition.animateFloat(transitionSpec = { geometrySpec(initialState, targetState, appearance) }, label = "windowWidth") { it.frame.width.coerceAtLeast(it.minEdge).toFloat() }
     val height = transition.animateFloat(transitionSpec = { geometrySpec(initialState, targetState, appearance) }, label = "windowHeight") { it.frame.height.coerceAtLeast(it.minEdge).toFloat() }
+    SideEffect {
+        contentScales?.source = WindowGeometryScales.Source(width, height,
+            frame.width.coerceAtLeast(minimumEdge).toFloat(), frame.height.coerceAtLeast(minimumEdge).toFloat(), followFrame)
+    }
     val host = LocalView.current
     val anchor = remember { if (enter && !fullscreen) DockMotionAnchors.get(host, appKey) else null }
     val entrance = remember { Animatable(if (enter && !fullscreen && !followFrame) 0f else 1f) }

@@ -76,6 +76,7 @@ fun WindowSurfaceHost(
     resizeCommitShrink: Boolean = false,
     modifier: Modifier = Modifier,
     topCropPreviewDp: Int? = null,
+    previewOnly: Boolean = false,
 ) {
     val hostCtx = LocalContext.current
     val renderGrant = LocalDesktopRenderGrant.current
@@ -91,6 +92,7 @@ fun WindowSurfaceHost(
     }
 
     val currentWin by rememberUpdatedState(window)
+    val currentPreviewOnly by rememberUpdatedState(previewOnly)
     val currentHeaderPx by rememberUpdatedState(headerHeightPx)
     val currentFocusCb by rememberUpdatedState(onTouchFocusRequested)
     val currentCropTopPx by rememberUpdatedState(cropTopDisplayPx)
@@ -162,14 +164,14 @@ fun WindowSurfaceHost(
             .clipToBounds()
             .onGloballyPositioned { visualGeometry?.updateContent(window.windowId, it) }
             .background(OpalPalette.WindowCanvasBg)
-            .windowSurfaceHoverAndScrollInput(
+            .then(if (previewOnly) Modifier else Modifier.windowSurfaceHoverAndScrollInput(
                 windowId = window.windowId,
                 getCurrentWindow = { currentWin },
                 getCurrentHeaderPx = { currentHeaderPx },
                 getCurrentCropTopPx = { currentCropTopPx },
                 hoverInputState = hoverInputState,
                 visualGeometry = visualGeometry,
-            ),
+            )),
     ) {
         if (!window.isHibernated && !occludedByFullscreen) {
             val holderState = remember(window.windowId, renderGrant) { SurfaceBindHolder(window.windowId, renderGrant) }
@@ -324,6 +326,7 @@ fun WindowSurfaceHost(
                         val sideNavTouchFilter = CompositorGeometry.SideNavigationTouchFilter()
                         val contactSequence = WindowContactSequence()
                         tv.setOnTouchListener { v, ev ->
+                            if (currentPreviewOnly) return@setOnTouchListener false
                             if (ev?.actionMasked == MotionEvent.ACTION_DOWN) {
                                 v.parent?.requestDisallowInterceptTouchEvent(true)
                             }
@@ -373,6 +376,7 @@ fun WindowSurfaceHost(
                             handled
                         }
                         tv.setOnGenericMotionListener { v, ev ->
+                            if (currentPreviewOnly) return@setOnGenericMotionListener false
                             handleGenericMotionForWindow(
                                 v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
                                 hoverInputState, currentFocusCb, visualGeometry,
@@ -405,11 +409,13 @@ fun WindowSurfaceHost(
             )
 
             // Reuse the existing frame counter; no per-frame work is added by the HUD.
-            WindowPerformanceHud(window, liveFrameCounter, restoreReady, Modifier.align(Alignment.TopEnd))
+            if (!previewOnly) WindowPerformanceHud(window, liveFrameCounter, restoreReady, Modifier.align(Alignment.TopEnd))
 
             // Seamless wake bridge: keep showing frozen snapshot until the live VirtualDisplay draws frame 1
             val readiness = WindowRestoreReadiness.evaluate(window.displayId, if (window.taskVerified) window.taskId else -1, hasRenderedLiveFrame, restoreTimedOut)
-            if (readiness != WindowRestoreReadiness.READY && readiness != WindowRestoreReadiness.FRAME_UNVERIFIED) {
+            if (previewOnly && !hasRenderedLiveFrame) {
+                MultitaskPassivePreview(window, hibernateBitmap)
+            } else if (!previewOnly && readiness != WindowRestoreReadiness.READY && readiness != WindowRestoreReadiness.FRAME_UNVERIFIED) {
                 WindowWakeSnapshotOverlay(window = window, hibernateBitmap = hibernateBitmap, readiness = readiness,
                     showSnapshot = !hasRenderedLiveFrame || window.displayId <= 0)
             }
@@ -419,7 +425,8 @@ fun WindowSurfaceHost(
             Box(modifier = Modifier.fillMaxSize().background(OpalPalette.WindowCanvasBg))
         } else {
             // Hibernated window view: renders frozen TaskSnapshot with one-tap instant wake
-            WindowHibernateCard(window = window, hibernateBitmap = hibernateBitmap)
+            if (previewOnly) MultitaskPassivePreview(window, hibernateBitmap)
+            else WindowHibernateCard(window = window, hibernateBitmap = hibernateBitmap)
         }
     }
 }

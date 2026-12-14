@@ -30,6 +30,19 @@ final class DeviceTransactions {
                 int leftDockInsetDp = (data.dataAvail() >= 4) ? data.readInt() : -1;
                 int rightDockInsetDp = (data.dataAvail() >= 4) ? data.readInt() : -1;
                 int resourceMode = (data.dataAvail() >= 4) ? data.readInt() : -1;
+                int appBaseDpi = -1;
+                boolean nativeLocalAppDensity = false;
+                boolean geometryOwned = false;
+                if (data.dataAvail() > 0) {
+                    appBaseDpi = data.readInt();
+                    nativeLocalAppDensity = data.readInt() != 0;
+                    geometryOwned = DesktopOwnership.INSTANCE.beginSurface(data.readStrongBinder(), data.readLong(), false);
+                    if (!geometryOwned) {
+                        if (reply != null) reply.writeInt(0);
+                        return true;
+                    }
+                }
+                try {
                 if (resourceMode >= 0 && resourceMode <= 2) {
                     self.config.setResourceMode(resourceMode);
                     self.compositor.setResourceMode(resourceMode);
@@ -37,10 +50,21 @@ final class DeviceTransactions {
                 int prevInputMode = self.config.getInputBackendMode();
                 int prevMaxVd = self.config.getMaxActiveDisplays();
                 int prevCanvasW = self.config.getCanvasWidth(), prevCanvasH = self.config.getCanvasHeight();
+                int prevCanvasDpi = self.config.getCanvasDpi();
+                int prevAppBaseDpi = self.config.getCanvasAppBaseDpi();
+                boolean prevNativeLocal = self.config.usesNativeLocalAppDensity();
                 self.config.updateRuntimeConfig(inputMode, maxVd, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                        leftDockInsetDp, rightDockInsetDp);
+                        leftDockInsetDp, rightDockInsetDp, appBaseDpi, nativeLocalAppDensity);
                 if (prevCanvasW != self.config.getCanvasWidth() || prevCanvasH != self.config.getCanvasHeight()) {
                     self.compositor.refitAppOrientationWindows();
+                }
+                if (prevCanvasDpi != self.config.getCanvasDpi()
+                        || prevAppBaseDpi != self.config.getCanvasAppBaseDpi()
+                        || prevNativeLocal != self.config.usesNativeLocalAppDensity()) {
+                    self.compositor.reapplyWindowDpiScale();
+                    System.out.println("OPALDESK_DENSITY canvas=" + self.config.getCanvasDpi()
+                            + " appBase=" + self.config.getCanvasAppBaseDpi()
+                            + " nativeLocal=" + self.config.usesNativeLocalAppDensity());
                 }
                 if (maxVd >= DaemonConfig.MIN_MAX_VD && maxVd <= DaemonConfig.HARD_MAX_VD) {
                     self.compositor.setConfiguredMaxDisplays(self.config.getMaxActiveDisplays());
@@ -58,6 +82,9 @@ final class DeviceTransactions {
                 }
                 if (reply != null) reply.writeInt(status);
                 return true;
+                } finally {
+                    if (geometryOwned) DesktopOwnership.INSTANCE.endSurface();
+                }
             }
             case BridgeProtocol.TX_HOLD_RESOURCE_RECLAIM: {
                 int durationMs = data.readInt();

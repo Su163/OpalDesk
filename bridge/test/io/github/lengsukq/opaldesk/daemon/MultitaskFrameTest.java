@@ -15,21 +15,37 @@ public class MultitaskFrameTest {
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
     private CompositorEngine engine;
     private int window;
+    private CompositorEngineTest.RecordingDriver driver;
     private IntRect ordinary;
 
     @Before public void setUp() {
         DaemonConfig config = new DaemonConfig(new File(tmp.getRoot(), "multitask.conf"));
         config.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 1920, 1200, 240);
+        config.updateDisplayPrefs(-1, -1, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+        driver = new CompositorEngineTest.RecordingDriver();
         engine = new CompositorEngine(config,
-                new VirtualDisplayPool(new CompositorEngineTest.RecordingDriver(), 4, false),
+                new VirtualDisplayPool(driver, 4, false),
                 new CompositorEngineTest.FakeRuntime(), null);
         window = engine.openOrFocusWindow("com.example.notes", "", 0, 0, 0, 0);
         engine.updateWindowFrame(window, 200, 160, 1000, 760, BridgeProtocol.PRES_FLOATING);
         ordinary = engine.getWindowSnapshot(window).frame;
+        engine.attachWindowSurface(window, new Object(), 0, 0, 0, 60f);
     }
 
     private boolean command(String mode) {
         return engine.updateWindowFrame(window, 416, 130, 1900, 1160, mode);
+    }
+
+    @Test public void sameFrameEntryAndExitRecomputeHeaderlessBufferWithoutChangingGeometry() {
+        int ordinaryContentHeight = engine.getWindowSnapshot(window).contentHeight;
+        assertTrue(engine.updateWindowFrame(window, ordinary.left, ordinary.top, ordinary.right, ordinary.bottom,
+                BridgeProtocol.PRES_MULTITASK_AREA));
+        assertEquals(ordinary, engine.getWindowSnapshot(window).frame);
+        assertEquals(ordinary.height(), engine.getWindowSnapshot(window).contentHeight);
+        assertTrue(engine.getWindowSnapshot(window).contentHeight > ordinaryContentHeight);
+        assertTrue(command(BridgeProtocol.PRES_MULTITASK_RESTORE));
+        assertEquals(ordinaryContentHeight, engine.getWindowSnapshot(window).contentHeight);
+        assertEquals(ordinary, engine.getWindowSnapshot(window).frame);
     }
 
     @Test public void repeatedFitsAndRendererLossKeepOneRestorableOriginal() {
@@ -64,10 +80,27 @@ public class MultitaskFrameTest {
         assertEquals(ordinary, engine.getWindowSnapshot(window).frame);
     }
 
-    @Test public void staleBackgroundOrFullscreenTargetNeverResizes() {
+    @Test public void backgroundPreparationPreservesFocusAndFullscreenTargetNeverResizes() {
         int other = engine.openOrFocusWindow("com.example.browser", "", 0, 0, 0, 0);
+        engine.attachWindowSurface(other, new Object(), 0, 0, 0, 60f);
         assertTrue(engine.getWindowSnapshot(other).focused);
-        assertFalse(command(BridgeProtocol.PRES_MULTITASK_AREA));
+        assertTrue(command(BridgeProtocol.PRES_MULTITASK_AREA));
+        assertTrue(engine.getWindowSnapshot(other).focused);
+        assertFalse(engine.getWindowSnapshot(window).focused);
+        assertFalse(engine.getWindowSnapshot(window).isStageProtected());
+        int fittedWidth = engine.getWindowSnapshot(window).contentWidth;
+        int fittedHeight = engine.getWindowSnapshot(window).contentHeight;
+        assertTrue(engine.updateWindowFrame(other, 416, 130, 1900, 1160, BridgeProtocol.PRES_MULTITASK_AREA));
+        int resizes = driver.resizeCount;
+        engine.performWindowAction(window, BridgeProtocol.WIN_ACTION_FOCUS, null);
+        assertEquals(fittedWidth, engine.getWindowSnapshot(window).contentWidth);
+        assertEquals(fittedHeight, engine.getWindowSnapshot(window).contentHeight);
+        engine.performWindowAction(other, BridgeProtocol.WIN_ACTION_FOCUS, null);
+        assertEquals(fittedWidth, engine.getWindowSnapshot(window).contentWidth);
+        assertEquals(fittedHeight, engine.getWindowSnapshot(window).contentHeight);
+        assertEquals(resizes, driver.resizeCount);
+        assertTrue(command(BridgeProtocol.PRES_MULTITASK_RESTORE));
+        assertTrue(engine.updateWindowFrame(other, 0, 0, 0, 0, BridgeProtocol.PRES_MULTITASK_RESTORE));
         assertEquals(ordinary, engine.getWindowSnapshot(window).frame);
         engine.performWindowAction(window, BridgeProtocol.WIN_ACTION_FOCUS, null);
         engine.performWindowAction(window, BridgeProtocol.WIN_ACTION_TOGGLE_FULLSCREEN, null);

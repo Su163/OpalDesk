@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 internal fun OpalCompositorWorkspace(
     renderGrant: DesktopRenderGrant?,
     isExternalMonitor: Boolean,
+    targetBaseDensity: Float? = null,
     externalMonitorSummary: String = "",
     suppressFullscreenExitOverlay: Boolean = false,
     virtualCursorPx: Offset? = null,
@@ -112,6 +113,8 @@ internal fun OpalCompositorWorkspace(
     val trayInfo = rememberWorkspaceSystemTrayInfo(ctx)
     val desktopTheme by remember(ctx) { io.github.lengsukq.opaldesk.prefs.DesktopThemePrefs.observe(ctx) }.collectAsState()
     val inheritedDensity = LocalDensity.current
+    // UI density controls chrome only; never feed it back as an application's density.
+    val appBaseDpi = ((targetBaseDensity ?: inheritedDensity.density) * 160f).roundToInt().coerceIn(120, 560)
     // External hosts already supply their existing external UI density. Local scaling is independent.
     val workspaceDensity = if (isExternalMonitor || desktopTheme.localUiScale == 1f) inheritedDensity else
         Density(io.github.lengsukq.opaldesk.prefs.DesktopScalePolicy.density(inheritedDensity.density, desktopTheme.localUiScale, external = false), inheritedDensity.fontScale)
@@ -325,6 +328,7 @@ internal fun OpalCompositorWorkspace(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 WorkspaceCanvasContent(
                     ui = ui,
+                    appBaseDpi = appBaseDpi,
                     directInputAllowed = directInputAllowed,
                     trayInfo = trayInfo,
                     spotlightController = spotlightController,
@@ -349,6 +353,7 @@ internal fun OpalCompositorWorkspace(
 @Composable
 private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     ui: WorkspaceUiState,
+    appBaseDpi: Int,
     directInputAllowed: Boolean,
     trayInfo: SystemTrayInfo,
     spotlightController: OpalSpotlightController,
@@ -376,7 +381,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     val normalTopBarVisible by AppPrefs.topBarVisibleFlow.collectAsState()
     val stagePrefs by remember(ctx) { io.github.lengsukq.opaldesk.prefs.StageModePrefs.observe(ctx) }.collectAsState(initial = io.github.lengsukq.opaldesk.prefs.StageModePrefs.current(ctx))
     val dockVisible = !ui.multitaskRequested && stagePrefs.dockVisible(ui.stageRequested, normalDockVisible)
-    val topBarVisible = stagePrefs.topVisible(ui.stageRequested, normalTopBarVisible)
+    val topBarVisible = !ui.multitaskRequested && stagePrefs.topVisible(ui.stageRequested, normalTopBarVisible)
     val dockScale by AppPrefs.dockScaleFlow.collectAsState()
     val storedDockCustom by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
     val dockCustom = storedDockCustom.copy(orbMode = stagePrefs.dockOrbMode(ui.stageRequested, storedDockCustom.orbMode))
@@ -504,12 +509,16 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     StageSlotCoordinator(ui, profileState, status.connected, scene, ctx)
 
     // Sync physical canvas dimensions, effective DPI & dynamic top/bottom insets with daemon compositor
-    LaunchedEffect(status.connected, canvasW, canvasH, dpiInt, dockEdgeInsets, effectiveTopWorkInsetDp) {
-        if (status.connected && canvasW >= 360 && canvasH >= 360) {
+    val geometryGrant = LocalDesktopRenderGrant.current
+    LaunchedEffect(status.connected, geometryGrant, canvasW, canvasH, dpiInt, appBaseDpi, dockEdgeInsets, effectiveTopWorkInsetDp) {
+        if (status.connected && geometryGrant != null && canvasW >= 360 && canvasH >= 360) {
             BridgeClient.updateCompositorConfigAsync(
                 canvasW = canvasW,
                 canvasH = canvasH,
                 canvasDpi = dpiInt,
+                appBaseDpi = appBaseDpi,
+                nativeLocalAppDensity = !isExternalMonitor,
+                geometryGrant = geometryGrant,
                 dockInsetDp = effectiveDockInsetDp.roundToInt(),
                 topBarInsetDp = effectiveTopWorkInsetDp.roundToInt(),
                 leftDockInsetDp = dockEdgeInsets.left.roundToInt(),

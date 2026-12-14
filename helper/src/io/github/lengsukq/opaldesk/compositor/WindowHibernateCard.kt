@@ -164,3 +164,17 @@ internal fun WindowHibernateCard(
         }
     }
 }
+
+
+/** Preview tiles are non-interactive thumbnails, never miniature restore dialogs. */
+@Composable
+internal fun MultitaskPassivePreview(window: CompositorWindow, snapshot: Bitmap?) {
+    val snap = snapshot ?: LiveWindowPreviewRegistry.getCachedPreview(window.windowId)
+    Box(Modifier.fillMaxSize().background(OpalPalette.WindowCanvasBg), contentAlignment = Alignment.Center) {
+        if (snap != null && !snap.isRecycled) {
+            Image(snap.asImageBitmap(), window.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else {
+            MultitaskIcon(window.pkg, window.userId, window.profileType, 28.dp)
+        }
+    }
+}

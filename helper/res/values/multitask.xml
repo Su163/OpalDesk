@@ -2,7 +2,7 @@
     <string name="multitask_name">Multitasking Workspace</string>
     <string name="multitask_enter">Switch to Multitasking Workspace</string>
     <string name="multitask_intro">Main app and live previews</string>
-    <string name="multitask_hint">Select a preview to switch apps. Drag the main title bar onto a preview to swap, or drag previews to reorder.</string>
+    <string name="multitask_hint">Select a preview to switch apps. Long-press and drag a toolbar icon into a pane; drag previews to swap or reorder.</string>
     <string name="multitask_open">Open apps</string>
     <string name="multitask_minimize">Minimize window</string>
     <string name="multitask_activate">Switch to %1$s</string>
@@ -13,4 +13,18 @@
     <string name="multitask_drag">Drag to a window</string>
     <string name="multitask_swap">Release to swap</string>
     <string name="multitask_move">Release to reorder</string>
+    <string name="multitask_layouts">Layouts</string>
+    <string name="multitask_layout_auto">Automatic</string>
+    <string name="multitask_layout_left">Left previews</string>
+    <string name="multitask_layout_right">Right previews</string>
+    <string name="multitask_layout_top">Top previews</string>
+    <string name="multitask_layout_dual">Dual side previews</string>
+    <string name="multitask_layout_grid4">Left grid 2 × 2</string>
+    <string name="multitask_layout_grid6">Left grid 2 × 3</string>
+    <string name="multitask_layout_quota_hint">Six live previews plus the main app require up to seven active windows. The existing window quota and resource policy still apply.</string>
+    <string name="multitask_launch_drop">Release to open here</string>
+    <string name="multitask_layout_twin">Two main apps + right previews</string>
+    <string name="multitask_layout_twin_left">Two main apps + left previews</string>
+    <string name="multitask_layout_grid4_right">Right grid 2 × 2</string>
+    <string name="multitask_layout_grid6_right">Right grid 2 × 3</string>
 </resources>

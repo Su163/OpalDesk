@@ -229,9 +229,13 @@ public final class DaemonConfig {
     int canvasWidth = 1920;
     int canvasHeight = 1200;
     int canvasDpi = 240;
+    // Runtime application density is independent of scaled desktop chrome.
+    int canvasAppBaseDpi;
+    boolean canvasNativeLocalAppDensity;
     // Ephemeral negotiated desktop geometry, owned by the exclusive Moonlight lease.
     long projectionCanvasLease;
     int projectionCanvasWidth, projectionCanvasHeight, projectionCanvasDpi;
+    int projectionCanvasAppBaseDpi;
     int dockReservedBottomDp = DisplayGeometryUtil.DOCK_RESERVED_BOTTOM_DP;
     int dockReservedLeftDp;
     int dockReservedRightDp;
@@ -421,6 +425,17 @@ public final class DaemonConfig {
         synchronized (lock) { return projectionCanvasLease != 0 ? projectionCanvasDpi : canvasDpi; }
     }
 
+    public int getCanvasAppBaseDpi() {
+        synchronized (lock) {
+            return projectionCanvasLease != 0 ? projectionCanvasAppBaseDpi
+                    : (canvasAppBaseDpi > 0 ? canvasAppBaseDpi : canvasDpi);
+        }
+    }
+
+    public boolean usesNativeLocalAppDensity() {
+        synchronized (lock) { return projectionCanvasLease == 0 && canvasNativeLocalAppDensity; }
+    }
+
     public boolean beginProjectionCanvas(long lease, int width, int height, int dpi) {
         synchronized (lock) {
             if (lease <= 0 || projectionCanvasLease != 0 || width < 320 || height < 240
@@ -428,6 +443,7 @@ public final class DaemonConfig {
             projectionCanvasWidth = width;
             projectionCanvasHeight = height;
             projectionCanvasDpi = DisplayGeometryUtil.clampDpi(dpi);
+            projectionCanvasAppBaseDpi = projectionCanvasDpi;
             projectionCanvasLease = lease;
             return true;
         }
@@ -714,8 +730,15 @@ public final class DaemonConfig {
     public void updateRuntimeConfig(
             int inputMode, int maxVd, int workW, int workH, int workDpi, int dockInsetDp, int topBarInsetDp,
             int leftDockInsetDp, int rightDockInsetDp) {
+        updateRuntimeConfig(inputMode, maxVd, workW, workH, workDpi, dockInsetDp, topBarInsetDp,
+                leftDockInsetDp, rightDockInsetDp, -1, false);
+    }
+
+    public void updateRuntimeConfig(
+            int inputMode, int maxVd, int workW, int workH, int workDpi, int dockInsetDp, int topBarInsetDp,
+            int leftDockInsetDp, int rightDockInsetDp, int appBaseDpi, boolean nativeLocalAppDensity) {
         DaemonSettingsStore.updateRuntimeConfig(this, inputMode, maxVd, workW, workH, workDpi, dockInsetDp,
-                topBarInsetDp, leftDockInsetDp, rightDockInsetDp);
+                topBarInsetDp, leftDockInsetDp, rightDockInsetDp, appBaseDpi, nativeLocalAppDensity);
     }
 
     public int getAppLaunchCount(String pkg) {

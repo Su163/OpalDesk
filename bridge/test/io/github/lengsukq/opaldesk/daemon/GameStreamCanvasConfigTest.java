@@ -9,6 +9,26 @@ import static org.junit.Assert.*;
 public class GameStreamCanvasConfigTest {
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
 
+    @Test public void applicationDensityIsIndependentOfChromeAndProjectionLease() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmp.getRoot(), "density.conf"));
+        cfg.updateRuntimeConfig(-1, -1, 1080, 2400, 315, 0, 0, 0, 0, 420, true);
+        assertEquals(315, cfg.getCanvasDpi());
+        assertEquals(420, cfg.getCanvasAppBaseDpi());
+        assertTrue(cfg.usesNativeLocalAppDensity());
+        assertTrue(cfg.beginProjectionCanvas(10, 1920, 1080, 160));
+        cfg.updateRuntimeConfig(-1, -1, 1920, 1080, 200, 0, 0, 0, 0, 160, false);
+        assertEquals(200, cfg.getCanvasDpi());
+        assertEquals(160, cfg.getCanvasAppBaseDpi());
+        assertFalse(cfg.usesNativeLocalAppDensity());
+        // Even matching pixel dimensions do not admit a competing local renderer.
+        cfg.updateRuntimeConfig(-1, -1, 1920, 1080, 420, 0, 0, 0, 0, 420, true);
+        assertEquals(160, cfg.getCanvasAppBaseDpi());
+        cfg.endProjectionCanvas(10);
+        assertEquals(315, cfg.getCanvasDpi());
+        assertEquals(420, cfg.getCanvasAppBaseDpi());
+        assertTrue(cfg.usesNativeLocalAppDensity());
+    }
+
     @Test public void negotiatedCanvasIsSessionScopedAndRejectsPhoneUpdates() throws Exception {
         File conf=new File(tmp.getRoot(),"daemon.conf"), profiles=new File(tmp.getRoot(),"profiles.conf");
         DaemonConfig cfg=new DaemonConfig(conf);

@@ -106,7 +106,7 @@ final class ExternalDisplayModes {
                         + " anisotropy=" + hasAnisotropy
                         + " applied=" + aligned[0] + "x" + aligned[1]
                         + " scalingOff=" + scalingOffOk + " ok=" + forcedOk);
-                return forcedOk;
+                return forcedOk && (scalingModePref != DisplayContract.EXTERNAL_SCALING_NATIVE_1TO1 || scalingOffOk);
             }
 
             if (self.overrideJournal.hasScalingOverride(displayId)
@@ -378,24 +378,21 @@ final class ExternalDisplayModes {
     static boolean setForcedExternalDisplayScalingMode(AndroidDisplayPowerHelper self, int displayId, int mode) {
         if (displayId <= 0) return false;
         int safeMode = (mode == 1) ? 1 : 0;
-        self.overrideJournal.markScaling(displayId, safeMode == 1);
         if (self.services.iWindowManager != null && self.services.setForcedDisplayScalingModeMethod != null) {
+            if (safeMode == 1) self.overrideJournal.markScaling(displayId, true);
             try {
                 self.services.setForcedDisplayScalingModeMethod.invoke(self.services.iWindowManager, displayId, safeMode);
+                if (safeMode == 0) self.overrideJournal.markScaling(displayId, false);
                 return true;
             } catch (ReflectiveOperationException | RuntimeException e) {
                 System.err.println("OPALDESK_FORCED_SCALING_BINDER_WARN id=" + displayId
                         + " mode=" + safeMode + ": " + AndroidServices.unwrapMessage(e));
             }
         }
-        String arg = (safeMode == 1) ? "off" : "auto";
-        ShellCommand.Result res = ShellCommand.runWithTimeout(
-                new String[]{"/system/bin/cmd", "window", "scaling", arg, "-d", Integer.toString(displayId)}, 2500L);
-        boolean ok = isCmdDisplaySuccess(res);
-        if (!ok && safeMode == 1) {
-            self.overrideJournal.markScaling(displayId, false);
-        }
-        return ok;
+        // Some platform/OEM shell implementations ignore the display argument and
+        // change Display 0. Never use an unverified shell fallback for scaling.
+        System.err.println("OPALDESK_EXT_SCALING_UNAVAILABLE id=" + displayId + " mode=" + safeMode);
+        return false;
     }
 
     static boolean setForcedExternalDisplaySize(AndroidDisplayPowerHelper self, int displayId, int width, int height) {

@@ -395,7 +395,7 @@ public final class CompositorEngine {
             boolean fit = WindowContract.PRES_MULTITASK_AREA.equals(presentation);
             boolean release = WindowContract.PRES_MULTITASK_RESTORE.equals(presentation);
             if (release && !ws.multitaskFrame) return true;
-            if (fit && (!ws.focused || ws.isMinimized() || ws.isHibernated()
+            if (fit && (!ws.isLive() || ws.isMinimized() || ws.isHibernated()
                     || WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
                     || (ws.preStageFrame != null && !ws.multitaskFrame))) return false;
             boolean stage = WindowContract.PRES_STAGE_AREA.equals(presentation)
@@ -437,7 +437,7 @@ public final class CompositorEngine {
                     : (customDpi > 0 ? customDpi : io.github.lengsukq.opaldesk.input.DisplayTuningBounds.resolveResponsiveDpi(
                             layoutManager.responsiveWorkspaceDpiLocked(), config.resolveEffectiveWindowScalePct(ws.pkg)));
             if (config.hasAppRenderResolution(ws.pkg)) {
-                int[] pinned = layoutManager.computeWindowSpecLocked(ws.frame, WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
+                int[] pinned = layoutManager.computeWindowSpecLocked(ws.frame, ws.multitaskFrame || WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
                 cw = pinned[0]; ch = pinned[1]; dpi = pinned[2];
             }
             needResize = (cw != ws.contentWidth || ch != ws.contentHeight || dpi != ws.contentDpi);

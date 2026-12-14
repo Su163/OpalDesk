@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -15,7 +16,7 @@ internal enum class WorkspaceMode { DESKTOP, STAGE, MULTITASK }
 internal fun WorkspaceModeBackdrop(ui: WorkspaceUiState, stage: Boolean, fullscreen: Boolean) {
     val ctx = LocalContext.current
     val theme by remember(ctx) { io.github.lengsukq.opaldesk.prefs.DesktopThemePrefs.observe(ctx) }.collectAsState()
-    Box(Modifier.fillMaxSize()
+    Box(Modifier.fillMaxSize().then(if (ui.multitaskRequested && !fullscreen) Modifier.background(io.github.lengsukq.opaldesk.ui.OpalPalette.WindowCanvasBg) else Modifier)
         .desktopTouchGestures(theme.desktopGestures && !ui.isWidgetEditMode && !ui.hasAnyOpenOverlay() && !fullscreen) { gesture ->
             when (gesture) {
                 DesktopGesture.OVERVIEW -> ui.openExposeOverview()

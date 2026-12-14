@@ -183,7 +183,7 @@ final class WindowSurfaceLifecycle {
                             self.layoutManager.responsiveWorkspaceDpiLocked(), self.config.resolveEffectiveWindowScalePct(ws.pkg))));
             ws.renderResolutionPinned = self.config.hasAppRenderResolution(ws.pkg);
             if (ws.renderResolutionPinned) {
-                int[] pinned = self.layoutManager.computeWindowSpecLocked(ws.frame, WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
+                int[] pinned = self.layoutManager.computeWindowSpecLocked(ws.frame, ws.multitaskFrame || WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
                 cw = pinned[0]; ch = pinned[1]; dpi = pinned[2];
             }
             int cfgFps = self.config.getTargetFps();

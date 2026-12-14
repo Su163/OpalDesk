@@ -100,7 +100,7 @@ object LiveWindowPreviewRegistry {
             ?: captureFresh(windowId, maxLongEdge)
             ?: getCachedPreview(windowId)
         if (bmp != null && !bmp.isRecycled) {
-            container.showResizeBridgeSync(bmp)
+            container.showResizeBridgeSync(bmp, preserveAspect = container.resizeBridgeBitmap != null && container.resizeBridgePreserveAspect)
             OpalLogStore.i(
                 "ResizeBridge",
                 "showSync wid=$windowId view=${container.width}x${container.height} bmp=${bmp.width}x${bmp.height}",
@@ -108,6 +108,19 @@ object LiveWindowPreviewRegistry {
             return true
         }
         return false
+    }
+
+    /** Asynchronous GPU readback avoids blocking the main thread before a cold app preparation. */
+    internal suspend fun armMultitaskResizeBridge(windowId: Int): Boolean {
+        val container = liveContainers[windowId]?.get() ?: return false
+        val frame = capturePassivePreview(windowId, RESIZE_BRIDGE_MAX_LONG_EDGE) ?: return false
+        if (liveContainers[windowId]?.get() !== container || frame.isRecycled) return false
+        container.showResizeBridgeSync(frame, preserveAspect = true)
+        return true
+    }
+
+    internal fun clearUnusedMultitaskResizeBridge(windowId: Int) {
+        liveContainers[windowId]?.get()?.fadeOutResizeBridge(ResizeBridgePolicy.FADE_OUT_MS)
     }
 
     /** Must be called on the Android main thread (uses [TextureView.getBitmap]). */

@@ -34,6 +34,8 @@ internal class WindowSurfaceContainerView(context: android.content.Context) : Fr
         private set
 
     // The native overlay owns its pristine frame until the fade has actually completed.
+    var resizeBridgePreserveAspect: Boolean = false
+        private set
     var resizeBridgeBitmap: Bitmap? = null
         private set
 
@@ -55,7 +57,7 @@ internal class WindowSurfaceContainerView(context: android.content.Context) : Fr
         bridgeOverlayView.layout(0, 0, w, h)
     }
 
-    fun showResizeBridgeSync(bitmap: Bitmap) {
+    fun showResizeBridgeSync(bitmap: Bitmap, preserveAspect: Boolean = false) {
         if (bitmap.isRecycled) return
         bridgeOverlayView.animate().cancel()
         val w = width
@@ -67,6 +69,8 @@ internal class WindowSurfaceContainerView(context: android.content.Context) : Fr
             )
             bridgeOverlayView.layout(0, 0, w, h)
         }
+        resizeBridgePreserveAspect = preserveAspect
+        bridgeOverlayView.scaleType = if (preserveAspect) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.FIT_XY
         resizeBridgeBitmap = bitmap
         bridgeOverlayView.setImageBitmap(bitmap)
         bridgeOverlayView.alpha = 1f

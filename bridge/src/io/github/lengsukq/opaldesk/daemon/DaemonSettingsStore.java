@@ -74,7 +74,7 @@ final class DaemonSettingsStore {
 
     static void updateRuntimeConfig(DaemonConfig self,
             int inputMode, int maxVd, int workW, int workH, int workDpi, int dockInsetDp, int topBarInsetDp,
-            int leftDockInsetDp, int rightDockInsetDp) {
+            int leftDockInsetDp, int rightDockInsetDp, int appBaseDpi, boolean nativeLocalAppDensity) {
         synchronized (self.lock) {
             if (inputMode >= InputContract.INPUT_BACKEND_AUTO && inputMode <= InputContract.INPUT_BACKEND_UHID) {
                 self.inputBackendMode = inputMode;
@@ -88,14 +88,17 @@ final class DaemonSettingsStore {
             }
             if (self.projectionCanvasLease == 0 && workDpi >= DisplayGeometryUtil.MIN_DPI && workDpi <= DisplayGeometryUtil.MAX_DPI) {
                 self.canvasDpi = workDpi;
+                self.canvasAppBaseDpi = appBaseDpi > 0 ? DisplayGeometryUtil.clampDpi(appBaseDpi) : workDpi;
+                self.canvasNativeLocalAppDensity = appBaseDpi > 0 && nativeLocalAppDensity;
             }
             // Ignore competing phone-view layout/inset updates during a negotiated desktop.
             // Resource limits and input backend updates above still apply.
             boolean matchingCanvas = self.projectionCanvasLease == 0
-                    || (workW == self.projectionCanvasWidth && workH == self.projectionCanvasHeight);
+                    || (!nativeLocalAppDensity && workW == self.projectionCanvasWidth && workH == self.projectionCanvasHeight);
             if (self.projectionCanvasLease != 0 && matchingCanvas
                     && workDpi >= DisplayGeometryUtil.MIN_DPI && workDpi <= DisplayGeometryUtil.MAX_DPI) {
                 self.projectionCanvasDpi = workDpi;
+                if (appBaseDpi > 0) self.projectionCanvasAppBaseDpi = DisplayGeometryUtil.clampDpi(appBaseDpi);
             }
             if (matchingCanvas && dockInsetDp >= 0) {
                 self.dockReservedBottomDp = Math.min(200, dockInsetDp);
