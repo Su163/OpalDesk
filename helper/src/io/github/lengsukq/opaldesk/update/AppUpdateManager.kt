@@ -20,6 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * In-app updater backed by GitHub Releases API:
@@ -62,8 +63,7 @@ object AppUpdateManager {
     val startupReminder: StateFlow<String?> = _startupReminder.asStateFlow()
 
     private val checkInFlight = AtomicBoolean(false)
-    private val downloadInFlight = AtomicBoolean(false)
-    private val downloadCancelFlag = AtomicBoolean(false)
+    private val activeDownload = AtomicReference<UpdateDownloadCancellation?>(null)
     private val startupCheckScheduled = AtomicBoolean(false)
 
     private const val CHANNEL_KEY = "app_update_channel"
@@ -76,7 +76,7 @@ object AppUpdateManager {
     }
 
     fun switchUpdateChannel(ctx: Context, channel: AppUpdateLogic.UpdateChannel): Boolean {
-        if (downloadInFlight.get() || checkInFlight.get()) return false
+        if (activeDownload.get() != null || checkInFlight.get()) return false
         AppPrefs.sharedPrefs(ctx)?.edit()?.putString(CHANNEL_KEY, channel.name)?.apply()
         _startupReminder.value = null
         AppPrefs.setUpdateReminderUntilMs(ctx, 0L)
@@ -121,7 +121,7 @@ object AppUpdateManager {
         startup: Boolean = false,
     ) {
         val appCtx = ctx.applicationContext
-        if (downloadInFlight.get()) return
+        if (activeDownload.get() != null) return
         if (!checkInFlight.compareAndSet(false, true)) return
         val prevState = _stateFlow.value
         if (userInitiated || bypassIgnoredTag || prevState is UpdateState.Idle || prevState is UpdateState.Error) {
@@ -183,8 +183,8 @@ object AppUpdateManager {
         }
         val route = AppUpdateLogic.DownloadRoute.fromIndex(AppPrefs.getUpdateDownloadRoute(appCtx))
         val effectiveUrl = AppUpdateLogic.buildDownloadUrl(release.apkDownloadUrl, route)
-        if (!downloadInFlight.compareAndSet(false, true)) return
-        downloadCancelFlag.set(false)
+        val cancellation = UpdateDownloadCancellation()
+        if (!activeDownload.compareAndSet(null, cancellation)) return
         _stateFlow.value = UpdateState.Downloading(release, 0L, release.apkSizeBytes)
 
         Thread({
@@ -202,6 +202,7 @@ object AppUpdateManager {
                     accept = "application/octet-stream",
                     userAgent = "OpalDesk/${getCurrentVersionName(appCtx)}",
                     allowProxyRoute = route != AppUpdateLogic.DownloadRoute.DIRECT,
+                    cancellation = cancellation,
                 )
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -216,10 +217,9 @@ object AppUpdateManager {
                     FileOutputStream(partFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
-                            if (downloadCancelFlag.get()) {
-                                throw InterruptedException("cancelled")
-                            }
+                            cancellation.checkActive()
                             val read = input.read(buf)
+                            cancellation.checkActive()
                             if (read < 0) break
                             if (read == 0) continue
                             output.write(buf, 0, read)
@@ -235,6 +235,7 @@ object AppUpdateManager {
                     }
                 }
 
+                cancellation.checkActive()
                 // Verify SHA-256 if GitHub API supplied one
                 if (!release.apkSha256.isNullOrBlank()) {
                     val actualHex = digest.digest().joinToString("") { b -> "%02x".format(b) }
@@ -247,6 +248,7 @@ object AppUpdateManager {
 
                 // Verify minimum size & packageName integrity
                 val validationError = verifyApkFile(appCtx, partFile, release)
+                cancellation.checkActive()
                 if (validationError != null) {
                     partFile.delete()
                     _stateFlow.value = UpdateState.Error(validationError, release)
@@ -266,19 +268,20 @@ object AppUpdateManager {
             } catch (t: Throwable) {
                 partFile.delete()
                 Log.w(TAG, "APK download failed: ${t.message}")
-                _stateFlow.value = UpdateState.Error("下载失败：${friendlyNetworkError(t)}", release)
+                _stateFlow.value = if (cancellation.isCancelled) UpdateState.UpdateAvailable(release)
+                    else UpdateState.Error("下载失败：${friendlyNetworkError(t)}", release)
             } finally {
                 try {
                     conn?.disconnect()
                 } catch (_: Throwable) {
                 }
-                downloadInFlight.set(false)
+                activeDownload.compareAndSet(cancellation, null)
             }
         }, "OpalUpdateDownload").start()
     }
 
     fun cancelDownload() {
-        downloadCancelFlag.set(true)
+        activeDownload.get()?.cancel()
     }
 
     fun consumeStartupReminder(tagName: String): Boolean =
@@ -403,9 +406,11 @@ object AppUpdateManager {
         accept: String,
         userAgent: String,
         allowProxyRoute: Boolean = false,
+        cancellation: UpdateDownloadCancellation? = null,
     ): HttpURLConnection {
         var current = urlStr
         for (hop in 0..MAX_REDIRECTS) {
+            cancellation?.checkActive()
             val allowed = if (allowProxyRoute) {
                 current.startsWith("https://", ignoreCase = true)
             } else {
@@ -422,7 +427,13 @@ object AppUpdateManager {
                 setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", userAgent)
             }
-            val code = conn.responseCode
+            val code = try {
+                cancellation?.attach(conn)
+                conn.responseCode.also { cancellation?.checkActive() }
+            } catch (t: Throwable) {
+                runCatching { conn.disconnect() }
+                throw t
+            }
             if (code in 301..308 && code != 304 && code != 305) {
                 val location = conn.getHeaderField("Location").orEmpty()
                 conn.disconnect()

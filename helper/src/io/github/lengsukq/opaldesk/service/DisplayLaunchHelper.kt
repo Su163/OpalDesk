@@ -10,8 +10,12 @@ import android.view.Display
  * Helper for launching Activities onto Display 0 or a target external physical Display.
  */
 object DisplayLaunchHelper {
-    fun launchOnDisplay0(ctx: Context, intent: Intent): Boolean =
-        launchOnDisplay(ctx, intent, Display.DEFAULT_DISPLAY)
+    fun launchOnDisplay0(ctx: Context, intent: Intent): Boolean {
+        // Presentation contexts inherit the external display. Never retry a rejected
+        // primary-display launch implicitly from that same external context.
+        val primaryContext = ctx.applicationContext
+        return launchOnDisplay(primaryContext, intent, Display.DEFAULT_DISPLAY)
+    }
 
     fun launchOnDisplay(ctx: Context, intent: Intent, displayId: Int): Boolean {
         return try {

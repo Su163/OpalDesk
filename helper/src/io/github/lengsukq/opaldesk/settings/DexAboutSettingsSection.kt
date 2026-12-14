@@ -94,10 +94,13 @@ internal fun DexAboutSettingsSection() {
             label = SettingId.UPDATES.title(context.resources.configuration.locales[0].language == "zh"),
             modifier = Modifier.fillMaxWidth().settingSearchHighlight(SettingId.UPDATES),
             onClick = {
-                context.startActivity(io.github.lengsukq.opaldesk.MainActivity.createLaunchIntent(
+                val intent = io.github.lengsukq.opaldesk.MainActivity.createLaunchIntent(
                     context, fromDesktop = true, bypassAutoEnterDex = true, focusTab = 2,
                     focusSectionKey = io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys.APP_UPDATE_GUIDE,
-                ))
+                )
+                if (!io.github.lengsukq.opaldesk.service.DisplayLaunchHelper.launchOnDisplay0(context, intent)) {
+                    io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.w("ConsoleLaunch", "Unable to open update settings on primary display")
+                }
             },
         )
     }

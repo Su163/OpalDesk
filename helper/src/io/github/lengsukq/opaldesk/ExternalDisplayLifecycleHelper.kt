@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk
 
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
@@ -361,14 +360,7 @@ internal fun scheduleShellDirectLaunchFallback(
 
 internal fun openConsoleOnPrimaryDisplay(activity: ComponentActivity) {
     val intent = MainActivity.createLaunchIntent(activity, fromDesktop = true)
-    try {
-        val opts = ActivityOptions.makeBasic()
-            .setLaunchDisplayId(Display.DEFAULT_DISPLAY)
-            .toBundle()
-        activity.startActivity(intent, opts)
-    } catch (_: Throwable) {
-        activity.startActivity(intent)
-    }
+    DisplayLaunchHelper.launchOnDisplay0(activity, intent)
 }
 
 internal fun openConsoleSectionOnPrimaryDisplay(
@@ -382,14 +374,7 @@ internal fun openConsoleSectionOnPrimaryDisplay(
         focusTab = tabIndex,
         focusSectionKey = sectionKey,
     )
-    try {
-        val opts = ActivityOptions.makeBasic()
-            .setLaunchDisplayId(Display.DEFAULT_DISPLAY)
-            .toBundle()
-        activity.startActivity(intent, opts)
-    } catch (_: Throwable) {
-        activity.startActivity(intent)
-    }
+    DisplayLaunchHelper.launchOnDisplay0(activity, intent)
 }
 
 internal fun applyImmersiveFullscreen(window: Window) {
