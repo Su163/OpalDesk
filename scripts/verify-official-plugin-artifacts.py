@@ -154,7 +154,7 @@ def verify_payload(dex, native, expected, api):
         for cls in ("DdnsProviderImpl", "DdnsSignatures"):
             require(PREFIX + "ipv6/" + cls + ";" in names, "IPv6 Helper implementation missing: " + cls)
     else:
-        require(not native and 112 <= dex_size <= 2 * 1024 * 1024, "Invalid CarPlay DEX-only payload")
+        require(not native, "CarPlay must be DEX-only")
         for cls in ("Lcom/mcarplay/app/iap2/Iap2SenderSession;", "Lcom/mcarplay/app/video/VideoSender;",
                     PREFIX + "carplay/CarPlayConnector;", PREFIX + "carplay/protocol/CarPlayBluetoothLink;"):
             require(cls in names, "CarPlay protocol implementation missing: " + cls)

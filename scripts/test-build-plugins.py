@@ -138,6 +138,9 @@ with tempfile.TemporaryDirectory() as tmp:
                    input=public_der, check=True, capture_output=True)
     original = verifier["package"](official, "ipv6", key)
     verifier["package"](native_fixture, "moonlight", key, historical=True)
+    for vehicle in ("carplay", "iccoa"):
+        fixture = module["path_for"](root / "plugins/dist", vehicle)
+        verifier["package"](fixture, vehicle, key, historical=True)
     candidate = Path(tmp) / "opaldesk-ipv6.oplugin"
 
     def replace_headers(magic):
