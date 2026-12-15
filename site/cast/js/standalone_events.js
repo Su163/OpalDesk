@@ -79,7 +79,9 @@ export class StandaloneEvents {
     window.addEventListener('resize', () => {
       if (this.app.sessionRole !== SESSION_ROLE_STANDALONE_APP || !this.app.standaloneAppPkg) return;
       clearTimeout(this.windowSizeSaveTimer);
+      if (this.app.castPreviewActive) return;
       this.windowSizeSaveTimer = setTimeout(() => {
+        if (this.app.castPreviewActive) return;
         const w = Math.round(window.outerWidth || window.innerWidth || 0);
         const h = Math.round(window.outerHeight || window.innerHeight || 0);
         if (w >= MIN_WIN_WIDTH && h >= MIN_WIN_HEIGHT) {

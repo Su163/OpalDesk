@@ -245,6 +245,7 @@ export function syncRemoteFullscreenUi(app) {
 }
 
 export function bumpToolbarVisibility(app) {
+  if (app.collapsedDragActive || app.castPreviewActive) return;
   const tb = $('stageToolbar');
   if (!tb) return;
   tb.classList.remove('dimmed');
@@ -257,6 +258,7 @@ export function bumpToolbarVisibility(app) {
     const hovered = typeof tb.matches === 'function' && tb.matches(':hover');
     if (qualityHidden && appsHidden && !hovered && !tb.matches(':focus-within') && !app.toolbarDragging) {
       tb.classList.add('dimmed');
+      if (app.desktop?.enabled) app.repositionToolbar?.();
     }
   }, holdMs);
 }

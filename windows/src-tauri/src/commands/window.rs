@@ -13,8 +13,8 @@ use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const WINDOW_DESTROY_POLL_INTERVAL: Duration = Duration::from_millis(20);
 const WINDOW_DESTROY_TIMEOUT: Duration = Duration::from_millis(1500);
-const STANDALONE_MIN_WIDTH: f64 = 360.0;
-const STANDALONE_MIN_HEIGHT: f64 = 280.0;
+pub(super) const STANDALONE_MIN_WIDTH: f64 = 360.0;
+pub(super) const STANDALONE_MIN_HEIGHT: f64 = 280.0;
 const DEVICE_FILES_PREFIX: &str = "device-files-";
 
 fn valid_lower_hex(value: &str, length: usize) -> bool {

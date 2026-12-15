@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="./cast-files.css" />
   <link rel="stylesheet" href="./workspace.css" />
   <link rel="stylesheet" href="./device-lobby.css" />
+  <link rel="stylesheet" href="./desktop-edge.css" />
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true">
@@ -577,6 +578,12 @@
 
   <!-- ==================== FULLSCREEN CAST STAGE ==================== -->
   <div id="stageView" class="stage-shell" hidden>
+    <button id="castPreviewRestore" class="cast-preview-restore" type="button" hidden
+        data-i18n-title="stage.restorePreview" data-i18n-aria="stage.restorePreview">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 6V2h4m4 0h4v4M2 10v4h4m4 0h4v-4"/>
+      </svg>
+    </button>
     <!-- Minimal top grab handle to reveal auto-hidden toolbar without blocking app top bars -->
     <button id="stageRevealHandle" type="button" class="stage-reveal-handle" data-i18n-title="stage.revealHandleTitle" data-i18n-aria="stage.revealHandleTitle" title="Show toolbar" aria-label="Show toolbar">
       <span></span>

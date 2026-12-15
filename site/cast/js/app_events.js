@@ -169,7 +169,7 @@ export class CastAppEvents {
 
   installResizeObserver() {
     const ro = new ResizeObserver(() => {
-      if (!this.authenticated) return;
+      if (!this.authenticated || this.castPreviewActive) return;
       if (this.desktop?.enabled && this.isNativeFullscreen && typeof this.desktop.getCurrentWindowFullscreen === 'function') {
         this.desktop.getCurrentWindowFullscreen().then((actual) => {
           const actualFs = Boolean(actual);

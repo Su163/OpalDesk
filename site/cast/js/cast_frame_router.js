@@ -137,7 +137,7 @@ export function handleDownlinkFrame(app, frame) {
         app.sessionRole === SESSION_ROLE_STANDALONE_APP && app.standaloneAppLabel
           ? app.standaloneAppLabel
           : (auth.deviceName || app.activeHost);
-      app.input.setEnabled(true);
+      app.input.setEnabled(!app.castPreviewActive);
       app.startHeartbeat();
       app.bumpToolbarVisibility();
       app.standalone.syncStandaloneToolbarPrefsUi();

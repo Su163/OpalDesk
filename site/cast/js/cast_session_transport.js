@@ -499,6 +499,7 @@ export function applyLiveResizeConfig(app, { bitrateOverrideKbps = null, silent 
     app.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig({ width: 0, height: 0, dpi: 0, fps: 0, bitrateKbps: bitrateOverrideKbps }));
     return;
   }
+  if (app.castPreviewActive) return;
   const isStandalone = app.sessionRole === SESSION_ROLE_STANDALONE_APP;
   const isFullscreenFill = !isStandalone && app.isStageFullscreen();
   let w;
@@ -663,6 +664,7 @@ export function disconnectCast(app, reasonMessage = '') {
 }
 
 export function teardownCastSocket(app) {
+  app.dismissCastPreview?.();
   app.hevcFallbackInProgress = false;
   app.fileBrowserClient?.reset(t('cast.errDisconnected'));
   if (app.fileBrowserClient && app.fileBrowser?.client === app.fileBrowserClient) app.fileBrowser.clearSessionCaches?.();

@@ -543,6 +543,22 @@ export class OpalDesktopBridge {
     });
   }
 
+  watchCastWindow() {
+    return this.invoke('watch_cast_window');
+  }
+
+  castWindowBounds(target = null) {
+    return this.invoke('cast_window_bounds', { target });
+  }
+
+  placeCastWindow(frame, preview) {
+    return this.invoke('place_cast_window', { frame, preview });
+  }
+
+  dragCastPreview() {
+    return this.invoke('drag_cast_preview');
+  }
+
   listenEvent(eventName, handler) {
     const evApi = globalThis.window?.__TAURI__?.event;
     if (!evApi || typeof evApi.listen !== 'function') {
