@@ -34,7 +34,7 @@ class IccoaConnector : ProjectionConnector {
     private val resources = CopyOnWriteArrayList<AutoCloseable>()
     private val closed = AtomicBoolean()
     private val devices = ConcurrentHashMap<String,BluetoothDevice>()
-    private val service = UUID.fromString("2abcc850-9935-4f8a-ba84-123456789100")
+    private val advertised = ConcurrentHashMap.newKeySet<String>()
     private val client = UUID.fromString("2abcc850-9935-4f8a-ba84-123456789101")
     private val server = UUID.fromString("2abcc850-9935-4f8a-ba84-123456789102")
     private val fragments = ByteArrayOutputStream()
@@ -89,16 +89,18 @@ class IccoaConnector : ProjectionConnector {
     private val scanCallback = object: ScanCallback() {
         override fun onScanFailed(code:Int) = fail("ble_scan")
         override fun onScanResult(callbackType:Int, result:ScanResult) = guarded("ble_scan") {
-            if (phase != State.SCANNING || !result.isConnectable || devices.size >= 128) return@guarded
+            if (phase != State.SCANNING || !result.isConnectable) return@guarded
             val device = result.device
+            val id = device.address
+            if (devices.size >= MAX_CANDIDATES && !devices.containsKey(id)) return@guarded
             val name = result.scanRecord?.deviceName ?: device.name
             val hint = (result.scanRecord?.serviceUuids.orEmpty() +
-                result.scanRecord?.serviceData.orEmpty().keys).any {
-                it.uuid == service || it.uuid.toString().startsWith("0000fcfb")
-            }
-            if (name.isNullOrBlank() && !hint) return@guarded
-            if (devices.putIfAbsent(device.address,device) == null)
-                host.device(device.address, (name ?: "Carlink").take(48) + " · " + device.address.takeLast(5))
+                result.scanRecord?.serviceData.orEmpty().keys).any { isCarlinkService(it.uuid) }
+            if (!hint && (name.isNullOrBlank() || devices.size >= MAX_GENERIC_CANDIDATES)) return@guarded
+            val first = devices.putIfAbsent(id, device) == null
+            // A scan response can announce the service after the first, name-only advertisement.
+            val promoted = hint && advertised.add(id)
+            if (first || promoted) host.device(id, carlinkLabel(name, id, hint))
         }
     }
     override fun scan() = guarded("bluetooth") {
@@ -160,7 +162,7 @@ class IccoaConnector : ProjectionConnector {
         override fun onServicesDiscovered(g:BluetoothGatt,status:Int) = guarded("not_carlink") {
             if (g !== gatt || !setup.servicesReady()) return@guarded
             check(status == 0)
-            val svc = checkNotNull(g.getService(service))
+            val svc = checkNotNull(g.getService(CARLINK_SERVICE))
             checkNotNull(svc.getCharacteristic(client))
             val reply = checkNotNull(svc.getCharacteristic(server))
             if (!g.setCharacteristicNotification(reply, true)) return@guarded fail("ble_notify_local")
@@ -214,7 +216,7 @@ class IccoaConnector : ProjectionConnector {
         this.pin = pin
         state(State.JOINING,"GATT",30)
         val device = checkNotNull(gatt)
-        val c = device.getService(service).getCharacteristic(client)
+        val c = device.getService(CARLINK_SERVICE).getCharacteristic(client)
         val channel = IccoaClientProfile.channel(context)
         val bytes = if (pin == null) profile.clientInfoQuick(Build.MODEL,channel)
             else profile.clientInfo(pin,Build.MODEL,channel)

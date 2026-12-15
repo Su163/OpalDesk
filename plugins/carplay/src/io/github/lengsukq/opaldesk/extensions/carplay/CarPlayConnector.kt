@@ -173,8 +173,8 @@ class CarPlayConnector : ProjectionConnector {
         state(State.JOINING,"RFCOMM")
         val socket = try {
             bluetooth(device)
-        } catch (_:TimeoutException) {
-            fail("rfcomm_timeout")
+        } catch (timeout: RfcommTimeout) {
+            fail(timeout.code)
             return@task
         } catch (_:Exception) {
             fail("rfcomm_connect")
@@ -204,11 +204,11 @@ class CarPlayConnector : ProjectionConnector {
         val adapter = context.getSystemService(BluetoothManager::class.java).adapter
         val race = RfcommRace<BluetoothSocket>()
         val incoming = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("iAP2",
-            UUID.fromString("00000000-deca-fade-deca-deafdecacafe"))) }.onFailure(race::failed).getOrNull()
+            UUID.fromString("00000000-deca-fade-deca-deafdecacafe"))) }.onFailure(race::incomingFailed).getOrNull()
         val capability = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("CarPlay",
             UUID.fromString("2d8d2466-e14d-451c-88bc-7301abea291a"))) }.getOrNull()
         val outgoing = runCatching { own(device.createRfcommSocketToServiceRecord(
-            UUID.fromString("00000000-deca-fade-deca-deafdecacaff"))) }.onFailure(race::failed).getOrNull()
+            UUID.fromString("00000000-deca-fade-deca-deafdecacaff"))) }.onFailure(race::outgoingFailed).getOrNull()
         if (incoming != null) workers.execute {
             runCatching {
                 while (!closed.get() && !race.finished) {
@@ -220,19 +220,17 @@ class CarPlayConnector : ProjectionConnector {
                     }
                     client.close()
                 }
-            }.onFailure(race::failed)
+            }.onFailure(race::incomingFailed)
         }
         if (outgoing != null) workers.execute {
-            runCatching {
-                outgoing.connect()
-                race.connected(outgoing)
-            }.onFailure(race::failed)
+            race.dial(outgoing, { adapter.cancelDiscovery() }, outgoing::connect)
         }
+        var connected: BluetoothSocket? = null
         try {
-            val connected = race.await(22,TimeUnit.SECONDS)
-            if (connected !== outgoing) runCatching { outgoing?.close() }
-            return connected
+            return race.await(22, TimeUnit.SECONDS).also { connected = it }
         } finally {
+            // Close a hanging dial before reporting a timeout or returning the inbound socket.
+            if (connected !== outgoing) runCatching { outgoing?.close() }
             runCatching { incoming?.close() }
             runCatching { capability?.close() }
         }

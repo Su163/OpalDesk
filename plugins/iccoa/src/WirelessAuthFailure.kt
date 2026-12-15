@@ -16,7 +16,12 @@ internal fun wirelessAuthFailure(error: Exception, quick: Boolean): String = whe
         Reason.AGREEMENT_SIGNATURE -> "iccoa_signature"
         Reason.RESPONSE_RESULT -> {
             val action = IccoaFailurePolicy.authentication("read-response", quick, error)
-            if (action == IccoaCloseReason.NORMAL_REQUIRED) "saved_pair" else "iccoa_rejected"
+            when {
+                action == IccoaCloseReason.NORMAL_REQUIRED -> "saved_pair"
+                // Only small protocol status values can enter host logs, never arbitrary peer data.
+                error.result != null && error.result in 1L..255L -> "iccoa_rejected_${error.result}"
+                else -> "iccoa_rejected"
+            }
         }
         else -> "iccoa_protocol"
     }

@@ -77,7 +77,9 @@ internal fun ProjectionPanel(id:Id,version:Long,zh:Boolean) {
     val trustToken = status.detail.takeIf { airplay && status.state == State.PAIRING &&
         (it.matches(Regex("trust:[0-9a-f]{64}")) || it.matches(Regex("trust:[0-9a-f]{32}:[0-9a-f]{64}:.{1,48}"))) }
     val message = when(status.state) {
-        State.SCANNING -> text("选择附近的车机","Select a nearby head unit")
+        State.SCANNING -> if (airplay) text("选择附近的车机", "Select a nearby head unit")
+            else text("选择车机。ICCOA 标记仅表示发现服务，请核对设备名称。",
+                "Select your receiver. ICCOA labels are service hints only; check the device name.")
         State.PAIRING -> if (trustToken != null) text("首次信任车机","First-use receiver trust")
             else if (airplay) text("输入车机配对码（4 至 16 位）","Enter the receiver code (4–16 digits)")
             else text("输入车机显示的六位验证码","Enter the six-digit code")
@@ -88,9 +90,14 @@ internal fun ProjectionPanel(id:Id,version:Long,zh:Boolean) {
         State.PAUSED -> text("已暂停","Paused")
         else -> ""
     }
-    OpalText(listOf(message,if (trustToken == null) status.detail else "").filter { it.isNotEmpty() }.joinToString(" · "))
+    if (airplay && status.state == State.JOINING && status.detail == "RFCOMM") {
+        OpalText(text("正在连接蓝牙。若车机需要主动连接，请在无线 CarPlay 列表中点选这台手机。",
+            "Connecting Bluetooth. If the receiver initiates the link, select this phone on its wireless CarPlay screen."))
+    } else {
+        OpalText(listOf(message,if (trustToken == null) status.detail else "").filter { it.isNotEmpty() }.joinToString(" · "))
+    }
     OpalButton(label=text("断开连接","Disconnect"),compact=true,filled=false,onClick={ Connection.stop() })
-    if (status.state == State.SCANNING) status.devices.forEach { (device,name) ->
+    if (status.state == State.SCANNING) projectionCandidates(status.devices, airplay).forEach { (device,name) ->
         key(device) {
             var known by remember { mutableStateOf(Connection.remembered(device)) }
             var confirm by remember { mutableStateOf(false) }
@@ -116,3 +123,7 @@ internal fun ProjectionPanel(id:Id,version:Long,zh:Boolean) {
         OpalButton(label=text("配对","Pair"),compact=true,enabled=pin.length in digits,onClick={ Connection.pair(pin); pin="" })
     }
 }
+
+/** A visual hint only: never select, pair or trust a device by its label. */
+internal fun projectionCandidates(devices: Map<String, String>, airplay: Boolean) =
+    if (airplay) devices.entries.toList() else devices.entries.sortedByDescending { it.value.startsWith("ICCOA · ") }
