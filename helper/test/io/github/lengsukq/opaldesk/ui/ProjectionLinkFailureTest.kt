@@ -25,8 +25,24 @@ class ProjectionLinkFailureTest {
         assertNull(projectionLinkFailureMessage("certificate_mismatch", true))
     }
 
+    @Test fun classifiedRfcommReportsStayCompatibleAndActionable() {
+        for (zh in listOf(true, false)) {
+            val old = projectionLinkFailureMessage("rfcomm_inbound_timeout", zh)
+            assertEquals(old, projectionLinkFailureMessage("rfcomm_inbound_timeout_c_bt12_pl", zh))
+            assertEquals(old, projectionLinkFailureMessage("rfcomm_inbound_timeout_s_io_pu", zh))
+            val permission = requireNotNull(projectionLinkFailureMessage("rfcomm_connect_s_permission_pf", zh))
+            assertTrue(permission.contains(if (zh) "附近设备" else "Nearby devices"))
+            val probeOnly = requireNotNull(projectionLinkFailureMessage("rfcomm_inbound_timeout_c_io_ps", zh))
+            assertTrue(probeOnly.contains(if (zh) "没有建立蓝牙数据通道" else "did not establish"))
+            assertNull(projectionLinkFailureMessage("rfcomm_connect_s_peer-private_ps", zh))
+        }
+    }
+
     @Test fun onlyBoundedVehicleResultsAreShown() {
-        assertTrue(projectionLinkFailureMessage("iccoa_rejected_4", true)!!.contains("返回值 4"))
+        val chinese = requireNotNull(projectionLinkFailureMessage("iccoa_rejected_4", true))
+        assertTrue(chinese.contains("返回值 4"))
+        assertTrue(chinese.contains("系统自带的车联"))
+        assertFalse(chinese.contains("不支持"))
         assertTrue(projectionLinkFailureMessage("iccoa_rejected_255", false)!!.contains("result 255"))
         for (suffix in listOf("0", "04", "-1", "256", "123456", "private")) {
             assertNull(projectionLinkFailureMessage("iccoa_rejected_$suffix", true))

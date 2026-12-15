@@ -1,16 +1,29 @@
 package io.github.lengsukq.opaldesk.ui
 
+private val RFCOMM_STATUS = Regex(
+    "(rfcomm_(?:inbound_timeout|dial_timeout|timeout|connect))(?:_([sc])_(bt[0-9]{1,3}|permission|io|other))?_p([ulsf])"
+)
+
 /** Old plugins use "iap2" and "authentication" for several phases, not just credential errors. */
 internal fun projectionLinkFailureMessage(code: String, zh: Boolean): String? {
     fun text(cn: String, en: String) = if (zh) cn else en
     if (code.startsWith("iccoa_rejected_")) {
         val result = code.removePrefix("iccoa_rejected_").toIntOrNull()
         if (result != null && result in 1..255 && code == "iccoa_rejected_$result") {
-            return text("车机未接受配对（返回值 $result）。请在车机重新进入 ICCOA 配对页，确认允许连接后再试。",
-                "Receiver declined pairing (result $result). Reopen ICCOA pairing and check the receiver’s connection prompt.")
+            return text("已接通车机，但车机拒绝了验证（返回值 $result）。若重开配对页仍失败，可用手机系统自带的车联功能对照。",
+                "The receiver was reached but rejected authentication (result $result). If retrying from pairing mode still fails, try your phone’s built-in car connection for comparison.")
         }
     }
-    return when (code) {
+    val rfcomm = RFCOMM_STATUS.matchEntire(code)
+    if (rfcomm?.groupValues?.get(3) == "permission") {
+        return text("手机系统拒绝了蓝牙连接操作。请检查 OpalDesk 的「附近设备」权限后重试。",
+            "Android refused a Bluetooth connection operation. Check OpalDesk’s Nearby devices permission and retry.")
+    }
+    if (rfcomm?.groupValues?.get(4) == "s") {
+        return text("车机已探测到 CarPlay，但没有建立蓝牙数据通道。请确认车机已开启无线 CarPlay，再在车机上选择本机。",
+            "The receiver probed for CarPlay but did not establish a Bluetooth data link. Check wireless CarPlay is enabled and select this phone on the receiver.")
+    }
+    return when (rfcomm?.groupValues?.get(1) ?: code) {
         "rfcomm_timeout" -> text("车机蓝牙连接超时。请在车机打开无线 CarPlay 配对页后重试。",
             "The Bluetooth link timed out. Open wireless CarPlay pairing on the receiver and retry.")
         "rfcomm_inbound_timeout" -> text("手机未能主动连上车机，也未收到回连。请重试，并在车机无线 CarPlay 列表中点选这台手机。",

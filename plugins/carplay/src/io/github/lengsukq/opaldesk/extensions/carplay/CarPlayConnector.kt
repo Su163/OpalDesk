@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.hardware.usb.UsbAccessory
 import android.net.Network
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.mcarplay.app.airplay.TimingServer
 import com.mcarplay.app.iap2.Iap2SenderSession
@@ -16,6 +17,7 @@ import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnec
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionPairStore
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionTransport
 import io.github.lengsukq.opaldesk.extensions.carplay.protocol.*
+import java.io.IOException
 import java.net.*
 import java.security.SecureRandom
 import java.util.*
@@ -173,8 +175,8 @@ class CarPlayConnector : ProjectionConnector {
         state(State.JOINING,"RFCOMM")
         val socket = try {
             bluetooth(device)
-        } catch (timeout: RfcommTimeout) {
-            fail(timeout.code)
+        } catch (failure: RfcommLinkFailure) {
+            fail(failure.code)
             return@task
         } catch (_:Exception) {
             fail("rfcomm_connect")
@@ -203,12 +205,16 @@ class CarPlayConnector : ProjectionConnector {
     private fun bluetooth(device:BluetoothDevice):BluetoothSocket {
         val adapter = context.getSystemService(BluetoothManager::class.java).adapter
         val race = RfcommRace<BluetoothSocket>()
+        val diagnostics = RfcommDiagnostics()
         val incoming = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("iAP2",
             UUID.fromString("00000000-deca-fade-deca-deafdecacafe"))) }.onFailure(race::incomingFailed).getOrNull()
         val capability = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("CarPlay",
             UUID.fromString("2d8d2466-e14d-451c-88bc-7301abea291a"))) }.getOrNull()
         val outgoing = runCatching { own(device.createRfcommSocketToServiceRecord(
-            UUID.fromString("00000000-deca-fade-deca-deafdecacaff"))) }.onFailure(race::outgoingFailed).getOrNull()
+            UUID.fromString("00000000-deca-fade-deca-deafdecacaff"))) }.onFailure { error ->
+            if (error is Exception) diagnostics.dialFailed(RfcommDialStep.CREATE, error, bluetoothErrorCode(error))
+            race.outgoingFailed(error)
+        }.getOrNull()
         if (incoming != null) workers.execute {
             runCatching {
                 while (!closed.get() && !race.finished) {
@@ -223,11 +229,25 @@ class CarPlayConnector : ProjectionConnector {
             }.onFailure(race::incomingFailed)
         }
         if (outgoing != null) workers.execute {
-            race.dial(outgoing, { adapter.cancelDiscovery() }, outgoing::connect)
+            race.dial(outgoing, { adapter.cancelDiscovery() }, outgoing::connect) { error ->
+                diagnostics.dialFailed(RfcommDialStep.CONNECT, error, bluetoothErrorCode(error))
+            }
+        }
+        if (capability != null) {
+            diagnostics.probeListening()
+            // The selecting worker enforces the deadline independently of this blocking listener.
+            workers.execute {
+                diagnostics.drainProbes(capability::accept, { it.remoteDevice == device &&
+                    device.bondState == BluetoothDevice.BOND_BONDED }) { !closed.get() && !race.finished }
+            }
         }
         var connected: BluetoothSocket? = null
         try {
             return race.await(22, TimeUnit.SECONDS).also { connected = it }
+        } catch (timeout: RfcommTimeout) {
+            throw RfcommLinkFailure(diagnostics.failureCode(timeout.code))
+        } catch (_: ExecutionException) {
+            throw RfcommLinkFailure(diagnostics.failureCode("rfcomm_connect"))
         } finally {
             // Close a hanging dial before reporting a timeout or returning the inbound socket.
             if (connected !== outgoing) runCatching { outgoing?.close() }
@@ -235,6 +255,11 @@ class CarPlayConnector : ProjectionConnector {
             runCatching { capability?.close() }
         }
     }
+
+    private class RfcommLinkFailure(val code: String) : IOException()
+
+    private fun bluetoothErrorCode(error: Exception): Int? =
+        if (Build.VERSION.SDK_INT >= 34 && error is BluetoothSocketException) error.errorCode else null
 
     private fun endpoint(endpoint:Iap2SenderSession.CarPlayEndpoint) {
         if (endpoint.airPlayPort in 1024..65535 && !endpoint.portIsFallback)

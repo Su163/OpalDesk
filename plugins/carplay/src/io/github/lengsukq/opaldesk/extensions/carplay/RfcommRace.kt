@@ -28,7 +28,12 @@ internal class RfcommRace<T : AutoCloseable> {
         if (listenFailed) result.completeExceptionally(error)
     }
 
-    fun dial(socket: T, cancelInquiry: () -> Unit, connect: () -> Unit) {
+    fun dial(
+        socket: T,
+        cancelInquiry: () -> Unit,
+        connect: () -> Unit,
+        onFailure: (Exception) -> Unit = {},
+    ) {
         try {
             if (finished) return
             // Android discovery is adapter-wide: the scan may have been started outside this plugin.
@@ -39,6 +44,7 @@ internal class RfcommRace<T : AutoCloseable> {
             connected(socket)
         } catch (error: Exception) {
             runCatching { socket.close() }
+            if (!finished) onFailure(error)
             outgoingFailed(error)
         }
     }
