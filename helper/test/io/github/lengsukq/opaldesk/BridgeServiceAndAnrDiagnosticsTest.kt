@@ -118,6 +118,17 @@ class BridgeServiceAndAnrDiagnosticsTest {
     }
 
     @Test
+    fun externalTaskRemovalKeepsDisplayListenerForRunningConsole() {
+        // ExternalDesktopActivity.finishAndRemoveTask() runs after the display session is cleared.
+        assertFalse(BridgeServiceLifecyclePolicy.shouldStopSelfOnTaskRemoved(
+            hasPhysicalExternal = false, hasRemoteCast = false, consoleTaskRunning = true,
+        ))
+        assertTrue(BridgeServiceLifecyclePolicy.shouldStopSelfOnTaskRemoved(
+            hasPhysicalExternal = false, hasRemoteCast = false, consoleTaskRunning = false,
+        ))
+    }
+
+    @Test
     fun `BridgeServiceLifecyclePolicy stops idle FGS on Recents swipe unless external or cast active`() {
         assertFalse(BridgeServiceLifecyclePolicy.shouldStopSelfOnTaskRemoved(false, false, wirelessListening = true))
         assertTrue(
