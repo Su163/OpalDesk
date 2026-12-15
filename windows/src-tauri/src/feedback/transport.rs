@@ -131,13 +131,9 @@ pub fn build_envelope_bytes(dsn: &str, input: EnvelopeInput<'_>) -> Vec<u8> {
         }
     });
 
-    if is_feature {
-        if let Some(obj) = event_obj.as_object_mut() {
-            obj.insert(
-                "fingerprint".to_string(),
-                serde_json::json!(["opaldesk-feature", clean_event_id]),
-            );
-        }
+    if let Some(obj) = event_obj.as_object_mut() {
+        let group = if is_feature { "opaldesk-feature" } else { "opalcast-windows-report" };
+        obj.insert("fingerprint".to_string(), serde_json::json!([group, clean_event_id]));
     }
 
     let env_header_bytes = serde_json::to_vec(&env_header).unwrap_or_default();
@@ -324,6 +320,8 @@ fn parse_remote_item_val(v: &serde_json::Value, fallback_id: &str) -> Option<Fee
         .to_string(),
         fixed_version: str_field("fixedVersion", 40),
         reply_note: str_field("replyNote", 240),
+        reply_id: str_field("replyId", 96),
+        can_notify: obj.get("canNotify").and_then(|v| v.as_bool()),
         summary: str_field("summary", 120),
         reported_version: str_field("reportedVersion", 40),
         updated_at: str_field("updatedAt", 64),

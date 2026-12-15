@@ -543,6 +543,8 @@ export default Object.freeze({
   'diag.codeCopiedToast': '已复制反馈码 #{code}',
   'diag.removeLocalTitle': '从本地列表移除',
   'diag.reportedVersion': '上报版本 v{version}',
+  'diag.unreadCount': '反馈有新回复（{count}）',
+  'diag.unreadReply': '查看新回复',
   'diag.devReplyPrefix': '开发者回复：{note}',
   'diag.modalTitle': '问题与需求反馈',
   'diag.modalQuotaRemaining': '今日剩余 {remaining}/{max} 次',

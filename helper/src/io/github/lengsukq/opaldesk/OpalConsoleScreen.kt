@@ -275,6 +275,9 @@ internal fun OpalConsoleScreen(
                         },
                     )
 
+                    if (selectedTab == 0) {
+                        io.github.lengsukq.opaldesk.ui.FeedbackUnreadBanner(onDisarmAutoEnterDex)
+                    }
                     if (canGoBack) {
                         val zh = ctx.resources.configuration.locales[0].language == "zh"
                         io.github.lengsukq.opaldesk.ui.SettingsLink(

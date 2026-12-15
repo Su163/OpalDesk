@@ -373,6 +373,7 @@ pub fn run() {
             commands::prefs::submit_feedback_report,
             commands::prefs::refresh_feedback_statuses,
             commands::prefs::lookup_feedback_by_code,
+            commands::prefs::mark_feedback_reply_read,
             commands::prefs::remove_feedback_record,
             commands::prefs::clear_feedback_history,
             commands::files::save_binary_file,

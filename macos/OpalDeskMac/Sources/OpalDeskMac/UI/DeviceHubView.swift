@@ -111,7 +111,10 @@ public struct DeviceHubView: View {
                     .padding(.top, 14)
                     .padding(.bottom, 18)
 
-                detailWorkspace
+                VStack(spacing: 0) {
+                    FeedbackReplyBanner(model: model)
+                    detailWorkspace
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
@@ -144,6 +147,9 @@ public struct DeviceHubView: View {
                 model.handleMainWindowFullscreenTransition(isTransitioning)
             }
         ))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { _ = await model.refreshFeedbackStatuses() }
+        }
         .sheet(item: $model.pairingContext) { ctx in
             PairingSheetView(
                 context: ctx,

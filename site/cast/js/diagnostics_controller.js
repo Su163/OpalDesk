@@ -17,6 +17,7 @@ import {
   resolveFeedbackBadge,
 } from './feedback_helpers.js';
 import { t } from './i18n.js';
+import { FeedbackReplyInbox } from './feedback_reply_inbox.js';
 
 const STORAGE_REPORTER_NAME = 'opaldesk-feedback-reporter-v1';
 
@@ -51,7 +52,8 @@ export class OpalDiagnosticsController {
     this.lastSubmittedDescription = null;
     this.lastSubmittedKind = null;
     this.lastSuccessShortCode = '';
-    this.hasAutoRefreshedStatuses = false;
+    this.inbox = null;
+    this.syncingFeedback = false;
   }
 
   bindEvents() {
@@ -135,10 +137,12 @@ export class OpalDiagnosticsController {
     });
   }
 
-  async initialize() {
+  async initialize(mainWindow = true) {
     this.log('I', 'App', this.desktop.enabled ? t('diag.initDesktopLog') : t('diag.initWebLog'));
     if (this.desktop.enabled) {
+      if (mainWindow) this.inbox = new FeedbackReplyInbox(this);
       await Promise.all([this.refreshLogs(false), this.refreshFeedbackState()]);
+      this.inbox?.start();
     } else {
       this.renderMetrics();
       this.renderLogConsole();
@@ -150,10 +154,7 @@ export class OpalDiagnosticsController {
     await this.refreshLogs(false);
     if (this.desktop.enabled) {
       await this.refreshFeedbackState();
-      if (!this.hasAutoRefreshedStatuses && this.feedbackState.statusSyncConfigured && this.feedbackState.records.length > 0) {
-        this.hasAutoRefreshedStatuses = true;
-        this.refreshFeedbackStatuses(false);
-      }
+      this.inbox?.check();
     }
   }
 
@@ -285,6 +286,7 @@ export class OpalDiagnosticsController {
   }
 
   renderFeedbackRecords() {
+    this.inbox?.update();
     const listEl = $('feedbackRecordsList');
     const syncMeta = $('feedbackSyncMeta');
     if (!listEl) return;
@@ -379,6 +381,7 @@ export class OpalDiagnosticsController {
         reply.className = 'fb-reply-callout';
         reply.textContent = t('diag.devReplyPrefix', { note: rec.replyNote });
         card.appendChild(reply);
+        this.inbox?.appendUnreadAction(card, rec);
       }
 
       listEl.appendChild(card);
@@ -461,6 +464,8 @@ export class OpalDiagnosticsController {
       this.showToast(t('diag.refreshDesktopOnly'));
       return;
     }
+    if (this.syncingFeedback) return;
+    this.syncingFeedback = true;
     const btn = $('refreshFeedbackBtn');
     if (btn) btn.disabled = true;
     try {
@@ -482,6 +487,7 @@ export class OpalDiagnosticsController {
     } catch (err) {
       if (force) this.showToast(t('diag.refreshFailToast', { error: err?.message || err }));
     } finally {
+      this.syncingFeedback = false;
       if (btn) btn.disabled = false;
     }
   }

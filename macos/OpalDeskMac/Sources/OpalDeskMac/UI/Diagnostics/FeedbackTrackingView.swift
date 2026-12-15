@@ -150,6 +150,12 @@ public struct FeedbackTrackingView: View {
                 .lineLimit(2)
 
             if !record.replyNote.isEmpty {
+                if record.owned && record.replyUnread {
+                    Button(OpalL10n.text("feedback.mark_read")) {
+                        model.feedbackRecords = model.feedbackHistoryStore.markReplyRead(record)
+                    }
+                    .buttonStyle(.borderless)
+                }
                 Text(OpalL10n.format("feedback.reply_fmt", record.replyNote))
                     .font(.caption)
                     .padding(.horizontal, 10)
@@ -268,5 +274,40 @@ public struct FeedbackTrackingView: View {
         df.locale = Locale(identifier: "en_US_POSIX")
         df.dateFormat = "MM-dd HH:mm"
         return df.string(from: Date(timeIntervalSince1970: Double(timestampMs) / 1000.0))
+    }
+}
+
+struct FeedbackReplyBanner: View {
+    @Bindable var model: AppModel
+    @State private var selected: FeedbackRecord?
+
+    var body: some View {
+        let unread = model.feedbackRecords.filter { $0.owned && $0.replyUnread }
+        VStack(spacing: 0) {
+            if let first = unread.first {
+                Button { selected = first } label: {
+                    Label(OpalL10n.format("feedback.unread_fmt", unread.count), systemImage: "envelope.badge")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .small, isPill: true))
+                .padding([.horizontal, .top], OpalSpacing.md)
+            }
+        }
+        .sheet(item: $selected) { record in
+            VStack(alignment: .leading, spacing: OpalSpacing.md) {
+                Text("#\(record.shortCode)").font(.headline.monospaced())
+                Text(record.summary).font(.callout)
+                Text(OpalL10n.format("feedback.reply_fmt", record.replyNote))
+                    .textSelection(.enabled)
+                    .padding(OpalSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opalGlassSurface(.inset, cornerRadius: OpalRadius.control, tint: .accentColor)
+                Button(OpalL10n.text("common.done")) { selected = nil }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(OpalSpacing.xl)
+            .frame(width: 420)
+            .onAppear { model.feedbackRecords = model.feedbackHistoryStore.markReplyRead(record) }
+        }
     }
 }

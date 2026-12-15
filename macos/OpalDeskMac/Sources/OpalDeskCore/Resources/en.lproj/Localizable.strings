@@ -538,6 +538,8 @@
 "feedback.copied_code_fmt" = "Copied feedback code #%@";
 "feedback.kind.feature" = "Feature";
 "feedback.kind.bug" = "Issue";
+"feedback.unread_fmt" = "Unread feedback replies: %d · View";
+"feedback.mark_read" = "Mark as read";
 "feedback.reply_fmt" = "Developer Reply: %@";
 "feedback.refresh.updated_fmt" = "Synced %d updated feedback records";
 "feedback.refresh.no_change" = "No status changes found";

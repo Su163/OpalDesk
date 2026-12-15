@@ -31,13 +31,6 @@ data class ManualReportOutcome(
     val quota: FeedbackQuotaSnapshot,
 )
 
-data class FeedbackRefreshOutcome(
-    val success: Boolean,
-    val updatedCount: Int = 0,
-    val skippedByThrottle: Boolean = false,
-    val message: String = "",
-)
-
 data class FeedbackCodeLookupOutcome(
     val success: Boolean,
     val found: Boolean = false,
@@ -306,8 +299,7 @@ object OpalSentry {
             val outcome = when (uploadResult) {
                 is ManualUploadResult.Success -> {
                     val afterQuota = limiter.recordConfirmedUpload()
-                    FeedbackHistoryStore.recordSubmitted(
-                        ctx = appCtx,
+                    FeedbackInbox.recordSubmitted(
                         eventId = uploadResult.eventId,
                         shortCode = uploadResult.shortCode,
                         problemDescription = cleanDesc,
@@ -346,90 +338,8 @@ object OpalSentry {
         force: Boolean = false,
         onComplete: (FeedbackRefreshOutcome) -> Unit = {},
     ) {
-        val appCtx = ctx.applicationContext
-        FeedbackHistoryStore.init(appCtx)
-        val baseUrl = resolvedStatusBaseUrl()
-        if (baseUrl.isEmpty()) {
-            dispatchMain(
-                onComplete,
-                FeedbackRefreshOutcome(success = false, message = "当前构建未配置状态查询服务"),
-            )
-            return
-        }
-
-        syncExecutor.execute {
-            val nowMs = System.currentTimeMillis()
-            val records = FeedbackHistoryStore.snapshot()
-            if (!force && !FeedbackHistoryLogic.shouldAutoRefresh(records, nowMs)) {
-                dispatchMain(
-                    onComplete,
-                    FeedbackRefreshOutcome(success = true, updatedCount = 0, skippedByThrottle = true),
-                )
-                return@execute
-            }
-
-            val isLookupRecord: (FeedbackRecord) -> Boolean = { rec ->
-                rec.fromCodeLookup || rec.summary.startsWith("通过反馈码 #")
-            }
-            val eventIds = FeedbackHistoryLogic.selectEventIdsForBatchQuery(
-                records.filterNot(isLookupRecord),
-            )
-            val lookupRecords = records.filter { isLookupRecord(it) && (!it.status.isTerminal || force) }.take(5)
-            if (eventIds.isEmpty() && lookupRecords.isEmpty()) {
-                dispatchMain(
-                    onComplete,
-                    FeedbackRefreshOutcome(success = true, updatedCount = 0),
-                )
-                return@execute
-            }
-
-            val mergedUpdates = LinkedHashMap<String, FeedbackRemoteItem>()
-            var lastFailureMessage: String? = null
-
-            if (eventIds.isNotEmpty()) {
-                val installationId = AppPrefs.getOrCreateInstallationId(appCtx)
-                when (val res = FeedbackStatusClient.fetchBatchStatuses(baseUrl, installationId, eventIds)) {
-                    is FeedbackBatchSyncResult.Success -> mergedUpdates.putAll(res.items)
-                    is FeedbackBatchSyncResult.Failure -> {
-                        OpalLogStore.w("FeedbackSync", "Batch status sync failed: ${res.reason}")
-                        lastFailureMessage = res.reason
-                    }
-                }
-            }
-
-            for (rec in lookupRecords) {
-                when (val res = FeedbackStatusClient.lookupByShortCode(baseUrl, rec.shortCode)) {
-                    is FeedbackLookupSyncResult.Found -> {
-                        val key = FeedbackHistoryLogic.normalizeEventId(res.item.eventId)
-                            .ifEmpty { rec.eventId }
-                        mergedUpdates[key] = res.item
-                    }
-                    is FeedbackLookupSyncResult.NotFound -> Unit
-                    is FeedbackLookupSyncResult.Failure -> {
-                        OpalLogStore.w("FeedbackSync", "Lookup refresh failed for #${rec.shortCode}: ${res.reason}")
-                        if (lastFailureMessage == null) lastFailureMessage = res.reason
-                    }
-                }
-            }
-
-            if (mergedUpdates.isNotEmpty()) {
-                FeedbackHistoryStore.mergeRemoteStatuses(appCtx, mergedUpdates, System.currentTimeMillis())
-                dispatchMain(
-                    onComplete,
-                    FeedbackRefreshOutcome(success = true, updatedCount = mergedUpdates.size),
-                )
-            } else if (lastFailureMessage != null) {
-                dispatchMain(
-                    onComplete,
-                    FeedbackRefreshOutcome(success = false, message = lastFailureMessage),
-                )
-            } else {
-                dispatchMain(
-                    onComplete,
-                    FeedbackRefreshOutcome(success = true, updatedCount = 0),
-                )
-            }
-        }
+        FeedbackHistoryStore.init(ctx.applicationContext)
+        FeedbackInbox.refresh(force, onComplete)
     }
 
     fun lookupFeedbackByCodeAsync(
@@ -451,7 +361,7 @@ object OpalSentry {
         syncExecutor.execute {
             when (val res = FeedbackStatusClient.lookupByShortCode(baseUrl, rawCode)) {
                 is FeedbackLookupSyncResult.Found -> {
-                    FeedbackHistoryStore.upsertLookedUpRecord(appCtx, res.item, System.currentTimeMillis())
+                    FeedbackInbox.recordLookup(res.item, System.currentTimeMillis())
                     dispatchMain(
                         onComplete,
                         FeedbackCodeLookupOutcome(success = true, found = true, item = res.item),

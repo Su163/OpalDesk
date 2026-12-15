@@ -82,46 +82,12 @@ object AppUpdateLogic {
         val apkSha256: String?,
     )
 
-    fun normalizeVersion(raw: String): String {
-        val trimmed = raw.trim().removePrefix("beta-")
-        return if (trimmed.startsWith("v", ignoreCase = true)) {
-            trimmed.substring(1).trim()
-        } else {
-            trimmed
-        }
-    }
+    fun normalizeVersion(raw: String): String = SemanticVersions.normalizeVersion(raw)
 
-    /**
-     * Compares two semantic version strings (e.g. "1.0.3" vs "v1.0.2", "1.0.3-beta" vs "1.0.3").
-     * Returns positive if [a] > [b], negative if [a] < [b], and 0 if equal.
-     */
-    fun compareVersions(a: String, b: String): Int {
-        val pa = parseSemver(a)
-        val pb = parseSemver(b)
-        val maxLen = maxOf(pa.nums.size, pb.nums.size)
-        for (i in 0 until maxLen) {
-            val va = pa.nums.getOrElse(i) { 0 }
-            val vb = pb.nums.getOrElse(i) { 0 }
-            if (va != vb) return va.compareTo(vb)
-        }
-        return when {
-            pa.preRelease.isEmpty() && pb.preRelease.isEmpty() -> 0
-            pa.preRelease.isEmpty() -> 1
-            pb.preRelease.isEmpty() -> -1
-            else -> {
-                val aBatch = pa.preRelease.removePrefix("r").toIntOrNull()
-                val bBatch = pb.preRelease.removePrefix("r").toIntOrNull()
-                if (pa.preRelease.startsWith("r") && pb.preRelease.startsWith("r") && aBatch != null && bBatch != null)
-                    aBatch.compareTo(bBatch)
-                else pa.preRelease.compareTo(pb.preRelease, ignoreCase = true)
-            }
-        }
-    }
+    fun compareVersions(a: String, b: String): Int = SemanticVersions.compareVersions(a, b)
 
-    fun isNewerVersion(currentVersion: String, candidateVersion: String): Boolean {
-        if (candidateVersion.isBlank()) return false
-        return compareVersions(candidateVersion, currentVersion) > 0
-    }
+    fun isNewerVersion(currentVersion: String, candidateVersion: String): Boolean =
+        SemanticVersions.isNewerVersion(currentVersion, candidateVersion)
 
     fun buildDownloadUrl(rawGithubUrl: String, route: DownloadRoute): String {
         val clean = rawGithubUrl.trim()
@@ -258,19 +224,6 @@ object AppUpdateLogic {
         return if (cleaned.length > maxChars) cleaned.take(maxChars).trimEnd() + "…" else cleaned
     }
 
-    private data class ParsedSemver(val nums: List<Int>, val preRelease: String)
-
-    private fun parseSemver(raw: String): ParsedSemver {
-        val norm = normalizeVersion(raw).substringBefore('+')
-        val dash = norm.indexOf('-')
-        val mainPart = if (dash >= 0) norm.substring(0, dash) else norm
-        val prePart = if (dash >= 0) norm.substring(dash + 1) else ""
-        val nums = mainPart.split('.').map { seg ->
-            seg.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-        }
-        return ParsedSemver(nums = nums, preRelease = prePart)
-    }
-
     private data class ApkAssetCandidate(
         val name: String,
         val downloadUrl: String,
@@ -308,152 +261,5 @@ object AppUpdateLogic {
         return candidates.minByOrNull { it.priority }
     }
 
-    /**
-     * Minimal RFC 8259 recursive-descent JSON parser with zero external or Android dependencies.
-     */
-    internal object JsonLite {
-        fun parse(text: String): Any? {
-            val parser = Parser(text)
-            return try {
-                parser.skipWs()
-                parser.parseValue()
-            } catch (_: Exception) {
-                null
-            }
-        }
-
-        private class Parser(private val s: String) {
-            private var i = 0
-
-            fun skipWs() {
-                while (i < s.length && s[i] <= ' ') i++
-            }
-
-            fun parseValue(): Any? {
-                skipWs()
-                if (i >= s.length) return null
-                return when (s[i]) {
-                    '{' -> parseObject()
-                    '[' -> parseArray()
-                    '"' -> parseString()
-                    't' -> expectLiteral("true", true)
-                    'f' -> expectLiteral("false", false)
-                    'n' -> expectLiteral("null", null)
-                    '-', in '0'..'9' -> parseNumber()
-                    else -> throw IllegalArgumentException("Unexpected char at $i")
-                }
-            }
-
-            private fun parseObject(): Map<String, Any?> {
-                val out = LinkedHashMap<String, Any?>()
-                i++ // '{'
-                skipWs()
-                if (i < s.length && s[i] == '}') {
-                    i++
-                    return out
-                }
-                while (i < s.length) {
-                    skipWs()
-                    val key = parseString()
-                    skipWs()
-                    if (i >= s.length || s[i] != ':') throw IllegalArgumentException("Expected ':'")
-                    i++
-                    out[key] = parseValue()
-                    skipWs()
-                    if (i >= s.length) break
-                    when (s[i]) {
-                        ',' -> i++
-                        '}' -> {
-                            i++
-                            return out
-                        }
-                        else -> throw IllegalArgumentException("Expected ',' or '}'")
-                    }
-                }
-                return out
-            }
-
-            private fun parseArray(): List<Any?> {
-                val out = ArrayList<Any?>()
-                i++ // '['
-                skipWs()
-                if (i < s.length && s[i] == ']') {
-                    i++
-                    return out
-                }
-                while (i < s.length) {
-                    out.add(parseValue())
-                    skipWs()
-                    if (i >= s.length) break
-                    when (s[i]) {
-                        ',' -> i++
-                        ']' -> {
-                            i++
-                            return out
-                        }
-                        else -> throw IllegalArgumentException("Expected ',' or ']'")
-                    }
-                }
-                return out
-            }
-
-            private fun parseString(): String {
-                if (s[i] != '"') throw IllegalArgumentException("Expected '\"'")
-                i++
-                val sb = StringBuilder()
-                while (i < s.length) {
-                    val c = s[i++]
-                    when (c) {
-                        '"' -> return sb.toString()
-                        '\\' -> {
-                            if (i >= s.length) throw IllegalArgumentException("Unterminated escape")
-                            when (val esc = s[i++]) {
-                                '"', '\\', '/' -> sb.append(esc)
-                                'b' -> sb.append('\b')
-                                'f' -> sb.append('\u000C')
-                                'n' -> sb.append('\n')
-                                'r' -> sb.append('\r')
-                                't' -> sb.append('\t')
-                                'u' -> {
-                                    if (i + 4 > s.length) throw IllegalArgumentException("Bad unicode")
-                                    val code = s.substring(i, i + 4).toInt(16)
-                                    sb.append(code.toChar())
-                                    i += 4
-                                }
-                                else -> sb.append(esc)
-                            }
-                        }
-                        else -> sb.append(c)
-                    }
-                }
-                throw IllegalArgumentException("Unterminated string")
-            }
-
-            private fun parseNumber(): Number {
-                val start = i
-                if (s[i] == '-') i++
-                while (i < s.length && s[i].isDigit()) i++
-                var isFloat = false
-                if (i < s.length && s[i] == '.') {
-                    isFloat = true
-                    i++
-                    while (i < s.length && s[i].isDigit()) i++
-                }
-                if (i < s.length && (s[i] == 'e' || s[i] == 'E')) {
-                    isFloat = true
-                    i++
-                    if (i < s.length && (s[i] == '+' || s[i] == '-')) i++
-                    while (i < s.length && s[i].isDigit()) i++
-                }
-                val token = s.substring(start, i)
-                return if (isFloat) token.toDouble() else token.toLong()
-            }
-
-            private fun <T> expectLiteral(lit: String, value: T): T {
-                if (!s.startsWith(lit, i)) throw IllegalArgumentException("Expected $lit")
-                i += lit.length
-                return value
-            }
-        }
-    }
+    internal val JsonLite = io.github.lengsukq.opaldesk.update.JsonLite
 }

@@ -8,6 +8,8 @@ pub const MAX_DAILY_REPORTS: u32 = 5;
 pub const MAX_STORED_RECORDS: usize = 50;
 pub const MAX_BATCH_QUERY_IDS: usize = 20;
 pub const AUTO_REFRESH_INTERVAL_MS: u64 = 10 * 60 * 1000;
+const CLOSED_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
+const CLOSED_WINDOW_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 pub const QQ_CHANNEL_URL: &str = "https://pd.qq.com/s/a1lx3pj7ii?b=9";
 pub const LIMIT_REACHED_MESSAGE: &str = "今日反馈与日志上传次数已达上限（5/5），请明天再试";
 
@@ -54,6 +56,14 @@ pub struct FeedbackRecord {
     #[serde(default)]
     pub reply_note: String,
     #[serde(default)]
+    pub reply_id: String,
+    #[serde(default)]
+    pub reply_unread: bool,
+    #[serde(default)]
+    pub reply_tracked: bool,
+    #[serde(default)]
+    pub closed_at_ms: u64,
+    #[serde(default)]
     pub last_checked_at_ms: u64,
     #[serde(default)]
     pub remote_updated_at: String,
@@ -61,6 +71,21 @@ pub struct FeedbackRecord {
     pub from_code_lookup: bool,
     #[serde(default = "default_bug_kind")]
     pub kind: String,
+}
+
+impl FeedbackRecord {
+    pub(super) fn owned(&self) -> bool {
+        !self.from_code_lookup
+            && !self.summary.starts_with("通过反馈码 #")
+            && !normalize_event_id(&self.event_id).is_empty()
+    }
+
+    pub(super) fn due(&self, now: u64) -> bool {
+        self.owned() && (!is_terminal_status(&self.status)
+            || (self.closed_at_ms > 0 && now >= self.closed_at_ms
+                && now - self.closed_at_ms <= CLOSED_WINDOW_MS
+                && now.saturating_sub(self.last_checked_at_ms) >= CLOSED_INTERVAL_MS))
+    }
 }
 
 fn default_open_status() -> String {
@@ -84,6 +109,10 @@ pub struct FeedbackRemoteItem {
     pub fixed_version: String,
     #[serde(default)]
     pub reply_note: String,
+    #[serde(default)]
+    pub reply_id: String,
+    #[serde(default)]
+    pub can_notify: Option<bool>,
     #[serde(default)]
     pub summary: String,
     #[serde(default)]
@@ -284,12 +313,12 @@ pub(super) fn summarize_problem_description(raw: &str, kind: &str) -> String {
 
 pub(super) fn select_event_ids_for_batch_query(
     records: &[FeedbackRecord],
-    is_lookup: impl Fn(&FeedbackRecord) -> bool,
+    skip: impl Fn(&FeedbackRecord) -> bool,
 ) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for rec in records {
-        if is_lookup(rec) {
+        if !rec.owned() || skip(rec) {
             continue;
         }
         let norm = normalize_event_id(&rec.event_id);
@@ -297,9 +326,6 @@ pub(super) fn select_event_ids_for_batch_query(
             continue;
         }
         out.push(norm);
-        if out.len() >= MAX_BATCH_QUERY_IDS {
-            break;
-        }
     }
     out
 }
@@ -307,12 +333,12 @@ pub(super) fn select_event_ids_for_batch_query(
 pub(super) fn should_auto_refresh(records: &[FeedbackRecord], now_ms: u64) -> bool {
     let has_target = records
         .iter()
-        .any(|r| !normalize_event_id(&r.event_id).is_empty() && !is_terminal_status(&r.status));
+        .any(|r| r.due(now_ms));
     if !has_target {
         return false;
     }
     let latest = records.iter().map(|r| r.last_checked_at_ms).max().unwrap_or(0);
-    latest == 0 || now_ms.saturating_sub(latest) >= AUTO_REFRESH_INTERVAL_MS
+    latest == 0 || now_ms < latest || now_ms.saturating_sub(latest) >= AUTO_REFRESH_INTERVAL_MS
 }
 
 pub(super) fn merge_single_record(
@@ -331,9 +357,25 @@ pub(super) fn merge_single_record(
     if remote.kind == "feature" {
         rec.kind = "feature".to_string();
     }
+    let eligible = !mark_as_lookup && rec.owned() && rec.reply_tracked && remote.can_notify != Some(false);
+    let changed = !remote.reply_note.is_empty()
+        && (rec.reply_note != remote.reply_note ||
+            (!rec.reply_id.is_empty() && !remote.reply_id.is_empty() && rec.reply_id != remote.reply_id));
+    if !remote.reply_note.is_empty() {
+        rec.reply_note.clone_from(&remote.reply_note);
+        if !remote.reply_id.is_empty() {
+            rec.reply_id.clone_from(&remote.reply_id);
+        }
+    }
+    rec.reply_unread = eligible && (rec.reply_unread || changed);
+    rec.reply_tracked = !mark_as_lookup && rec.owned();
+    if !is_terminal_status(&remote.status) {
+        rec.closed_at_ms = 0;
+    } else if !is_terminal_status(&rec.status) {
+        rec.closed_at_ms = checked_at_ms;
+    }
     rec.status = remote.status.clone();
     rec.fixed_version = remote.fixed_version.clone();
-    rec.reply_note = remote.reply_note.clone();
     rec.last_checked_at_ms = checked_at_ms;
     rec.remote_updated_at = remote.updated_at.clone();
     rec.from_code_lookup = mark_as_lookup;

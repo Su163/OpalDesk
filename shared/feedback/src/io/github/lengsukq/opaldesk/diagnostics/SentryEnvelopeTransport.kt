@@ -159,11 +159,13 @@ object SentryEnvelopeTransport {
             append("\"logger\":\"opaldesk.manual_report\",")
             append("\"release\":").append(jsonString("${payload.releaseName}@${payload.appVersion}+${payload.appVersionCode}")).append(',')
             append("\"environment\":").append(jsonString(payload.environment)).append(',')
-            if (isFeature || payload.clientPlatform == "android") {
-                // Keep each feature suggestion isolated in its own Sentry issue so maintainer replies
-                // and implementation versions stay scoped per user request.
-                append("\"fingerprint\":[").append(jsonString(if (isFeature) "opaldesk-feature" else "opalcast-android-report")).append(',').append(jsonString(cleanEventId)).append("],")
+            // Comments are issue-scoped; never group distinct users' reports by a shared title.
+            val fingerprint = when {
+                isFeature -> "opaldesk-feature"
+                payload.clientPlatform == "android" -> "opalcast-android-report"
+                else -> "opaldesk-report"
             }
+            append("\"fingerprint\":[").append(jsonString(fingerprint)).append(',').append(jsonString(cleanEventId)).append("],")
             append("\"message\":{\"formatted\":").append(jsonString(headline)).append("},")
             append("\"user\":{")
             append("\"id\":").append(jsonString(payload.installationId)).append(',')

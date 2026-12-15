@@ -129,6 +129,8 @@ public final class AppModel {
     // Diagnostics logs & feedback tracking
     public var logEntries: [OpalLogEntry] = []
     public var feedbackRecords: [FeedbackRecord] = []
+    @ObservationIgnored var feedbackRefreshActive = false
+    @ObservationIgnored var feedbackPollingTask: Task<Void, Never>?
     public var feedbackQuota: FeedbackQuotaSnapshot
     public var lastFeedbackSyncAtMs: Int64 = 0
     public var savedFeedbackReporterName: String = ""
@@ -290,6 +292,7 @@ public final class AppModel {
             guard let self else { return }
             self.updateDeviceConnections(self.discovery.bonjourDevices)
         }
+        startFeedbackChecksIfNeeded()
         backgroundRetryTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
@@ -591,6 +594,7 @@ public final class AppModel {
         for task in finderMountTasks.values { task.cancel() }
         quickLookDownloadTask?.cancel()
         bleHotspotProbeTask?.cancel()
+        feedbackPollingTask?.cancel()
         backgroundRetryTask?.cancel()
         backgroundRetryTask = nil
         // Preserve explicit download checkpoints before cancellation can

@@ -60,6 +60,8 @@
     <string name="feedback_expand_all">展开全部 %1$d 条反馈</string>
     <string name="feedback_kind_feature">需求</string>
     <string name="feedback_kind_bug">问题</string>
+    <string name="feedback_unread_banner">反馈有新回复（%1$d） · 查看详情</string>
+    <string name="feedback_unread_open">查看未读回复</string>
     <string name="feedback_dev_reply">开发者回复：%1$s</string>
     <string name="feedback_check_update_ver">检查更新至 v%1$s</string>
     <string name="feedback_included_feature">当前运行版本已包含 v%1$s 的功能更新</string>

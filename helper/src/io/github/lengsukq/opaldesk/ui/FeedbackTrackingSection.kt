@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackHistoryLogic
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackHistoryStore
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackInbox
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackReplyDetailActivity
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackRecord
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackResolutionStatus
@@ -50,6 +52,23 @@ import java.util.Date
 import java.util.Locale
 
 private const val DEFAULT_COLLAPSED_RECORDS = 3
+
+@Composable
+internal fun FeedbackUnreadBanner(beforeOpen: () -> Unit) {
+    val records by FeedbackHistoryStore.recordsFlow.collectAsState()
+    val unread = records.filter { it.owned && it.replyUnread }
+    val next = unread.firstOrNull() ?: return
+    val ctx = LocalContext.current
+    OpalButton(
+        label = stringResource(R.string.feedback_unread_banner, unread.size),
+        onClick = {
+            beforeOpen()
+            ctx.startActivity(FeedbackReplyDetailActivity.intent(ctx, next))
+        },
+        filled = false,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
 
 /**
  * In-app feedback history & resolution tracker rendered inside [ConsoleLogsTab].
@@ -277,7 +296,7 @@ fun FeedbackTrackingSection(
             val visible = if (showAllRecords || records.size <= DEFAULT_COLLAPSED_RECORDS) {
                 records
             } else {
-                records.take(DEFAULT_COLLAPSED_RECORDS)
+                records.sortedByDescending { it.replyUnread }.take(DEFAULT_COLLAPSED_RECORDS)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 visible.forEach { rec ->
@@ -290,7 +309,7 @@ fun FeedbackTrackingSection(
                             onOpenUpdateModal()
                         },
                         onRemove = {
-                            FeedbackHistoryStore.removeRecord(ctx, rec.eventId)
+                            FeedbackInbox.remove(rec.eventId)
                         },
                     )
                 }
@@ -406,6 +425,13 @@ private fun FeedbackRecordCard(
         )
 
         if (record.replyNote.isNotBlank()) {
+            if (record.owned && record.replyUnread) {
+                OpalButton(
+                    label = stringResource(R.string.feedback_unread_open),
+                    onClick = { ctx.startActivity(FeedbackReplyDetailActivity.intent(ctx, record)) },
+                    compact = true,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

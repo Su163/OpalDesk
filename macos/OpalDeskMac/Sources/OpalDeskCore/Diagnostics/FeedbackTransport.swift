@@ -184,9 +184,8 @@ public enum SentryEnvelopeTransport {
                 "screenshot_attached": false,
             ],
         ]
-        if isFeature {
-            eventObj["fingerprint"] = ["opaldesk-feature", cleanEventId]
-        }
+        // A Sentry comment belongs to an issue. Never group manual reports across senders.
+        eventObj["fingerprint"] = [isFeature ? "opaldesk-feature" : "opalcast-macos-report", cleanEventId]
 
         let headerBytes = (try? JSONSerialization.data(withJSONObject: envelopeHeaderObj, options: [.sortedKeys])) ?? Data()
         let eventBytes = (try? JSONSerialization.data(withJSONObject: eventObj, options: [.sortedKeys])) ?? Data()

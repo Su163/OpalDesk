@@ -141,6 +141,7 @@ internal fun CastHomeActivity.buildContent() {
         },
     )
     contentColumn.addView(headerBlock)
+    contentColumn.addView(buildFeedbackUnreadBanner(this, pal), cardMargins())
 
     // ---- Android 17 Local Network Permission Banner ----
     localNetBanner = LinearLayout(this).apply {
