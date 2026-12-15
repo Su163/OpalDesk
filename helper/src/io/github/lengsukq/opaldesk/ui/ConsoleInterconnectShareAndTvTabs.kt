@@ -86,14 +86,16 @@ internal fun InterconnectShareTab(
     OpalSwitchRow(
         title = stringResource(R.string.interconnect_share_switch_title),
         subtitle = when {
+            status.restartRequired -> stringResource(R.string.engine_upgrade_reactivate)
             peerRole.isReceiving -> stringResource(R.string.interconnect_share_sub_receiving)
             remote.isLanShareActive -> stringResource(R.string.interconnect_share_sub_active)
             remote.isUsbTetherOnlyMode -> stringResource(R.string.interconnect_share_sub_usb_only)
             else -> stringResource(R.string.interconnect_share_sub_idle)
         },
-        checked = remote.isLanShareActive && !peerRole.isReceiving,
+        checked = status.engineReady && remote.isLanShareActive && !peerRole.isReceiving,
+        enabled = status.engineReady && !wifiBusy,
         onCheckedChange = { enable ->
-            if (!status.connected || wifiBusy) return@OpalSwitchRow
+            if (!status.engineReady || wifiBusy) return@OpalSwitchRow
             if (enable) {
                 val check = OpalPeerCastMutex.validateEnableSending(peerRole.isReceiving, peerRole.peerName)
                 if (!check.allowed) {
@@ -108,7 +110,7 @@ internal fun InterconnectShareTab(
         },
     )
 
-    if (status.connected && remote.isLanShareActive && !peerRole.isReceiving) {
+    if (status.engineReady && remote.isLanShareActive && !peerRole.isReceiving) {
         Spacer(Modifier.height(8.dp))
         LanShareEndpointCard(
             ctx = ctx,

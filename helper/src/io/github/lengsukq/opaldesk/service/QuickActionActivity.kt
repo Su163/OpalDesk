@@ -88,7 +88,7 @@ class QuickActionActivity : ComponentActivity() {
 
         // Instant zero-flicker fast path when Binder is already alive
         if (BridgeClient.isBinderAliveFast() && BridgeClient.statusFlow.value.connected) {
-            routeAfterEngineCheck(connected = true, remoteConnected = BridgeClient.remoteStatusFlow.value.connected)
+            routeAfterEngineCheck(BridgeClient.remoteStatusFlow.value.connected)
             return
         }
 
@@ -135,13 +135,8 @@ class QuickActionActivity : ComponentActivity() {
                     status = BridgeClient.connectAndRefreshStatusSync(applicationContext, timeoutMs = 900L)
                 }
             }
-            val remote = if (status.connected) BridgeClient.refreshRemoteStatus() else BridgeClient.remoteStatusFlow.value
-            runOnUiThread {
-                routeAfterEngineCheck(
-                    connected = status.connected,
-                    remoteConnected = remote.connected,
-                )
-            }
+            val remote = if (status.engineReady) BridgeClient.refreshRemoteStatus() else BridgeClient.remoteStatusFlow.value
+            runOnUiThread { routeAfterEngineCheck(remote.connected) }
         }, "OpalQuickAction").start()
     }
 
@@ -169,6 +164,8 @@ class QuickActionActivity : ComponentActivity() {
         val useShizuku = AppPrefs.isAutoShizukuEnabled(this) && ShizukuBootstrap.isReadyAndGranted()
         val useRoot = !useShizuku && AppPrefs.isAutoRootEnabled(this) && AdbBootstrap.hasSuBinaryHint()
         if (!useShizuku && !useRoot) return false
+        if (BridgeService.sUserStopping) return false
+        if (!AdbBootstrap.shouldAttemptAutomaticActivation()) return true
 
         runOnUiThread {
             statusMessage = if (useShizuku) "正在通过 Shizuku 自动激活引擎…" else "正在通过 Root 自动激活引擎…"
@@ -181,33 +178,35 @@ class QuickActionActivity : ComponentActivity() {
             }
         }
         if (useShizuku) {
-            AdbBootstrap.shizukuBootstrapAsync(this, markAutoShizuku = true, listener = listener)
+            AdbBootstrap.shizukuBootstrapAsync(this, markAutoShizuku = true, listener = listener, automatic = true)
         } else {
             AdbBootstrap.rootBootstrapAsync(
                 ctx = this,
                 markAutoRoot = true,
                 rootEnhance = AppPrefs.isRootEnhanceEnabled(this),
                 listener = listener,
+                automatic = true,
             )
         }
         runCatching { latch.await(4500L, TimeUnit.MILLISECONDS) }
         return true
     }
 
-    private fun routeAfterEngineCheck(
-        connected: Boolean,
-        remoteConnected: Boolean,
-    ) {
+    private fun routeAfterEngineCheck(remoteConnected: Boolean) {
         if (!completed.compareAndSet(false, true)) return
         if (isFinishing || isDestroyed) return
         BaseOpalTileService.requestAllTilesUpdate(applicationContext)
+        val status = BridgeClient.statusFlow.value
         when {
-            connected && !remoteConnected && DesktopSessionCoordinator.canEnterLocal() -> {
+            status.restartRequired -> startActivityAndFinish(
+                MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true, openActivation = true),
+            )
+            status.engineReady && !remoteConnected && DesktopSessionCoordinator.canEnterLocal() -> {
                 startActivityAndFinish(
                     createDesktopIntent(this, pendingEntry),
                 )
             }
-            connected -> {
+            status.engineReady -> {
                 Toast.makeText(this, R.string.toast_cast_locks_local_desktop, Toast.LENGTH_SHORT).show()
                 startActivityAndFinish(
                     MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true),

@@ -32,6 +32,7 @@ import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadLauncher
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
+import io.github.lengsukq.opaldesk.service.QuickEntryPolicy
 import io.github.lengsukq.opaldesk.wallpaper.WallpaperPickerHandler
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalSpotlightController
@@ -300,6 +301,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchDesktopWorkstation(forceLandscape: Boolean = false, workspaceMode: String? = null) {
+        if (BridgeClient.statusFlow.value.restartRequired) {
+            openActivationPulse++
+            return
+        }
         if (!DesktopSessionCoordinator.canEnterLocal()) {
             Toast.makeText(
                 this,
@@ -384,21 +389,27 @@ class MainActivity : ComponentActivity() {
 
     private fun scheduleSilentAutoBootstrapIfConfigured() {
         mainHandler.postDelayed({
-            if (BridgeClient.statusFlow.value.connected || BridgeService.sUserStopping) return@postDelayed
-            if (isFinishing || isDestroyed) return@postDelayed
+            if (isFinishing || isDestroyed || !AdbBootstrap.shouldAttemptAutomaticActivation()) return@postDelayed
             lifecycleScope.launch {
-                val useShizuku = withContext(Dispatchers.IO) {
-                    AppPrefs.isAutoShizukuEnabled(this@MainActivity) && ShizukuBootstrap.isReadyAndGranted()
+                val (useShizuku, useRoot) = withContext(Dispatchers.IO) {
+                    val shizuku = AppPrefs.isAutoShizukuEnabled(this@MainActivity) && ShizukuBootstrap.isReadyAndGranted()
+                    val root = !shizuku && AppPrefs.isAutoRootEnabled(this@MainActivity) && AdbBootstrap.hasSuBinaryHint()
+                    // A running engine can deliver its Binder well after the console's first frame.
+                    if ((shizuku || root) && AdbBootstrap.shouldAttemptAutomaticActivation()) {
+                        BridgeClient.connectAndRefreshStatusSync(applicationContext, QuickEntryPolicy.EXISTING_DAEMON_WAIT_BUDGET_MS)
+                    }
+                    shizuku to root
                 }
-                if (isFinishing || isDestroyed || BridgeClient.statusFlow.value.connected || BridgeService.sUserStopping) return@launch
-                if (useShizuku) {
-                    AdbBootstrap.shizukuBootstrapAsync(this@MainActivity, markAutoShizuku = true, listener = null)
-                } else if (AppPrefs.isAutoRootEnabled(this@MainActivity) && AdbBootstrap.hasSuBinaryHint()) {
+                if (isFinishing || isDestroyed || !AdbBootstrap.shouldAttemptAutomaticActivation()) return@launch
+                if (useShizuku && AppPrefs.isAutoShizukuEnabled(this@MainActivity)) {
+                    AdbBootstrap.shizukuBootstrapAsync(this@MainActivity, markAutoShizuku = true, listener = null, automatic = true)
+                } else if (useRoot && AppPrefs.isAutoRootEnabled(this@MainActivity)) {
                     AdbBootstrap.rootBootstrapAsync(
                         ctx = this@MainActivity,
                         markAutoRoot = true,
                         rootEnhance = AppPrefs.isRootEnhanceEnabled(this@MainActivity),
                         listener = null,
+                        automatic = true,
                     )
                 }
             }

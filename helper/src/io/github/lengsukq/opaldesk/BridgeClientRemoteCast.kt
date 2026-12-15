@@ -219,6 +219,8 @@ internal fun BridgeClient.setWifiStreamEnabledAsyncImpl(
             if (svc == null) {
                 publishRemoteStatus(null, RemoteStreamStatus())
                 "engine_unavailable"
+            } else if (statusFlow.value.restartRequired) {
+                "engine_upgrade_required"
             } else {
                 val result = transact(
                     svc,
@@ -256,6 +258,7 @@ internal fun BridgeClient.setWifiStreamEnabledAsyncImpl(
                         "permission_denied" -> R.string.wifi_share_error_permission
                         "port_in_use" -> R.string.wifi_share_error_port
                         "usb_tether_missing" -> R.string.wifi_share_error_usb
+                        "engine_upgrade_required" -> R.string.engine_upgrade_reactivate
                         "engine_unavailable" -> R.string.wifi_share_error_engine
                         else -> R.string.wifi_share_error_generic
                     }

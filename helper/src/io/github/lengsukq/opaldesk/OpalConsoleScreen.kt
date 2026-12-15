@@ -256,8 +256,7 @@ internal fun OpalConsoleScreen(
                 ) {
                     OpalConsoleHeader(
                         selectedTab = selectedTab,
-                        connected = status.connected,
-                        rootEnhanced = status.rootEnhanced,
+                        status = status,
                         availableReleaseTag = availableReleaseTag,
                         readyToInstallUpdate = updateState is AppUpdateManager.UpdateState.ReadyToInstall,
                         onOpenActivation = {
@@ -592,12 +591,12 @@ internal fun OpalConsoleScreen(
                     } else {
                         when (chosen.id) {
                             ConsoleSpotlightActionIds.ENTER_DEX -> {
-                                if (status.connected) onEnterDesktop() else showActivationModal = true
+                                if (status.engineReady) onEnterDesktop() else showActivationModal = true
                             }
                             ConsoleSpotlightActionIds.OPEN_TRACKPAD -> onOpenRemoteTrackpad()
                             ConsoleSpotlightActionIds.OPEN_ACTIVATION -> showActivationModal = true
                             ConsoleSpotlightActionIds.TOGGLE_WIFI_SHARE -> {
-                                if (!status.connected) {
+                                if (!status.engineReady) {
                                     showActivationModal = true
                                 } else {
                                     val enable = !remote.isLanShareActive
@@ -636,7 +635,7 @@ internal fun OpalConsoleScreen(
                                 navController.jumpToSection(3, ConsoleSectionKeys.DIAGNOSTICS_LOGS)
                             }
                             ConsoleSpotlightActionIds.TOGGLE_SCREEN_OFF -> {
-                                if (status.connected) {
+                                if (status.engineReady) {
                                     toggleHostScreenPowerWithToast(ctx, screenOn = status.hostScreenOff)
                                 } else {
                                     showActivationModal = true

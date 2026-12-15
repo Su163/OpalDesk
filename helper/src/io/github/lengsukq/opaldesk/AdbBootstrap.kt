@@ -200,12 +200,27 @@ object AdbBootstrap {
             }
         }
 
+    internal fun shouldAttemptAutomaticActivation(): Boolean =
+        !isBootstrapActive() && !shouldSkipReplacement(automatic = true)
+
+    private fun shouldSkipReplacement(automatic: Boolean): Boolean =
+        shouldSkipEngineReplacement(automatic, BridgeClient.statusFlow.value.connected,
+            BridgeClient.isBinderAliveFast(), BridgeService.sUserStopping)
+
+    private fun cancelLateAutomaticActivation(automatic: Boolean, listener: ProgressListener?): Boolean {
+        if (!automatic || !shouldSkipReplacement(automatic)) return false
+        OpalLogStore.i("ADB", "Automatic activation cancelled before engine replacement")
+        postResult(listener, false, null)
+        return true
+    }
+
     fun rootBootstrapAsync(
         ctx: Context,
         markAutoRoot: Boolean,
         rootEnhance: Boolean = AppPrefs.isRootEnhanceEnabled(ctx),
         listener: ProgressListener?,
-    ) = submitBootstrap(ctx, listener, "rootBootstrap") { appCtx ->
+        automatic: Boolean = false,
+    ) = submitBootstrap(ctx, listener, "rootBootstrap", automatic) { appCtx ->
         postStep(listener, "正在请求 Root (su) 权限...")
         val staged = DaemonBootstrapScripts.stageBridgeJarWithSha256(appCtx)
         if (staged == null || staged.first.isEmpty() || staged.second.isEmpty()) {
@@ -216,11 +231,12 @@ object AdbBootstrap {
             expectedSha256 = staged.second,
             rootEnhance = rootEnhance,
         )
+        if (cancelLateAutomaticActivation(automatic, listener)) return@submitBootstrap
         val res = AdbProcessRunner.runSu(25000, script)
         val out = res.output.trim()
         if (res.code != 0 || !out.contains("LAUNCH_DONE")) {
             if (DaemonBootstrapScripts.isShellIdentityFailure(out)) {
-                recoverShellIdentityFailure(appCtx, listener, out)
+                recoverShellIdentityFailure(appCtx, listener, out, automatic)
                 return@submitBootstrap
             }
             val hint = if (out.contains("NO_ROOT")) {
@@ -233,8 +249,9 @@ object AdbBootstrap {
         awaitDaemonBinderReady(appCtx, DIAG_ROOT, listener, "Root 一键激活成功，OpalDesk 服务已就绪！")
     }
 
-    fun shizukuBootstrapAsync(ctx: Context, markAutoShizuku: Boolean, listener: ProgressListener?) =
-        submitBootstrap(ctx, listener, "shizukuBootstrap") { appCtx ->
+    fun shizukuBootstrapAsync(ctx: Context, markAutoShizuku: Boolean, listener: ProgressListener?,
+        automatic: Boolean = false) =
+        submitBootstrap(ctx, listener, "shizukuBootstrap", automatic) { appCtx ->
             if (!ShizukuBootstrap.isBinderAlive()) {
                 postResult(listener, false, "未检测到运行中的 Shizuku 服务，请先启动 Shizuku（或使用内置无线调试激活）。")
                 return@submitBootstrap
@@ -260,11 +277,16 @@ object AdbBootstrap {
             val stdinStaged = stageRes.code == 0 && stageRes.output.contains("STAGE_OK")
 
             val launchCmd = DaemonBootstrapScripts.buildShizukuLaunchScript(tmpJar, stdinStaged, expSha)
+            // Staging can take seconds. Recheck before swapping, not merely before reading the APK.
+            if (cancelLateAutomaticActivation(automatic, listener)) {
+                ShizukuBootstrap.execShell(2000, null, "rm -f '$tmpJar' 2>/dev/null")
+                return@submitBootstrap
+            }
             val res = ShizukuBootstrap.execShell(25000, null, launchCmd)
             if (res.code != 0 || !res.output.contains("LAUNCH_DONE")) {
                 ShizukuBootstrap.execShell(2000, null, "rm -f '$tmpJar' 2>/dev/null")
                 if (DaemonBootstrapScripts.isShellIdentityFailure(res.output)) {
-                    recoverShellIdentityFailure(appCtx, listener, res.output)
+                    recoverShellIdentityFailure(appCtx, listener, res.output, automatic)
                     return@submitBootstrap
                 }
                 postResult(listener, false, "Shizuku 启动守护进程失败:\n${res.output}")
@@ -275,7 +297,10 @@ object AdbBootstrap {
             awaitDaemonBinderReady(appCtx, DIAG_SHIZUKU, listener, "Shizuku 一键激活成功，OpalDesk 服务已就绪！")
         }
 
-    private fun recoverShellIdentityFailure(appCtx: Context, listener: ProgressListener?, output: String) {
+    private fun recoverShellIdentityFailure(
+        appCtx: Context, listener: ProgressListener?, output: String, automatic: Boolean,
+    ) {
+        if (cancelLateAutomaticActivation(automatic, listener)) return
         val hint = "Root 启动未通过运行身份或权限校验。请使用无线调试模式启动 Shizuku，或在本应用的无线调试页完成配对后激活。不会修改系统 SELinux 策略。"
         if (!AdbProcessRunner.isNativeAdbAvailable(appCtx)) {
             postResult(listener, false, "$hint\n$output")
@@ -297,14 +322,18 @@ object AdbBootstrap {
                     listener?.onResult(success, if (success) message else "$hint\n${message.orEmpty()}\n$output")
                 }
             }
-            try { connectAndBootstrapCore(appCtx, host, port, fallbackListener, needStartServer = true) }
+            try { connectAndBootstrapCore(appCtx, host, port, fallbackListener, needStartServer = true, automatic = automatic) }
             finally { AdbProcessRunner.stopLocalAdbServerSync(appCtx) }
         } finally {
             if (!discoveryWasActive) stopDiscoveryIfIdle()
         }
     }
 
-    private fun submitBootstrap(ctx: Context, listener: ProgressListener?, label: String, block: (Context) -> Unit) {
+    private fun submitBootstrap(
+        ctx: Context, listener: ProgressListener?, label: String, automatic: Boolean = false,
+        block: (Context) -> Unit,
+    ) {
+        if (cancelLateAutomaticActivation(automatic, listener)) return
         val appCtx = ctx.applicationContext
         // Auto activation and repeated taps must not queue destructive daemon restarts.
         if (!bootstrapActiveCount.compareAndSet(0, 1)) {
@@ -314,7 +343,7 @@ object AdbBootstrap {
         // Reset user-stopping flag before any activation attempt so BridgeProvider accepts the
         // newly started daemon's Binder handshake even right after "停止引擎".
         try {
-            BridgeService.sUserStopping = false
+            if (!automatic) BridgeService.sUserStopping = false
             BridgeService.ensureStarted(appCtx)
             OpalLogStore.i("ADB", "Bootstrap started: $label")
             exec.execute {
@@ -384,7 +413,9 @@ object AdbBootstrap {
 
     private fun connectAndBootstrapCore(
         appCtx: Context, connectHost: String?, connectPort: Int, listener: ProgressListener?, needStartServer: Boolean,
+        automatic: Boolean = false,
     ) {
+        if (cancelLateAutomaticActivation(automatic, listener)) return
         val host = connectHost?.trim().orEmpty().ifEmpty { getLocalIpv4() }
         if (!AdbProcessRunner.isAllowedLocalHost(host)) { postResult(listener, false, "安全拦截：无线调试连接地址仅允许本机 IP"); return }
         postStep(listener, "正在连接无线调试 $host:$connectPort...")
@@ -429,9 +460,11 @@ object AdbBootstrap {
         }
 
         val script = DaemonBootstrapScripts.buildWirelessPostPushScript(remoteTmp, pushedOk, expectedSha256 = expectedSha)
-        OpalLogStore.i("ADB", "Running wireless bootstrap script on $target (pushedOk=$pushedOk)")
         val previousBinder = BridgeClient.getService()
         try {
+            // The automatic Shell fallback can outlive a reconnection during discovery or push.
+            if (cancelLateAutomaticActivation(automatic, listener)) return
+            OpalLogStore.i("ADB", "Running wireless bootstrap script on $target (pushedOk=$pushedOk)")
             val shRes = AdbProcessRunner.runAdb(appCtx, 24000, "-s", target, "shell", script)
             if (!DaemonBootstrapScripts.shouldVerifyWirelessLaunch(shRes.code, shRes.output)) {
                 OpalLogStore.e("ADB", "Wireless shell launch failed rc=${shRes.code}: ${shRes.output.take(400)}")
@@ -529,3 +562,8 @@ object AdbBootstrap {
         l?.let { mainHandler.post { it.onResult(ok, msg) } }
     }
 }
+
+/** Automatic reconnection must never replace a live engine or undo a deliberate stop. */
+internal fun shouldSkipEngineReplacement(
+    automatic: Boolean, connected: Boolean, binderAlive: Boolean, userStopping: Boolean,
+): Boolean = automatic && (connected || binderAlive || userStopping)

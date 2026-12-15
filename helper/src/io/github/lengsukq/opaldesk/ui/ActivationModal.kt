@@ -215,7 +215,8 @@ fun ActivationModal(
                     OpalText(text = stringResource(R.string.activation_title), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(3.dp))
                     OpalText(
-                        text = stringResource(R.string.activation_subtitle),
+                        text = stringResource(if (daemonStatus.restartRequired) R.string.engine_upgrade_message
+                            else R.string.activation_subtitle),
                         fontSize = 12.sp,
                         color = OpalPalette.TextSecondary,
                     )

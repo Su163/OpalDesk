@@ -50,7 +50,7 @@ internal fun HostSessionHero(
     val local = stage == HostSessionStage.READY || stage == HostSessionStage.REACTIVATE
     val working = stage != HostSessionStage.OFFLINE
     val tone = when {
-        !working || stage == HostSessionStage.REACTIVATE -> OpalPalette.AccentAmber
+        !status.engineReady -> OpalPalette.AccentAmber
         casting || external -> OpalPalette.AccentEmerald
         else -> OpalPalette.AccentBlue
     }
@@ -103,11 +103,7 @@ internal fun HostSessionHero(
         ) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(tone))
             OpalText(
-                stringResource(when {
-                    !working -> R.string.common_not_activated
-                    status.rootEnhanced -> R.string.nav_status_root
-                    else -> R.string.nav_status_ready
-                }),
+                stringResource(engineStatusLabel(status)),
                 fontSize = 12.5.sp, color = OpalPalette.TextPrimary, fontWeight = FontWeight.Medium,
             )
         }

@@ -49,6 +49,8 @@ data class DaemonStatus(
     val hostBlackoutMode: HostBlackoutMode = HostBlackoutMode.UNKNOWN,
 ) {
     val restartRequired: Boolean get() = connected && versionState == DaemonVersionState.RESTART_REQUIRED
+    /** A connected legacy daemon can report its status, but cannot service workspace commands. */
+    val engineReady: Boolean get() = connected && !restartRequired
     val injectBackendLabel: String
         get() = when {
             !connected -> "未连接"

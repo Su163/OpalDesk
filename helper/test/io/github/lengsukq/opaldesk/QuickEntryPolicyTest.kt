@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.protocol.DaemonVersionState
 import io.github.lengsukq.opaldesk.protocol.HostBlackoutMode
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.WindowRect
@@ -11,10 +12,46 @@ import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.AutoEnterDecision
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.AutoEnterDexInput
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.QuickTileVisualState
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy.WorkspaceEntry
+import io.github.lengsukq.opaldesk.ui.engineStatusLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QuickEntryPolicyTest {
+    @Test
+    fun connectedOldEngineDoesNotPromiseReadyOrSendUsersToCastLock() {
+        val old = DaemonStatus(connected = true, rootEnhanced = true, hostScreenOff = true,
+            versionState = DaemonVersionState.RESTART_REQUIRED)
+        val active = RemoteStreamStatus(connected = true, wifiEnabled = true)
+        assertEquals(false, old.engineReady)
+        assertEquals(R.string.engine_upgrade_title, engineStatusLabel(old))
+        val expected = QuickEntryPolicy.QuickTileSpec(QuickTileVisualState.INACTIVE, "重新激活引擎")
+        assertEquals(expected, QuickEntryPolicy.resolveEnterDexTileState(old, CompositorScene(), active))
+        assertEquals(expected, QuickEntryPolicy.resolveHostScreenTileState(old))
+        assertEquals(expected, QuickEntryPolicy.resolveWifiShareTileState(old, active, isReceivingPeerCast = true))
+    }
+
+    @Test
+    fun activationStateTracksRealReconnectionWithoutChangingUnknownHashPolicy() {
+        val healthy = DaemonStatus(connected = true, versionState = DaemonVersionState.MATCH)
+        assertEquals(true, healthy.engineReady)
+        assertEquals(true, healthy.copy(versionState = DaemonVersionState.UNKNOWN).engineReady)
+        assertEquals(R.string.nav_status_ready, engineStatusLabel(healthy))
+        assertEquals(R.string.nav_status_root, engineStatusLabel(healthy.copy(rootEnhanced = true)))
+        assertEquals(R.string.common_not_activated, engineStatusLabel(healthy.copy(connected = false)))
+        assertEquals(false, healthy.copy(connected = false).engineReady)
+    }
+
+    @Test
+    fun automaticBootstrapYieldsWhenBinderReturnsDuringStagingButExplicitReactivationIsAllowed() {
+        fun skip(connected: Boolean = false, binder: Boolean = false, stop: Boolean = false) =
+            shouldSkipEngineReplacement(true, connected, binder, stop)
+        assertEquals(false, skip()) // No daemon: normal automatic recovery.
+        assertEquals(true, skip(binder = true)) // Binder arrived before its status refresh.
+        assertEquals(true, skip(connected = true, binder = true))
+        assertEquals(true, skip(stop = true))
+        assertEquals(false, shouldSkipEngineReplacement(false, connected = true, binderAlive = true, userStopping = false))
+    }
+
     @Test
     fun hostPowerMessagesDistinguishRequestsOverlaysAndUnconfirmedResults() {
         val legacy = DaemonStatus(connected = true, hostScreenOff = true)

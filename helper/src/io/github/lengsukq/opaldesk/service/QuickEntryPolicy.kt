@@ -57,6 +57,8 @@ object QuickEntryPolicy {
         val subtitle: String,
     )
 
+    internal val reactivateTile = QuickTileSpec(QuickTileVisualState.INACTIVE, "重新激活引擎")
+
     fun evaluateAutoEnterDex(input: AutoEnterDexInput): AutoEnterDecision {
         if (!input.autoEnterEnabled ||
             !input.isColdLaunch ||
@@ -94,6 +96,7 @@ object QuickEntryPolicy {
         remote: RemoteStreamStatus,
         physicalExternalActive: Boolean = false,
     ): QuickTileSpec {
+        if (status.restartRequired) return reactivateTile
         if (!status.connected) {
             return QuickTileSpec(QuickTileVisualState.INACTIVE, "未激活 · 点按激活")
         }
@@ -109,6 +112,7 @@ object QuickEntryPolicy {
     }
 
     fun resolveHostScreenTileState(status: DaemonStatus): QuickTileSpec {
+        if (status.restartRequired) return reactivateTile
         if (!status.connected) {
             return QuickTileSpec(QuickTileVisualState.INACTIVE, "引擎未激活")
         }
@@ -128,6 +132,7 @@ object QuickEntryPolicy {
         remote: RemoteStreamStatus,
         isReceivingPeerCast: Boolean,
     ): QuickTileSpec {
+        if (status.restartRequired) return reactivateTile
         if (!status.connected) {
             return QuickTileSpec(QuickTileVisualState.INACTIVE, "引擎未激活")
         }

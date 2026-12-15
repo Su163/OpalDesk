@@ -133,7 +133,7 @@ fun ConsoleDashboardTab(
     }
 
     fun toggleWifiShare() {
-        if (!status.connected) {
+        if (!status.engineReady) {
             onOpenActivation()
             return
         }
@@ -222,11 +222,12 @@ fun ConsoleDashboardTab(
                 )
             },
             second = { tileModifier ->
-                val sharingOn = status.connected && remote.isLanShareActive && !peerRole.isReceiving
-                val usbOnlyOn = usbTetherEnabled && status.connected && remote.isUsbTetherOnlyMode && !peerRole.isReceiving
+                val sharingOn = status.engineReady && remote.isLanShareActive && !peerRole.isReceiving
+                val usbOnlyOn = usbTetherEnabled && status.engineReady && remote.isUsbTetherOnlyMode && !peerRole.isReceiving
                 DashboardBentoTile(
                     title = stringResource(R.string.dash_tile_wireless_share),
                     subtitle = when {
+                        status.restartRequired -> stringResource(R.string.engine_upgrade_reactivate)
                         peerRole.isReceiving -> stringResource(R.string.dash_tile_receiving_sub)
                         sharingOn -> remote.lanEndpoint.ifEmpty { stringResource(R.string.dash_tile_share_on_sub) }
                         usbOnlyOn -> stringResource(R.string.dash_tile_usb_only_sub)

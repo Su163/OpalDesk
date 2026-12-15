@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 
 internal const val OPALDESK_QQ_CHANNEL_URL = "https://pd.qq.com/s/a1lx3pj7ii?b=9"
 
@@ -104,8 +105,7 @@ private val CONSOLE_NAV_ITEMS = listOf(
 @Composable
 fun OpalConsoleHeader(
     selectedTab: Int,
-    connected: Boolean,
-    rootEnhanced: Boolean,
+    status: DaemonStatus,
     availableReleaseTag: String?,
     readyToInstallUpdate: Boolean,
     onOpenActivation: () -> Unit,
@@ -138,12 +138,8 @@ fun OpalConsoleHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selectedTab != 0) {
-                    val label = stringResource(when {
-                        connected && rootEnhanced -> R.string.nav_status_root
-                        connected -> R.string.nav_status_ready
-                        else -> R.string.common_not_activated
-                    })
-                    val tone = if (connected) OpalPalette.AccentEmerald else OpalPalette.AccentAmber
+                    val label = stringResource(engineStatusLabel(status))
+                    val tone = if (status.engineReady) OpalPalette.AccentEmerald else OpalPalette.AccentAmber
                     HostConsoleStatusPill(label = label, tone = tone, onClick = onOpenActivation)
                 }
                 if (availableReleaseTag != null) {
@@ -154,6 +150,13 @@ fun OpalConsoleHeader(
             }
         }
     }
+}
+
+internal fun engineStatusLabel(status: DaemonStatus): Int = when {
+    status.restartRequired -> R.string.engine_upgrade_title
+    !status.connected -> R.string.common_not_activated
+    status.rootEnhanced -> R.string.nav_status_root
+    else -> R.string.nav_status_ready
 }
 
 @Composable

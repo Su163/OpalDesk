@@ -150,6 +150,12 @@ class DesktopActivity : ComponentActivity() {
     }
 
     private fun initializeDesktop() {
+        // A stale Binder is reachable, but the IPC gate rejects every session claim.
+        if (BridgeClient.statusFlow.value.restartRequired) {
+            startActivity(MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true, openActivation = true))
+            finish()
+            return
+        }
         if (DesktopSessionCoordinator.resumeLocalFallback(this)) {
             finish()
             return

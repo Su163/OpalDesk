@@ -192,8 +192,8 @@ class BridgeService : Service() {
                         return@launch
                     }
                     OpalLogStore.i("Service", "Recovering unexpectedly stopped daemon")
-                    if (shizuku) AdbBootstrap.shizukuBootstrapAsync(svc, markAutoShizuku = false, listener = null)
-                    else AdbBootstrap.rootBootstrapAsync(svc, markAutoRoot = false, listener = null)
+                    if (shizuku) AdbBootstrap.shizukuBootstrapAsync(svc, markAutoShizuku = false, listener = null, automatic = true)
+                    else AdbBootstrap.rootBootstrapAsync(svc, markAutoRoot = false, listener = null, automatic = true)
                 }
             }, 1500L)
         }
