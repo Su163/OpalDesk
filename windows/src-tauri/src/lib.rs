@@ -1,4 +1,15 @@
 pub mod adb;
+
+pub(crate) fn display_build_version() -> &'static str {
+    const VERSION: &str = env!("CARGO_PKG_VERSION");
+    option_env!("OPALDESK_DISPLAY_VERSION")
+        .filter(|label| {
+            let suffix = label.strip_prefix(VERSION).and_then(|value| value.strip_prefix("-r"));
+            suffix.is_some_and(|digits| !digits.is_empty() && digits.len() <= 4
+                && !digits.starts_with('0') && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        })
+        .unwrap_or(VERSION)
+}
 pub mod ble_nearby;
 pub mod call_hud;
 pub mod clipboard;

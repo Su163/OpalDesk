@@ -216,7 +216,7 @@ impl FeedbackBuildConfig {
                 option_env!("OPALDESK_FEEDBACK_STATUS_URL"),
                 &["OPALDESK_FEEDBACK_STATUS_URL", "FEEDBACK_STATUS_URL"],
             ),
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            app_version: crate::display_build_version().to_string(),
         }
     }
 

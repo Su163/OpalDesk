@@ -117,7 +117,7 @@ fn require_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 pub async fn cast_check_update(window: tauri::WebviewWindow) -> Result<CheckResult, String> {
     require_main(&window)?;
     let release = latest(&client()?).await?;
-    Ok(CheckResult { current: env!("CARGO_PKG_VERSION"), release })
+    Ok(CheckResult { current: crate::display_build_version(), release })
 }
 
 struct BusyGuard;

@@ -1,0 +1,111 @@
+name: Package OpalCast Windows beta R7 (build only)
+
+on:
+  push:
+    branches:
+      - beta/v1.0.42-r7
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opalcast-windows-beta-r7
+  cancel-in-progress: true
+
+jobs:
+  package-windows:
+    if: github.repository == 'Su163/OpalDesk' && github.ref == 'refs/heads/beta/v1.0.42-r7'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      OPALDESK_BUILD_BATCH: r7
+      OPALDESK_DISPLAY_VERSION: 1.0.42-r7
+
+    steps:
+      - name: Check out the exact beta snapshot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, test, and package Windows x64
+        shell: bash
+        env:
+          OPALDESK_SENTRY_DSN: ${{ secrets.OPALDESK_SENTRY_DSN }}
+          OPALDESK_SENTRY_TUNNEL_URL: ${{ secrets.OPALDESK_SENTRY_TUNNEL_URL }}
+          OPALDESK_FEEDBACK_STATUS_URL: ${{ secrets.OPALDESK_FEEDBACK_STATUS_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          VERSION="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' helper/build.gradle.kts | head -n 1)"
+          [[ "$VERSION" == "1.0.42" ]]
+          PREFIX="v$VERSION-$OPALDESK_BUILD_BATCH-OpalCast-Windows-x64"
+          OUT="build/out"
+          mkdir -p "$OUT"
+
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+          export RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc CARGO_BUILD_JOBS=4
+          rustc --version
+          cargo --version
+          node --version
+          (
+            cd windows
+            npm install --no-audit --no-fund
+            node ./scripts/prepare-adb.mjs
+            node ./scripts/sync-frontend.mjs
+            npm test
+            cargo test --locked --manifest-path src-tauri/Cargo.toml
+            npm run tauri -- build
+            ./src-tauri/platform-tools/adb.exe version
+          )
+
+          shopt -s nullglob
+          setup=(windows/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          msi=(windows/src-tauri/target/release/bundle/msi/*.msi)
+          [[ "${#setup[@]}" -eq 1 && "${#msi[@]}" -eq 1 ]]
+          cp "${setup[0]}" "$OUT/$PREFIX-setup.exe"
+          cp "${msi[0]}" "$OUT/$PREFIX.msi"
+          node windows/scripts/prepare-adb.mjs --portable "$OUT/$PREFIX-portable.zip"
+
+          python - "$OUT" "$PREFIX" "$VERSION" <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import struct
+          import sys
+          import zipfile
+
+          output, prefix, version = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          setup = output / f"{prefix}-setup.exe"
+          msi = output / f"{prefix}.msi"
+          portable = output / f"{prefix}-portable.zip"
+          assert setup.read_bytes().startswith(b"MZ")
+          assert msi.read_bytes().startswith(bytes.fromhex("d0cf11e0a1b11ae1"))
+          with zipfile.ZipFile(portable) as archive:
+              assert {"OpalCast.exe", "platform-tools/adb.exe"} <= set(archive.namelist())
+              assert archive.testzip() is None
+              executable = archive.read("OpalCast.exe")
+              offset = struct.unpack_from("<I", executable, 0x3C)[0]
+              assert executable[offset:offset + 6] == b"PE\0\0\x64\x86", "Portable executable must be PE x64"
+              assert os.environ["OPALDESK_DISPLAY_VERSION"].encode("ascii") in executable, "Beta build revision not embedded"
+          manifest = {
+              "commit": os.environ["GITHUB_SHA"],
+              "run": os.environ["GITHUB_RUN_ID"],
+              "version": version,
+              "batch": os.environ["OPALDESK_BUILD_BATCH"],
+              "architecture": "x86_64",
+              "assets": {p.name: {"size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                         for p in (setup, msi, portable)},
+          }
+          (output / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Upload verified CI artifacts without making a release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opalcast-windows-x64-beta-r7
+          path: build/out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
