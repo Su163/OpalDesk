@@ -23,8 +23,20 @@
     <string name="multitask_layout_grid6">左侧六块 · 2×3</string>
     <string name="multitask_layout_quota_hint">六个实时预览加主应用最多需要七个活跃窗口，仍遵循当前窗口配额与资源策略。</string>
     <string name="multitask_launch_drop">松手在此启动</string>
-    <string name="multitask_layout_twin">双主区 · 右侧预览栈</string>
-    <string name="multitask_layout_twin_left">双主区 · 左侧预览栈</string>
+    <string name="multitask_layout_twin">左右双主屏 · 右侧预览</string>
+    <string name="multitask_layout_twin_left">左右双主屏 · 左侧预览</string>
+    <string name="multitask_layout_stacked">上下双主屏 · 左侧预览</string>
+    <string name="multitask_layout_stacked_right">上下双主屏 · 右侧预览</string>
+    <string name="multitask_split_hint">上屏常驻。拖中间滑块调高度，双击复位；拖动两侧应用图标到对面即可交换。</string>
+    <string name="multitask_split_add">打开第二个应用</string>
+    <string name="multitask_split_adjust">拖动调整上屏高度，双击复位。点按展开工具后可用上下方向键调整。</string>
+    <string name="multitask_split_reset">恢复默认高度</string>
+    <string name="multitask_split_tools">显示或收起工作区工具</string>
+    <string name="multitask_split_exchange">交换上下屏</string>
+    <string name="multitask_split_upper">上屏：%1$s，向下拖动可交换</string>
+    <string name="multitask_split_lower">下屏：%1$s，向上拖动可交换</string>
+    <string name="multitask_split_ratio">上屏 %1$d%%</string>
+    <string name="multitask_split_not_saved">布局已更改，请重新调整高度。</string>
     <string name="multitask_layout_grid4_right">右侧四块 · 2×2</string>
     <string name="multitask_layout_grid6_right">右侧六块 · 2×3</string>
 </resources>

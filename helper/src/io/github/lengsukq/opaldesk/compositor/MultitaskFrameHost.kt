@@ -100,6 +100,24 @@ internal class MultitaskState {
     var order by mutableStateOf(emptyList<Int>())
     var page by mutableIntStateOf(0)
     var overrideKey by mutableStateOf<String?>(null)
+    var restoredSplitPermille by mutableStateOf<Int?>(null)
+    var splitToolsOpen by mutableStateOf(false)
+    var splitKeyHandler by mutableStateOf<((android.view.KeyEvent) -> Boolean)?>(null)
+    var splitDrag by mutableStateOf<MultitaskSplitDrag?>(null)
+    val interacting get() = drag != null || splitDrag != null
+
+    fun beginSplit(layout: MultitaskLayout): MultitaskSplitDrag? {
+        if (interacting || launchInProgress || layout != currentLayout || layout.split == null) return null
+        splitToolsOpen = false
+        return MultitaskSplitDrag(layout).also { splitDrag = it }
+    }
+
+    fun endSplit(owner: MultitaskSplitDrag?, commit: Boolean): Int? {
+        if (owner == null || owner !== splitDrag) return null
+        splitDrag = null
+        if (!commit || currentLayout != owner.layout || order != owner.layout.order) return null
+        return owner.result()
+    }
     var requestedKey by mutableStateOf(MultitaskPreset.AUTO.name)
     val requestedPreset get() = MultitaskPreset.entries.firstOrNull { it.name == requestedKey } ?: MultitaskPreset.AUTO
     var pickerOpen by mutableStateOf(false)
@@ -108,6 +126,9 @@ internal class MultitaskState {
     fun applyPreset(key: String) {
         overrideKey = key
         requestedKey = key
+        restoredSplitPermille = null
+        splitDrag = null
+        splitToolsOpen = false
         page = 0
         drag = null
         pendingMainTarget = null
@@ -121,6 +142,8 @@ internal class MultitaskState {
         private set
     fun leaveMode() {
         modeGeneration++
+        splitToolsOpen = false
+        splitDrag = null
         launchInProgress = false
         launchHoldPrimary = null
         pendingMainTarget = null
@@ -162,6 +185,7 @@ internal fun rememberMultitaskLayout(
     val book = profile.workingConfig.multitaskLayouts
     val requestedKey = state.overrideKey ?: remember(book, legacy) { book.selectedKey(legacy) }
     val preset = MultitaskPreset.entries.firstOrNull { it.name == requestedKey } ?: MultitaskPreset.AUTO
+    val splitPermille = state.restoredSplitPermille ?: book.splitFor(preset)
     val grid = remember(requestedKey) { MultitaskGrid.fromKey(requestedKey) }
     val grant = LocalDesktopRenderGrant.current
     // During a direct Stage → Multitask switch let Stage finish unparking its own windows first.
@@ -174,11 +198,12 @@ internal fun rememberMultitaskLayout(
     val requested = state.pendingMainTarget
     val held = state.launchHoldPrimary ?: state.restoredMain
     val focus = held ?: scene.focusedWindow?.windowId
-    val order = if (ready) remember(scene.windows, state.order, held, capacity, state.lastMainFocus, requested) {
-        MultitaskLayoutPolicy.reconcilePanes(state.order, scene, capacity, state.lastMainFocus, held, requested)
+    val order = if (ready) remember(scene.windows, state.order, held, capacity, state.lastMainFocus, requested, preset) {
+        MultitaskLayoutPolicy.reconcilePanes(state.order, scene, capacity, state.lastMainFocus, held, requested,
+            pinFirst = preset.isStacked)
     } else emptyList()
-    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid) {
-        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid)
+    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille) {
+        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille)
     } else null
     SideEffect {
         state.requestedKey = requestedKey
@@ -190,6 +215,8 @@ internal fun rememberMultitaskLayout(
         }
         if (capacity <= 1 || requested?.id == scene.focusedWindow?.windowId) state.pendingMainTarget = null
         if (state.drag?.layout != layout) state.drag = null
+        if (state.splitDrag?.layout != layout) state.splitDrag = null
+        if (layout?.split == null) state.splitToolsOpen = false
     }
     LaunchedEffect(requested) {
         if (requested != null) {
@@ -202,9 +229,9 @@ internal fun rememberMultitaskLayout(
 }
 
 /**
- * Every prepared app keeps the SAME native working area whether primary or preview.
- * Focus/page swaps are GPU-only; only entering the mode, adding a live app, or changing
- * the actual workspace dimensions can require a VirtualDisplay.resize().
+ * Equal-sized panes share a native working area, so focus/page swaps are GPU-only.
+ * Stacked mode has two intentionally different aspect ratios: fit only its two mains
+ * after a committed change; never resize the entire preview rail on divider release.
  * Prepare visible live windows serially, never wake a hibernated window to prewarm it.
  */
 internal fun multitaskFitTargets(
@@ -214,7 +241,7 @@ internal fun multitaskFitTargets(
     // Layout capacity is independent of native display quota. Never wake a suspended task or
     // prewarm past the current count; protect the focused pane when the budget is reduced.
     val quota = minOf(scene.maxVdCount, scene.softVdBudget).coerceAtLeast(1)
-    val allowPrewarm = !scene.resourceProtected && scene.memoryPressure < 2 &&
+    val allowPrewarm = layout.split == null && !scene.resourceProtected && scene.memoryPressure < 2 &&
         layout.main.width.toLong() * layout.main.height * minOf(layout.slots.size, quota) <= 14_000_000L
     val live = scene.visibleWindows.asSequence()
         .filter { it.windowId in layout.slots && it.multitaskFrame != null && !it.stageFrame && it.isLive &&
@@ -255,7 +282,7 @@ private fun MultitaskFrameEffect(
         if (liveOriginals[fit.id]?.fit?.sameBufferAs(fit) == true && fit.confirmedBy(w)) null
         else MultitaskFitAttempt(fit, w)
     }
-    val dragging = state.drag != null || state.launchInProgress
+    val dragging = state.interacting || state.launchInProgress
     val held = ui.memory.holdFrames(ui, scene, WorkspaceMode.MULTITASK)
     LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, attempts, dragging, held) {
         if (state.busy || held) return@LaunchedEffect
@@ -283,7 +310,7 @@ private fun MultitaskFrameEffect(
             } ?: return@LaunchedEffect
         } else null
         val target = request?.fit
-        if (target != null && (!latestActive || state.drag != null || state.launchInProgress)) return@LaunchedEffect
+        if (target != null && (!latestActive || state.interacting || state.launchInProgress)) return@LaunchedEffect
         val window = if (release != null) current.windows.firstOrNull {
             it.windowId == release.windowId && it.appKey == release.appKey && it.multitaskFrame == true
         } else current.windows.firstOrNull { target?.matches(it) == true }
@@ -295,7 +322,7 @@ private fun MultitaskFrameEffect(
             try {
                 // Prepare a bounded visual bridge before an actual resize. No captures on focus-only swaps.
                 val frozen = LiveWindowPreviewRegistry.armMultitaskResizeBridge(window.windowId)
-                if (target != null && (!latestActive || state.launchInProgress || !DesktopSessionCoordinator.isCurrent(grant) ||
+                if (target != null && (!latestActive || state.interacting || state.launchInProgress || !DesktopSessionCoordinator.isCurrent(grant) ||
                     target !in multitaskFitTargets(BridgeClient.sceneFlow.value, latestLayout, grant.generation))) {
                     if (frozen) LiveWindowPreviewRegistry.clearUnusedMultitaskResizeBridge(window.windowId)
                     return@launch

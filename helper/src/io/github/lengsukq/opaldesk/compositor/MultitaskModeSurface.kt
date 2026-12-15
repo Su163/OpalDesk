@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.compositor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.focus.onFocusChanged
@@ -13,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.geometry.Rect
@@ -61,7 +64,7 @@ internal data class MultitaskToolbar(
 }
 
 @Composable
-private fun Modifier.multitaskSlot(r: WindowRect) = with(LocalDensity.current) {
+internal fun Modifier.multitaskSlot(r: WindowRect) = with(LocalDensity.current) {
     offset { IntOffset(r.left, r.top) }.size(r.width.toDp(), r.height.toDp())
 }
 
@@ -89,10 +92,14 @@ internal fun MultitaskModeSurface(
     pinned: List<String>, appLabels: Map<String, String>, modifier: Modifier,
 ) {
     val launcher = rememberMultitaskLauncher(ui)
-    val width = with(LocalDensity.current) { layout.toolbar.width.toDp() }
-    val height = with(LocalDensity.current) { layout.toolbar.height.toDp() }
-    val bodyHeight = with(LocalDensity.current) { (layout.canvasBottom - layout.toolbar.bottom).toDp() }
-    val availablePresets = MultitaskLayoutPolicy.availablePresets(width.value, bodyHeight.value)
+    val density = LocalDensity.current
+    val width = with(density) { layout.toolbar.width.toDp() }
+    val stacked = layout.split != null
+    val height = with(density) { if (stacked) 88.dp else layout.toolbar.height.toDp() }
+    val room = layout.canvasBottom - layout.workspaceTop
+    val canStack = MultitaskSplit.resolve(layout.toolbar.width, room, density.density) != null
+    val bodyHeight = with(density) { room.toDp() - height }
+    val availablePresets = MultitaskLayoutPolicy.availablePresets(width.value, bodyHeight.value, canStack)
     val toolbar = MultitaskToolbar.resolve(width.value, height.value, layout.primary != null, layout.pages > 1)
     val twoRows = toolbar.twoRows
     fun togglePicker() {
@@ -102,6 +109,8 @@ internal fun MultitaskModeSurface(
     }
     val presetLabels = mapOf(
         MultitaskPreset.AUTO to R.string.multitask_layout_auto,
+        MultitaskPreset.STACKED to R.string.multitask_layout_stacked,
+        MultitaskPreset.STACKED_RIGHT to R.string.multitask_layout_stacked_right,
         MultitaskPreset.LEFT to R.string.multitask_layout_left,
         MultitaskPreset.RIGHT to R.string.multitask_layout_right,
         MultitaskPreset.TOP to R.string.multitask_layout_top,
@@ -115,7 +124,8 @@ internal fun MultitaskModeSurface(
     )
     fun command(action: Int) {
         val target = BridgeClient.sceneFlow.value.focusedWindow ?: return
-        if (!ui.multitaskRequested || ui.multitask.drag != null || ui.multitask.launchInProgress) return
+        if (!ui.multitaskRequested || ui.multitask.interacting || ui.multitask.launchInProgress) return
+        ui.multitask.splitToolsOpen = false
         BridgeClient.sendWindowActionAsync(target.windowId, action)
     }
     val byId = remember(scene.windows) { scene.windows.associateBy { it.windowId } }
@@ -125,8 +135,32 @@ internal fun MultitaskModeSurface(
         pinned.filterNot { it in running }.mapNotNull { apps[it] }
     }
     Box(modifier) {
-        Column(Modifier.multitaskSlot(layout.toolbar)
-            .background(OpalPalette.WindowCanvasBg)) {
+        layout.emptyLower?.let { area ->
+            Box(Modifier.multitaskSlot(area).pointerInput(Unit) { detectTapGestures {} },
+                contentAlignment = Alignment.Center) {
+                Row(Modifier.clip(OpalShapes.capsule).background(OpalPalette.ChipActiveFill)
+                    .desktopMotionClick { ui.toggleAppPicker() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OpalGlyphIcon(ChromeGlyph.APPS_GRID, OpalPalette.AccentBlue, 20.dp)
+                    OpalText(stringResource(R.string.multitask_split_add), color = OpalPalette.AccentBlue,
+                        fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                }
+            }
+        }
+        if (stacked) MultitaskSplitBar(ui, layout, byId, ::togglePicker)
+        // Overlay, never reserve another row or cover the video. Retain the original app
+        // strip and gesture owner while its active shortcut is being dragged out.
+        if (stacked && ui.multitask.splitToolsOpen) {
+            Box(Modifier.multitaskSlot(WindowRect(0, layout.toolbar.bottom, layout.toolbar.width, layout.canvasBottom))
+                .pointerInput(Unit) { detectTapGestures { ui.multitask.splitToolsOpen = false } })
+        }
+        val tools = if (stacked && ui.multitask.splitToolsOpen) Modifier.offset { IntOffset(0, layout.toolbar.bottom) }
+            .fillMaxWidth().height(height).desktopPanelEntrance()
+            .graphicsLayer { alpha = if (ui.multitask.drag != null) 0f else 1f }
+            .pointerInput(Unit) { detectTapGestures {} }
+            .desktopMenuGlass(OpalShapes.panel, elevation = 12.dp, overWindow = true)
+        else Modifier.multitaskSlot(layout.toolbar).background(OpalPalette.WindowCanvasBg)
+        if (!stacked || ui.multitask.splitToolsOpen) Column(tools) {
             if (twoRows) {
                 Row(Modifier.fillMaxWidth().height(MultitaskToolbar.CONTROL_DP.dp)
                     .then(if (toolbar.scrollControls) Modifier.desktopHorizontalScroll(rememberScrollState(), mapWheelToRow = true) else Modifier)
@@ -238,7 +272,8 @@ internal fun MultitaskModeSurface(
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OpalGlyphIcon(ChromeGlyph.APPS_GRID, OpalPalette.AccentBlue, 28.dp)
                     OpalText(stringResource(R.string.multitask_open), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    OpalText(stringResource(R.string.multitask_hint), fontSize = 12.sp, color = OpalPalette.TextSecondary,
+                    OpalText(stringResource(if (layout.preset.isStacked) R.string.multitask_split_hint else R.string.multitask_hint),
+                        fontSize = 12.sp, color = OpalPalette.TextSecondary,
                         textAlign = TextAlign.Center)
                 }
             }
@@ -273,11 +308,11 @@ internal fun MultitaskPresetDiagram(preset: MultitaskPreset, selected: Boolean) 
             else -> 4
         }
         val sample = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, (1..count).toList(), 0, preset)!!
-        val top = sample.toolbar.bottom
+        val top = if (sample.split == null) sample.toolbar.bottom else sample.workspaceTop
         val height = (800 - top).toFloat()
         sample.slots.values.map { r ->
             Rect(r.left / 1000f, (r.top - top) / height, r.right / 1000f, (r.bottom - top) / height)
         }
     }
-    TilingLayoutPreviewIcon(panes, primary = 0, secondaryPrimary = if (preset.isTwin) 1 else null, tint = if (selected) OpalPalette.AccentBlue else OpalPalette.TextSecondary, size = 28.dp)
+    TilingLayoutPreviewIcon(panes, primary = 0, secondaryPrimary = if (preset.isTwin || preset.isStacked) 1 else null, tint = if (selected) OpalPalette.AccentBlue else OpalPalette.TextSecondary, size = 28.dp)
 }

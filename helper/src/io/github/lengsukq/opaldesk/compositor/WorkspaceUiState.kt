@@ -237,7 +237,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     }
 
     fun localOverlayNeedsFocus(hasPendingPairing: Boolean): Boolean =
-        multitask.pickerOpen || multitask.drag != null || stage.menuGroupId != null || stage.splitAssist != null || showSpotlight ||
+        multitask.pickerOpen || multitask.interacting || multitask.splitToolsOpen || stage.menuGroupId != null || stage.splitAssist != null || showSpotlight ||
             showAppDrawer ||
             showExposeOverview ||
             showWorkstationMenu ||
@@ -262,7 +262,8 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
             hasPendingPairing
 
     fun hasAnyOpenOverlay(ignoreAppDrawer: Boolean = false, ignoreStageEditor: Boolean = false): Boolean =
-        (!ignoreStageEditor && stage.menuGroupId != null) || multitask.pickerOpen || showSpotlight ||
+        (!ignoreStageEditor && stage.menuGroupId != null) || multitask.pickerOpen || multitask.splitToolsOpen ||
+            multitask.interacting || showSpotlight ||
             (showAppDrawer && !ignoreAppDrawer) ||
             showExposeOverview ||
             showWorkstationMenu ||
@@ -289,7 +290,9 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     fun dismissAnyOpenOverlay(): Boolean {
         // Esc dismisses one layer. An independent settings window stays open behind popovers.
         when {
+            multitask.splitDrag != null -> multitask.splitDrag = null
             multitask.drag != null -> multitask.drag = null
+            multitask.splitToolsOpen -> multitask.splitToolsOpen = false
             multitask.pickerOpen -> multitask.pickerBack?.invoke() ?: run { multitask.pickerOpen = false }
             savingOnExit && showExitSlotModal -> return true
             stage.menuGroupId != null -> stage.menuGroupId = null
@@ -327,6 +330,8 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
 
     fun dismissAllPopovers() {
         multitask.pickerOpen = false
+        multitask.splitToolsOpen = false
+        multitask.splitDrag = null
         multitask.drag = null
         stage.menuGroupId = null
         showSpotlight = false

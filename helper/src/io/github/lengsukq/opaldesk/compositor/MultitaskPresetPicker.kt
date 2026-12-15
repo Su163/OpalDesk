@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.*
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -137,6 +138,9 @@ internal fun MultitaskPresetPicker(
                             }
                         }
                         OpalText(label("内置布局", "Built-in layouts"), fontSize = 12.sp, color = OpalPalette.TextSecondary)
+                        if (MultitaskPreset.STACKED in availablePresets)
+                            OpalText(stringResource(R.string.multitask_split_hint), fontSize = 12.sp,
+                                color = OpalPalette.TextSecondary)
                         for ((preset, resource) in presetLabels) {
                             if (preset !in availablePresets) continue
                             val selected = ui.multitask.requestedKey == preset.name
@@ -171,9 +175,9 @@ private fun LayoutGridEditor(
     val grid = draft.grid
     fun change(next: MultitaskGrid) = onChange(draft.copy(grid = next))
     val density = LocalDensity.current.density
-    val planned = remember(layout.toolbar, layout.canvasBottom, density, grid) {
+    val planned = remember(layout.toolbar.width, layout.workspaceTop, layout.canvasBottom, density, grid) {
         val count = grid.mainRows * grid.mainColumns + grid.railRows * grid.railColumns
-        MultitaskLayoutPolicy.plan(layout.toolbar.width, layout.canvasBottom, density, layout.toolbar.top / density,
+        MultitaskLayoutPolicy.plan(layout.toolbar.width, layout.canvasBottom, density, layout.workspaceTop / density,
             (1..count).toList(), 0, MultitaskPreset.AUTO, custom = grid)
     }
     OpalText(label("预设名称", "Preset name"), fontSize = 12.sp, color = OpalPalette.TextSecondary)

@@ -11,8 +11,9 @@ import kotlin.math.roundToInt
  */
 internal object MultitaskGridPlanner {
     private const val PREVIEW_MIN_DP = 64f
-    private const val MAIN_MIN_PX = 260 // daemon's minimum independently resizable presentation
+    const val MAIN_MIN_PX = 260 // daemon's minimum independently resizable presentation
     private const val MAX_RAIL_SHARE = .42f
+    private const val STACKED_PHONE_RAIL_SHARE = .28f
 
     private data class Shape(val rows: Int, val columns: Int) {
         val size get() = rows * columns
@@ -43,7 +44,9 @@ internal object MultitaskGridPlanner {
         )
         val extent = if (sideRail) body.width else body.height
         val minMain = if (sideRail) main.columns * minW else main.rows * minH
-        val limit = minOf((extent * MAX_RAIL_SHARE).roundToInt(), extent - minMain).coerceAtLeast(0)
+        val share = if (preset.isStacked && sideRail && body.width / density < 600f)
+            STACKED_PHONE_RAIL_SHARE else MAX_RAIL_SHARE
+        val limit = minOf((extent * share).roundToInt(), extent - minMain).coerceAtLeast(0)
         val rail = Shape(
             minOf(spec.railRows, (if (sideRail) body.height else limit) / previewMin),
             minOf(spec.railColumns, (if (sideRail) limit else body.width) / previewMin),

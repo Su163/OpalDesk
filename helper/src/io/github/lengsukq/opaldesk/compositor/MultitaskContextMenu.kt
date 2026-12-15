@@ -88,12 +88,17 @@ internal fun MultitaskContextMenu(
                     ids.forEachIndexed { col, pane ->
                         val number = row * columns + col + 1
                         val active = pane == id
+                        val position = when {
+                            layout.split == null -> null
+                            number == 1 -> text("上屏", "Upper")
+                            else -> text("下屏", "Lower")
+                        }
                         Box(Modifier.weight(1f).height(44.dp).padding(vertical = 2.dp).clip(OpalShapes.compact)
                             .background(if (active) OpalPalette.ChipActiveFill else OpalPalette.ChipFill)
-                            .semantics { contentDescription = text("主区 $number", "Pane $number"); selected = active }
+                            .semantics { contentDescription = position ?: text("主区 $number", "Pane $number"); selected = active }
                             .desktopMotionClick { launcher.place(app, window, pane) },
                             contentAlignment = Alignment.Center) {
-                            OpalText(number.toString(), color = if (active) OpalPalette.AccentBlue else OpalPalette.TextPrimary,
+                            OpalText(position ?: number.toString(), color = if (active) OpalPalette.AccentBlue else OpalPalette.TextPrimary,
                                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }

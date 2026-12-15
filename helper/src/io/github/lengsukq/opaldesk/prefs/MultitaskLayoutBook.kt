@@ -42,7 +42,21 @@ data class MultitaskNamedLayout(val id: String, val name: String, val grid: Mult
 data class MultitaskLayoutBook(
     val selected: String? = null,
     val layouts: List<MultitaskNamedLayout> = emptyList(),
+    val stackedPermille: Int = 0,
+    val stackedRightPermille: Int = 0,
 ) {
+    internal fun splitFor(preset: MultitaskPreset): Int = when (preset) {
+        MultitaskPreset.STACKED -> stackedPermille
+        MultitaskPreset.STACKED_RIGHT -> stackedRightPermille
+        else -> 0
+    }
+
+    internal fun withSplit(preset: MultitaskPreset, permille: Int): MultitaskLayoutBook = when (preset) {
+        MultitaskPreset.STACKED -> copy(stackedPermille = splitOrAuto(permille))
+        MultitaskPreset.STACKED_RIGHT -> copy(stackedRightPermille = splitOrAuto(permille))
+        else -> this
+    }
+
     fun selectedKey(legacy: String?): String {
         val grid = layouts.firstOrNull { it.id == selected }?.grid
         return grid?.takeIf { it.isValid() }?.key()
@@ -77,6 +91,9 @@ data class MultitaskLayoutBook(
         const val MAX_NAME_LENGTH = 20
         private const val AUTO = "AUTO"
         private val idPattern = Regex("[A-Za-z0-9_-]{1,64}")
+
+        /** 0 means the adaptive video-friendly ratio, not a collapsed pane. */
+        internal fun splitOrAuto(value: Int) = if (value in 200..800) value else 0
 
         internal fun isBuiltin(key: String) = MultitaskPreset.entries.any { it.name == key }
 

@@ -263,7 +263,10 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     suppressWindowMotion = pagedOut || stagePreviewOnly || ui.stage.busy || ui.stage.ghosts.isNotEmpty() || ui.exposeMotion.isReturning(win.windowId) ||
                         (fullscreenWin != null && win.windowId != fullscreenWin.windowId),
                     onSnapPreviewChanged = { ui.snapPreviewRect = it },
-                    onWindowInteraction = { ui.dexSettingsFocused = false },
+                    onWindowInteraction = {
+                        ui.dexSettingsFocused = false
+                        if (multitask?.split != null) ui.multitask.splitToolsOpen = false
+                    },
                     onOpenAppDpi = {
                         ui.dismissAllPopovers()
                         ui.editingAppDpiTarget = win.pkg to displayTitle

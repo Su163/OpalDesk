@@ -39,7 +39,7 @@ internal class MultitaskLauncher(
 
     fun place(app: InstalledAppEntry?, window: CompositorWindow?, target: Int? = null) {
         val layout = state.currentLayout ?: return
-        if (!ui.multitaskRequested || state.launchInProgress || ui.memory.busy || grant == null ||
+        if (!ui.multitaskRequested || state.interacting || state.launchInProgress || ui.memory.busy || grant == null ||
             !DesktopSessionCoordinator.isCurrent(grant)) return
         val before = BridgeClient.sceneFlow.value
         if (before.visibleWindows.any { it.isFullscreen } || state.order != layout.order ||
@@ -160,7 +160,7 @@ internal fun rememberMultitaskDragController(
     SideEffect {
         controller.onStart = start@{ item ->
             val layout = state.currentLayout ?: return@start
-            if (state.drag != null || state.launchInProgress || !ui.multitaskRequested) return@start
+            if (state.interacting || state.launchInProgress || !ui.multitaskRequested) return@start
             val win = fixed ?: BridgeClient.sceneFlow.value.windows.lastOrNull { it.appKey == item.appKey }
             val entry = ui.allApps.firstOrNull { it.appKey == item.appKey }
                 ?: win?.let { InstalledAppEntry(it.pkg, "", item.title, it.userId, it.profileType) } ?: return@start
@@ -191,7 +191,7 @@ internal fun Modifier.multitaskAppActions(
     val geometry = LocalWindowVisualGeometry.current
     val controller = rememberMultitaskDragController(ui, launcher, window) { geometry?.canvasOrigin ?: Offset.Zero }
     return spotlightDragGesture(key, title, null, controller, onSecondaryTap = { point ->
-        if (ui.multitaskRequested && !ui.multitask.launchInProgress) {
+        if (ui.multitaskRequested && !ui.multitask.interacting && !ui.multitask.launchInProgress) {
             ui.dismissAllPopovers()
             ui.contextMenuTarget = Triple(key, window, point)
         }

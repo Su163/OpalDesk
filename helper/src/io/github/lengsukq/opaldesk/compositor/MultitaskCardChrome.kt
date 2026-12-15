@@ -46,7 +46,7 @@ internal fun MultitaskCardChrome(
         val target = BridgeClient.sceneFlow.value.windows.firstOrNull {
             it.windowId == id && it.appKey == window.appKey && !it.isMinimized
         } ?: return
-        if (!ui.multitaskRequested || state.drag != null || state.launchInProgress) return
+        if (!ui.multitaskRequested || state.interacting || state.launchInProgress) return
         ui.dexSettingsFocused = false
         if (action == BridgeProtocol.WinAction.FOCUS) WorkspaceWindowActions.focus(ui, target)
         else BridgeClient.sendWindowActionAsync(id, action)
@@ -61,10 +61,10 @@ internal fun MultitaskCardChrome(
         return true
     }
     val source = rememberMultitaskSource(ui, layout, id)
-    // The live primary app owns every pixel. Its drag handle is the selected app icon in
-    // the toolbar; the side tiles are whole-surface touch targets, never miniature DeX windows.
+    // Both primary apps own every content pixel. Their icons, including the two
+    // divider grips, are separate drag targets. Previews own the whole surface.
     if (!secondary) {
-        if (layout.hasMultipleMains) Box(Modifier.fillMaxSize()) {
+        if (layout.hasMultipleMains && layout.split == null) Box(Modifier.fillMaxSize()) {
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (window.focused) 1.dp else .5.dp)
                 .background(if (window.focused) OpalPalette.AccentBlue.copy(alpha = .65f) else OpalPalette.DividerColor))
         }
@@ -133,7 +133,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             }
         }
         fun start(point: Offset) {
-            if (layout.slots.size > 1 && state.drag == null && !state.launchInProgress) canvas(point)?.let {
+            if (layout.slots.size > 1 && !state.interacting && !state.launchInProgress) canvas(point)?.let {
                 ui.dexSettingsFocused = false
                 state.drag = MultitaskDrag(layout, source, it)
             }
