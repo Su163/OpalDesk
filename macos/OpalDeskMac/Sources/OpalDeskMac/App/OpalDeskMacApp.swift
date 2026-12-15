@@ -208,7 +208,8 @@ private struct MainWindowRootView: View {
                     .modifier(OpalTitleFreeToolbar())
             }
         }
-        .frame(minWidth: 820, minHeight: 540)
+        .frame(minWidth: model.mainCastEdgeDock.isPreview ? 0 : 820,
+               minHeight: model.mainCastEdgeDock.isPreview ? 0 : 540)
         .onAppear {
             wireSharedAppIntegration(model: model, appDelegate: appDelegate, openWindow: openWindow)
         }

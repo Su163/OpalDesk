@@ -1,0 +1,6 @@
+"cast.edge.toolbar_show" = "显示或拖动投屏工具栏";
+"cast.edge.toolbar_collapse" = "收起投屏工具栏";
+"cast.edge.preview_enter" = "贴边缩成预览";
+"cast.edge.preview_drag" = "拖动窗口到屏幕边缘，缩成实时预览";
+"cast.edge.preview_restore" = "点击恢复窗口，也可以向屏幕内拖动";
+"cast.edge.preview_recording" = "录制仍在进行";

@@ -198,6 +198,7 @@ public final class AppModel {
     @ObservationIgnored var lastCanvasSize: CGSize = Tuning.defaultCanvasSize
     @ObservationIgnored var lastBackingScale: CGFloat = 2.0
     @ObservationIgnored weak var mainDisplayWindow: NSWindow?
+    @ObservationIgnored let mainCastEdgeDock = CastEdgeWindowController()
     @ObservationIgnored private var hasCleanedUpOnTerminate: Bool = false
 
     public init() {

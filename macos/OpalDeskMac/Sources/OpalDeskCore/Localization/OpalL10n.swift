@@ -126,7 +126,13 @@ public enum OpalL10n {
     public static func text(_ key: String, language: AppLanguage? = nil) -> String {
         let resolved = resolveLanguage(preference: language ?? currentPreference)
         let bundle = localizationBundle(for: resolved)
-        let table = key.hasPrefix("files.") || key.hasPrefix("app.") ? "Session" : nil
+        let table: String? = if key.hasPrefix("cast.edge.") {
+            "EdgeDock"
+        } else if key.hasPrefix("files.") || key.hasPrefix("app.") {
+            "Session"
+        } else {
+            nil
+        }
         let missingSentinel = "__OPAL_L10N_MISSING__"
         let value = bundle.localizedString(forKey: key, value: missingSentinel, table: table)
         if value != missingSentinel {

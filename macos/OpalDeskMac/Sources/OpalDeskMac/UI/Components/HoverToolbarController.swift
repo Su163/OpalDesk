@@ -11,6 +11,14 @@ public final class HoverToolbarController {
     public var isHovering: Bool = false
     public var isLockedOpen: Bool = false
     public private(set) var isMenuTracking: Bool = false
+    private(set) var position: CastToolbarPosition
+    private var isExplicitlyCollapsed = false
+    private var isToolbarDragging = false
+    @ObservationIgnored private let positionKey: String?
+    @ObservationIgnored private let defaults: UserDefaults
+
+    static let displayPositionKey = "cast.display.toolbarPlacement"
+    static let appPositionKey = "cast.popout.toolbarPlacement"
 
     private let initialRevealSeconds: Double
     private let topHoverRevealSeconds: Double
@@ -26,12 +34,17 @@ public final class HoverToolbarController {
         initialRevealSeconds: Double = 2.0,
         topHoverRevealSeconds: Double = 1.8,
         leaveHideDelaySeconds: Double = 0.4,
-        clearZoneHideDelaySeconds: Double = 0.28
+        clearZoneHideDelaySeconds: Double = 0.28,
+        positionKey: String? = nil,
+        defaults: UserDefaults = .standard
     ) {
         self.initialRevealSeconds = initialRevealSeconds
         self.topHoverRevealSeconds = topHoverRevealSeconds
         self.leaveHideDelaySeconds = leaveHideDelaySeconds
         self.clearZoneHideDelaySeconds = clearZoneHideDelaySeconds
+        self.positionKey = positionKey
+        self.defaults = defaults
+        self.position = Self.storedPosition(key: positionKey, defaults: defaults)
     }
 
     deinit {
@@ -40,7 +53,44 @@ public final class HoverToolbarController {
         }
     }
 
-    private var isKeptOpen: Bool { isPinned || isLockedOpen || isMenuTracking }
+    private var isKeptOpen: Bool { isPinned || isLockedOpen || isMenuTracking || isToolbarDragging }
+    private var followsTopHover: Bool { position == .initial && !isExplicitlyCollapsed }
+
+    func place(at newPosition: CastToolbarPosition) {
+        guard newPosition.isValid, newPosition != position else { return }
+        position = newPosition
+        guard let positionKey else { return }
+        var stored: [String: Any] = ["x": Double(newPosition.x), "y": Double(newPosition.y)]
+        stored["edge"] = newPosition.edge?.rawValue
+        defaults.set(stored, forKey: positionKey)
+    }
+
+    private static func storedPosition(key: String?, defaults: UserDefaults) -> CastToolbarPosition {
+        guard let key, let stored = defaults.dictionary(forKey: key),
+              let x = stored["x"] as? Double, let y = stored["y"] as? Double
+        else { return .initial }
+        let position = CastToolbarPosition(x: x, y: y, edge: (stored["edge"] as? String).flatMap(CastDockEdge.init))
+        return position.isValid ? position : .initial
+    }
+
+    func collapse() {
+        autoHideTask?.cancel()
+        isExplicitlyCollapsed = true
+        isPinned = false
+        isHovering = false
+        isRevealed = false
+    }
+
+    func revealFromHandle() {
+        isExplicitlyCollapsed = false
+        revealTemporarily()
+    }
+
+    func setToolbarDragging(_ active: Bool) {
+        guard active != isToolbarDragging else { return }
+        isToolbarDragging = active
+        syncRetentionState()
+    }
 
     public func isVisible(forceVisible: Bool) -> Bool {
         isKeptOpen || isRevealed || isHovering || forceVisible
@@ -56,6 +106,8 @@ public final class HoverToolbarController {
         autoHideTask?.cancel()
         autoHideTask = nil
         isMenuTracking = false
+        isToolbarDragging = false
+        isHovering = false
     }
 
     public func togglePinned() {
@@ -90,6 +142,7 @@ public final class HoverToolbarController {
     }
 
     public func handleTopEdgeHover(_ nearTop: Bool) {
+        guard followsTopHover else { return }
         if nearTop {
             revealTemporarily(hideAfter: topHoverRevealSeconds)
         } else if !isHovering && !isKeptOpen {
@@ -107,7 +160,7 @@ public final class HoverToolbarController {
     }
 
     public func handleCursorClearedTopZone() {
-        guard !isKeptOpen && !isHovering && isRevealed else { return }
+        guard followsTopHover && !isKeptOpen && !isHovering && isRevealed else { return }
         scheduleHide(after: clearZoneHideDelaySeconds)
     }
 

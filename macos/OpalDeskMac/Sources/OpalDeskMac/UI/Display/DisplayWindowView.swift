@@ -11,9 +11,6 @@ public struct DisplayWindowView: View {
         static let topHoverRevealSeconds: Double = 2.2
         static let leaveHideDelaySeconds: Double = 0.45
         static let clearZoneHideDelaySeconds: Double = 0.30
-        static let collapsedGrabberWidth: CGFloat = 44
-        static let collapsedGrabberHeight: CGFloat = 4
-        static let collapsedGrabberTopPadding: CGFloat = 6
         static let windowedTopPadding: CGFloat = 8
         static let fullscreenTopPadding: CGFloat = 40
     }
@@ -28,32 +25,43 @@ public struct DisplayWindowView: View {
         initialRevealSeconds: ToolbarLayout.initialRevealSeconds,
         topHoverRevealSeconds: ToolbarLayout.topHoverRevealSeconds,
         leaveHideDelaySeconds: ToolbarLayout.leaveHideDelaySeconds,
-        clearZoneHideDelaySeconds: ToolbarLayout.clearZoneHideDelaySeconds
+        clearZoneHideDelaySeconds: ToolbarLayout.clearZoneHideDelaySeconds,
+        positionKey: HoverToolbarController.displayPositionKey
     )
     @State private var canvasFocusGeneration: Int = 0
-    @State private var toolbarFraction = CGPoint(x: 0.5, y: 0)
-    @State private var toolbarSize: CGSize = .zero
-    @State private var toolbarDragOrigin: CGPoint?
 
     public init(model: AppModel) {
         self.model = model
     }
 
     private var shouldShowToolbar: Bool {
-        toolbar.isVisible(forceVisible: !model.isAuthenticated) && !isModalOverlayPresented
+        toolbar.isVisible(forceVisible: !model.isAuthenticated || windowDock.isDraggingWindow)
+            && !isModalOverlayPresented && !windowDock.isPreview
+    }
+
+    private var windowDock: CastEdgeWindowController { model.mainCastEdgeDock }
+
+    private var canDockWindow: Bool {
+        model.displayMode == .mirror && model.isAuthenticated && model.videoMetrics.totalFramesDecoded > 0
+            && !model.isWindowFullscreen && !isModalOverlayPresented
+    }
+
+    private var videoAspect: CGFloat {
+        CGFloat(max(model.currentVideoWidth, 1)) / CGFloat(max(model.currentVideoHeight, 1))
     }
 
     public var body: some View {
         let _ = model.preferences.appLanguage
         canvasStage
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .background(CanvasTheme.canvasBackground)
+            .ignoresSafeArea(.container, edges: windowDock.isPreview ? .all : [])
+            .clipShape(RoundedRectangle(cornerRadius: windowDock.isPreview ? OpalRadius.card : 0))
             .preferredColorScheme(.dark)
             .background(WindowChromeConfigurator(
                 isImmersiveCanvas: true,
                 onWindowChanged: { window in
                     model.mainDisplayWindow = window
+                    windowDock.attach(to: window)
                 },
                 onFullscreenChanged: { isFs in
                     model.handleMainWindowFullscreenChange(isFs)
@@ -67,7 +75,17 @@ public struct DisplayWindowView: View {
             .animation(OpalMotion.animation(OpalMotion.quick, reduceMotion: reduceMotion), value: shouldShowToolbar)
             .animation(OpalMotion.animation(OpalMotion.quick, reduceMotion: reduceMotion), value: model.isWindowFullscreen)
             .onAppear { toolbar.onAppear() }
-            .onDisappear { toolbar.onDisappear() }
+            .onDisappear {
+                toolbar.onDisappear()
+                windowDock.restore(reduceMotion: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+                windowDock.screenParametersChanged()
+            }
+            .onChange(of: videoAspect) { _, aspect in windowDock.updatePreviewAspect(aspect) }
+            .onChange(of: model.displayMode) { _, mode in
+                if mode != .mirror { windowDock.restore(reduceMotion: true) }
+            }
             .onChange(of: model.isAuthenticated) { wasAuthenticated, isAuthenticated in
                 if !wasAuthenticated && isAuthenticated {
                     toolbar.revealTemporarily(hideAfter: ToolbarLayout.initialRevealSeconds)
@@ -125,7 +143,7 @@ public struct DisplayWindowView: View {
                     mapCommandToCtrl: model.preferences.mapCommandToCtrl,
                     isCanvasInteractive: model.isAuthenticated
                         && model.videoMetrics.totalFramesDecoded > 0
-                        && !isModalOverlayPresented,
+                        && !isModalOverlayPresented && !windowDock.isPreview,
                     focusGeneration: canvasFocusGeneration,
                     hideLocalCursor: model.preferences.hideLocalCursor,
                     enableEdgeNavigationGestures: model.preferences.enableEdgeNavigationGestures
@@ -133,169 +151,168 @@ public struct DisplayWindowView: View {
                 callbacks: model.streamBridge.makeCanvasCallbacks(
                     isAuthenticated: { model.isAuthenticated },
                     toolbar: toolbar,
-                    onFilesDropped: { model.handleDroppedFiles($0) },
+                    onFilesDropped: { urls in
+                        if !windowDock.isPreview { model.handleDroppedFiles(urls) }
+                    },
                     onDragHoverChange: { hovering in
                         withAnimation(OpalMotion.animation(OpalMotion.hover, reduceMotion: reduceMotion)) {
                             isDragOverCanvas = hovering
                         }
                     },
-                    onResize: { size, scale in model.handleCanvasResize(viewSize: size, backingScale: scale) }
+                    onResize: { size, scale in
+                        guard !windowDock.suppressesCanvasResize else { return }
+                        model.handleCanvasResize(viewSize: size, backingScale: scale)
+                    }
                 )
             )
             .onChange(of: model.injectStatus) { _, newStatus in
                 if newStatus != .denied { isInjectWarningDismissed = false }
             }
             .onChange(of: shouldShowToolbar) { wasShowing, isShowing in
-                if wasShowing && !isShowing && !isModalOverlayPresented {
+                if wasShowing && !isShowing && !isModalOverlayPresented && !windowDock.isPreview {
                     canvasFocusGeneration &+= 1
                 }
             }
             .onChange(of: isModalOverlayPresented) { wasPresented, isPresented in
                 if isPresented {
+                    windowDock.restore(reduceMotion: true)
                     toolbar.handleCanvasInteract()
                 } else if wasPresented {
                     canvasFocusGeneration &+= 1
                 }
             }
 
-            topHoverControlBar
-
-            if model.isMainWindowRecording && !shouldShowToolbar {
-                VStack {
-                    HStack {
-                        recordingStatusPill
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding(OpalSpacing.md)
-            }
-
-            if model.preferences.showHUDStats && model.isAuthenticated {
-                VStack {
-                    HStack {
-                        Spacer()
-                        compactCornerHUD
-                    }
-                    Spacer()
-                }
-                .padding(OpalSpacing.md)
-                .allowsHitTesting(false)
-            }
-
-            if !model.isAuthenticated || model.videoMetrics.totalFramesDecoded == 0 {
-                connectionOverlay
-            }
-
-            if isDragOverCanvas {
-                OpalDropZoneOverlay(
-                    icon: "arrow.down.doc.fill",
-                    title: OpalL10n.text("display.drop.title"),
-                    subtitle: OpalL10n.text("display.drop.subtitle")
+            if windowDock.isPreview {
+                CastEdgePreviewCard(
+                    title: model.activeConnection?.deviceName ?? "OpalCast",
+                    isLive: model.isAuthenticated && model.videoMetrics.totalFramesDecoded > 0,
+                    isRecording: model.isMainWindowRecording,
+                    dock: windowDock
                 )
+            } else {
+                canvasOverlays
             }
-
-            notificationsOverlay
         }
+    }
+
+    @ViewBuilder
+    private var canvasOverlays: some View {
+        topHoverControlBar
+
+        if model.isMainWindowRecording && !shouldShowToolbar {
+            VStack {
+                HStack {
+                    recordingStatusPill
+                    Spacer()
+                }
+                Spacer()
+            }
+            .padding(OpalSpacing.md)
+        }
+
+        if model.preferences.showHUDStats && model.isAuthenticated {
+            VStack {
+                HStack {
+                    Spacer()
+                    compactCornerHUD
+                }
+                Spacer()
+            }
+            .padding(OpalSpacing.md)
+            .allowsHitTesting(false)
+        }
+
+        if !model.isAuthenticated || model.videoMetrics.totalFramesDecoded == 0 {
+            connectionOverlay
+        }
+
+        if isDragOverCanvas {
+            OpalDropZoneOverlay(
+                icon: "arrow.down.doc.fill",
+                title: OpalL10n.text("display.drop.title"),
+                subtitle: OpalL10n.text("display.drop.subtitle")
+            )
+        }
+
+        notificationsOverlay
+        if let edge = windowDock.candidateEdge { CastEdgeCandidateHint(edge: edge) }
     }
 
     // MARK: - Liquid Glass Floating Top Control Bar
 
     private var topHoverControlBar: some View {
-        GeometryReader { geometry in
-            let safeTop = model.isWindowFullscreen ? ToolbarLayout.fullscreenTopPadding : ToolbarLayout.windowedTopPadding
-            let travelX = max(0, geometry.size.width - toolbarSize.width)
-            let travelY = max(0, geometry.size.height - toolbarSize.height - safeTop)
-            if shouldShowToolbar {
-                HStack(spacing: 5) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .frame(width: 24, height: 28)
-                        .contentShape(Rectangle())
-                        .help(OpalL10n.text("display.toolbar_drag"))
-                        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                            .onChanged { value in
-                                if toolbarDragOrigin == nil {
-                                    toolbarDragOrigin = toolbarFraction
-                                    toolbar.setLockedOpen(true)
-                                }
-                                let origin = toolbarDragOrigin ?? toolbarFraction
-                                toolbarFraction = CGPoint(
-                                    x: travelX > 0 ? min(1, max(0, origin.x + value.translation.width / travelX)) : origin.x,
-                                    y: travelY > 0 ? min(1, max(0, origin.y + value.translation.height / travelY)) : origin.y
-                                )
-                            }
-                            .onEnded { _ in
-                                toolbarDragOrigin = nil
-                                toolbar.setLockedOpen(false)
-                            })
-                    OpalGlassIconButton(
-                        systemName: "chevron.left",
-                        tint: .white,
-                        helpText: OpalL10n.text("display.app_back")
-                    ) { model.sendAndroidBack() }
-                    .disabled(!model.isAuthenticated)
-                    if let conn = model.activeConnection {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(model.isAuthenticated ? Color.green : Color.orange)
-                                .frame(width: 6, height: 6)
-                            Text(conn.deviceName)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.92))
-                                .lineLimit(1)
-                                .frame(maxWidth: 100)
-                        }
-                        .padding(.leading, 4)
-                        topBarDivider
-                    }
+        CastFloatingToolbar(
+            controller: toolbar,
+            isExpanded: shouldShowToolbar,
+            topPadding: model.isWindowFullscreen ? ToolbarLayout.fullscreenTopPadding : ToolbarLayout.windowedTopPadding,
+            canCollapse: model.isAuthenticated
+        ) { width in
+            displayToolbarControls(maxWidth: width)
+        }
+        .allowsHitTesting(!isModalOverlayPresented)
+    }
 
-                    ScrollView(.horizontal, showsIndicators: true) {
-                    HStack(spacing: 5) {
+    private func displayToolbarControls(maxWidth: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            OpalGlassIconButton(systemName: "chevron.left", tint: .white, helpText: OpalL10n.text("display.app_back")) {
+                model.sendAndroidBack()
+            }
+            .disabled(!model.isAuthenticated)
+
+            if let conn = model.activeConnection {
+                toolbarDeviceTitle(conn.deviceName)
+                topBarDivider
+            }
+            if canDockWindow {
+                OpalGlassIconButton(
+                    systemName: "pip.enter", tint: .white,
+                    helpText: OpalL10n.text("cast.edge.preview_enter")
+                ) {
+                    windowDock.dockNearest(aspect: videoAspect, reduceMotion: reduceMotion, onWillPreview: cancelCanvasResize)
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(spacing: 5) {
                     mediaAndCaptureControls
-                    OpalGlassIconButton(systemName: "waveform.path.ecg", tint: model.preferences.showHUDStats ? OpalFluidPalette.brandBlue : .white, helpText: OpalL10n.text("settings.hud.title")) {
-                        model.preferences.showHUDStats.toggle()
-                    }
+                    OpalGlassIconButton(
+                        systemName: "waveform.path.ecg",
+                        tint: model.preferences.showHUDStats ? OpalFluidPalette.brandBlue : .white,
+                        helpText: OpalL10n.text("settings.hud.title")
+                    ) { model.preferences.showHUDStats.toggle() }
                     topBarDivider
                     workspaceAndDisplayControls
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .frame(maxWidth: max(60, geometry.size.width - 240))
-                    topBarDivider
-                    sessionExitControls
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.09, green: 0.12, blue: 0.16).opacity(0.92), in: RoundedRectangle(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.18)) }
-                .padding(.horizontal, OpalSpacing.md)
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { toolbarSize = $0 }
-                .offset(x: travelX * toolbarFraction.x, y: safeTop + travelY * toolbarFraction.y)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .onHover { toolbar.handleToolbarHover($0) }
-            } else {
-                Capsule()
-                    .fill(.white.opacity(0.38))
-                    .overlay(Capsule().strokeBorder(.black.opacity(0.28), lineWidth: 0.6))
-                    .frame(
-                        width: ToolbarLayout.collapsedGrabberWidth,
-                        height: ToolbarLayout.collapsedGrabberHeight
-                    )
-                    .offset(
-                        x: max(0, geometry.size.width - ToolbarLayout.collapsedGrabberWidth) * toolbarFraction.x,
-                        y: safeTop + max(0, geometry.size.height - safeTop - ToolbarLayout.collapsedGrabberHeight) * toolbarFraction.y
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture { toolbar.revealTemporarily() }
-                    .transition(.opacity)
+                .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: max(60, maxWidth - (canDockWindow ? 300 : 260)))
+            topBarDivider
+            sessionExitControls
+        }
+    }
+
+    private func toolbarDeviceTitle(_ name: String) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(model.isAuthenticated ? Color.green : Color.orange)
+                .frame(width: 6, height: 6)
+            Text(name)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .lineLimit(1)
+                .frame(maxWidth: 100)
+        }
+        .padding(.leading, 4)
+        .overlay {
+            if canDockWindow {
+                CastWindowDragArea(dock: windowDock, canDock: true, aspect: videoAspect,
+                                   reduceMotion: reduceMotion, onWillPreview: cancelCanvasResize)
+                    .help(OpalL10n.text("cast.edge.preview_drag"))
             }
         }
-        .onDisappear {
-            toolbarDragOrigin = nil
-            toolbar.setLockedOpen(false)
-        }
+    }
+
+    private func cancelCanvasResize() {
+        model.resizeDebounceTask?.cancel()
     }
 
     @ViewBuilder

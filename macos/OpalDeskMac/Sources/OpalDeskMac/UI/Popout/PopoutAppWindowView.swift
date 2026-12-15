@@ -15,7 +15,8 @@ public struct PopoutAppWindowView: View {
         initialRevealSeconds: 2.0,
         topHoverRevealSeconds: 1.8,
         leaveHideDelaySeconds: 0.38,
-        clearZoneHideDelaySeconds: 0.25
+        clearZoneHideDelaySeconds: 0.25,
+        positionKey: HoverToolbarController.appPositionKey
     )
     @State private var isOpacityPopoverShown: Bool = false
     @State private var isDragOverCanvas: Bool = false
@@ -26,7 +27,18 @@ public struct PopoutAppWindowView: View {
     }
 
     private var shouldShowToolbar: Bool {
-        toolbar.isVisible(forceVisible: !controller.isAuthenticated && !controller.isMigratingConnection)
+        toolbar.isVisible(forceVisible: windowDock.isDraggingWindow
+            || (!controller.isAuthenticated && !controller.isMigratingConnection)) && !windowDock.isPreview
+    }
+
+    private var windowDock: CastEdgeWindowController { controller.castEdgeDock }
+
+    private var canDockWindow: Bool {
+        controller.isAuthenticated && !controller.isShowingLoadingOverlay && !isOpacityPopoverShown
+    }
+
+    private var videoAspect: CGFloat {
+        CGFloat(max(controller.currentVideoWidth, 1)) / CGFloat(max(controller.currentVideoHeight, 1))
     }
 
     private var windowShape: RoundedRectangle {
@@ -45,20 +57,25 @@ public struct PopoutAppWindowView: View {
                     mapCommandToCtrl: controller.mapCommandToCtrl,
                     isCanvasInteractive: controller.isAuthenticated
                         && !controller.isShowingLoadingOverlay
-                        && !isOpacityPopoverShown,
+                        && !isOpacityPopoverShown && !windowDock.isPreview,
                     hideLocalCursor: controller.hideLocalCursor,
                     enableEdgeNavigationGestures: controller.enableEdgeNavigationGestures
                 ),
                 callbacks: controller.streamBridge.makeCanvasCallbacks(
                     isAuthenticated: { controller.isAuthenticated },
                     toolbar: toolbar,
-                    onFilesDropped: onFilesDropped,
+                    onFilesDropped: { urls in
+                        if !windowDock.isPreview { onFilesDropped(urls) }
+                    },
                     onDragHoverChange: { hovering in
                         withAnimation(OpalMotion.animation(OpalMotion.hover, reduceMotion: reduceMotion)) {
                             isDragOverCanvas = hovering
                         }
                     },
-                    onResize: { size, scale in controller.handleCanvasResize(viewSize: size, backingScale: scale) },
+                    onResize: { size, scale in
+                        guard !windowDock.suppressesCanvasResize else { return }
+                        controller.handleCanvasResize(viewSize: size, backingScale: scale)
+                    },
                     onTogglePin: {
                         controller.togglePinnedOnTop()
                         toolbar.revealTemporarily(hideAfter: 1.4)
@@ -66,43 +83,15 @@ public struct PopoutAppWindowView: View {
                 )
             )
 
-            if controller.isShowingLoadingOverlay { loadingOverlay }
-            if isDragOverCanvas {
-                OpalDropZoneOverlay(
-                    icon: "arrow.down.doc.fill",
-                    title: OpalL10n.text("popout.drop.title"),
-                    subtitle: nil,
-                    cornerRadius: OpalRadius.card,
-                    insetPadding: 10,
-                    isCompact: true
+            if windowDock.isPreview {
+                CastEdgePreviewCard(
+                    title: controller.appLabel,
+                    isLive: controller.isAuthenticated && !controller.isShowingLoadingOverlay,
+                    isRecording: controller.isRecording,
+                    dock: windowDock
                 )
-            }
-
-            VStack(spacing: OpalSpacing.xxs) {
-                if !shouldShowToolbar {
-                    collapsedTopIndicator
-                        .transition(.opacity)
-                } else {
-                    hoverControlBar
-                        .padding(.top, 10)
-                        .padding(.horizontal, 10)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .onHover { toolbar.handleToolbarHover($0) }
-                }
-
-                Spacer()
-
-                if let toast = controller.toastNotice {
-                    ToastPillView(
-                        message: toast,
-                        actionTitle: controller.toastRevealURL != nil ? OpalL10n.text("common.reveal_in_finder") : nil,
-                        onAction: controller.toastRevealURL.map { url in
-                            { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                        }
-                    )
-                    .padding(.bottom, OpalSpacing.md)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            } else {
+                popoutOverlays
             }
         }
         .clipShape(windowShape)
@@ -126,10 +115,61 @@ public struct PopoutAppWindowView: View {
         .animation(OpalMotion.animation(OpalMotion.smooth, reduceMotion: reduceMotion), value: controller.toastNotice)
         .onChange(of: isOpacityPopoverShown) { _, shown in toolbar.setLockedOpen(shown) }
         .onAppear { toolbar.onAppear() }
-        .onDisappear { toolbar.onDisappear() }
+        .onDisappear {
+            toolbar.onDisappear()
+            windowDock.cancelDrag()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            windowDock.screenParametersChanged()
+        }
+        .onChange(of: videoAspect) { _, aspect in windowDock.updatePreviewAspect(aspect) }
     }
 
-    // MARK: - Collapsed Top Handle & Recording Pill
+    @ViewBuilder
+    private var popoutOverlays: some View {
+        if controller.isShowingLoadingOverlay { loadingOverlay }
+        if isDragOverCanvas {
+            OpalDropZoneOverlay(
+                icon: "arrow.down.doc.fill",
+                title: OpalL10n.text("popout.drop.title"),
+                subtitle: nil,
+                cornerRadius: OpalRadius.card,
+                insetPadding: 10,
+                isCompact: true
+            )
+        }
+        CastFloatingToolbar(
+            controller: toolbar,
+            isExpanded: shouldShowToolbar,
+            topPadding: OpalSpacing.xs,
+            canCollapse: controller.isAuthenticated || controller.isMigratingConnection
+        ) { _ in
+            hoverControlBar
+        }
+        if controller.isRecording && !shouldShowToolbar {
+            VStack {
+                collapsedTopIndicator
+                Spacer()
+            }
+        }
+        VStack {
+            Spacer()
+            if let toast = controller.toastNotice {
+                ToastPillView(
+                    message: toast,
+                    actionTitle: controller.toastRevealURL != nil ? OpalL10n.text("common.reveal_in_finder") : nil,
+                    onAction: controller.toastRevealURL.map { url in
+                        { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    }
+                )
+                .padding(.bottom, OpalSpacing.md)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        if let edge = windowDock.candidateEdge { CastEdgeCandidateHint(edge: edge) }
+    }
+
+    // MARK: - Collapsed Recording Indicator
 
     private var collapsedTopIndicator: some View {
         HStack {
@@ -153,13 +193,6 @@ public struct PopoutAppWindowView: View {
                 .help(OpalL10n.text("popout.rec.stop_help"))
             }
             Spacer()
-        }
-        .overlay(alignment: .top) {
-            Capsule()
-                .fill(controller.isPinnedOnTop ? Color.orange.opacity(0.72) : Color.white.opacity(0.38))
-                .frame(width: 40, height: 4)
-                .padding(.top, 6)
-                .allowsHitTesting(false)
         }
     }
 
@@ -192,90 +225,104 @@ public struct PopoutAppWindowView: View {
             }
             .padding(.leading, 5)
             .padding(.trailing, 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay { PopoutWindowDragArea() }
-            .help(OpalL10n.text("popout.drag_help"))
-
-            OpalGlassIconButton(
-                systemName: controller.isPinnedOnTop ? "pin.fill" : "pin",
-                tint: controller.isPinnedOnTop ? .orange : .white,
-                isActive: controller.isPinnedOnTop,
-                size: 24,
-                iconSize: 11,
-                helpText: controller.isPinnedOnTop ? OpalL10n.text("popout.unpin_shortcut") : OpalL10n.text("popout.pin_shortcut")
-            ) { controller.togglePinnedOnTop() }
-
-            Button { isOpacityPopoverShown.toggle() } label: {
-                let tinted = controller.windowOpacity < 0.99
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 24, height: 24)
-                    .background(tinted ? Color.accentColor.opacity(0.24) : Color.clear, in: Capsule())
-                    .foregroundStyle(tinted ? Color.accentColor : Color.white)
+            .frame(minWidth: 40, maxWidth: 84, alignment: .leading)
+            .overlay {
+                CastWindowDragArea(dock: windowDock, canDock: canDockWindow, aspect: videoAspect,
+                                   reduceMotion: reduceMotion, onWillPreview: controller.cancelCanvasResizeForPreview)
             }
-            .buttonStyle(.plain)
-            .help(OpalL10n.format("popout.opacity_help_fmt", Int((controller.windowOpacity * 100).rounded())))
-            .accessibilityLabel(OpalL10n.text("popout.opacity_a11y"))
-            .popover(isPresented: $isOpacityPopoverShown, arrowEdge: .bottom) { opacityPopoverContent }
+            .help(OpalL10n.text(canDockWindow ? "cast.edge.preview_drag" : "popout.drag_help"))
 
-            aspectPresetMenu
-
-            OpalGlassIconButton(
-                systemName: controller.isAudioMuted ? "speaker.slash" : "speaker.wave.2",
-                tint: controller.isAudioMuted ? .secondary : .white,
-                isActive: !controller.isAudioMuted,
-                size: 24,
-                iconSize: 11,
-                helpText: controller.isAudioMuted ? OpalL10n.text("popout.audio_unmute_help") : OpalL10n.text("popout.audio_mute_help")
-            ) { controller.toggleAudioMute() }
-
-            OpalGlassIconButton(
-                systemName: "camera",
-                tint: .white,
-                size: 24,
-                iconSize: 11,
-                helpText: OpalL10n.text("popout.screenshot_help")
-            ) { controller.captureScreenshot() }
-
-            recordingButton
-
-            OpalGlassIconButton(
-                systemName: "textformat.size",
-                tint: .white,
-                size: 24,
-                iconSize: 11,
-                helpText: OpalL10n.text("popout.dpi_reload_help")
-            ) { controller.reloadAppDPI() }
-
-            OpalGlassIconButton(
-                systemName: "chevron.backward",
-                tint: .white,
-                size: 24,
-                iconSize: 11,
-                helpText: OpalL10n.text("popout.back_help")
-            ) { controller.sendAndroidBack() }
-
-            if controller.canReturnToDesktop {
-                OpalGlassIconButton(
-                    systemName: "macwindow.on.rectangle",
-                    tint: .accentColor,
-                    size: 24,
-                    iconSize: 11,
-                    helpText: OpalL10n.text("popout.return_desktop_help")
-                ) { controller.returnToDesktop() }
+            if canDockWindow {
+                OpalGlassIconButton(systemName: "pip.enter", tint: .white, size: 24, iconSize: 11,
+                                    helpText: OpalL10n.text("cast.edge.preview_enter")) {
+                    windowDock.dockNearest(aspect: videoAspect, reduceMotion: reduceMotion,
+                                           onWillPreview: controller.cancelCanvasResizeForPreview)
+                }
             }
 
-            OpalGlassIconButton(
-                systemName: "xmark.circle.fill",
-                tint: .red,
-                size: 24,
-                iconSize: 12,
-                helpText: OpalL10n.text("popout.close_help")
-            ) { controller.close(sendDisconnect: true) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) { popoutToolbarActions }
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            OpalGlassIconButton(systemName: "xmark.circle.fill", tint: .red, size: 24, iconSize: 12,
+                                helpText: OpalL10n.text("popout.close_help")) {
+                controller.close(sendDisconnect: true)
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .opalFloatingGlassCapsule(strokeColor: controller.isPinnedOnTop ? Color.orange.opacity(0.64) : nil)
+    }
+
+    @ViewBuilder
+    private var popoutToolbarActions: some View {
+        OpalGlassIconButton(
+            systemName: controller.isPinnedOnTop ? "pin.fill" : "pin",
+            tint: controller.isPinnedOnTop ? .orange : .white,
+            isActive: controller.isPinnedOnTop,
+            size: 24,
+            iconSize: 11,
+            helpText: controller.isPinnedOnTop ? OpalL10n.text("popout.unpin_shortcut") : OpalL10n.text("popout.pin_shortcut")
+        ) { controller.togglePinnedOnTop() }
+
+        Button { isOpacityPopoverShown.toggle() } label: {
+            let tinted = controller.windowOpacity < 0.99
+            Image(systemName: "circle.lefthalf.filled")
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 24, height: 24)
+                .background(tinted ? Color.accentColor.opacity(0.24) : Color.clear, in: Capsule())
+                .foregroundStyle(tinted ? Color.accentColor : Color.white)
+        }
+        .buttonStyle(.plain)
+        .help(OpalL10n.format("popout.opacity_help_fmt", Int((controller.windowOpacity * 100).rounded())))
+        .accessibilityLabel(OpalL10n.text("popout.opacity_a11y"))
+        .popover(isPresented: $isOpacityPopoverShown, arrowEdge: .bottom) { opacityPopoverContent }
+
+        aspectPresetMenu
+
+        OpalGlassIconButton(
+            systemName: controller.isAudioMuted ? "speaker.slash" : "speaker.wave.2",
+            tint: controller.isAudioMuted ? .secondary : .white,
+            isActive: !controller.isAudioMuted,
+            size: 24,
+            iconSize: 11,
+            helpText: controller.isAudioMuted ? OpalL10n.text("popout.audio_unmute_help") : OpalL10n.text("popout.audio_mute_help")
+        ) { controller.toggleAudioMute() }
+
+        OpalGlassIconButton(
+            systemName: "camera",
+            tint: .white,
+            size: 24,
+            iconSize: 11,
+            helpText: OpalL10n.text("popout.screenshot_help")
+        ) { controller.captureScreenshot() }
+
+        recordingButton
+
+        OpalGlassIconButton(
+            systemName: "textformat.size",
+            tint: .white,
+            size: 24,
+            iconSize: 11,
+            helpText: OpalL10n.text("popout.dpi_reload_help")
+        ) { controller.reloadAppDPI() }
+
+        OpalGlassIconButton(
+            systemName: "chevron.backward",
+            tint: .white,
+            size: 24,
+            iconSize: 11,
+            helpText: OpalL10n.text("popout.back_help")
+        ) { controller.sendAndroidBack() }
+
+        if controller.canReturnToDesktop {
+            OpalGlassIconButton(
+                systemName: "macwindow.on.rectangle",
+                tint: .accentColor,
+                size: 24,
+                iconSize: 11,
+                helpText: OpalL10n.text("popout.return_desktop_help")
+            ) { controller.returnToDesktop() }
+        }
+
     }
 
     private var recordingButton: some View {
@@ -435,16 +482,6 @@ public struct PopoutAppWindowView: View {
         }
         .padding(OpalSpacing.xl)
         .opalGlassSurface(.stageOverlay, cornerRadius: OpalRadius.card)
-    }
-}
-
-private struct PopoutWindowDragArea: NSViewRepresentable {
-    func makeNSView(context: Context) -> DragHandleNSView { DragHandleNSView() }
-    func updateNSView(_ nsView: DragHandleNSView, context: Context) {}
-
-    @MainActor
-    final class DragHandleNSView: NSView {
-        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
     }
 }
 

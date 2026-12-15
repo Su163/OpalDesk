@@ -1,0 +1,6 @@
+"cast.edge.toolbar_show" = "Show or drag casting controls";
+"cast.edge.toolbar_collapse" = "Collapse casting controls";
+"cast.edge.preview_enter" = "Park at the screen edge";
+"cast.edge.preview_drag" = "Drag the window to a screen edge to park it as a live preview";
+"cast.edge.preview_restore" = "Restore window. Click or drag inward.";
+"cast.edge.preview_recording" = "Recording is still in progress.";

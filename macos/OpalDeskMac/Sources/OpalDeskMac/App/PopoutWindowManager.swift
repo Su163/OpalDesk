@@ -124,6 +124,7 @@ public final class PopoutWindowManager {
             onFilesDropped: onFilesDropped
         )
         controller.hostWindow = window
+        controller.castEdgeDock.attach(to: window)
         controller.applyWindowPinLevel()
 
         let host = PopoutWindowHost(
@@ -197,6 +198,7 @@ public final class PopoutWindowManager {
 
     public func focusWindow(id: UUID) {
         guard let host = hosts[id] else { return }
+        controllers.first { $0.id == id }?.castEdgeDock.restore(reduceMotion: true)
         if host.window.isMiniaturized {
             host.window.deminiaturize(nil)
         }

@@ -35,6 +35,7 @@ extension AppModel {
     // MARK: - Display & System Controls
 
     public func handleCanvasResize(viewSize: CGSize, backingScale: CGFloat) {
+        guard !mainCastEdgeDock.suppressesCanvasResize else { return }
         guard viewSize.width >= Tuning.minCanvasDimension, viewSize.height >= Tuning.minCanvasDimension else { return }
         lastCanvasSize = viewSize
         lastBackingScale = backingScale
@@ -72,6 +73,7 @@ extension AppModel {
     }
 
     public func toggleMainWindowFullscreen() {
+        mainCastEdgeDock.restore(reduceMotion: true)
         guard let window = resolvedMainDisplayWindow() else { return }
         window.toggleFullScreen(nil)
     }
@@ -140,6 +142,7 @@ extension AppModel {
     }
 
     public func toggleDisplayMode() {
+        mainCastEdgeDock.restore(reduceMotion: true)
         resizeDebounceTask?.cancel()
         let nextMode: OpalCastDisplayMode = (displayMode == .dex) ? .mirror : .dex
         displayMode = nextMode
@@ -345,7 +348,7 @@ extension AppModel {
     }
 
     func adaptMainWindowToPresetIfNeeded(_ preset: DisplayResolutionPreset) {
-        guard let fixed = preset.fixedSize else { return }
+        guard !mainCastEdgeDock.suppressesCanvasResize, let fixed = preset.fixedSize else { return }
         guard let window = resolvedMainDisplayWindow(), !window.styleMask.contains(.fullScreen) else { return }
 
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame

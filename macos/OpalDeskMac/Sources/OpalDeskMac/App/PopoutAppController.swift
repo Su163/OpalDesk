@@ -108,6 +108,7 @@ public final class PopoutAppController: Identifiable {
     public var toastRevealURL: URL?
 
     public weak var hostWindow: NSWindow?
+    @ObservationIgnored let castEdgeDock = CastEdgeWindowController()
     public var onRequestClose: (() -> Void)?
     public var onPinStateChanged: ((Bool) -> Void)?
     public var onPreferenceChanged: ((PopoutAppPreferenceChange) -> Void)?
@@ -315,6 +316,7 @@ public final class PopoutAppController: Identifiable {
     }
 
     public func applyAspectPreset(_ preset: PopoutAspectPreset) {
+        castEdgeDock.restore(reduceMotion: true)
         activePreset = preset
         let targetSize = preset.windowSize
         lastCanvasSize = targetSize
@@ -343,7 +345,10 @@ public final class PopoutAppController: Identifiable {
         }
     }
 
+    func cancelCanvasResizeForPreview() { resizeDebounceTask?.cancel() }
+
     public func handleCanvasResize(viewSize: CGSize, backingScale: CGFloat) {
+        guard !castEdgeDock.suppressesCanvasResize else { return }
         guard viewSize.width >= Tuning.minCanvasDimension, viewSize.height >= Tuning.minCanvasDimension else { return }
         lastCanvasSize = viewSize
         lastBackingScale = backingScale
