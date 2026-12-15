@@ -1,3 +1,4 @@
+import { castInputPort } from './endpoint.js';
 import { buildTrustPageUrl } from './activation_client.js';
 import { getLanguagePref, setLanguagePref, t } from './i18n.js';
 import {
@@ -51,7 +52,8 @@ export class CastAppEvents {
     $('modeWifiBtn').addEventListener('click', () => this.selectTransportMode('wifi'));
     $('modeUsbBtn').addEventListener('click', () => this.selectTransportMode('usb'));
     $('copyAdbForwardBtn').addEventListener('click', () => {
-      const port = Number($('castPortInput').value) || 19878;
+      const port = castInputPort($('castPortInput'));
+      if (port === null) return this.showToast(t('cast.errInvalidPort'));
       this.copyText(`adb forward tcp:${port} localabstract:opaldesk_stream`, t('cast.copyForwardToast'));
     });
     $('castPortInput').addEventListener('input', () => this.updateUsbForwardHint());
@@ -85,7 +87,11 @@ export class CastAppEvents {
     });
     $('castAudioCheck')?.addEventListener('change', (e) => this.persistCastPrefs({ audioEnabled: Boolean(e.target.checked) }));
     $('connectCastBtn').addEventListener('click', () => this.startCastConnection());
-    $('openCastTrustBtn').addEventListener('click', () => this.openTrustPopup($('castHostInput').value.trim(), Number($('castPortInput').value) || 19878));
+    $('openCastTrustBtn').addEventListener('click', () => {
+      const port = castInputPort($('castPortInput'));
+      if (port === null) return this.showToast(t('cast.errInvalidPort'));
+      this.openTrustPopup($('castHostInput').value.trim(), port);
+    });
     $('clearRecentBtn').addEventListener('click', async () => {
       try { localStorage.removeItem(STORAGE_DEVICES); } catch {}
       if (this.desktop.enabled) {
@@ -135,7 +141,12 @@ export class CastAppEvents {
   }
 
   updateUsbForwardHint() {
-    const port = Number($('castPortInput')?.value) || 19878;
+    const port = castInputPort($('castPortInput'));
+    if (port === null) {
+      if ($('usbForwardCode')) $('usbForwardCode').textContent = '';
+      if ($('usbForwardHint')) $('usbForwardHint').textContent = t('cast.errInvalidPort');
+      return;
+    }
     if ($('usbForwardCode')) $('usbForwardCode').textContent = `adb forward tcp:${port} localabstract:opaldesk_stream`;
     if ($('usbForwardHint')) $('usbForwardHint').textContent = t('cast.usbForwardHint', { port });
   }

@@ -311,6 +311,7 @@ public final class AdbManager: Sendable {
         preferredLocalPort: UInt16? = nil,
         reuseExisting: Bool = true
     ) async throws -> AdbForwardHandle {
+        guard preferredLocalPort != 0 else { throw AdbError.forwardPortParseFailed(output: "0") }
         guard let adbPath = locateAdb() else {
             throw AdbError.adbNotFound
         }

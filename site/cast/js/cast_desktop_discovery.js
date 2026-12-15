@@ -3,6 +3,7 @@
  * for OpalDesk Windows/Desktop Client.
  */
 
+import { DEFAULT_CAST_PORT, castInputPort } from './endpoint.js';
 import { sanitizeCustomAdbPath } from './desktop_bridge.js';
 import { loadLocalCustomAdbPath, saveLocalCustomAdbPath } from './cast_storage.js';
 import { t } from './i18n.js';
@@ -137,8 +138,8 @@ export function renderDesktopMdnsDevices(app, devices = []) {
       app.standalone.openLobbyAppPicker({
         transport: 'wifi',
         host: dev.host,
-        port: dev.port || 19878,
-        deviceKey: `${dev.host}:${dev.port || 19878}`,
+        port: dev.port ?? DEFAULT_CAST_PORT,
+        deviceKey: `${dev.host}:${dev.port ?? DEFAULT_CAST_PORT}`,
         deviceName: dev.displayName || dev.host,
         certFingerprint: dev.fingerprintPrefix || dev.fingerprint || '',
       });
@@ -152,13 +153,13 @@ export function renderDesktopMdnsDevices(app, devices = []) {
       app.explicitCertPin = '';
       app.selectTransportMode('wifi');
       $('castHostInput').value = dev.host;
-      $('castPortInput').value = String(dev.port || 19878);
+      $('castPortInput').value = String(dev.port ?? DEFAULT_CAST_PORT);
       app.startCastConnection();
     });
 
     actions.append(appBtn, btn);
     row.append(meta, actions);
-    attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port || 19878), listEl.id, dev.fingerprint || dev.fingerprintPrefix);
+    attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port ?? DEFAULT_CAST_PORT), listEl.id, dev.fingerprint || dev.fingerprintPrefix);
     listEl.appendChild(row);
   }
   restoreDeviceFocus(listEl, focus);
@@ -206,8 +207,8 @@ export function renderDesktopUsbTetherDevices(app, devices = []) {
       app.standalone.openLobbyAppPicker({
         transport: 'wifi',
         host: dev.host,
-        port: dev.port || 19878,
-        deviceKey: `${dev.host}:${dev.port || 19878}`,
+        port: dev.port ?? DEFAULT_CAST_PORT,
+        deviceKey: `${dev.host}:${dev.port ?? DEFAULT_CAST_PORT}`,
         deviceName: dev.displayName || dev.host,
         certFingerprint: dev.fingerprint || '',
       });
@@ -221,13 +222,13 @@ export function renderDesktopUsbTetherDevices(app, devices = []) {
       app.explicitCertPin = '';
       app.selectTransportMode('wifi');
       $('castHostInput').value = dev.host;
-      $('castPortInput').value = String(dev.port || 19878);
+      $('castPortInput').value = String(dev.port ?? DEFAULT_CAST_PORT);
       app.startCastConnection();
     });
 
     actions.append(appBtn, btn);
     row.append(meta, actions);
-    attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port || 19878), listEl.id, dev.fingerprint);
+    attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port ?? DEFAULT_CAST_PORT), listEl.id, dev.fingerprint);
     listEl.appendChild(row);
   }
 }
@@ -240,7 +241,8 @@ export async function refreshDesktopUsbTetherPanel(app, showToastOnDone = false)
     listEl.innerHTML = `<span class="hint-text">${t('cast.usbTetherProbing')}</span>`;
   }
   try {
-    const port = Number($('castPortInput')?.value) || 19878;
+    const port = castInputPort($('castPortInput'));
+    if (port === null) throw new RangeError(t('cast.errInvalidPort'));
     const list = await app.desktop.scanUsbTetherDevices(port);
     renderDesktopUsbTetherDevices(app, list);
     if (showToastOnDone) {
@@ -320,7 +322,7 @@ export async function refreshDesktopUsbPanel(app) {
         app.standalone.openLobbyAppPicker({
           transport: 'usb',
           host: '127.0.0.1',
-          port: 19878,
+          port: DEFAULT_CAST_PORT,
           adbSerial: dev.serial,
           deviceKey: `usb:${dev.serial}`,
           deviceName: dev.displayName || dev.serial,
@@ -338,7 +340,7 @@ export async function refreshDesktopUsbPanel(app) {
       });
       actions.append(appBtn, btn);
       row.append(meta, actions);
-      attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('usb', '', 19878, dev.serial), listEl.id);
+      attachDeviceWorkspace(row, title.textContent, sub.textContent, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('usb', '', DEFAULT_CAST_PORT, dev.serial), listEl.id);
       listEl.appendChild(row);
     }
   } catch (err) {

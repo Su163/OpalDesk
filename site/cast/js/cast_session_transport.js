@@ -4,7 +4,7 @@
  */
 
 import { probeHttpsHealth } from './activation_client.js';
-import { formatEndpointAuthority } from './endpoint.js';
+import { formatEndpointAuthority, castInputPort } from './endpoint.js';
 import { OpalFileBrowserClient } from './file_browser_client.js';
 import { acquireMediaTarget, mediaTargetKey } from './cast_target_gate.js';
 import { createReversePairing, drawReverseQr } from './reverse_pairing.js';
@@ -150,7 +150,9 @@ async function startCastConnectionInternal(app, audioOverride, codecOverride) {
 
   const isUsb = app.transportMode === 'usb';
   const host = isUsb ? '127.0.0.1' : $('castHostInput').value.trim();
-  const port = Number($('castPortInput').value) || 19878;
+  const port = castInputPort($('castPortInput'));
+  if (port === null) return app.setCastError(t('cast.errInvalidPort'));
+  app.activeUsbLocalPort = null;
   if (!host) {
     app.setCastError(t('cast.errMissingHost'));
     return;
@@ -163,7 +165,7 @@ async function startCastConnectionInternal(app, audioOverride, codecOverride) {
   if (app.desktop.enabled) {
     try {
       if (isUsb) {
-        if (app.sessionRole === SESSION_ROLE_STANDALONE_APP && port !== 19878) {
+        if (app.sessionRole === SESSION_ROLE_STANDALONE_APP && app.portSource === 'adb-forward') {
           app.activeHost = '127.0.0.1';
           app.activePort = port;
           app.activeUsbLocalPort = port;

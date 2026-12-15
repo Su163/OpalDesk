@@ -276,7 +276,13 @@ public final class OpalCastSession: @unchecked Sendable {
                 self?.state.withLock { $0.tlsVerificationError = tlsError }
             }
         )
-        let connection = NWConnection(to: endpoint.nwEndpoint, using: params)
+        guard let destination = endpoint.nwEndpoint else {
+            let error = OpalCastSessionError.connectionFailed(OpalL10n.text("app.manual.invalid_port"))
+            transition(to: .failed(error.localizedDescription))
+            emit(.error(error))
+            return
+        }
+        let connection = NWConnection(to: destination, using: params)
 
         let installResult: (generation: UInt64, staleWaiters: [CheckedContinuation<Void, Never>])? = state.withLock { s in
             if let expectedGen = expectedReconnectGeneration {

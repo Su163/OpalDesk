@@ -13,6 +13,10 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const DEEP_LINK_SCHEME: &str = "opaldesk";
 
+fn default_cast_port() -> u16 {
+    crate::usb_tether::DEFAULT_CAST_PORT
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateAppShortcutRequest {
@@ -27,7 +31,7 @@ pub struct CreateAppShortcutRequest {
     pub profile_type: String,
     #[serde(default)]
     pub host: String,
-    #[serde(default)]
+    #[serde(default = "default_cast_port")]
     pub port: u16,
     #[serde(default)]
     pub transport: String,
@@ -186,8 +190,7 @@ pub fn build_popout_deep_link(req: &CreateAppShortcutRequest) -> String {
     if !req.host.trim().is_empty() {
         pairs.push(("host", req.host.trim().to_string()));
     }
-    let port = if req.port == 0 { 19878 } else { req.port };
-    pairs.push(("port", port.to_string()));
+    pairs.push(("port", req.port.to_string()));
     if !req.transport.trim().is_empty() {
         pairs.push(("transport", req.transport.trim().to_string()));
     }
@@ -301,6 +304,9 @@ pub fn create_desktop_shortcut(
     req: &CreateAppShortcutRequest,
     store: &ShortcutStore,
 ) -> Result<AppShortcutRecord, String> {
+    if req.port == 0 {
+        return Err("请输入 1 到 65535 之间的端口号".into());
+    }
     if req.pkg.trim().is_empty() {
         return Err("缺少应用包名".to_string());
     }
@@ -363,6 +369,14 @@ $s.Save()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_shortcut_port_defaults_and_zero_is_never_rewritten() {
+        let missing: CreateAppShortcutRequest = serde_json::from_str(r#"{"pkg":"app"}"#).unwrap();
+        assert_eq!(missing.port, 19878);
+        let zero: CreateAppShortcutRequest = serde_json::from_str(r#"{"pkg":"app","port":0}"#).unwrap();
+        assert!(build_popout_deep_link(&zero).contains("port=0"));
+    }
 
     #[test]
     fn builds_encoded_popout_deep_link_and_extracts_cli_arg() {

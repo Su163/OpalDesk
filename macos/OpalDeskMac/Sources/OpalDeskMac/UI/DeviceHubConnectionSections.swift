@@ -316,7 +316,11 @@ extension DeviceHubView {
     // MARK: - Actions
 
     private func triggerManualConnect() {
-        let port = UInt16(manualPortText.trimmingCharacters(in: .whitespaces)) ?? OpalCastProtocol.defaultWifiPort
+        let text = manualPortText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let port = OpalCastProtocol.castPort(text) else {
+            model.bannerError = OpalL10n.text("app.manual.invalid_port")
+            return
+        }
         Task { await model.connectManualHost(host: manualHost, port: port) }
     }
 

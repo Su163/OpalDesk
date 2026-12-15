@@ -12,6 +12,14 @@ public enum OpalCastProtocol {
     public static let bonjourServiceType: String = "_opaldesk._tcp"
     public static let abstractSocketName: String = "opaldesk_stream"
     public static let defaultWifiPort: UInt16 = 19878
+
+    public static func castPort(_ text: String?) -> UInt16? {
+        guard let text else { return defaultWifiPort }
+        guard text.utf8.allSatisfy({ (48...57).contains($0) }),
+              let port = UInt16(text), port > 0 else { return nil }
+        return port
+    }
+
     public static let defaultWidth: Int = 1920
     public static let defaultHeight: Int = 1080
     public static let defaultDeviceStateBitrateKbps: Int = 12000

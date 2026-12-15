@@ -8,6 +8,7 @@
  *  - Secondary reload confirmation dialog when target app window is already open
  */
 
+import { DEFAULT_CAST_PORT, parseCastPort } from './endpoint.js';
 import {
   encodeWindowAction,
   formatAppKey,
@@ -175,10 +176,11 @@ export class OpalStandaloneController extends StandaloneEvents {
 
   async createDesktopShortcutForApp(appItem, target) {
     if (!this.desktop.enabled || !target || !appItem?.pkg) return;
+    if (parseCastPort(target.port) === null) return this.app.showToast(t('cast.errInvalidPort'));
     const userId = Math.max(0, Math.round(Number(appItem.userId) || 0));
     const profileType = normalizeProfileType(appItem.profileType || '', userId);
     const appKey = formatAppKey(appItem.pkg, userId);
-    const deviceKey = target.deviceKey || `${target.host}:${target.port || 19878}`;
+    const deviceKey = target.deviceKey || `${target.host}:${target.port ?? DEFAULT_CAST_PORT}`;
     const pref = this.prefsStore.getPref(deviceKey, appKey);
     const badgeText = getProfileBadgeText(userId, profileType);
     const rawLabel = appItem.label || appItem.pkg;
@@ -191,7 +193,7 @@ export class OpalStandaloneController extends StandaloneEvents {
         userId,
         profileType,
         host: target.host || '',
-        port: Number(target.port || 19878),
+        port: Number(target.port ?? DEFAULT_CAST_PORT),
         transport: target.transport || 'wifi',
         deviceKey,
         deviceName: target.deviceName || target.host || 'Android',
@@ -397,7 +399,7 @@ export class OpalStandaloneController extends StandaloneEvents {
     const target = {
       transport: entry.transport,
       host: entry.host,
-      port: entry.port || 19878,
+      port: entry.port ?? DEFAULT_CAST_PORT,
       adbSerial: entry.adbSerial || '',
       deviceKey: entry.deviceKey,
       deviceName: entry.deviceName || entry.host || 'Android',
@@ -420,6 +422,7 @@ export class OpalStandaloneController extends StandaloneEvents {
   // ==================== LAUNCH + RELOAD CONFIRMATION ====================
 
   async requestLaunchStandaloneApp(appInfo, target, { alwaysOnTop, forceReload = false } = {}) {
+    if (parseCastPort(target.port) === null) return this.app.showToast(t('cast.errInvalidPort'));
     const pkg = String(appInfo?.pkg || '').trim();
     if (!pkg) return;
     const userId = Math.max(0, Math.round(Number(appInfo?.userId) || 0));
@@ -430,7 +433,7 @@ export class OpalStandaloneController extends StandaloneEvents {
     const windowTitle = formatStandaloneWindowTitle(pkg, label, userId, profileType);
 
     const resolvedDeviceKey =
-      target.deviceKey || (target.transport === 'usb' ? `usb:${target.adbSerial || 'default'}` : `${target.host}:${target.port || 19878}`);
+      target.deviceKey || (target.transport === 'usb' ? `usb:${target.adbSerial || 'default'}` : `${target.host}:${target.port ?? DEFAULT_CAST_PORT}`);
     await this.refreshActiveWindows();
     if (this.activeWindows.some(w => w.deviceKey !== resolvedDeviceKey) ||
         (this.app.authenticated && this.currentCastTarget().deviceKey !== resolvedDeviceKey)) {
@@ -446,7 +449,7 @@ export class OpalStandaloneController extends StandaloneEvents {
 
     try {
       // Ensure underlying transport (USB ADB forward or Wi-Fi TLS tunnel) is ready before opening window
-      let usbLocalPort = target.usbLocalPort || 0;
+      let usbLocalPort = target.usbLocalPort ?? null;
 
       if (this.desktop.enabled) {
         const prep = await prepareDesktopStandaloneTransport(this, target);
@@ -461,7 +464,7 @@ export class OpalStandaloneController extends StandaloneEvents {
           userId,
           profileType,
           host: target.host,
-          port: target.port || 19878,
+          port: target.port ?? DEFAULT_CAST_PORT,
           transport: target.transport,
           usbLocalPort,
           deviceKey: resolvedDeviceKey,
@@ -501,7 +504,7 @@ export class OpalStandaloneController extends StandaloneEvents {
           deviceName: target.deviceName || target.host || 'Android',
           transport: target.transport,
           host: target.host,
-          port: target.port || 19878,
+          port: target.port ?? DEFAULT_CAST_PORT,
           adbSerial: target.adbSerial || '',
           certFingerprint: verifiedFp,
           pinnedOnTop: resolvedPin,
@@ -591,7 +594,7 @@ export class OpalStandaloneController extends StandaloneEvents {
       transport: this.app.transportMode,
       host: this.app.activeHost,
       port: this.app.activePort,
-      usbLocalPort: this.app.activeUsbLocalPort || this.app.activePort,
+      usbLocalPort: isUsb ? this.app.activeUsbLocalPort : null,
       adbSerial: this.app.selectedAdbSerial || '',
       deviceKey: isUsb ? `usb:${this.app.selectedAdbSerial || 'default'}` : `${this.app.activeHost}:${this.app.activePort}`,
       deviceName: $('stagePeerName')?.textContent || this.app.activeHost || 'Android',
@@ -601,7 +604,7 @@ export class OpalStandaloneController extends StandaloneEvents {
 
   rememberFavorite(deviceKey, appKey, appItem, target) {
     if (!target || !deviceKey || !appItem) return;
-    const entry = {id: `${deviceKey}::${appKey}`, deviceKey, appKey, pkg: appItem.pkg, cls: appItem.cls || '', label: appItem.label || appItem.pkg, userId: appItem.userId || 0, profileType: appItem.profileType || '', transport: target.transport, host: target.host, port: target.port || 19878, adbSerial: target.adbSerial || '', certFingerprint: target.certFingerprint || '', deviceName: target.deviceName || target.host, pinnedOnTop: false};
+    const entry = {id: `${deviceKey}::${appKey}`, deviceKey, appKey, pkg: appItem.pkg, cls: appItem.cls || '', label: appItem.label || appItem.pkg, userId: appItem.userId || 0, profileType: appItem.profileType || '', transport: target.transport, host: target.host, port: target.port ?? DEFAULT_CAST_PORT, adbSerial: target.adbSerial || '', certFingerprint: target.certFingerprint || '', deviceName: target.deviceName || target.host, pinnedOnTop: false};
     this.prefsStore.toggleFavorite(deviceKey, appKey, entry);
     this.renderLobbyHistoryBar();
   }

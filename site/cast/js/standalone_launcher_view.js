@@ -2,6 +2,7 @@
  * DOM view renderers for Standalone History Bar, In-Cast App Picker, and Lobby Remote App Picker.
  */
 
+import { DEFAULT_CAST_PORT } from './endpoint.js';
 import { formatAppKey } from './protocol.js';
 import {
   getAppAvatarColor,
@@ -302,7 +303,7 @@ export function renderLobbyAppPickerListView({
   listEl.innerHTML = '';
 
   const q = ($('lobbyAppSearchInput')?.value || '').trim().toLowerCase();
-  const deviceKey = target?.deviceKey || (target?.host ? `${target.host}:${target.port || 19878}` : '');
+  const deviceKey = target?.deviceKey || (target?.host ? `${target.host}:${target.port ?? DEFAULT_CAST_PORT}` : '');
   const baseSorted = sortAppsForLauncher(apps, historyEntries, sortMode);
   const sorted = prefsStore.sortAppsWithFavorites(baseSorted, deviceKey);
   const filtered = sorted.filter((a) => matchesAppSearch(a, q));

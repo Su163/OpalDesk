@@ -4,6 +4,7 @@
  * transport/discovery, downlink frame router, stage toolbar UI, and LAN activation.
  */
 
+import { DEFAULT_CAST_PORT, parseCastPort } from './endpoint.js';
 import './cast_dialogs.js';
 import { OpalAudioPlayer } from './audio_player.js';
 import {
@@ -118,7 +119,7 @@ class OpalCastWebApp extends CastAppEvents {
     this.standaloneDeviceName = '';
     this.explicitCertPin = '';
     this.activeVerifiedFingerprint = '';
-    this.activeUsbLocalPort = 0;
+    this.activeUsbLocalPort = null;
     this.selectedAdbSerial = '';
     this.customAdbPathDirty = false;
     this.tofuResolver = null;
@@ -145,7 +146,7 @@ class OpalCastWebApp extends CastAppEvents {
     this.currentApps = [];
     this.resizeMode = 'auto';
     this.activeHost = '';
-    this.activePort = 19878;
+    this.activePort = DEFAULT_CAST_PORT;
     this.lastWifiHost = '';
     this.blackoutActive = false;
     this.remoteFullscreenTitle = '';
@@ -461,7 +462,7 @@ class OpalCastWebApp extends CastAppEvents {
     const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
     const mode = params.get('mode') || '';
     const host = params.get('host') || '';
-    const port = params.get('port') || params.get('castPort') || '';
+    const port = params.get('port') ?? params.get('castPort');
     const actPort = params.get('actPort') || '';
     const transport = params.get('transport') || '';
     const role = params.get('role') || '';
@@ -487,17 +488,24 @@ class OpalCastWebApp extends CastAppEvents {
       const recent = (this.desktop.enabled && this.desktop.trustedDevices[0]) || loadSavedDevices()[0];
       if (recent) {
         $('castHostInput').value = recent.host;
-        $('castPortInput').value = String(recent.port || 19878);
+        $('castPortInput').value = String(recent.port ?? DEFAULT_CAST_PORT);
         $('actHostInput').value = recent.host;
       }
     }
-    if (port) $('castPortInput').value = port;
+    if (port !== null) {
+      $('castPortInput').value = port;
+      if (parseCastPort(port) === null) return this.setCastError(t('cast.errInvalidPort'));
+    }
     if (actPort) $('actPortInput').value = actPort;
     if (sessionCode) $('actCodeInput').value = sessionCode;
     if (transport === 'usb') this.selectTransportMode('usb');
 
     if (role === SESSION_ROLE_STANDALONE_APP && pkg) {
       this.sessionRole = SESSION_ROLE_STANDALONE_APP;
+      if (transport === 'usb' && params.get('portSource') === 'adb-forward') {
+        if (port === null) return this.setCastError(t('cast.errInvalidPort'));
+        this.portSource = 'adb-forward';
+      }
       this.standaloneAppPkg = pkg;
       this.standaloneAppCls = cls;
       this.standaloneAppUserId = userId;
@@ -569,7 +577,7 @@ class OpalCastWebApp extends CastAppEvents {
       hostInput.value = '127.0.0.1';
       hostInput.readOnly = true;
       if (hostLabel) hostLabel.textContent = t('cast.hostLabelUsb');
-      if (!$('castPortInput').value) $('castPortInput').value = '19878';
+      if (!$('castPortInput').value) $('castPortInput').value = String(DEFAULT_CAST_PORT);
       $('castTrustBox').hidden = true;
       this.updateUsbForwardHint();
     } else {
@@ -623,11 +631,12 @@ class OpalCastWebApp extends CastAppEvents {
         ? {
             transport: this.companion.target.transport || 'wifi',
             host: this.companion.target.host,
-            port: this.companion.target.port || 19878,
+            port: this.companion.target.port ?? DEFAULT_CAST_PORT,
+            usbLocalPort: this.companion.target.usbLocalPort,
             adbSerial: this.companion.target.adbSerial || '',
             deviceKey: this.companion.target.transport === 'usb'
               ? `usb:${this.companion.target.adbSerial || 'default'}`
-              : `${this.companion.target.host}:${this.companion.target.port || 19878}`,
+              : `${this.companion.target.host}:${this.companion.target.port ?? DEFAULT_CAST_PORT}`,
             deviceName: this.companion.target.deviceName || this.companion.target.host || 'Android',
             certFingerprint: this.companion.target.certFingerprint || '',
           }

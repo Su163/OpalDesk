@@ -4,6 +4,7 @@
  * leaving pure GitHub Pages / Web browser behavior unchanged when absent.
  */
 
+import { DEFAULT_CAST_PORT, requireCastPort } from './endpoint.js';
 import {
   buildStandaloneWindowQuery,
   resolveTauriInvoke,
@@ -131,7 +132,7 @@ export class OpalDesktopBridge {
   async probeCertificate(host, port, timeoutMs = 4500) {
     return this.invoke('probe_tls_certificate', {
       host: String(host || '').trim(),
-      port: Number(port) || 19878,
+      port: requireCastPort(port),
       timeoutMs,
     });
   }
@@ -139,7 +140,7 @@ export class OpalDesktopBridge {
   async startTlsWsTunnel(host, port, path, expectedFingerprint) {
     return this.invoke('start_tls_ws_tunnel', {
       host: String(host || '').trim(),
-      port: Number(port) || 19878,
+      port: requireCastPort(port),
       path,
       expectedFingerprint,
     });
@@ -176,20 +177,23 @@ export class OpalDesktopBridge {
     return this.adbDevices;
   }
 
-  async scanUsbTetherDevices(port = 19878) {
+  async scanUsbTetherDevices(port = DEFAULT_CAST_PORT) {
     if (!this.enabled) return [];
     const list = await this.invoke('scan_usb_tether_devices', {
-      port: Number(port) || 19878,
+      port: requireCastPort(port),
     });
     this.usbTetherDevices = Array.isArray(list) ? list : [];
     return this.usbTetherDevices;
   }
 
   async bootstrapAndForwardUsb(serial, preferredPort = null) {
-    return this.invoke('adb_bootstrap_and_forward', {
+    const result = await this.invoke('adb_bootstrap_and_forward', {
       serial: String(serial || '').trim(),
-      preferredPort: preferredPort ? Number(preferredPort) : null,
+      preferredPort: preferredPort == null ? null : requireCastPort(preferredPort),
     });
+    if (result?.localPort == null) throw new RangeError('Missing ADB forward port');
+    const localPort = requireCastPort(result.localPort);
+    return { ...result, localPort, localWsUrl: `ws://127.0.0.1:${localPort}/ws` };
   }
 
   async openStandaloneWindow({
@@ -201,7 +205,7 @@ export class OpalDesktopBridge {
     host,
     port,
     transport = 'wifi',
-    usbLocalPort = 0,
+    usbLocalPort = null,
     deviceKey = '',
     deviceName = '',
     certFingerprint = '',

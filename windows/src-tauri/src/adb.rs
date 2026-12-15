@@ -294,6 +294,9 @@ impl AdbManager {
         serial: &str,
         preferred_port: Option<u16>,
     ) -> Result<AdbForwardResult, String> {
+        if preferred_port == Some(0) {
+            return Err("请输入 1 到 65535 之间的端口号".into());
+        }
         let adb = self.locate_adb().ok_or_else(|| {
             "未检测到 ADB：请重新安装 OpalCast 或配置自定义 adb.exe 路径".to_string()
         })?;
@@ -348,7 +351,6 @@ impl AdbManager {
         }
 
         let local_spec = preferred_port
-            .filter(|&p| p > 0)
             .map(|p| format!("tcp:{p}"))
             .unwrap_or_else(|| "tcp:0".to_string());
 
@@ -362,7 +364,7 @@ impl AdbManager {
             return Err(format!("建立 ADB 端口转发失败: {}", fwd.combined_detail()));
         }
 
-        let resolved_port = match preferred_port.filter(|&p| p > 0) {
+        let resolved_port = match preferred_port {
             Some(p) => p,
             None => fwd
                 .stdout

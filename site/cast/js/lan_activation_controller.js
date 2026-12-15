@@ -2,6 +2,7 @@
  * LAN Web Activation UI & client controller for OpalDesk Web Cast.
  */
 
+import { DEFAULT_CAST_PORT } from './endpoint.js';
 import { LanActivationClient, probeHttpsHealth } from './activation_client.js';
 import { t } from './i18n.js';
 
@@ -35,7 +36,7 @@ export function createActivationController(app) {
         app.showToast(t('activate.readyForCastToast'));
         app.activation.disconnect();
         $('castHostInput').value = info.host;
-        $('castPortInput').value = String(info.castPort || 19878);
+        $('castPortInput').value = String(info.castPort ?? DEFAULT_CAST_PORT);
         app.selectLobbyTab('cast');
         app.selectTransportMode('wifi');
         setTimeout(() => app.startCastConnection(), 450);

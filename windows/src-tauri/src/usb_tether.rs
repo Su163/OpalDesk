@@ -187,7 +187,9 @@ async fn list_usb_tether_gateway_candidates() -> Result<Vec<UsbTetherGatewayCand
 /// Scans active USB Tethering gateways on Windows and probes each for a genuine OpalDesk
 /// `:19878` TLS cast service (`GET /health` with `role == "cast"`).
 pub async fn scan_usb_tether_devices(port: u16) -> Result<Vec<DiscoveredUsbTetherDevice>, String> {
-    let target_port = if port == 0 { DEFAULT_CAST_PORT } else { port };
+    if port == 0 {
+        return Err("请输入 1 到 65535 之间的端口号".into());
+    }
     let candidates = list_usb_tether_gateway_candidates().await?;
     if candidates.is_empty() {
         return Ok(Vec::new());
@@ -197,7 +199,7 @@ pub async fn scan_usb_tether_devices(port: u16) -> Result<Vec<DiscoveredUsbTethe
     for cand in candidates {
         handles.push(tokio::spawn(async move {
             let probed =
-                tls_bridge::probe_cast_health(&cand.gateway_ip, target_port, PROBE_TIMEOUT_MS)
+                tls_bridge::probe_cast_health(&cand.gateway_ip, port, PROBE_TIMEOUT_MS)
                     .await
                     .ok()?;
             Some(DiscoveredUsbTetherDevice {

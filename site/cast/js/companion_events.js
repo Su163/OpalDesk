@@ -1,3 +1,4 @@
+import { parseCastPort } from './endpoint.js';
 import { saveDeviceRecord } from './cast_storage.js';
 import {
   TYPE_AUTH_RESULT,
@@ -593,7 +594,8 @@ export class CompanionEvents {
       const u = new URL(rawUrl);
       if (u.protocol !== 'opaldesk:') return;
       const host = u.searchParams.get('host') || '';
-      const port = Number(u.searchParams.get('port') || 19878);
+      const port = parseCastPort(u.searchParams.get('port') ?? undefined);
+      if (port === null) return this.app.showToast(t('cast.errInvalidPort'));
       const pkg = u.searchParams.get('pkg') || '';
       const cls = u.searchParams.get('cls') || '';
       const label = u.searchParams.get('appLabel') || pkg;

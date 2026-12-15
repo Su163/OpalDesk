@@ -146,6 +146,7 @@ export default Object.freeze({
   'cast.recentStandaloneTitle': '免开全屏桌面，直接选择应用以独立小窗打开',
   'cast.recentRemovedToast': '已移除信任设备 {name}',
   'cast.recentFpTitle': '已固定证书指纹: {fp}',
+  'cast.errInvalidPort': '请输入 1 到 65535 之间的端口号。',
   'cast.errMissingHost': '请填写手机局域网 IP 地址',
   'cast.errNoUsbDevice': '未检测到已授权的 USB 调试手机，请连接数据线并在手机端允许 USB 调试',
   'cast.errDesktopConnectFailed': '桌面端建立加密连接失败',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyLiveResizeConfig, handleAutoCodecFallback, openCastWebSocket, startCastConnection, teardownCastSocket } from '../js/cast_session_transport.js';
-import { TYPE_HELLO, TYPE_RESIZE_CONFIG, SESSION_ROLE_DESKTOP } from '../js/protocol.js';
+import { TYPE_HELLO, TYPE_RESIZE_CONFIG, SESSION_ROLE_DESKTOP, SESSION_ROLE_STANDALONE_APP } from '../js/protocol.js';
 
 test('adaptive bitrate updates do not read canvas geometry or request a resize', () => {
   const frames = [];
@@ -52,6 +52,22 @@ test('real socket open sends HELLO on all desktop and browser transport paths, p
     return { app, frames, errors, logs };
   };
   try {
+    for (const [input, source, expected] of [['19878', 'adb-forward', 19878], ['32001', undefined, 23457]]) {
+      const { app } = setup(true, true);
+      app.sessionRole = SESSION_ROLE_STANDALONE_APP;
+      app.portSource = source;
+      elements.get('castPortInput').value = input;
+      await startCastConnection(app);
+      assert.equal(app.ws.url, `ws://127.0.0.1:${expected}/ws`);
+      teardownCastSocket(app);
+    }
+    for (const input of ['', '  ', '0', '65536', '1e3', 'x']) {
+      const { app, errors } = setup(true, true);
+      elements.get('castPortInput').value = input;
+      await startCastConnection(app);
+      assert.ok(errors.at(-1));
+      assert.ok(!app.ws);
+    }
     for (const [desktop, usb, adbAvailable] of [[true, false, true], [true, true, true], [true, true, false], [false, false, true], [false, true, true]]) {
       const { app, frames, errors } = setup(desktop, usb, adbAvailable);
       await startCastConnection(app, { codecOverride: 'h264', audioOverride: false });

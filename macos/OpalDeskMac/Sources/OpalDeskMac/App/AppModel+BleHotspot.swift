@@ -56,9 +56,11 @@ extension AppModel {
         let deviceName = device.trustedDevice.deviceName
         let ssid = response.ssid.trimmingCharacters(in: .whitespacesAndNewlines)
         let gatewayIp = response.gatewayIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        let port: UInt16 = response.port > 0
-            ? response.port
-            : (device.wifiPort > 0 ? device.wifiPort : OpalCastProtocol.defaultWifiPort)
+        let port = response.port ?? device.wifiPort
+        guard gatewayIp.isEmpty || port > 0 else {
+            showToast(OpalL10n.text("app.manual.invalid_port"))
+            return
+        }
         let detailMsg = response.message.trimmingCharacters(in: .whitespacesAndNewlines)
 
         switch response.status {

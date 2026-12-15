@@ -134,6 +134,7 @@
 "app.adb.bootstrapping_wireless" = "Starting daemon over Wireless ADB and upgrading to Wi-Fi Direct…";
 "app.adb.bootstrapping_usb" = "Starting OpalDesk daemon and opening USB tunnel…";
 "app.tether.model_fmt" = "USB Tethering · %@ (Beta)";
+"app.manual.invalid_port" = "Enter a port from 1 to 65535.";
 "app.manual.invalid_host" = "Enter a valid LAN IP address or hostname";
 "app.manual.probing_fmt" = "Probing TLS certificate fingerprint at %@:%d…";
 "app.manual.model" = "Manual Wireless Host";

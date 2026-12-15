@@ -22,7 +22,7 @@ import {
 } from './protocol.js';
 import { MAX_STANDALONE_WINDOWS, recordStandaloneLaunch } from './standalone_history.js';
 import { t } from './i18n.js';
-import { formatEndpointAuthority } from './endpoint.js';
+import { DEFAULT_CAST_PORT, formatEndpointAuthority, parseCastPort, setStandalonePort } from './endpoint.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -146,7 +146,7 @@ export function buildWebStandalonePopupUrl({
   u.search = '';
   u.hash = '';
   u.searchParams.set('host', target.transport === 'usb' ? '127.0.0.1' : target.host);
-  u.searchParams.set('port', String(target.transport === 'usb' ? (usbLocalPort || target.port || 19878) : (target.port || 19878)));
+  setStandalonePort(u.searchParams, target, usbLocalPort);
   if (target.transport === 'usb') u.searchParams.set('transport', 'usb');
   u.searchParams.set('role', SESSION_ROLE_STANDALONE_APP);
   if (target.deviceKey) u.searchParams.set('deviceKey', target.deviceKey);
@@ -195,11 +195,11 @@ export function resolveActiveWindowForKey(activeWindows, pkg, userId = 0, device
 }
 
 export async function prepareDesktopStandaloneTransport(ctrl, target) {
-  let usbLocalPort = target.usbLocalPort || 0;
+  let usbLocalPort = target.usbLocalPort ?? null;
   let verifiedFp = target.certFingerprint || '';
 
   if (target.transport === 'usb') {
-    if (!usbLocalPort) {
+    if (usbLocalPort == null) {
       const serial = target.adbSerial || ctrl.app.selectedAdbSerial;
       const devices = await ctrl.desktop.scanAdbDevices();
       const chosen =
@@ -217,7 +217,7 @@ export async function prepareDesktopStandaloneTransport(ctrl, target) {
 
   if (!target.host) throw new Error(t('standalone.errNoIp'));
   if (!verifiedFp) {
-    const tunnel = await ctrl.app.ensureDesktopTlsTunnel(target.host, target.port || 19878, '/ws', '');
+    const tunnel = await ctrl.app.ensureDesktopTlsTunnel(target.host, target.port ?? DEFAULT_CAST_PORT, '/ws', '');
     if (!tunnel) return { cancelled: true, usbLocalPort, verifiedFp };
     verifiedFp = tunnel.verifiedFingerprint;
     target.certFingerprint = verifiedFp;
@@ -260,7 +260,7 @@ export async function launchWebStandalonePopup(ctrl, {
     deviceName: target.deviceName || target.host || 'Android',
     transport: target.transport,
     host: target.host,
-    port: target.port || 19878,
+    port: target.port ?? DEFAULT_CAST_PORT,
     adbSerial: target.adbSerial || '',
     certFingerprint: target.certFingerprint || '',
     pinnedOnTop: resolvedPin,
@@ -269,6 +269,7 @@ export async function launchWebStandalonePopup(ctrl, {
 }
 
 export async function resolveAppCatalogWsUrl(ctrl, target) {
+  if (parseCastPort(target.port) === null) throw new RangeError(t('cast.errInvalidPort'));
   const isUsb = target.transport === 'usb';
   if (ctrl.desktop.enabled) {
     if (isUsb) {
@@ -280,7 +281,7 @@ export async function resolveAppCatalogWsUrl(ctrl, target) {
     }
     const tunnel = await ctrl.app.ensureDesktopTlsTunnel(
       target.host,
-      target.port || 19878,
+      target.port ?? DEFAULT_CAST_PORT,
       '/ws',
       target.certFingerprint || ''
     );
@@ -290,8 +291,8 @@ export async function resolveAppCatalogWsUrl(ctrl, target) {
   }
   return {
     wsUrl: isUsb
-      ? `ws://127.0.0.1:${target.port || 19878}/ws`
-      : `wss://${formatEndpointAuthority(target.host, target.port || 19878)}/ws`,
+      ? `ws://127.0.0.1:${target.port ?? DEFAULT_CAST_PORT}/ws`
+      : `wss://${formatEndpointAuthority(target.host, target.port ?? DEFAULT_CAST_PORT)}/ws`,
     isUsb,
   };
 }
@@ -358,7 +359,7 @@ export function fetchAppCatalogOverWs(ctrl, wsUrl, isUsb, authToken) {
         await ctrl.desktop
           .upsertTrustedDevice({
             host: ctrl.lobbyCatalogTarget.host,
-            port: ctrl.lobbyCatalogTarget.port || 19878,
+            port: ctrl.lobbyCatalogTarget.port ?? DEFAULT_CAST_PORT,
             displayName: auth.deviceName || ctrl.lobbyCatalogTarget.host,
             model: '',
             certFingerprint: ctrl.lobbyCatalogTarget.certFingerprint,

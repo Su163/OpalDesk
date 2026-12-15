@@ -318,7 +318,10 @@ public enum UsbTetherScanner {
             tcpOptions.noDelay = true
             tcpOptions.connectionTimeout = max(1, Int(ceil(timeoutSeconds)))
             let params = NWParameters(tls: tlsOptions, tcp: tcpOptions)
-            let nwPort = NWEndpoint.Port(rawValue: port) ?? NWEndpoint.Port(integerLiteral: OpalCastProtocol.defaultWifiPort)
+            guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
+                finish(nil)
+                return
+            }
             let connection = NWConnection(to: .hostPort(host: NWEndpoint.Host(host), port: nwPort), using: params)
 
             let timeoutTask = Task.detached(priority: .utility) {

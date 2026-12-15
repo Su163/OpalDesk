@@ -3,6 +3,7 @@
  * Pure, storage-injectable module shared by Lobby History Bar and In-Cast App Picker.
  */
 
+import { parseCastPort } from './endpoint.js';
 import { formatAppKey, normalizeProfileType } from './protocol.js';
 
 export const MAX_STANDALONE_WINDOWS = 3;
@@ -40,7 +41,7 @@ export function normalizeStandaloneHistory(entries) {
   const seen = new Set();
   const counts = new Map();
   return entries
-    .filter((item) => item && typeof item.pkg === 'string' && item.pkg.trim().length > 0)
+    .filter((item) => item && parseCastPort(item.port) !== null && typeof item.pkg === 'string' && item.pkg.trim().length > 0)
     .map((item) => {
       const pkg = item.pkg.trim();
       const userId = Math.max(0, Math.round(Number(item.userId) || 0));
@@ -60,7 +61,7 @@ export function normalizeStandaloneHistory(entries) {
         deviceName: String(item.deviceName || item.host || 'Android').trim(),
         transport: item.transport === 'usb' ? 'usb' : 'wifi',
         host: String(item.host || '').trim(),
-        port: Number(item.port) || 19878,
+        port: parseCastPort(item.port),
         adbSerial: String(item.adbSerial || '').trim(),
         certFingerprint: String(item.certFingerprint || '').trim(),
         lastOpenedAtMs: Number(item.lastOpenedAtMs) || 0,
@@ -108,7 +109,7 @@ export function recordStandaloneLaunch(incoming, storage) {
   const cleanPkg = String(incoming?.pkg || '').trim();
   const userId = Math.max(0, Math.round(Number(incoming?.userId) || 0));
   const cleanDeviceKey = String(incoming?.deviceKey || incoming?.host || 'usb').trim();
-  if (!cleanPkg || !cleanDeviceKey) {
+  if (!cleanPkg || !cleanDeviceKey || parseCastPort(incoming?.port) === null) {
     return loadStandaloneHistory(storage);
   }
   const existing = loadStandaloneHistory(storage);
@@ -132,7 +133,7 @@ export function recordStandaloneLaunch(incoming, storage) {
     deviceName: String(incoming?.deviceName || '').trim() || prev?.deviceName || cleanDeviceKey,
     transport: incoming?.transport === 'usb' ? 'usb' : 'wifi',
     host: String(incoming?.host || '').trim() || prev?.host || '',
-    port: Number(incoming?.port) || prev?.port || 19878,
+    port: parseCastPort(incoming?.port ?? prev?.port),
     adbSerial: String(incoming?.adbSerial || '').trim() || prev?.adbSerial || '',
     certFingerprint: String(incoming?.certFingerprint || '').trim() || prev?.certFingerprint || '',
     lastOpenedAtMs: Number(incoming?.lastOpenedAtMs) || Date.now(),

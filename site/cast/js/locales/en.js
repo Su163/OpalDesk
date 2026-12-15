@@ -146,6 +146,7 @@ export default Object.freeze({
   'cast.recentStandaloneTitle': 'Launch an app in a Standalone Window without opening full desktop',
   'cast.recentRemovedToast': 'Removed trusted device {name}',
   'cast.recentFpTitle': 'Pinned certificate fingerprint: {fp}',
+  'cast.errInvalidPort': 'Enter a port from 1 to 65535.',
   'cast.errMissingHost': 'Please enter the phone LAN IP address',
   'cast.errNoUsbDevice': 'No authorized USB debugging phone detected. Check your cable and allow USB debugging on your phone.',
   'cast.errDesktopConnectFailed': 'Failed to establish encrypted desktop connection',

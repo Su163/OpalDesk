@@ -31,13 +31,16 @@ public struct OpalCastEndpoint: Sendable, Equatable {
         self.autoReconnect = autoReconnect
     }
 
-    public var nwEndpoint: NWEndpoint {
+    fileprivate static func unbracket(_ host: String) -> String {
+        guard host.hasPrefix("["), host.hasSuffix("]"), host.contains(":") else { return host }
+        return String(host.dropFirst().dropLast())
+    }
+
+    public var nwEndpoint: NWEndpoint? {
         switch target {
         case let .hostPort(host, port):
-            return .hostPort(
-                host: NWEndpoint.Host(host),
-                port: NWEndpoint.Port(rawValue: port) ?? NWEndpoint.Port(integerLiteral: OpalCastProtocol.defaultWifiPort)
-            )
+            guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else { return nil }
+            return .hostPort(host: NWEndpoint.Host(Self.unbracket(host)), port: nwPort)
         case let .bonjour(serviceName, domain):
             return .service(
                 name: serviceName,
@@ -183,10 +186,10 @@ public enum OpalCastTLSConfiguration {
         port: UInt16,
         timeoutSeconds: Double = 5.0
     ) async throws -> String {
-        let endpoint = NWEndpoint.hostPort(
-            host: NWEndpoint.Host(host),
-            port: NWEndpoint.Port(rawValue: port) ?? NWEndpoint.Port(integerLiteral: OpalCastProtocol.defaultWifiPort)
-        )
+        guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
+            throw OpalCastSessionError.connectionFailed(OpalL10n.text("app.manual.invalid_port"))
+        }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(OpalCastEndpoint.unbracket(host)), port: nwPort)
         return try await probeCertificateFingerprint(nwEndpoint: endpoint, timeoutSeconds: timeoutSeconds)
     }
 

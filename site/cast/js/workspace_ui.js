@@ -1,3 +1,4 @@
+import { DEFAULT_CAST_PORT, parseCastPort } from './endpoint.js';
 // Local workspace UI. No protocol or remote input changes.
 import {t} from './i18n.js';
 import {chooseDeviceRows, selectionFromRow, updatePickerRail, showDeviceFileAccess, openSelectedDeviceFiles, trustedFileIdentity} from './device_lobby.js';
@@ -60,7 +61,7 @@ export function verifiedWorkspaceFingerprint(value) {
   const fingerprint = String(value || '').trim().replace(/:/g, '').toLowerCase();
   return /^[a-f0-9]{64}$/.test(fingerprint) ? fingerprint : '';
 }
-export function workspaceRouteKey(transport, host, port = 19878, serial = '') {
+export function workspaceRouteKey(transport, host, port = DEFAULT_CAST_PORT, serial = '') {
   return transport === 'usb' ? 'usb:' + serial : String(host).trim() + ':' + port;
 }
 export function captureDeviceFocus(list) {
@@ -178,8 +179,8 @@ export function resolveWorkspaceHistoryTarget(entry) {
   if (!row) return {};
   const route = row.dataset.workspaceRoute;
   const end = route.lastIndexOf(':');
-  const port = Number(route.slice(end + 1));
-  if (end < 1 || !Number.isInteger(port) || port < 1 || port > 65535) return {};
+  const port = parseCastPort(route.slice(end + 1));
+  if (end < 1 || port === null) return {};
   return {host: route.slice(0, end), port, certFingerprint: fingerprint};
 }
 export function captureWorkspaceFocus() {

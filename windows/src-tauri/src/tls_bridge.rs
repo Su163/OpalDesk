@@ -48,12 +48,15 @@ fn ring_provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-fn format_host_port(host: &str, port: u16) -> String {
+fn format_host_port(host: &str, port: u16) -> Result<String, String> {
+    if port == 0 {
+        return Err("请输入 1 到 65535 之间的端口号".into());
+    }
     let trimmed = host.trim();
     if trimmed.contains(':') && !trimmed.starts_with('[') {
-        format!("[{trimmed}]:{port}")
+        Ok(format!("[{trimmed}]:{port}"))
     } else {
-        format!("{trimmed}:{port}")
+        Ok(format!("{trimmed}:{port}"))
     }
 }
 
@@ -180,7 +183,7 @@ pub async fn probe_certificate_fingerprint(
     port: u16,
     timeout_ms: u64,
 ) -> Result<ProbedCertInfo, String> {
-    let addr = format_host_port(host, port);
+    let addr = format_host_port(host, port)?;
     let server_name = parse_server_name(host)?;
     let captured = Arc::new(Mutex::new(None));
     let verifier = Arc::new(OpalCertVerifier::new(
@@ -245,7 +248,7 @@ pub async fn probe_cast_health(
     timeout_ms: u64,
 ) -> Result<ProbedCastHealth, String> {
     let clean_host = host.trim();
-    let addr = format_host_port(clean_host, port);
+    let addr = format_host_port(clean_host, port)?;
     let server_name = parse_server_name(clean_host)?;
     let captured = Arc::new(Mutex::new(None));
     let verifier = Arc::new(OpalCertVerifier::new(
@@ -574,7 +577,7 @@ async fn relay_single_ws_connection(
     expected_pin: &str,
 ) -> Result<(), String> {
     let _ = local_tcp.set_nodelay(true);
-    let addr = format_host_port(host, port);
+    let addr = format_host_port(host, port)?;
     let server_name = parse_server_name(host)?;
     let verified_slot = Arc::new(Mutex::new(None));
     let verifier = Arc::new(OpalCertVerifier::new(
@@ -608,6 +611,14 @@ async fn relay_single_ws_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destination_requires_a_nonzero_port_and_preserves_ipv6() {
+        assert!(format_host_port("localhost", 0).is_err());
+        for host in ["2001:db8::1", "[2001:db8::1]"] {
+            assert_eq!(format_host_port(host, 65535).unwrap(), "[2001:db8::1]:65535");
+        }
+    }
 
     #[tokio::test]
     async fn deduplicates_concurrent_tunnels_evicts_lru_and_closes_listeners_on_shutdown() {

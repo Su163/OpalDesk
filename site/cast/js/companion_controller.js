@@ -9,7 +9,7 @@
  *    call HUD, file manager, and APK installer live in the background / system tray!
  */
 
-import { formatEndpointAuthority } from './endpoint.js';
+import { DEFAULT_CAST_PORT, formatEndpointAuthority, castInputPort, parseCastPort } from './endpoint.js';
 import { OpalFileBrowserClient } from './file_browser_client.js';
 import { CompanionDevicePool } from './companion_device_pool.js';
 import {
@@ -474,14 +474,14 @@ export class OpalCompanionController extends CompanionEvents {
       if (!match) continue;
       found = true;
       await this.connectTarget({
-        host: dev.host, port: dev.port || 19878, transport: 'wifi',
+        host: dev.host, port: dev.port ?? DEFAULT_CAST_PORT, transport: 'wifi',
         deviceName: dev.displayName || match.displayName || dev.host,
         certFingerprint: match.certFingerprint || '',
       }, { silent: !manual, select: false });
     }
     if (manual && !found && trusted[0]) {
       await this.connectTarget({
-        host: trusted[0].host, port: trusted[0].port || 19878, transport: 'wifi',
+        host: trusted[0].host, port: trusted[0].port ?? DEFAULT_CAST_PORT, transport: 'wifi',
         deviceName: trusted[0].displayName || trusted[0].host,
         certFingerprint: trusted[0].certFingerprint || '',
       });
@@ -497,7 +497,7 @@ export class OpalCompanionController extends CompanionEvents {
       }
       await this.connectTarget({
         host: '127.0.0.1',
-        port: Number($('castPortInput')?.value) || 19878,
+        port: castInputPort($('castPortInput')),
         transport: 'usb',
         adbSerial: serial,
         deviceName: serial || 'USB Android',
@@ -505,7 +505,7 @@ export class OpalCompanionController extends CompanionEvents {
       return;
     }
     const host = ($('castHostInput')?.value || '').trim();
-    const port = Number($('castPortInput')?.value) || 19878;
+    const port = castInputPort($('castPortInput'));
     if (!host) {
       this.app.showToast(t('companion.errNeedHost'));
       return;
@@ -514,6 +514,7 @@ export class OpalCompanionController extends CompanionEvents {
   }
 
   async connectTarget(target, { silent = false, select = true } = {}) {
+    if (parseCastPort(target.port) === null) return this.app.showToast(t('cast.errInvalidPort'));
     const entry = this.pool.ensure(target);
     if (!entry) return;
     if (select || !this.selectedEntry) this.selectDevice(entry.key);
@@ -537,11 +538,11 @@ export class OpalCompanionController extends CompanionEvents {
         if (isUsb) {
           const fwd = await this.desktop.bootstrapAndForwardUsb(target.adbSerial || '');
           if (!current()) return;
-          entry.target.port = fwd.localPort;
+          entry.target.usbLocalPort = fwd.localPort;
           wsUrl = fwd.localWsUrl;
         } else {
           const tunnel = await this.app.ensureDesktopTlsTunnel(
-            target.host, target.port || 19878, '/ws', entry.target.certFingerprint || ''
+            target.host, target.port ?? DEFAULT_CAST_PORT, '/ws', entry.target.certFingerprint || ''
           );
           if (!current()) return;
           if (!tunnel) { this.closeEntry(entry, 'failed'); return; }
@@ -550,8 +551,8 @@ export class OpalCompanionController extends CompanionEvents {
           wsUrl = tunnel.localWsUrl;
         }
       } else {
-        wsUrl = isUsb ? `ws://127.0.0.1:${target.port || 19878}/ws`
-          : `wss://${formatEndpointAuthority(target.host, target.port || 19878)}/ws`;
+        wsUrl = isUsb ? `ws://127.0.0.1:${target.port ?? DEFAULT_CAST_PORT}/ws`
+          : `wss://${formatEndpointAuthority(target.host, target.port ?? DEFAULT_CAST_PORT)}/ws`;
       }
       const authToken = isUsb ? '' :
         (this.desktop.enabled

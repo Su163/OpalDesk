@@ -136,14 +136,14 @@ public struct HotspotCommandResponse: Codable, Sendable, Equatable {
     public var status: HotspotCommandStatus
     public var ssid: String
     public var gatewayIp: String
-    public var port: UInt16
+    public var port: UInt16?
     public var message: String
 
     public init(
         status: HotspotCommandStatus,
         ssid: String = "",
         gatewayIp: String = "",
-        port: UInt16 = 0,
+        port: UInt16? = nil,
         message: String = ""
     ) {
         self.status = status
@@ -167,8 +167,11 @@ public struct HotspotCommandResponse: Codable, Sendable, Equatable {
         status = parsed
         ssid = try c.decodeIfPresent(String.self, forKey: .ssid) ?? ""
         gatewayIp = try c.decodeIfPresent(String.self, forKey: .gatewayIp) ?? ""
-        let rawPort = try c.decodeIfPresent(Int.self, forKey: .port) ?? 0
-        port = (0...Int(UInt16.max)).contains(rawPort) ? UInt16(rawPort) : 0
+        port = c.contains(.port) ? try c.decode(UInt16.self, forKey: .port) : nil
+        // Status-only errors can carry a zero sentinel, but a gateway is a connection target.
+        if !gatewayIp.isEmpty && port == 0 {
+            throw OpalCastCodecError.invalidJSON(OpalL10n.text("app.manual.invalid_port"))
+        }
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
     }
 

@@ -108,6 +108,22 @@ def verify_vectors(spec):
     return len(names)
 
 
+def verify_default_ports():
+    vectors = read(CONTRACT / "test-vectors/cast-ports.tsv")
+    default = re.search(r"^absent\t([0-9]+)$", vectors, re.MULTILINE)
+    check(default and 1 <= int(default[1]) <= 65535, "missing default destination port")
+    bindings = {
+        "shared/network/src/io/github/lengsukq/opaldesk/net/CastPort.java": "DEFAULT",
+        "bridge/src/io/github/lengsukq/opaldesk/daemon/stream/RemoteStreamServer.java": "DEFAULT_WIFI_PORT",
+        FILES["swift"]: "defaultWifiPort",
+        "site/cast/js/endpoint.js": "DEFAULT_CAST_PORT",
+        "windows/src-tauri/src/usb_tether.rs": "DEFAULT_CAST_PORT",
+    }
+    for path, key in bindings.items():
+        match = re.search(rf"\b{key}\b(?:\s*:\s*\w+)?\s*=\s*([0-9_]+)\b", read(path))
+        check(match and int(match[1]) == int(default[1]), f"{path}: destination port differs from vectors")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emit", choices=FILES, help="print frame declarations for a reviewed source update")
@@ -126,6 +142,7 @@ def main():
               f"{module}: protocol version no longer tracks root build config")
     for platform in FILES:
         verify_source(spec, platform)
+    verify_default_ports()
     count = verify_vectors(spec)
     print(f"OpalCast v{spec['version']}: {len(values)} frame IDs, {count} golden frames; host, Android, Swift, Windows/Web OK")
 

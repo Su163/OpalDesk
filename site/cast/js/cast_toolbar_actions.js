@@ -1,3 +1,4 @@
+import { DEFAULT_CAST_PORT } from './endpoint.js';
 import { DEFAULT_CAMERA_FPS, DEFAULT_CAMERA_HEIGHT, DEFAULT_CAMERA_WIDTH } from './camera_capturer.js';
 import { formatShortFingerprint } from './desktop_bridge.js';
 import { DEFAULT_MIC_CHANNELS, DEFAULT_MIC_SAMPLE_RATE } from './mic_capturer.js';
@@ -333,7 +334,7 @@ export function renderRecentDevices(app) {
         app.explicitCertPin = '';
         app.selectTransportMode('wifi');
         $('castHostInput').value = dev.host;
-        $('castPortInput').value = String(dev.port || 19878);
+        $('castPortInput').value = String(dev.port ?? DEFAULT_CAST_PORT);
         app.startCastConnection();
       });
 
@@ -346,8 +347,8 @@ export function renderRecentDevices(app) {
         app.standalone.openLobbyAppPicker({
           transport: 'wifi',
           host: dev.host,
-          port: dev.port || 19878,
-          deviceKey: `${dev.host}:${dev.port || 19878}`,
+          port: dev.port ?? DEFAULT_CAST_PORT,
+          deviceKey: `${dev.host}:${dev.port ?? DEFAULT_CAST_PORT}`,
           deviceName: dev.displayName || dev.host,
           certFingerprint: dev.certFingerprint || '',
         });
@@ -365,7 +366,7 @@ export function renderRecentDevices(app) {
       });
 
       group.append(btn, appBtn, revokeBtn);
-      attachDeviceWorkspace(group, dev.displayName || dev.host, `${dev.host}:${dev.port}`, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port || 19878), container.id, dev.certFingerprint, true);
+      attachDeviceWorkspace(group, dev.displayName || dev.host, `${dev.host}:${dev.port}`, {cast: btn, apps: appBtn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port ?? DEFAULT_CAST_PORT), container.id, dev.certFingerprint, true);
       container.appendChild(group);
     }
     return;
@@ -387,13 +388,13 @@ export function renderRecentDevices(app) {
       app.explicitCertPin = '';
       app.selectTransportMode('wifi');
       $('castHostInput').value = dev.host;
-      $('castPortInput').value = String(dev.port || 19878);
+      $('castPortInput').value = String(dev.port ?? DEFAULT_CAST_PORT);
       app.startCastConnection();
     });
     const group = document.createElement('div');
     group.className = 'recent-chip-group';
     group.append(btn);
-    attachDeviceWorkspace(group, dev.deviceName || dev.host, `${dev.host}:${dev.port}`, {cast: btn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port || 19878), container.id);
+    attachDeviceWorkspace(group, dev.deviceName || dev.host, `${dev.host}:${dev.port}`, {cast: btn}, t('workspace.details'), workspaceRouteKey('wifi', dev.host, dev.port ?? DEFAULT_CAST_PORT), container.id);
     container.appendChild(group);
   }
 }

@@ -134,6 +134,7 @@
 "app.adb.bootstrapping_wireless" = "正在通过无线 ADB 拉起守护进程并准备升级 Wi-Fi 直连…";
 "app.adb.bootstrapping_usb" = "正在拉起手机端 OpalDesk 守护进程并建立 USB 隧道…";
 "app.tether.model_fmt" = "USB 网络共享 · %@ (Beta)";
+"app.manual.invalid_port" = "请输入 1 到 65535 之间的端口号。";
 "app.manual.invalid_host" = "请输入有效的局域网 IP 地址或主机名";
 "app.manual.probing_fmt" = "正在安全探测 %@:%d 的 TLS 证书指纹…";
 "app.manual.model" = "手动无线主机";

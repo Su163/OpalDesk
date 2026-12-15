@@ -4,6 +4,7 @@
  * Re-exported by `desktop_bridge.js` to preserve 100% backward-compatible imports.
  */
 
+import { parseCastPort, setStandalonePort } from './endpoint.js';
 export const MIN_FINGERPRINT_PREFIX_LEN = 16;
 export const FULL_SHA256_HEX_LEN = 64;
 
@@ -84,7 +85,8 @@ export function evaluateCertificateTrust({
   }
 
   const cleanHost = String(host || '').trim();
-  const numPort = Number(port) || 19878;
+  const numPort = parseCastPort(port);
+  if (numPort === null) return { status: 'invalid', reason: 'invalid_port' };
   const normExplicit = normalizeHexFingerprint(explicitPin);
 
   if (normExplicit.length >= MIN_FINGERPRINT_PREFIX_LEN) {
@@ -119,12 +121,12 @@ export function evaluateCertificateTrust({
   }
 
   const conflictingHostEntry = trustedDevices.find(
-    (d) => d?.host === cleanHost && Number(d?.port) === numPort && d?.certFingerprint
+    (d) => d?.host === cleanHost && parseCastPort(d?.port) === numPort && d?.certFingerprint
   );
   const matchingMdns = mdnsDevices.find(
     (m) =>
       m?.host === cleanHost &&
-      Number(m?.port || 19878) === numPort &&
+      parseCastPort(m?.port) === numPort &&
       fingerprintMatchesPin(actual, m?.fingerprintPrefix || '')
   );
 
@@ -155,7 +157,7 @@ export function buildStandaloneWindowQuery({
   host,
   port,
   transport = 'wifi',
-  usbLocalPort = 0,
+  usbLocalPort = null,
   pkg,
   cls = '',
   label = '',
@@ -173,15 +175,14 @@ export function buildStandaloneWindowQuery({
   if (transport === 'usb') {
     params.set('transport', 'usb');
     params.set('host', '127.0.0.1');
-    params.set('port', String(usbLocalPort || port || 19878));
   } else {
     params.set('host', String(host || '').trim());
-    params.set('port', String(port || 19878));
     const normFp = normalizeHexFingerprint(certFingerprint);
     if (normFp.length >= MIN_FINGERPRINT_PREFIX_LEN) {
       params.set('fp', normFp);
     }
   }
+  setStandalonePort(params, { transport, port }, usbLocalPort);
   params.set('role', 'standalone_app');
   params.set('pkg', String(pkg || '').trim());
   if (cls) {

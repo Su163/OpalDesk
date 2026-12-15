@@ -1,3 +1,5 @@
+import { parseCastPort } from './endpoint.js';
+
 // Device identity is immutable for the life of an entry. Endpoint aliases may
 // locate that entry, but never replace a live connection or its file client.
 export class CompanionDevicePool {
@@ -16,9 +18,11 @@ export class CompanionDevicePool {
     return changed;
   }
   ensure(target) {
+    const port = parseCastPort(target.port);
+    if (port === null) return null;
     const fingerprint = String(target.certFingerprint || '').toLowerCase();
     const pin = /^[a-f0-9]{64}$/.test(fingerprint) ? fingerprint : '';
-    const endpoint = `${String(target.host || '').toLowerCase()}:${Number(target.port || 19878)}`;
+    const endpoint = `${String(target.host || '').toLowerCase()}:${port}`;
     const serial = String(target.adbSerial || '');
     const transport = target.transport === 'usb' ? 'usb' : 'wifi';
     const candidates = this.list();
@@ -76,7 +80,8 @@ export class CompanionDevicePool {
     const requestedPin = String(target.certFingerprint || '').toLowerCase();
     if (requestedPin && previousPin && requestedPin !== previousPin) return false;
     const transport = target.transport === 'usb' ? 'usb' : 'wifi';
-    const port = Number(target.port || 19878);
+    const port = parseCastPort(target.port);
+    if (port === null) return false;
     entry.target = { ...entry.target, ...target, transport, port,
       adbSerial: transport === 'usb' ? String(target.adbSerial || '') : '',
       certFingerprint: previousPin || requestedPin };

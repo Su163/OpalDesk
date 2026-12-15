@@ -159,8 +159,15 @@ struct BleNearbyProtocolTests {
             #expect(decoded.status == status)
             #expect(decoded.ssid == "")
             #expect(decoded.gatewayIp == "")
-            #expect(decoded.port == 0)
+            #expect(decoded.port == nil)
             #expect(decoded.message == "")
+        }
+
+        for port in ["0", "-1", "65536", "null"] {
+            let invalid = Data(#"{"status":"started","gatewayIp":"192.168.43.1","port":\#(port)}"#.utf8)
+            #expect(throws: OpalCastCodecError.self) {
+                _ = try HotspotCommandResponse.decode(from: invalid)
+            }
         }
 
         // Unsupported status throws invalidJSON
