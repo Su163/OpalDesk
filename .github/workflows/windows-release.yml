@@ -81,4 +81,4 @@ jobs:
             test -s "$file"
             sha256sum "$file"
           done
-          unzip -t "$WIN_PORTABLE_PATH"
+          python -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); bad = z.testzip(); sys.exit("Invalid portable ZIP" if not z.namelist() or bad is not None else 0)' "$WIN_PORTABLE_PATH"
