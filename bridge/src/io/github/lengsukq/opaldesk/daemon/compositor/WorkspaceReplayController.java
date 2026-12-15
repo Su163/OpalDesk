@@ -127,7 +127,7 @@ public final class WorkspaceReplayController {
                 batch = new Batch(engine, generation, ticket, width, height, dpi);
             }
             int id = WindowSurfaceLifecycle.allocateLocked(engine, pkg, cls, user, left, top, right, bottom,
-                    independent, false, slot, System.currentTimeMillis(), new Reservation(batch, presentation));
+                    independent, false, slot, System.currentTimeMillis(), new Reservation(batch, presentation), null);
             if (id > 0) {
                 batch.members.add(id);
                 batch.created.add(id);

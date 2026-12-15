@@ -149,6 +149,7 @@ object BridgeProtocol {
         const val GET_WINDOW_LAYER_FPS = 119
         const val GET_DEVICE_HARDWARE = 120
         const val WORKSPACE_REPLAY = 121
+        const val OPEN_STAGE_WINDOW = 122
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61

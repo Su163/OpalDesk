@@ -2,13 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import io.github.lengsukq.opaldesk.ui.DesktopDisclosure
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -140,11 +134,7 @@ internal fun ExposeTaskLayoutsStrip(
             }
         }
 
-        AnimatedVisibility(
-            visible = editingSave && openWindowCount > 0,
-            enter = fadeIn(tween(160)) + expandVertically(tween(180, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(150, easing = FastOutSlowInEasing)),
-        ) {
+        DesktopDisclosure(editingSave && openWindowCount > 0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

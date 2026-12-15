@@ -2,14 +2,14 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.animation.AnimatedVisibility
 import io.github.lengsukq.opaldesk.ui.desktopMotionClick
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
-import androidx.compose.animation.core.tween
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideIn
+import androidx.compose.animation.slideOut
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.key
 import androidx.compose.foundation.background
@@ -338,18 +338,19 @@ fun DexMacTaskbar(
             }
         }
 
-        val enterAnim = when (dockPos) {
-            DockPosition.BOTTOM -> fadeIn(tween(170)) + slideInVertically(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { it }
-            DockPosition.TOP -> fadeIn(tween(170)) + slideInVertically(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.LEFT -> fadeIn(tween(170)) + slideInHorizontally(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.RIGHT -> fadeIn(tween(170)) + slideInHorizontally(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { it }
+        val appearance = LocalDesktopChromeAppearance.current
+        val displaced: (IntSize) -> IntOffset = { size ->
+            when (dockPos) {
+                DockPosition.BOTTOM -> IntOffset(0, size.height)
+                DockPosition.TOP -> IntOffset(0, -size.height)
+                DockPosition.LEFT -> IntOffset(-size.width, 0)
+                DockPosition.RIGHT -> IntOffset(size.width, 0)
+            }
         }
-        val exitAnim = when (dockPos) {
-            DockPosition.BOTTOM -> fadeOut(tween(150)) + slideOutVertically(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { it }
-            DockPosition.TOP -> fadeOut(tween(150)) + slideOutVertically(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.LEFT -> fadeOut(tween(150)) + slideOutHorizontally(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.RIGHT -> fadeOut(tween(150)) + slideOutHorizontally(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { it }
-        }
+        val enterAnim = fadeIn(DesktopMotionStyle.DOCK_ENTER.spec(appearance)) +
+            slideIn(DesktopMotionStyle.DOCK_ENTER.spec(appearance), initialOffset = displaced)
+        val exitAnim = fadeOut(DesktopMotionStyle.DOCK_EXIT.spec(appearance)) +
+            slideOut(DesktopMotionStyle.DOCK_EXIT.spec(appearance), targetOffset = displaced)
 
         AnimatedVisibility(
             visible = dockShown,

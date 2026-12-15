@@ -51,6 +51,7 @@ enum BridgeTransactionPolicy {
             case TX_WINDOW_ACTION:
             case TX_CLOSE_ALL_WINDOWS:
                 return MAINTENANCE;
+            case TX_OPEN_STAGE_WINDOW:
             case TX_PREPARE_WIDGET_ACTION:
             case TX_ATTACH_WINDOW_SURFACE:
                 return WINDOW_ID;

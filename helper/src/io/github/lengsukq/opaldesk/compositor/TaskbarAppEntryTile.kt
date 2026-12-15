@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
-import androidx.compose.animation.core.tween
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -78,23 +78,23 @@ internal fun TaskbarAppEntryTile(
     val indicatorSpace = if (showRunningDots) marker.hoverClearance.value else 0f
     val targetScale = if (isDragging) 1f else DockMotionPolicy.magnification(index, hoveredIndex,
         appTileSize.value - indicatorSpace, appIconSize.value + 2f)
-    val hoverScale = animateFloatAsState(targetScale, tween(DesktopMotion.FOCUS, easing = DesktopMotion.Ease), label = "dockIconHover")
+    val appearance = LocalDesktopChromeAppearance.current
+    val hoverScale = animateFloatAsState(targetScale, DesktopMotionStyle.FOCUS.spec(appearance), label = "dockIconHover")
     var launchPulse by remember(slot.appKey) { mutableIntStateOf(0) }
     val pulse = remember(slot.appKey) { Animatable(0f) }
     LaunchedEffect(launchPulse) {
-        if (launchPulse > 0) {
-            pulse.snapTo(0f)
-            pulse.animateTo(1f, tween(DesktopMotion.DOCK_LAUNCH_LIFT, easing = DesktopMotion.Ease))
-            pulse.animateTo(0f, tween(DesktopMotion.DOCK_LAUNCH_SETTLE, easing = DesktopMotion.Ease))
-        } else pulse.snapTo(0f)
+        if (launchPulse > 0 && appearance.speed > 0) {
+            pulse.animateTo(1f, DesktopMotionStyle.DOCK_LIFT.spec(appearance))
+            pulse.animateTo(0f, DesktopMotionStyle.DOCK_SETTLE.spec(appearance))
+        }
     }
     val launch = {
-        if (runningWin == null) launchPulse++
+        if (runningWin == null && appearance.speed > 0) launchPulse++
         onLaunchOrToggleApp(slot.pkg, slot.cls, slot.userId)
     }
     val isFocused = runningWin != null && runningWin.focused && !runningWin.isMinimized
     val lifted by remember(drag, slot.appKey) { androidx.compose.runtime.derivedStateOf { drag?.item?.appKey == slot.appKey } }
-    val sourceAlpha by animateFloatAsState(if (lifted) .25f else 1f, tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease), label = "dockLiftAlpha")
+    val sourceAlpha by animateFloatAsState(if (lifted) .25f else 1f, DesktopMotionStyle.PANEL_EXIT.spec(appearance), label = "dockLiftAlpha")
     val host = LocalView.current
     val anchorOwner = remember(slot.appKey) { Any() }
     DisposableEffect(host, slot.appKey, anchorOwner) {
@@ -172,7 +172,7 @@ internal fun TaskbarAppEntryTile(
         }
         if (showRunningDots) {
             val dotScale = animateFloatAsState(if (isFocused) 1f else .5f,
-                tween(DesktopMotion.FOCUS, easing = DesktopMotion.Ease), label = "dockRunningDot")
+                DesktopMotionStyle.FOCUS.spec(appearance), label = "dockRunningDot")
             Box(
                 modifier = Modifier.align(marker.edge)
                     .padding(horizontal = if (dockPosition.isVertical) marker.inset else 0.dp,

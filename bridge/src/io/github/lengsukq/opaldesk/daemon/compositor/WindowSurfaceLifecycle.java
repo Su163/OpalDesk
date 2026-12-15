@@ -78,14 +78,31 @@ final class WindowSurfaceLifecycle {
                     : independent ? null : self.findByPackageAndUserLocked(pkg, safeUserId);
             if (concurrent != null) return concurrent.windowId;
             return allocateLocked(self, pkg, safeCls, safeUserId, reqLeft, reqTop, reqRight, reqBottom,
-                    independent, widgetAction, requestedSlot, now, null);
+                    independent, widgetAction, requestedSlot, now, null, null);
+        }
+    }
+
+    static int openStageWindow(CompositorEngine self, String pkg, String cls, int userId,
+            int left, int top, int right, int bottom, boolean independent) {
+        if (userId < 0 || PackagePolicy.isBlockedWindowPkg(pkg)
+                || left < 0 || top < 0 || right <= left || bottom <= top
+                || right - left < DisplayGeometryUtil.MIN_WINDOW_EDGE_PX
+                || bottom - top < DisplayGeometryUtil.MIN_WINDOW_EDGE_PX) return -1;
+        String safeCls = PackagePolicy.isValidClassName(cls) ? cls : "";
+        if (independent && !self.runtimeBridge.supportsIndependentLaunch(pkg, safeCls, userId)) return LAUNCH_REJECTED;
+        synchronized (self.lock) {
+            if (right > self.config.getCanvasWidth() || bottom > self.config.getCanvasHeight()) return -1;
+            if (!independent && self.findByPackageAndUserLocked(pkg, userId) != null) return -1;
+            // Never feed the Stage target into the ordinary user-adjusted DeX bounds path.
+            return allocateLocked(self, pkg, safeCls, userId, 0, 0, 0, 0, independent, false, -1,
+                    System.currentTimeMillis(), null, new IntRect(left, top, right, bottom));
         }
     }
 
     /** Caller holds the scene lock and has checked this slot is unoccupied. */
     static int allocateLocked(CompositorEngine self, String pkg, String safeCls, int safeUserId,
             int reqLeft, int reqTop, int reqRight, int reqBottom, boolean independent, boolean widgetAction,
-            int requestedSlot, long now, WorkspaceReplayController.Reservation replay) {
+            int requestedSlot, long now, WorkspaceReplayController.Reservation replay, IntRect stageFrame) {
         int canvasW = self.config.getCanvasWidth();
         int canvasH = self.config.getCanvasHeight();
         int canvasDpi = self.config.getCanvasDpi();
@@ -165,6 +182,12 @@ final class WindowSurfaceLifecycle {
             created.replay = replay;
             replay.applyFrameLocked(self, created, reqLeft, reqTop, reqRight, reqBottom);
             self.layoutManager.placeReplayLocked(created);
+        } else if (stageFrame != null) {
+            // Capture the regular restore geometry and size the very first display atomically.
+            // No surface can have been attached before the session enters the scene.
+            self.layoutManager.applyFrameUpdateLocked(self.sessionsById.values(), created,
+                    stageFrame.left, stageFrame.top, stageFrame.right, stageFrame.bottom,
+                    WindowContract.PRES_STAGE_AREA, new ArrayList<>());
         }
         self.sessionsById.put(winId, created);
         if (replay == null) {

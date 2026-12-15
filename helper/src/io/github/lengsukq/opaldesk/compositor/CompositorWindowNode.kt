@@ -4,7 +4,6 @@ import io.github.lengsukq.opaldesk.ui.OpalShapes
 
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,7 +58,8 @@ import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.ResizeEdge
 import io.github.lengsukq.opaldesk.protocol.WindowRect
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
@@ -137,7 +137,7 @@ fun CompositorWindowFrameNode(
     var resizeCommitShrink by remember(window.windowId) { mutableStateOf(false) }
 
     fun armResizeBridge(shrinking: Boolean) {
-        LiveWindowPreviewRegistry.armResizeBridgeSync(currentWin.windowId)
+        LiveWindowPreviewRegistry.armResizeBridgeSync(currentWin.windowId, preserveAspect = currentWin.stageFrame)
         resizeCommitShrink = shrinking
         resizeCommitToken += 1L
     }
@@ -197,10 +197,11 @@ fun CompositorWindowFrameNode(
             else -> OpalShapes.windowRadius
         },
     )
+    val appearance = LocalDesktopChromeAppearance.current
     val borderColor by animateColorAsState(if (window.focused) OpalPalette.BorderFocused else OpalPalette.BorderHairline,
-        tween(DesktopMotion.FOCUS, easing = DesktopMotion.Ease), label = "windowBorder")
+        DesktopMotionStyle.FOCUS.spec(appearance), label = "windowBorder")
     val headerBg by animateColorAsState(if (window.focused) OpalPalette.GlassHeaderFocused else OpalPalette.GlassHeaderUnfocused,
-        tween(DesktopMotion.FOCUS, easing = DesktopMotion.Ease), label = "windowHeader")
+        DesktopMotionStyle.FOCUS.spec(appearance), label = "windowHeader")
     val appIcon = rememberCatalogAppIcon(window.pkg, window.userId, window.profileType)
 
     val frameWidthDp = with(density) { activeFrame.width.coerceAtLeast(minEdge).toDp() }
@@ -221,7 +222,7 @@ fun CompositorWindowFrameNode(
             .size(width = frameWidthDp, height = frameHeightDp)
             .windowGeometryMotion(activeFrame, isFullscreen, isInteracting || suppressWindowMotion,
                 animateEntrance && !suppressWindowMotion, window.appKey, restoringWindow, window.windowId, closeToken,
-                minimumEdge = minEdge,
+                maximized = window.isMaximized, minimumEdge = minEdge,
                 contentScales = contentScales.takeIf { managed },
                 softenFloatingClose = !managed && !isFullscreen && !window.isMaximized &&
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)

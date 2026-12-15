@@ -4,10 +4,13 @@ import android.content.Context
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+enum class StageRailPosition { AUTO, LEFT, RIGHT, TOP, BOTTOM }
+
 enum class StageBarVisibility { FOLLOW, SHOW, HIDE, AUTO_HIDE }
 
 data class StageModeConfig(val top: StageBarVisibility = StageBarVisibility.FOLLOW,
-    val dock: StageBarVisibility = StageBarVisibility.AUTO_HIDE, val autoHideRail: Boolean = false) {
+    val dock: StageBarVisibility = StageBarVisibility.AUTO_HIDE, val autoHideRail: Boolean = false,
+    val railPosition: StageRailPosition = StageRailPosition.AUTO) {
     fun topVisible(active: Boolean, normal: Boolean) = if (!active || top == StageBarVisibility.FOLLOW) normal else top != StageBarVisibility.HIDE
     // In Stage mode the Dock is the persistent navigation route. Legacy HIDE/FOLLOW
     // preferences are interpreted as auto-hide, never as the temporary quick pill.

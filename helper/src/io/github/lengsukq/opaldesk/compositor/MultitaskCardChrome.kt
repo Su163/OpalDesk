@@ -1,8 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +19,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -35,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -176,19 +172,20 @@ internal fun MultitaskDragBadge(ui: WorkspaceUiState, layout: MultitaskLayout, w
     val drag = ui.multitask.drag?.takeIf { it.layout == layout }
     var last by remember(layout) { mutableStateOf<MultitaskDrag?>(null) }
     val progress = remember(layout) { Animatable(0f) }
-    val duration = LocalDesktopChromeAppearance.current.duration(DesktopMotion.RELEASE)
+    val appearance = LocalDesktopChromeAppearance.current
+    val motionEnabled = appearance.speed > 0
     SideEffect { if (drag != null) last = drag }
-    LaunchedEffect(drag, layout) {
+    LaunchedEffect(drag, layout, motionEnabled) {
         val previous = last
         if (drag == null && previous != null) {
-            if (!previous.committed && duration > 0) {
+            if (!previous.committed && motionEnabled) {
                 progress.snapTo(0f)
-                progress.animateTo(1f, tween(duration, easing = DesktopMotion.Ease))
+                progress.animateTo(1f, DesktopMotionStyle.RELEASE.spec(appearance))
             }
             last = null
         }
     }
-    val item = drag ?: last?.takeUnless { it.committed || duration == 0 } ?: return
+    val item = drag ?: last?.takeUnless { it.committed || !motionEnabled } ?: return
     val app = item.app
     val window = windows[item.source]
     if (app == null && window == null) return

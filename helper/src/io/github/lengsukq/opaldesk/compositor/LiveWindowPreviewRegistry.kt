@@ -103,13 +103,16 @@ object LiveWindowPreviewRegistry {
      * If a bridge is already active (rapid back-to-back resizes), preserves the pristine bitmap
      * instead of snapshotting an intermediate SurfaceFlinger transition frame.
      */
-    fun armResizeBridgeSync(windowId: Int, maxLongEdge: Int = RESIZE_BRIDGE_MAX_LONG_EDGE): Boolean {
+    fun armResizeBridgeSync(
+        windowId: Int, maxLongEdge: Int = RESIZE_BRIDGE_MAX_LONG_EDGE, preserveAspect: Boolean = false,
+    ): Boolean {
         val container = liveContainers[windowId]?.get() ?: return false
         val bmp = container.resizeBridgeBitmap?.takeUnless { it.isRecycled }
             ?: captureFresh(windowId, maxLongEdge)
             ?: getCachedPreview(windowId)
         if (bmp != null && !bmp.isRecycled) {
-            container.showResizeBridgeSync(bmp, preserveAspect = container.resizeBridgeBitmap != null && container.resizeBridgePreserveAspect)
+            container.showResizeBridgeSync(bmp, preserveAspect = preserveAspect ||
+                (container.resizeBridgeBitmap != null && container.resizeBridgePreserveAspect))
             OpalLogStore.i(
                 "ResizeBridge",
                 "showSync wid=$windowId view=${container.width}x${container.height} bmp=${bmp.width}x${bmp.height}",

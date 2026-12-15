@@ -274,14 +274,7 @@ internal fun WorkspaceContextMenusHost(
                 if (win != null) {
                     WorkspaceWindowActions.focus(ui, win)
                 } else {
-                    AppPrefs.recordAppLaunch(ctx, appKey)
-                    scope.launch(Dispatchers.IO) {
-                        BridgeClient.openWindow(
-                            targetPkg,
-                            appEntry?.activityClass.orEmpty(),
-                            userId = targetUserId,
-                        )
-                    }
+                    launchNewWorkspaceApp(ctx, scope, ui, targetPkg, appEntry?.activityClass.orEmpty(), targetUserId)
                 }
             },
             onSnapLeft = {

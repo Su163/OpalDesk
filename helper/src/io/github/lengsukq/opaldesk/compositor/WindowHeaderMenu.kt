@@ -11,7 +11,8 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -166,7 +167,7 @@ internal fun HeaderMoreButton(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val tint = if (hovered) OpalPalette.TextPrimary else if (focused) OpalPalette.TextSecondary else OpalPalette.TextMuted
-    val fill by animateColorAsState(if (hovered) OpalPalette.ChipFill else Color.Transparent, tween(120), label = "moreHover")
+    val fill by animateColorAsState(if (hovered) OpalPalette.ChipFill else Color.Transparent, DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "moreHover")
     Box(
         modifier = Modifier
             .size(26.dp)
@@ -230,7 +231,7 @@ private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Uni
             hovered -> OpalPalette.ChipFill
             else -> Color.Transparent
         },
-        tween(120), label = "windowMenuHover",
+        DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "windowMenuHover",
     )
     Row(
         modifier = Modifier.fillMaxWidth()

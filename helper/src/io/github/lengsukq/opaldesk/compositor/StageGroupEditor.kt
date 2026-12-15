@@ -29,8 +29,7 @@ internal fun StageGroupEditor(group: StageTaskGroup, appCount: Int, busy: Boolea
     val name = draft.trim()
     Column(modifier.width(width).heightIn(max = maxHeight)
         .desktopPanelEntrance(travelDp = 4f)
-        .liquidGlassSurface(OpalShapes.panel, fill = OpalPalette.SolidPopoverFill,
-            rim = OpalPalette.LiquidGlassRim, elevation = 16.dp)
+        .desktopMenuGlass(OpalShapes.panel, elevation = 16.dp, overWindow = true)
         .pointerInput(Unit) { detectTapGestures {} }
         .desktopVerticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {

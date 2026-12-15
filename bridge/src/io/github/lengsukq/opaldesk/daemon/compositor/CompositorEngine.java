@@ -321,6 +321,12 @@ public final class CompositorEngine {
         return openOrFocusWindow(pkg, cls, userId, left, top, right, bottom, independent || slot > 0, false, slot);
     }
 
+    /** Stage group selection already resolves existing windows; never hijack one from another group. */
+    public int openStageWindow(String pkg, String cls, int userId, int left, int top, int right, int bottom,
+            boolean independent) {
+        return WindowSurfaceLifecycle.openStageWindow(this, pkg, cls, userId, left, top, right, bottom, independent);
+    }
+
     private int openOrFocusWindow(
             String pkg, String activityClass, int userId,
             int reqLeft, int reqTop, int reqRight, int reqBottom, boolean independent, boolean widgetAction, int requestedSlot) {

@@ -7,7 +7,8 @@ import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -24,13 +25,15 @@ internal object StageLaunchController {
 
     suspend fun awaitConfirmed(id: Int, appKey: String, revision: Long?): Boolean =
         withTimeoutOrNull(9000L) {
-            while (isCurrent(revision)) {
-                val scene = BridgeClient.sceneFlow.value
-                if (scene.windows.none { it.windowId == id }) return@withTimeoutOrNull false
-                if (confirmed(scene, id, appKey)) return@withTimeoutOrNull true
-                delay(100L)
-            }
-            false
+            // Observe actual scene and ownership changes, not the next polling tick.
+            combine(BridgeClient.sceneFlow, BridgeClient.statusFlow, ProfileConfigStore.stateFlow) { scene, status, profile ->
+                when {
+                    !status.connected || profile.loadRevision != revision -> false
+                    scene.windows.none { it.windowId == id && it.appKey == appKey } -> false
+                    confirmed(scene, id, appKey) -> true
+                    else -> null
+                }
+            }.first { it != null }
         } == true
 
     /** Never destroy a pre-existing session, or a reused ID after disconnect. */

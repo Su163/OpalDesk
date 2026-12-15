@@ -32,6 +32,7 @@ internal class StageSessionState {
     var appDropRequest by mutableStateOf<Pair<String, Int>?>(null)
     var hoverId by mutableStateOf<Int?>(null)
     var railRevealed by mutableStateOf(false)
+    var railPlan by mutableStateOf<StageRailPlan?>(null)
     var railBounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var mergeRequest by mutableStateOf<Int?>(null)
     var menuGroupId by mutableStateOf<Int?>(null)

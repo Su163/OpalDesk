@@ -26,15 +26,15 @@ internal object StageWorkspaceLayout {
     fun workArea(
         width: Int, height: Int, density: Float, railDp: Float, towardRight: Boolean,
         leftDockDp: Float, rightDockDp: Float, topDp: Float, bottomDp: Float,
+        horizontal: Boolean = usesTopRail(width, height), bottomRail: Boolean = false,
     ): WindowRect? {
         if (width <= 0 || height <= 0 || density <= 0f) return null
         fun px(dp: Float) = (dp * density).roundToInt().coerceAtLeast(0)
-        val topRail = usesTopRail(width, height)
-        val sidePadding = if (topRail) 0f else 12f
-        val l = px(leftDockDp + sidePadding + if (topRail || towardRight) 0f else railDp)
-        val r = width - px(rightDockDp + sidePadding + if (!topRail && towardRight) railDp else 0f)
-        val t = px(topDp + 10f + if (topRail) railDp else 0f)
-        val b = height - px(bottomDp + 10f)
+        val sidePadding = if (horizontal) 0f else 12f
+        val l = px(leftDockDp + sidePadding + if (horizontal || towardRight) 0f else railDp)
+        val r = width - px(rightDockDp + sidePadding + if (!horizontal && towardRight) railDp else 0f)
+        val t = px(topDp + 10f + if (horizontal && !bottomRail) railDp else 0f)
+        val b = height - px(bottomDp + 10f + if (horizontal && bottomRail) railDp else 0f)
         // On phones the workspace may be smaller than the usual desktop minimum.
         // Reserve a rail only if the daemon's minimum 260px window still fits.
         if (r - l < 260 || b - t < 260) return null

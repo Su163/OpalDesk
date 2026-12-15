@@ -1,8 +1,12 @@
 package io.github.lengsukq.opaldesk.ui
 
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.Composable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.hoverable
@@ -20,42 +24,25 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-/** Short, interruptible, layer-only desktop transitions. Compose honors system animator scale. */
+/** Surface handoff deadlines are real time; never stretch them with the animation speed. */
 internal object DesktopMotion {
-    const val ENTER = 200
-    const val EXIT = 140
-    const val PRESS = 85
-    const val RELEASE = 150
-    const val FOCUS = 120
-    const val WINDOW_OPEN = 240
-    const val WINDOW_CLOSE = 160
-    const val WINDOW_MINIMIZE = 280
-    const val WINDOW_RESTORE = 260
-    const val WINDOW_FULLSCREEN = 320
-    const val WINDOW_SNAP = 220
-    const val STAGE_SWITCH = 280
     const val SURFACE_HANDOFF_TIMEOUT_MS = 900L
     const val SURFACE_POLL_MS = 32L
-    const val SURFACE_HANDOFF_FADE = 100
-    const val DOCK_LAUNCH_LIFT = 100
-    const val DOCK_LAUNCH_SETTLE = 180
-    const val DOCK_ENTER = 210
-    const val DOCK_EXIT = 190
-    val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 
 /** Animate only the panel layer, never its measured size or the live application Surface. */
 internal fun Modifier.desktopPanelEntrance(
     origin: TransformOrigin = TransformOrigin.Center,
-    duration: Int = DesktopMotion.ENTER,
     travelDp: Float = 6f,
 ): Modifier = composed {
-    var shown by remember { mutableStateOf(false) }
+    val appearance = LocalDesktopChromeAppearance.current
+    var shown by remember { mutableStateOf(appearance.speed == 0) }
     val progress = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(duration, easing = DesktopMotion.Ease),
+        animationSpec = DesktopMotionStyle.PANEL_ENTER.spec(appearance),
         label = "desktopPanelEntrance",
     )
     LaunchedEffect(Unit) { shown = true }
@@ -69,6 +56,46 @@ internal fun Modifier.desktopPanelEntrance(
     }
 }
 
+// The backing layout already measures at the destination: invert the scale when restoring.
+internal fun panelZoomScale(expanded: Boolean, progress: Float, normalRatio: Float): Float {
+    if (normalRatio <= 0f || normalRatio >= 1f || !normalRatio.isFinite()) return 1f
+    return if (expanded) 1f - (1f - normalRatio) * (1f - progress)
+    else 1f + (1f / normalRatio - 1f) * progress
+}
+
+/** Zoom about the floating panel's actual center, including a dragged position, without reflowing each frame. */
+internal fun Modifier.desktopPanelZoom(
+    expanded: Boolean,
+    normalWidthRatio: Float,
+    normalHeightRatio: Float,
+    floatingOffset: () -> IntOffset,
+): Modifier = composed {
+    val appearance = LocalDesktopChromeAppearance.current
+    val target = if (expanded) 1f else 0f
+    val progress by animateFloatAsState(target, DesktopMotionStyle.MAXIMIZE.spec(appearance), label = "panelZoom")
+    graphicsLayer {
+        val p = if (appearance.speed == 0) target else progress
+        val offset = if (p == target) IntOffset.Zero else floatingOffset()
+        scaleX = panelZoomScale(expanded, p, normalWidthRatio)
+        scaleY = panelZoomScale(expanded, p, normalHeightRatio)
+        translationX = (target - p) * offset.x
+        translationY = (target - p) * offset.y
+    }
+}
+
+/** Inline tools move the following content; never use this for a live application window. */
+@Composable
+internal fun DesktopDisclosure(visible: Boolean, content: @Composable () -> Unit) {
+    val appearance = LocalDesktopChromeAppearance.current
+    val enter = DesktopMotionStyle.PANEL_ENTER
+    val exit = DesktopMotionStyle.PANEL_EXIT
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(enter.spec(appearance)) + expandVertically(enter.spec(appearance)),
+        exit = fadeOut(exit.spec(appearance)) + shrinkVertically(exit.spec(appearance)),
+    ) { content() }
+}
+
 /** Desktop controls use a restrained state tint, without scaling their hit area. */
 internal fun Modifier.desktopMotionClick(
     enabled: Boolean = true,
@@ -78,9 +105,10 @@ internal fun Modifier.desktopMotionClick(
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val style = if (pressed) DesktopMotionStyle.PRESS else DesktopMotionStyle.RELEASE
     val tint = animateFloatAsState(
         targetValue = if (!enabled) 0f else if (pressed) .13f else if (hovered || focused) .065f else 0f,
-        animationSpec = tween(if (pressed) DesktopMotion.PRESS else DesktopMotion.RELEASE, easing = DesktopMotion.Ease),
+        animationSpec = style.spec(LocalDesktopChromeAppearance.current),
         label = "desktopPress",
     )
     val ink = if (OpalPalette.isDark) Color.White else Color.Black

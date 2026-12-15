@@ -95,10 +95,18 @@ internal fun openNotificationAppAction(
     }
     val entry = ui.allApps.firstOrNull { it.pkg == pkg }
     val cls = entry?.activityClass.orEmpty()
-    AppPrefs.recordAppLaunch(ctx, pkg)
-    scope.launch(Dispatchers.IO) {
-        BridgeClient.openWindow(pkg, cls)
+    launchNewWorkspaceApp(ctx, scope, ui, pkg, cls, 0)
+}
+
+internal fun launchNewWorkspaceApp(
+    ctx: Context, scope: CoroutineScope, ui: WorkspaceUiState, pkg: String, cls: String, userId: Int,
+) {
+    if (ui.stageRequested) {
+        StageLaunchPolicy.enqueue(ui, InstalledAppEntry(pkg, cls, pkg, userId))
+        return
     }
+    AppPrefs.recordAppLaunch(ctx, AppProfileKey.format(pkg, userId))
+    scope.launch(Dispatchers.IO) { BridgeClient.openWindow(pkg, cls, userId = userId) }
 }
 
 internal fun minimizeAllVisibleWindows(scene: CompositorScene) {
@@ -136,10 +144,7 @@ internal fun launchOrToggleDockAppAction(
     } else if (existing != null) {
         WorkspaceWindowActions.focus(ui, existing)
     } else {
-        AppPrefs.recordAppLaunch(ctx, appKey)
-        scope.launch(Dispatchers.IO) {
-            BridgeClient.openWindow(pkg, cls, userId = userId)
-        }
+        launchNewWorkspaceApp(ctx, scope, ui, pkg, cls, userId)
     }
 }
 
@@ -193,8 +198,7 @@ internal fun launchOrFocusSpotlightApp(
     if (existing != null) {
         WorkspaceWindowActions.focus(ui, existing)
     } else {
-        AppPrefs.recordAppLaunch(ctx, app.appKey)
-        scope.launch(Dispatchers.IO) { BridgeClient.openWindow(app.pkg, app.activityClass, userId = app.userId) }
+        launchNewWorkspaceApp(ctx, scope, ui, app.pkg, app.activityClass, app.userId)
     }
 }
 

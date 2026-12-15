@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import io.github.lengsukq.opaldesk.prefs.DockPosition
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import org.junit.Assert.assertEquals
@@ -18,6 +20,15 @@ class WindowMotionPolicyTest {
             assertEquals(point.first, target.x, 0.001f)
             assertEquals(point.second, target.y, 0.001f)
         }
+    }
+
+    @Test fun launchRemainsAnchoredWhileMaximizingOrRestoring() {
+        val anchor = Offset(660f, 888f)
+        val visual = Rect(40f, 32f, 1440f, 912f)
+        assertEquals(anchor, visual.center + WindowMotionPolicy.entranceOffset(anchor, visual, 0f))
+        assertEquals((anchor + visual.center) / 2f, visual.center + WindowMotionPolicy.entranceOffset(anchor, visual, .5f))
+        assertEquals(Offset.Zero, WindowMotionPolicy.entranceOffset(anchor, visual, 1f))
+        assertEquals(Offset.Zero, WindowMotionPolicy.entranceOffset(null, visual, .5f))
     }
 
     @Test fun thumbnailFitsBothAxesAndKeepsAspectRatio() {

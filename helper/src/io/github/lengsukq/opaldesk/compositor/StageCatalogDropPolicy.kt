@@ -4,7 +4,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 
-internal data class StageCatalogDrop(val appKey: String, val groupId: Int, val vacancy: WindowRect? = null)
+internal data class StageCatalogDrop(
+    val appKey: String,
+    val groupId: Int,
+    val vacancy: WindowRect? = null,
+    // Dock, notifications and system actions can have an explicit activity absent from the catalog.
+    val directEntry: InstalledAppEntry? = null,
+)
 internal data class StageCatalogTarget(val groupId: Int, val vacancy: WindowRect? = null)
 
 internal object StageCatalogDropPolicy {

@@ -98,8 +98,8 @@ private fun StageVacancyPicker(slot: WindowRect, apps: List<InstalledAppEntry>, 
     Column(Modifier.offset { IntOffset(slot.left, slot.top) }
         .size(width, height)
         .desktopPanelEntrance(travelDp = 5f)
-        .liquidGlassSurface(shape, fill = OpalPalette.LiquidPopoverFill, rim = OpalPalette.LiquidGlassRim, elevation = 8.dp)
-        .clip(shape).padding(if (compact) 6.dp else 12.dp),
+        .desktopMenuGlass(shape, elevation = 8.dp, overWindow = true)
+        .padding(if (compact) 6.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
