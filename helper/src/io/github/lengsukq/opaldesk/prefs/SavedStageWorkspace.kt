@@ -52,6 +52,7 @@ internal object StageWorkspaceCodec {
         append(",\"top\":").append(ProfileConfigCodec.MiniJson.quote(value.config.top.name))
         append(",\"dock\":").append(ProfileConfigCodec.MiniJson.quote(value.config.dock.name))
         append(",\"autoHideRail\":").append(value.config.autoHideRail)
+        append(",\"railPosition\":").append(ProfileConfigCodec.MiniJson.quote(value.config.railPosition.name))
         append(",\"activeGroupId\":").append(value.activeGroupId ?: 0)
         append(",\"groups\":[")
         value.groups.forEachIndexed { index, group ->
@@ -78,7 +79,9 @@ internal object StageWorkspaceCodec {
         }
         return sanitize(SavedStageWorkspace(
             enabled = obj["enabled"] == true,
-            config = StageModeConfig(bar("top", StageBarVisibility.FOLLOW), bar("dock", StageBarVisibility.AUTO_HIDE), obj["autoHideRail"] == true),
+            config = StageModeConfig(bar("top", StageBarVisibility.FOLLOW), bar("dock", StageBarVisibility.AUTO_HIDE),
+                obj["autoHideRail"] == true,
+                StageRailPosition.entries.firstOrNull { it.name == obj["railPosition"] } ?: StageRailPosition.AUTO),
             groups = groups,
             activeGroupId = (obj["activeGroupId"] as? Number)?.toInt(),
         ))

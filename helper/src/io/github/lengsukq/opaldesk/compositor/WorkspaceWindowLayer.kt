@@ -57,6 +57,7 @@ import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalSpotlightController
 import io.github.lengsukq.opaldesk.ui.OpalTopPillChip
 import io.github.lengsukq.opaldesk.ui.OpalTopPillDivider
@@ -142,18 +143,15 @@ internal fun BoxScope.WorkspaceWindowLayer(
         orbMode = dockCustom.orbMode,
         position = effectiveDockPos,
     )
-    // Portrait uses a top rail; landscape retains the existing side rail.
-    val stageTopRail = StageWorkspaceLayout.usesTopRail(canvasW, canvasH)
-    val stageRailWidthDp = StageWorkspaceLayout.railWidthDp(canvasW, density.density, isCompactWidth,
-        dockEdgeInsets.left, dockEdgeInsets.right)
-    val stageOverlayRail = StageWorkspaceLayout.usesOverlayRail(canvasW, canvasH, stagePrefs.autoHideRail,
-        density.density, effectiveTopWorkInsetDp, dockEdgeInsets.bottom)
-    val stageRailReservationDp = if (stageTopRail) StageWorkspaceLayout.TOP_RAIL_HEIGHT_DP else stageRailWidthDp
-    val stageWorkArea = if (ui.stageRequested || ui.stage.groups != null)
-        StageWorkspaceLayout.workArea(canvasW, canvasH, density.density, if (stageOverlayRail) 0f else stageRailReservationDp, false,
+    val rail = remember(canvasW, canvasH, density.density, isCompactWidth, stagePrefs, dockEdgeInsets, effectiveTopWorkInsetDp) {
+        StageRailPlan.resolve(canvasW, canvasH, density.density, isCompactWidth, stagePrefs,
             dockEdgeInsets.left, dockEdgeInsets.right, effectiveTopWorkInsetDp, dockEdgeInsets.bottom)
-        else null
-    SideEffect { ui.stage.workArea = stageWorkArea }
+    }
+    val stageWorkArea = rail.workArea.takeIf { ui.stageRequested || ui.stage.groups != null }
+    SideEffect {
+        ui.stage.workArea = stageWorkArea
+        ui.stage.railPlan = rail.takeIf { ui.stageRequested }
+    }
     val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
     val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
     val doNotDisturb by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.doNotDisturbFlow.collectAsState()
@@ -224,15 +222,16 @@ internal fun BoxScope.WorkspaceWindowLayer(
         visualGeometry, safeBounds, scene.visibleWindows.filter { it.windowId != directWindow?.windowId }, pinnedWindowIds,
         directInputAllowed && (!ui.multitaskRequested || directWindow?.isFullscreen == true) &&
             (directWindow?.isFullscreen == true || staticChrome) &&
-            (!ui.stageRequested || directWindow?.isFullscreen == true || (!stageOverlayRail && stageWorkArea != null)) &&
+            (!ui.stageRequested || directWindow?.isFullscreen == true || (!rail.overlay && stageWorkArea != null)) &&
             canvasW == extSession.widthPx && canvasH == extSession.heightPx)
     val exitMotionStore = remember(visualGeometry) { WindowExitMotionStore(visualGeometry) }
     androidx.compose.runtime.DisposableEffect(exitMotionStore) {
         WindowExitMotionRegistry.register(exitMotionStore)
         onDispose { WindowExitMotionRegistry.unregister(exitMotionStore) }
     }
-    SideEffect { exitMotionStore.visibleIds = if (status.connected && !ui.stage.busy) visibleIds else emptySet() }
-    WindowExitMotionLayer(exitMotionStore, visibleIds, status.connected && !ui.stage.busy, canvasW, canvasH,
+    val animateExits = status.connected && !ui.stage.busy && LocalDesktopChromeAppearance.current.speed > 0
+    SideEffect { exitMotionStore.visibleIds = if (animateExits) visibleIds else emptySet() }
+    WindowExitMotionLayer(exitMotionStore, visibleIds, animateExits, canvasW, canvasH,
         effectiveDockPos, dockVisible && !dockCustom.orbMode,
         scene.windows.filter { it.isMinimized }.map { it.windowId }.toSet())
     for (win in stableWindows) {
@@ -258,12 +257,16 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     multitaskChrome = if (multitask == null || card == null) null else ({
                         MultitaskCardChrome(ui, multitask, win, displayTitle, secondary)
                     }),
-                    animateEntrance = win.windowId in enteringIds,
+                    animateEntrance = win.windowId in enteringIds && ui.workMode == WorkspaceMode.DESKTOP &&
+                        win.stageFrame != true && win.multitaskFrame != true,
                     restoringWindow = win.windowId in restoringIds,
                     suppressWindowMotion = pagedOut || stagePreviewOnly || ui.stage.busy || ui.stage.ghosts.isNotEmpty() || ui.exposeMotion.isReturning(win.windowId) ||
                         (fullscreenWin != null && win.windowId != fullscreenWin.windowId),
                     onSnapPreviewChanged = { ui.snapPreviewRect = it },
-                    onWindowInteraction = { ui.dexSettingsFocused = false },
+                    onWindowInteraction = {
+                        ui.dexSettingsFocused = false
+                        if (multitask?.split != null) ui.multitask.splitToolsOpen = false
+                    },
                     onOpenAppDpi = {
                         ui.dismissAllPopovers()
                         ui.editingAppDpiTarget = win.pkg to displayTitle
@@ -290,11 +293,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     onStageHover = { root ->
                         val groups = ui.stage.groups
                         if (root != null && groups != null && !ui.stage.busy) {
-                            val edge = with(density) { (dockEdgeInsets.left + 22f).dp.toPx() }
-                            val topEdge = with(density) { effectiveTopWorkInsetDp.dp.toPx() }
-                            val revealEdge = if (stageTopRail) root.y in topEdge..(topEdge + with(density) { 22.dp.toPx() })
-                                else root.x <= edge
-                            if (revealEdge) ui.stage.railRevealed = true
+                            if (rail.nearEdge(root.x, root.y, density.density)) ui.stage.railRevealed = true
                         }
                         val target = if (root == null || groups == null || ui.stage.busy) null else
                             ui.stage.dropTargets.entries.firstOrNull { (id, rect) ->
@@ -496,8 +495,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     if (!ui.multitask.ownsFrame && scene.windows.none { it.multitaskFrame == true } &&
         (ui.workMode == WorkspaceMode.STAGE || ui.stage.groups != null ||
         ui.stage.busy || ui.stage.managedWindows.isNotEmpty() || scene.windows.any { it.stageParked })) {
-        StageModeSurface(ui, scene, status.connected, fullscreenWin != null, canvasW, canvasH,
-            stageWorkArea, stageRailWidthDp, effectiveTopWorkInsetDp, dockEdgeInsets, stageOverlayRail)
+        StageModeSurface(ui, scene, status.connected, fullscreenWin != null, canvasW, canvasH, rail)
     }
 
     // Bottom/Edge Floating Liquid Frosted Glass Dock (hidden during true app fullscreen or when disabled)
@@ -683,7 +681,7 @@ private fun HiddenDockQuickPill(
         )
         OpalTopPillDivider()
         OpalTopPillIconButton(
-            glyph = ChromeGlyph.CONSOLE,
+            glyph = ChromeGlyph.SETTINGS,
             contentDescription = stringResource(R.string.taskbar_cc_dex_settings),
             onClick = onOpenSettings,
         )

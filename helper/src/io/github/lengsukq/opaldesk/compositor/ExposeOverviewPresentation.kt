@@ -1,7 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import io.github.lengsukq.opaldesk.prefs.DesktopChromeAppearance
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 
 /** Own one clock across open/close reversals, independently of thumbnail availability. */
@@ -34,9 +33,9 @@ internal class ExposeOverviewProgress {
 
     suspend fun settle(open: Boolean, appearance: DesktopChromeAppearance, enabled: Boolean) {
         val target = if (open) 1f else 0f
-        val duration = appearance.duration(if (open) DesktopMotion.ENTER else DesktopMotion.EXIT)
-        if (!enabled || duration == 0) fraction.snapTo(target)
-        else if (value != target) fraction.animateTo(target, tween(duration, easing = DesktopMotion.Ease))
+        val style = if (open) DesktopMotionStyle.PANEL_ENTER else DesktopMotionStyle.PANEL_EXIT
+        if (!enabled || appearance.speed == 0) fraction.snapTo(target)
+        else if (value != target) fraction.animateTo(target, style.spec(appearance))
     }
 }
 

@@ -16,6 +16,7 @@ data class WorkspaceSnapshot(
     val page: Int = 0,
     val pageAnchor: String? = null,
     val savedAtMs: Long = System.currentTimeMillis(),
+    val splitPermille: Int = 0,
 ) {
     val members: List<SavedLayoutWindow> get() = stage?.groups?.flatMap { it.windows } ?: windows
     internal fun checked(): WorkspaceSnapshot? {
@@ -40,6 +41,7 @@ data class WorkspaceSnapshot(
             focusKey = focusKey?.takeIf { it in keys },
             order = if (multi) order.toList() else emptyList(),
             preset = preset?.takeIf { multi && PRESET.matches(it) },
+            splitPermille = if (multi) MultitaskLayoutBook.splitOrAuto(splitPermille) else 0,
             page = if (multi) page.coerceIn(0, StageWorkspaceCodec.MAX_WINDOWS - 1) else 0,
             pageAnchor = pageAnchor?.takeIf { multi && it in keys },
             savedAtMs = savedAtMs.coerceAtLeast(0L),

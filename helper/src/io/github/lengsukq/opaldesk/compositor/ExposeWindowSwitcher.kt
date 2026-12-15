@@ -3,13 +3,7 @@ package io.github.lengsukq.opaldesk.compositor
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
 import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import io.github.lengsukq.opaldesk.ui.DesktopDisclosure
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -293,11 +287,7 @@ internal fun ExposeWindowSwitcherOverlay(
                                 onDeletePreset = onDeleteTaskLayout,
                             )
 
-                            AnimatedVisibility(
-                                visible = showTools,
-                                enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
-                                exit = fadeOut(tween(140)) + shrinkVertically(tween(170, easing = FastOutSlowInEasing)),
-                            ) {
+                            DesktopDisclosure(showTools) {
                                 Column {
                                     Spacer(Modifier.height(if (isCompactWidth) 10.dp else 14.dp))
                                     ExposeWorkspaceToolsPanel(

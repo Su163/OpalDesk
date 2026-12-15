@@ -72,7 +72,11 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
         if (slot != null && slot != next) {
             ui.multitask.order = emptyList()
             ui.multitask.page = 0
-            ui.multitask.preset = null
+            ui.multitask.overrideKey = null
+            ui.multitask.restoredSplitPermille = null
+            ui.multitask.leaveMode()
+            ui.multitask.lastMainFocus = null
+            ui.multitask.pickerOpen = false
             ui.multitask.restoredMain = null
             ui.stage.deferredPermit = null
             closing.clear()
@@ -160,7 +164,7 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
 
     fun settled(): Boolean = authoritative && !busy && !switching && !exiting &&
         !ui.stage.busy && ui.stage.slotRestore == null && ui.stage.linkedPreview.isEmpty() &&
-        !ui.multitask.busy && !ui.multitask.launchInProgress && ui.multitask.drag == null &&
+        !ui.multitask.busy && !ui.multitask.launchInProgress && !ui.multitask.interacting &&
         (ui.stageRequested || ui.stage.groups == null) && (ui.multitaskRequested || !ui.multitask.ownsFrame)
 
     fun capture(ctx: Context, scene: CompositorScene): WorkspaceSnapshot? {
@@ -168,7 +172,8 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
             val groups = ui.stage.groups ?: return null
             val area = ui.stage.workArea?.takeIf { it.width >= 260 && it.height >= 260 } ?: return null
             val ids = groups.groups.flatMap { it.windows }
-            if (ids.size != scene.windows.size || ids.toSet() != scene.windows.map { it.windowId }.toSet()) return null
+            if (!groups.coversScene(scene.windows.mapTo(mutableSetOf()) { it.windowId },
+                    scene.visibleWindows.mapTo(mutableSetOf()) { it.windowId })) return null
             StageSlotPolicy.capture(groups, scene, area, ui.stage.savedLayouts, StageModePrefs.current(ctx))
                 .takeIf { it.windowCount == ids.size + groups.groups.sumOf { g -> g.deferred.size } } ?: return null
         } else null

@@ -29,6 +29,7 @@ internal object WorkspaceMemoryCodec {
         }
         if (value.mode == WorkspaceLaunchMode.MULTITASK) {
             field("preset", value.preset)
+            if (value.splitPermille != 0) append(",\"splitPermille\":").append(value.splitPermille)
             field("anchor", value.pageAnchor)
             append(",\"page\":").append(value.page)
             append(",\"order\":").append(value.order.joinToString(",", "[", "]") { MiniJson.quote(it) })
@@ -83,6 +84,7 @@ internal object WorkspaceMemoryCodec {
             mode, windows, stage, obj["preset"] as? String,
             obj.arr("order").orEmpty().map { it as String },
             obj["focus"] as? String, obj.int("page", 0), obj["anchor"] as? String, obj.long("savedAt", 0),
+            splitPermille = obj.int("splitPermille", 0),
         ).checked())
     }
 

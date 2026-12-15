@@ -2,13 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import io.github.lengsukq.opaldesk.ui.DesktopDisclosure
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -140,11 +134,7 @@ internal fun ExposeTaskLayoutsStrip(
             }
         }
 
-        AnimatedVisibility(
-            visible = editingSave && openWindowCount > 0,
-            enter = fadeIn(tween(160)) + expandVertically(tween(180, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(150, easing = FastOutSlowInEasing)),
-        ) {
+        DesktopDisclosure(editingSave && openWindowCount > 0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -403,7 +393,9 @@ internal fun WorkspaceLayoutDiagram(snapshot: io.github.lengsukq.opaldesk.prefs.
             snapshot.mode == io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.MULTITASK -> {
                 val preset = MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO
                 val ids = (1..snapshot.order.size.coerceAtLeast(1)).toList()
-                val layout = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, ids, snapshot.page, preset)
+                val layout = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, ids, snapshot.page, preset,
+                    custom = io.github.lengsukq.opaldesk.prefs.MultitaskGrid.fromKey(snapshot.preset),
+                    splitPermille = snapshot.splitPermille)
                 layout?.slots?.map { (id, frame) ->
                     SavedLayoutWindow("", leftRatio = frame.left / 1000f, topRatio = frame.top / 800f,
                         rightRatio = frame.right / 1000f, bottomRatio = frame.bottom / 800f,

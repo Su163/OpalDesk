@@ -2,12 +2,15 @@ package io.github.lengsukq.opaldesk.extensions.carplay
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.TimeoutException
 
-/** Incoming and outgoing RFCOMM may race. One failed path is not a failed connection. */
+internal class RfcommTimeout(val code: String) : TimeoutException()
+
+/** A phone can dial the receiver or accept its callback. Keep the surviving path active. */
 internal class RfcommRace<T : AutoCloseable> {
     private val result = CompletableFuture<T>()
-    private val remaining = AtomicInteger(2)
+    private var dialFailed = false
+    private var listenFailed = false
 
     val finished get() = result.isDone
 
@@ -15,14 +18,45 @@ internal class RfcommRace<T : AutoCloseable> {
         if (!result.complete(socket)) runCatching { socket.close() }
     }
 
-    fun failed(error: Throwable) {
-        if (remaining.decrementAndGet() == 0) result.completeExceptionally(error)
+    @Synchronized fun incomingFailed(error: Throwable) {
+        listenFailed = true
+        if (dialFailed) result.completeExceptionally(error)
     }
 
-    fun await(timeout: Long, unit: TimeUnit): T = try {
-        result.get(timeout, unit)
-    } finally {
-        // A socket arriving after a timeout or a cancellation must not be retained.
-        result.cancel(false)
+    @Synchronized fun outgoingFailed(error: Throwable) {
+        dialFailed = true
+        if (listenFailed) result.completeExceptionally(error)
+    }
+
+    fun dial(socket: T, cancelInquiry: () -> Unit, connect: () -> Unit) {
+        try {
+            if (finished) return
+            // Android discovery is adapter-wide: the scan may have been started outside this plugin.
+            // Stopping inquiry needs SCAN, not CONNECT. The secure socket still enforces CONNECT.
+            runCatching { cancelInquiry() }.getOrElse { if (it !is RuntimeException) throw it }
+            if (finished) return
+            connect()
+            connected(socket)
+        } catch (error: Exception) {
+            runCatching { socket.close() }
+            outgoingFailed(error)
+        }
+    }
+
+    @Synchronized private fun timeoutCode() = when {
+        dialFailed -> "rfcomm_inbound_timeout"
+        listenFailed -> "rfcomm_dial_timeout"
+        else -> "rfcomm_timeout"
+    }
+
+    fun await(timeout: Long, unit: TimeUnit): T {
+        try {
+            return result.get(timeout, unit)
+        } catch (_: TimeoutException) {
+            throw RfcommTimeout(timeoutCode())
+        } finally {
+            // Unblock late callbacks even if the selecting thread is interrupted.
+            result.cancel(false)
+        }
     }
 }

@@ -239,7 +239,7 @@ private fun MiniDockComponent(id: String, size: Dp, showRunningDots: Boolean) {
         BarComponentId.APPS -> ChromeGlyph.APPS_GRID
         BarComponentId.SEARCH -> ChromeGlyph.SEARCH
         BarComponentId.CONTROL -> ChromeGlyph.CONTROL_CENTER
-        BarComponentId.SETTINGS -> ChromeGlyph.CONSOLE
+        BarComponentId.SETTINGS -> ChromeGlyph.SETTINGS
         BarComponentId.SHELF -> ChromeGlyph.FILE_SHELF
         BarComponentId.KEYBOARD -> ChromeGlyph.KEYBOARD
         BarComponentId.NOTIFICATION -> ChromeGlyph.NOTIFICATIONS

@@ -11,6 +11,21 @@ import org.junit.Test
 class DockAppearancePolicyTest {
 
     @Test
+    fun dockToolsFitTheAppRailAcrossScalesAndEdges() {
+        for (compact in listOf(false, true)) for (scale in listOf(.5f, .75f, 1f, 1.5f, 2f)) {
+            val metrics = DockAppearancePolicy.computeMetrics(scale, compact)
+            assertTrue(metrics.toolGlyphDp <= metrics.appTileDp * .6f)
+            assertTrue(metrics.appIconDp > metrics.toolGlyphDp)
+            for (edge in io.github.lengsukq.opaldesk.prefs.DockPosition.entries) {
+                val floating = DockAppearancePolicy.computeEdgeInsetsDp(true, scale, compact, position = edge)
+                val attached = DockAppearancePolicy.computeEdgeInsetsDp(true, scale, compact, floatingStyle = false, position = edge)
+                assertTrue(listOf(floating.bottom, floating.top, floating.left, floating.right).max() >= metrics.appTileDp)
+                assertTrue(listOf(attached.bottom, attached.top, attached.left, attached.right).max() >= metrics.appTileDp)
+            }
+        }
+    }
+
+    @Test
     fun namedPresetsDoNotDoubleApplyLegacyStoredScale() {
         val compact = io.github.lengsukq.opaldesk.prefs.DockSizePreset.COMPACT
         val large = io.github.lengsukq.opaldesk.prefs.DockSizePreset.LARGE
@@ -81,7 +96,7 @@ class DockAppearancePolicyTest {
         assertTrue(large.maxWidthDp > normal.maxWidthDp)
 
         val compactSmall = DockAppearancePolicy.computeMetrics(DockAppearancePolicy.MIN_SCALE, isCompactWidth = true)
-        assertTrue(compactSmall.navBtnDp >= 24f)
+        assertTrue(compactSmall.appTileDp >= 30f)
         assertTrue(compactSmall.appIconDp >= 20f)
     }
 

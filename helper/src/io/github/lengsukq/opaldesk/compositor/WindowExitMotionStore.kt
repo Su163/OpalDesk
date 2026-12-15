@@ -65,6 +65,7 @@ internal class WindowExitMotionStore(private val geometry: WindowVisualGeometryR
         cancel
     }
 
+    val canvasOrigin get() = geometry.canvasOrigin
     var visibleIds: Set<Int> = emptySet()
     fun accepts(window: CompositorWindow, minimized: Boolean, now: Long): Boolean {
         if (window.windowId !in visibleIds) return false

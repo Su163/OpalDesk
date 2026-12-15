@@ -31,9 +31,7 @@ data class DockEdgeInsetsDp(
  */
 data class DockLayoutMetrics(
     val cornerRadiusDp: Float,
-    val leadBtnDp: Float,
-    val searchBtnDp: Float,
-    val navBtnDp: Float,
+    val toolGlyphDp: Float,
     val appTileDp: Float,
     val appIconDp: Float,
     val horizontalPaddingDp: Float,
@@ -132,9 +130,7 @@ object DockAppearancePolicy {
     fun computeMetrics(scale: Float, isCompactWidth: Boolean): DockLayoutMetrics {
         val s = clampScale(scale)
         val baseCorner = if (isCompactWidth) 19f else 22f
-        val baseLead = if (isCompactWidth) 34f else 40f
-        val baseSearch = 38f
-        val baseNav = if (isCompactWidth) 30f else 34f
+        val baseToolGlyph = if (isCompactWidth) 23f else 26f
         val baseTile = if (isCompactWidth) 40f else 46f
         val baseIcon = if (isCompactWidth) 28f else 32f
         val baseHPad = if (isCompactWidth) 7f else 10f
@@ -149,9 +145,7 @@ object DockAppearancePolicy {
 
         return DockLayoutMetrics(
             cornerRadiusDp = (baseCorner * s).coerceIn(14f, 30f),
-            leadBtnDp = (baseLead * s).coerceAtLeast(26f),
-            searchBtnDp = (baseSearch * s).coerceAtLeast(28f),
-            navBtnDp = (baseNav * s).coerceAtLeast(24f),
+            toolGlyphDp = (baseToolGlyph * s).coerceIn(17f, tile * .6f),
             appTileDp = tile,
             appIconDp = (baseIcon * s).coerceAtLeast(20f),
             horizontalPaddingDp = (baseHPad * s).coerceAtLeast(5f),

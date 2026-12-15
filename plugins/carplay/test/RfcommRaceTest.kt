@@ -15,7 +15,7 @@ class RfcommRaceTest {
 
     @Test fun oneFailedRouteDoesNotAbortTheOther() {
         val race = RfcommRace<Socket>()
-        race.failed(IOException())
+        race.outgoingFailed(IOException())
         assertFalse(race.finished)
         val incoming = Socket()
         race.connected(incoming)
@@ -25,7 +25,8 @@ class RfcommRaceTest {
 
     @Test fun twoExplicitFailuresCompleteWithoutWaitingForTimeout() {
         val race = RfcommRace<Socket>()
-        repeat(2) { race.failed(IOException()) }
+        race.outgoingFailed(IOException())
+        race.incomingFailed(IOException())
         assertTrue(race.finished)
         assertThrows(ExecutionException::class.java) { race.await(0, MILLISECONDS) }
     }
@@ -47,5 +48,53 @@ class RfcommRaceTest {
         assertSame(first, race.await(0, MILLISECONDS))
         assertFalse(first.closed)
         assertTrue(other.closed)
+    }
+
+    @Test fun aBorrowedDiscoveryIsCancelledBeforeDialling() {
+        val race = RfcommRace<Socket>()
+        val socket = Socket()
+        val events = mutableListOf<String>()
+        race.dial(socket, { events.add("cancel") }, { events.add("connect") })
+        assertEquals(listOf("cancel", "connect"), events)
+        assertSame(socket, race.await(0, MILLISECONDS))
+    }
+
+    @Test fun optionalScanPermissionDoesNotReplaceTheSecureSocketCheck() {
+        val race = RfcommRace<Socket>()
+        val socket = Socket()
+        var attempts = 0
+        race.dial(socket, { throw SecurityException() }, { attempts++ })
+        assertEquals(1, attempts)
+        assertSame(socket, race.await(0, MILLISECONDS))
+    }
+
+    @Test fun incomingWhileCancellingInquiryPreventsCompetingDial() {
+        val race = RfcommRace<Socket>()
+        val incoming = Socket()
+        race.dial(Socket(), { race.connected(incoming) }, { fail("inbound won") })
+        assertSame(incoming, race.await(0, MILLISECONDS))
+    }
+
+    @Test fun failedDialClosesSocketWhileKeepingTheListener() {
+        val race = RfcommRace<Socket>()
+        val socket = Socket()
+        race.dial(socket, {}, { throw IOException("private") })
+        assertTrue(socket.closed)
+        assertFalse(race.finished)
+        val incoming = Socket()
+        race.connected(incoming)
+        assertSame(incoming, race.await(0, MILLISECONDS))
+    }
+
+    @Test fun timeoutReportsOnlyTheUnfinishedRouteAndDoesNotLeakErrors() {
+        fun timeout(race: RfcommRace<Socket>) =
+            assertThrows(RfcommTimeout::class.java) { race.await(0, MILLISECONDS) }.code
+        assertEquals("rfcomm_timeout", timeout(RfcommRace()))
+        assertEquals("rfcomm_inbound_timeout", timeout(RfcommRace<Socket>().apply {
+            repeat(2) { outgoingFailed(IOException("private")) }
+        }))
+        assertEquals("rfcomm_dial_timeout", timeout(RfcommRace<Socket>().apply {
+            incomingFailed(IOException("private"))
+        }))
     }
 }

@@ -13,14 +13,21 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
 
 internal object DesktopWheelScrollPolicy {
-    fun pixels(x: Float, y: Float, horizontal: Boolean, factor: Float): Float {
+    fun pixels(x: Float, y: Float, horizontal: Boolean, factor: Float,
+        mapWheelToRow: Boolean = false, rtl: Boolean = false): Float {
         if (!x.isFinite() || !y.isFinite() || !factor.isFinite() || factor <= 0f) return 0f
-        val axis = if (horizontal) x else y
-        val cross = if (horizontal) y else x
-        if (abs(axis) < abs(cross)) return 0f
+        // Opt in only on a standalone row: ordinary nested scrollers still yield the cross axis.
+        val axis = when {
+            horizontal && mapWheelToRow && abs(y) > abs(x) -> y
+            horizontal && abs(x) >= abs(y) -> if (rtl) -x else x
+            !horizontal && abs(y) >= abs(x) -> y
+            else -> return 0f
+        }
         return (axis * factor).takeIf { it.isFinite() } ?: 0f
     }
 }
@@ -36,6 +43,7 @@ internal fun Modifier.desktopMouseWheel(
     horizontal: Boolean = false,
     enabled: Boolean = true,
     pass: PointerEventPass = PointerEventPass.Main,
+    mapWheelToRow: Boolean = false,
 ): Modifier {
     if (!enabled) return this
     val context = LocalContext.current
@@ -43,7 +51,8 @@ internal fun Modifier.desktopMouseWheel(
         val configuration = ViewConfiguration.get(context)
         if (horizontal) configuration.scaledHorizontalScrollFactor else configuration.scaledVerticalScrollFactor
     }
-    return pointerInput(state, horizontal, factor, pass) {
+    val rtl = mapWheelToRow && LocalLayoutDirection.current == LayoutDirection.Rtl
+    return pointerInput(state, horizontal, factor, pass, mapWheelToRow, rtl) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(pass)
@@ -51,7 +60,7 @@ internal fun Modifier.desktopMouseWheel(
                 val change = event.changes.firstOrNull {
                     it.type == PointerType.Mouse && !it.isConsumed && !it.pressed && !it.previousPressed
                 } ?: continue
-                val delta = DesktopWheelScrollPolicy.pixels(change.scrollDelta.x, change.scrollDelta.y, horizontal, factor)
+                val delta = DesktopWheelScrollPolicy.pixels(change.scrollDelta.x, change.scrollDelta.y, horizontal, factor, mapWheelToRow, rtl)
                 if (delta == 0f || (delta > 0f && !state.canScrollForward) ||
                     (delta < 0f && !state.canScrollBackward)) continue
                 if (state.dispatchRawDelta(delta) != 0f) change.consume()
@@ -67,6 +76,8 @@ internal fun Modifier.desktopVerticalScroll(state: ScrollState, enabled: Boolean
     verticalScroll(state, enabled = enabled).desktopMouseWheel(state, enabled = enabled)
 
 @Composable
-internal fun Modifier.desktopHorizontalScroll(state: ScrollState, enabled: Boolean = true): Modifier =
-    horizontalScroll(state, enabled = enabled).desktopMouseWheel(state, horizontal = true, enabled = enabled)
+internal fun Modifier.desktopHorizontalScroll(
+    state: ScrollState, enabled: Boolean = true, mapWheelToRow: Boolean = false,
+): Modifier = horizontalScroll(state, enabled = enabled)
+    .desktopMouseWheel(state, horizontal = true, enabled = enabled, mapWheelToRow = mapWheelToRow)
 

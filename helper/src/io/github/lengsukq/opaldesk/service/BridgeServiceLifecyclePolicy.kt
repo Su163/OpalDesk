@@ -79,8 +79,8 @@ object BridgeServiceLifecyclePolicy {
     ): Boolean = !userStopping && alreadyForegroundActive
 
     /**
-     * Returns true when `BridgeService.onTaskRemoved()` should cleanly stop itself because neither
-     * a physical external display session, a remote cast session nor an enabled wireless listener requires the helper FGS.
+     * Returns true when `BridgeService.onTaskRemoved()` should cleanly stop itself after the last host task closes.
+     * A surviving console needs the display listener even between external sessions.
      *
      * Note: the `uid=2000` daemon keeps running independently and can still deliver incoming pairing
      * requests directly through `BridgeProvider` without keeping an idle FGS alive.
@@ -89,5 +89,6 @@ object BridgeServiceLifecyclePolicy {
         hasPhysicalExternal: Boolean,
         hasRemoteCast: Boolean,
         wirelessListening: Boolean = false,
-    ): Boolean = !hasPhysicalExternal && !hasRemoteCast && !wirelessListening
+        consoleTaskRunning: Boolean = false,
+    ): Boolean = !consoleTaskRunning && !hasPhysicalExternal && !hasRemoteCast && !wirelessListening
 }

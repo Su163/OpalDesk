@@ -6,7 +6,7 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,9 +134,10 @@ internal fun ExposeMotionLayer(state: ExposeMotionState) {
     val appearance = LocalDesktopChromeAppearance.current
     Box(Modifier.fillMaxSize()) {
         for (ghost in state.ghosts) key(ghost) {
-            LaunchedEffect(ghost) {
+            LaunchedEffect(ghost, appearance.speed > 0) {
                 try {
-                    ghost.progress.animateTo(1f, tween(appearance.duration(DesktopMotion.WINDOW_RESTORE), easing = DesktopMotion.Ease))
+                    if (appearance.speed == 0) return@LaunchedEffect
+                    ghost.progress.animateTo(1f, DesktopMotionStyle.WINDOW_RESTORE.spec(appearance))
                     if (ghost.returning) {
                         withTimeoutOrNull(DesktopMotion.SURFACE_HANDOFF_TIMEOUT_MS) {
                             while (!isTargetReady(ghost.id)) {
@@ -145,13 +146,13 @@ internal fun ExposeMotionLayer(state: ExposeMotionState) {
                                 delay(DesktopMotion.SURFACE_POLL_MS)
                             }
                         }
-                        ghost.opacity.animateTo(0f, tween(appearance.duration(DesktopMotion.SURFACE_HANDOFF_FADE), easing = DesktopMotion.Ease))
+                        ghost.opacity.animateTo(0f, DesktopMotionStyle.HANDOFF.spec(appearance))
                     }
                 } finally {
                     state.finish(ghost)
                 }
             }
-            if (!ghost.bitmap.isRecycled) {
+            if (appearance.speed > 0 && !ghost.bitmap.isRecycled) {
                 val target = ghost.to
                 Image(ghost.bitmap.asImageBitmap(), contentDescription = null,
                     contentScale = ContentScale.Fit,

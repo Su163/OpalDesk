@@ -21,6 +21,8 @@ import io.github.lengsukq.opaldesk.prefs.DesktopAccent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -208,7 +210,8 @@ fun OpalTheme(content: @Composable () -> Unit) {
     val lowRam = remember(ctx) { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true }
     val preview by DesktopThemePrefs.chromePreviewFlow.collectAsState()
     val selectedChrome = preview ?: customization.chrome
-    val chrome = if (lowRam) selectedChrome.copy(glass = 0) else selectedChrome
+    val systemScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val chrome = (if (lowRam) selectedChrome.copy(glass = 0) else selectedChrome).forSystemMotion(systemScale)
     CompositionLocalProvider(LocalOpalColors provides colors, LocalDesktopIconStyle provides customization.iconStyle,
         LocalDesktopChromeAppearance provides chrome) {
         content()

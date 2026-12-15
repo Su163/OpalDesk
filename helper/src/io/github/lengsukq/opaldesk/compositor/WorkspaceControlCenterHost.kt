@@ -183,7 +183,7 @@ internal fun WorkspaceControlCenterHost(
         },
         onOpenSystemSettings = { action ->
             ui.showControlCenter = false
-            launchSystemSettingsInDex(ctx, scope, status.connected, action)
+            launchSystemSettingsInDex(ctx, scope, ui, status.connected, action)
         },
         onTogglePhoneTrackpad = {
             ui.showControlCenter = false

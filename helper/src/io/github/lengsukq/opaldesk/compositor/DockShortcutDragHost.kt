@@ -141,8 +141,8 @@ internal fun DockShortcutDragHost(
     LaunchedEffect(stageDragPosition, ui.stage.groups, enabled) {
         val groups = ui.stage.groups
         if (stageDragPosition != null && enabled && groups != null && !ui.stage.busy) {
-            val edge = 22f * density
-            if (stageDragPosition.x <= edge) ui.stage.railRevealed = true
+            if (ui.stage.railPlan?.nearEdge(stageDragPosition.x, stageDragPosition.y, density) == true)
+                ui.stage.railRevealed = true
             ui.stage.hoverId = ui.stage.dropTargets.entries.firstOrNull { (id, bounds) ->
                 groups.groups.any { it.id == id } && bounds.contains(stageDragPosition)
             }?.key

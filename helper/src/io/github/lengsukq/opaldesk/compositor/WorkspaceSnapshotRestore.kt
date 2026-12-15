@@ -49,7 +49,8 @@ internal suspend fun WorkspaceMemorySession.replayMissing(
 private fun WorkspaceMemorySession.multiPlan(snapshot: WorkspaceSnapshot, owner: WorkspaceBinding,
     density: Float, ids: List<Int>, page: Int, focus: Int? = null) =
     MultitaskLayoutPolicy.plan(owner.width, owner.height, density, ui.windowTopInsetDp, ids, page,
-        MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO, focus)
+        MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO, focus,
+        custom = MultitaskGrid.fromKey(snapshot.preset), splitPermille = snapshot.splitPermille)
 
 private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, owner: WorkspaceBinding,
     density: Float, scene: CompositorScene, warm: Boolean) {
@@ -62,7 +63,8 @@ private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, own
     }
     val plan = multiPlan(snapshot, owner, density, ids, page, focus) ?: return
     state.order = ids
-    state.preset = MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO
+    state.applyPreset(plan.custom?.key() ?: snapshot.preset?.takeIf(MultitaskLayoutBook::isBuiltin) ?: MultitaskPreset.AUTO.name)
+    if (state.requestedPreset.isStacked) state.restoredSplitPermille = snapshot.splitPermille
     state.page = plan.page
     state.lastMainFocus = plan.primary
     // Preserve both primaries even when the last-created task in the daemon is a rail app.
@@ -75,7 +77,7 @@ private fun WorkspaceMemorySession.bindStage(snapshot: SavedStageWorkspace?, sce
     val area = stage.workArea ?: return
     val surviving = scene.windows.map { it.windowId }.toSet()
     val prior = stage.groups
-    if (warm && prior != null && prior.groups.flatMap { it.windows }.toSet() == surviving) return
+    if (warm && prior != null && prior.coversScene(surviving, scene.visibleWindows.mapTo(mutableSetOf()) { it.windowId })) return
     val plan = StageSlotPolicy.prepare(snapshot ?: SavedStageWorkspace(), scene, area, prior,
         preserveDormant = true) { "Group $it" }
     val groups = plan.groups
@@ -153,15 +155,19 @@ internal suspend fun WorkspaceMemorySession.applySnapshot(owner: WorkspaceBindin
     val expected = initial.visibleWindows.size + entries.count { entry ->
         initial.windows.none { WorkspaceReplay.sameSlot(it, entry) }
     }.coerceAtMost(budget.coerceAtLeast(0))
-    val multiFrame = if (ui.multitaskRequested)
-        multiPlan(snapshot, owner, density, (1..expected).toList(), snapshot.page)?.main else null
+    val multi = if (ui.multitaskRequested)
+        multiPlan(snapshot, owner, density, (1..expected).toList(), snapshot.page) else null
     val area = ui.stage.workArea
     val focus = snapshot.stage?.let { stage -> stage.groups.firstOrNull { it.id == stage.activeGroupId }?.focusAppKey }
     var focusId: Int? = null
     var complete = replayMissing(lease, entries, frame = { entry ->
         when (snapshot.mode) {
             WorkspaceLaunchMode.STAGE -> area?.let { StageSlotPolicy.frame(entry, it) }
-            WorkspaceLaunchMode.MULTITASK -> multiFrame
+            WorkspaceLaunchMode.MULTITASK -> {
+                // Requests are in saved pane order. Do not briefly launch a lower-pane app
+                // at the pinned video's aspect before restoring its actual fit.
+                if (multi?.split != null && entry != entries.firstOrNull()) multi.slots[2] ?: multi.main else multi?.main
+            }
             WorkspaceLaunchMode.DESKTOP -> WorkspaceSnapshotPolicy.desktopFrame(entry, initial)
         }
     }, current = current) { entry, id, rect ->

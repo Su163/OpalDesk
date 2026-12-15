@@ -166,6 +166,7 @@ fun TaskbarContextMenuPopover(
     isOnDesktop: Boolean,
     isPinnedToDock: Boolean,
     dockPinnedCount: Int,
+    stageMode: Boolean = false,
     onFocusOrLaunch: () -> Unit,
     onSnapLeft: () -> Unit,
     onSnapRight: () -> Unit,
@@ -206,7 +207,7 @@ fun TaskbarContextMenuPopover(
             onDismiss()
             onEditAppDpi()
         }
-        ContextMenuRow(
+        if (!stageMode) ContextMenuRow(
             title = if (isCropTop) {
                 stringResource(R.string.taskbar_ctx_crop_top_on, cropDp)
             } else {
@@ -247,7 +248,7 @@ fun TaskbarContextMenuPopover(
                 .height(0.8.dp)
                 .background(OpalPalette.DividerColor),
         )
-        ContextMenuRow(stringResource(if (isOnDesktop) R.string.taskbar_ctx_unpin_desktop else R.string.taskbar_ctx_pin_desktop)) {
+        if (!stageMode) ContextMenuRow(stringResource(if (isOnDesktop) R.string.taskbar_ctx_unpin_desktop else R.string.taskbar_ctx_pin_desktop)) {
             onToggleDesktopShortcut()
             onDismiss()
         }

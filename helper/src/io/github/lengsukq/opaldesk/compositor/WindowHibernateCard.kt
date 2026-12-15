@@ -176,5 +176,12 @@ internal fun MultitaskPassivePreview(window: CompositorWindow, snapshot: Bitmap?
         } else {
             MultitaskIcon(window.pkg, window.userId, window.profileType, 28.dp)
         }
+        if (window.isHibernated) {
+            val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
+            OpalText(if (zh) "休眠" else "Asleep", color = Color.White, fontSize = 10.sp, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(3.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = .64f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp))
+        }
     }
 }

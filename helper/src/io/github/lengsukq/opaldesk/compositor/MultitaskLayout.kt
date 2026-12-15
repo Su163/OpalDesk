@@ -1,15 +1,18 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.ui.geometry.Offset
+import io.github.lengsukq.opaldesk.prefs.MultitaskGrid
+import io.github.lengsukq.opaldesk.prefs.MultitaskRailEdge
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import kotlin.math.roundToInt
 
 internal enum class MultitaskPreset {
-    AUTO, LEFT, RIGHT, TOP, DUAL, GRID4, GRID6, TWIN, TWIN_LEFT, GRID4_RIGHT, GRID6_RIGHT;
+    AUTO, LEFT, RIGHT, TOP, DUAL, GRID4, GRID6, TWIN, TWIN_LEFT, GRID4_RIGHT, GRID6_RIGHT, STACKED, STACKED_RIGHT;
 
+    val isStacked: Boolean get() = this == STACKED || this == STACKED_RIGHT
     val isTwin: Boolean get() = this == TWIN || this == TWIN_LEFT
-    val railOnRight: Boolean get() = this == RIGHT || this == TWIN || this == GRID4_RIGHT || this == GRID6_RIGHT
+    val railOnRight: Boolean get() = this == STACKED_RIGHT || this == RIGHT || this == TWIN || this == GRID4_RIGHT || this == GRID6_RIGHT
     val isGrid4: Boolean get() = this == GRID4 || this == GRID4_RIGHT
     val isGrid6: Boolean get() = this == GRID6 || this == GRID6_RIGHT
     val isGrid: Boolean get() = isGrid4 || isGrid6
@@ -27,16 +30,47 @@ internal data class MultitaskLayout(
     val preset: MultitaskPreset = MultitaskPreset.LEFT,
     val newAppRail: WindowRect? = null,
     val focusedMainId: Int? = null,
+    val mainCapacity: Int = if (preset.isTwin) 2 else 1,
+    val railCapacity: Int = 0,
+    val canvasBottom: Int = main.bottom,
+    val custom: MultitaskGrid? = null,
+    val railEdge: MultitaskRailEdge = when {
+        horizontalRail -> MultitaskRailEdge.TOP
+        preset.railOnRight -> MultitaskRailEdge.RIGHT
+        else -> MultitaskRailEdge.LEFT
+    },
+    val split: MultitaskSplit? = null,
+    val splitPermille: Int = 0,
 ) {
-    val mainIds: List<Int> get() = order.take(if (preset.isTwin) 2 else 1)
+    val emptyLower get() = newAppRail?.takeIf { split != null && order.size == 1 }
+    val workspaceTop get() = if (split == null) toolbar.top else main.top
+    val mainIds: List<Int> = order.take(mainCapacity)
+    val hasMultipleMains: Boolean get() = mainCapacity > 1
+    val hasRail: Boolean get() = order.size > mainCapacity && railCapacity > 0
+
+    fun reconcile(scene: CompositorScene, lastMain: Int?): List<Int> =
+        MultitaskLayoutPolicy.reconcilePanes(order, scene, mainCapacity, lastMain, pinFirst = preset.isStacked)
+
     val primary: Int? get() = focusedMainId?.takeIf { it in mainIds } ?: mainIds.firstOrNull()
     fun isMain(id: Int): Boolean = id in mainIds
+
+    /** A main pane can only move out if there is an actual preview to swap in. */
+    fun previewTarget(source: Int?): Int? {
+        if (railCapacity == 0 || mainIds.size < mainCapacity) return null
+        if (source == null || source !in order) return NEW_RAIL_TARGET
+        if (!isMain(source)) return null
+        return slots.keys.firstOrNull { !isMain(it) }
+    }
+
+    fun isRailDestination(target: Int?): Boolean =
+        target != null && target != 0 && !isMain(target) && mainIds.size == mainCapacity && railCapacity > 0
 
     /** Re-enter from the rail edge, never by flying across from a hidden DeX frame. */
     fun parkedOrigin(): WindowRect {
         val sample = slots.entries.firstOrNull { it.key !in mainIds }?.value ?: toolbar
-        return if (horizontalRail || slots.size <= 1) sample.copy(top = -sample.height, bottom = 0)
-        else if (preset.railOnRight) sample.copy(left = toolbar.right, right = toolbar.right + sample.width)
+        return if (railEdge == MultitaskRailEdge.BOTTOM) sample.copy(top = canvasBottom, bottom = canvasBottom + sample.height)
+        else if (horizontalRail || slots.size <= 1) sample.copy(top = -sample.height, bottom = 0)
+        else if (railEdge == MultitaskRailEdge.RIGHT) sample.copy(left = toolbar.right, right = toolbar.right + sample.width)
         else sample.copy(left = -sample.width, right = 0)
     }
 
@@ -65,7 +99,13 @@ internal data class MultitaskLayout(
 
     fun drop(source: Int, point: Offset): MultitaskDrop? {
         val target = dropTarget(source, point) ?: return null
-        if (preset.isTwin && mainIds.size == 2) {
+        return placeExisting(source, target)
+    }
+
+    /** Commands and pointer drops share one placement rule, including off-page shortcuts. */
+    fun placeExisting(source: Int, target: Int): MultitaskDrop? {
+        if (source !in order || target !in slots || source == target) return null
+        if (mainIds.size > 1) {
             val sourceMain = isMain(source)
             val targetMain = isMain(target)
             if (sourceMain && targetMain) return MultitaskDrop.Reorder(order.toMutableList().apply {
@@ -102,8 +142,13 @@ internal object MultitaskLayoutPolicy {
         else (h.toDouble() * sw / sh).roundToInt().coerceIn(1, w) to h
     }
 
-    fun availablePresets(widthDp: Float, heightDp: Float): List<MultitaskPreset> = buildList {
+    fun availablePresets(widthDp: Float, heightDp: Float, stacked: Boolean = heightDp >= 240f && widthDp >= 220f):
+        List<MultitaskPreset> = buildList {
         add(MultitaskPreset.AUTO)
+        if (stacked) {
+            add(MultitaskPreset.STACKED)
+            add(MultitaskPreset.STACKED_RIGHT)
+        }
         add(MultitaskPreset.LEFT)
         if (widthDp >= 350f) add(MultitaskPreset.RIGHT)
         if (widthDp >= 600f) {
@@ -138,43 +183,41 @@ internal object MultitaskLayoutPolicy {
         return kept + visible.filterNot { it in kept }
     }
 
-    /** Two independent interactive main panes: focusing either never swaps their positions. */
-    fun reconcileTwin(previous: List<Int>, scene: CompositorScene, lastMain: Int?,
-        holdPrimary: Int? = null, requested: MultitaskDrop.Activate? = null): List<Int> {
+    /** Keep stable main positions while the daemon owns focus. A new focus replaces exactly one pane. */
+    fun reconcilePanes(
+        previous: List<Int>, scene: CompositorScene, capacity: Int, lastMain: Int?,
+        holdPrimary: Int? = null, requested: MultitaskDrop.Activate? = null, pinFirst: Boolean = false,
+    ): List<Int> {
+        if (capacity <= 1) return reconcile(previous, scene, holdPrimary)
         val visible = scene.visibleWindows.asReversed().map { it.windowId }
         val focus = holdPrimary?.takeIf { it in visible } ?: scene.focusedWindow?.windowId ?: return emptyList()
-        val kept = previous.distinct().filterTo(mutableListOf()) { it in visible }
-        if (visible.size >= 2 && previous.size >= 2) {
-            val left = previous[0].takeIf { it in visible }
-            val right = previous[1].takeIf { it in visible }
-            if ((left == null) != (right == null)) {
-                // If one main app closes, do not slide the surviving app to the other side.
-                val survivor = left ?: right!!
-                val replacement = focus.takeIf { it != survivor } ?: kept.firstOrNull { it != survivor }
-                    ?: visible.first { it != survivor }
-                val mains = listOf(left ?: replacement, right ?: replacement)
-                return mains + kept.filterNot { it in mains } + visible.filterNot { it in mains || it in kept }
-            }
+        val size = minOf(capacity, visible.size)
+        val retained = previous.distinct().filter { it in visible }
+        val candidates = (retained + visible).distinct()
+        val panes = MutableList(size) { i -> previous.getOrNull(i)?.takeIf { it in visible } }
+        val free = candidates.filterNot { it in panes }.toMutableList()
+        val explicit = requested?.takeIf { it.id == focus }?.mainIndex?.takeIf { it in panes.indices }
+        if (focus !in panes) {
+            // If a window closes, fill its vacancy before moving any unaffected pane.
+            val ix = explicit ?: panes.indexOf(null).takeIf { it >= 0 }
+                ?: panes.indexOf(lastMain).takeIf { !pinFirst && it >= 0 } ?: panes.lastIndex
+            val displaced = panes[ix]
+            val source = free.indexOf(focus)
+            panes[ix] = focus
+            if (displaced == null) free.remove(focus)
+            else if (focus in retained) free[source] = displaced
+            else { free.remove(focus); free.add(0, displaced) }
+        } else if (explicit != null && panes[explicit] != focus) {
+            panes[panes.indexOf(focus)] = panes[explicit]
+            panes[explicit] = focus
         }
-        val originalCount = kept.size
-        // Keep the two existing panes stable, and fill a vacant second pane before replacing either.
-        val at = kept.indexOf(focus)
-        if (at < 0 && originalCount < 2) kept.add(focus)
-        else if (at >= 2 || at < 0) {
-            val slot = requested?.takeIf { it.id == focus }?.mainIndex?.takeIf { it in 0..1 }
-                ?: kept.indexOf(lastMain).takeIf { it in 0..1 } ?: 1
-            if (at >= 2) {
-                val displaced = kept[slot]
-                kept[slot] = focus
-                kept[at] = displaced
-            } else {
-                val displaced = kept[slot]
-                kept[slot] = focus
-                kept.add(2, displaced)
-            }
-        }
-        return kept + visible.filterNot { it in kept }
+        for (i in panes.indices) if (panes[i] == null) panes[i] = free.removeAt(0)
+        return panes.filterNotNull() + free
     }
+
+    fun reconcileTwin(previous: List<Int>, scene: CompositorScene, lastMain: Int?,
+        holdPrimary: Int? = null, requested: MultitaskDrop.Activate? = null): List<Int> =
+        reconcilePanes(previous, scene, 2, lastMain, holdPrimary, requested)
 
     fun insertLaunchedApp(order: List<Int>, id: Int, target: Int, mainCount: Int = 1): List<Int> {
         val next = order.filterNot { it == id }.toMutableList()
@@ -186,7 +229,7 @@ internal object MultitaskLayoutPolicy {
     fun plan(
         canvasW: Int, canvasH: Int, density: Float, topInsetDp: Float,
         order: List<Int>, requestedPage: Int, requestedPreset: MultitaskPreset = MultitaskPreset.AUTO,
-        focusedMainId: Int? = null,
+        focusedMainId: Int? = null, custom: MultitaskGrid? = null, splitPermille: Int = 0,
     ): MultitaskLayout? {
         if (canvasW < 4 || canvasH < 8 || !density.isFinite() || density <= 0f || !topInsetDp.isFinite()) return null
         fun px(dp: Float) = (dp * density).roundToInt().coerceAtLeast(1)
@@ -197,6 +240,20 @@ internal object MultitaskLayoutPolicy {
         val barHeight = minOf(px(if (availableHeight / density < 290f) 48f else 88f), availableHeight / 2)
         val bar = WindowRect(0, top, canvasW, top + barHeight)
         val body = WindowRect(0, bar.bottom, canvasW, canvasH)
+        if (requestedPreset.isStacked && custom == null) {
+            val split = MultitaskSplit.resolve(canvasW, availableHeight, density, splitPermille)
+            if (split == null) {
+                // Only fall back on displays too short for two native panes. Keep the chosen
+                // preset and fraction in the slot, including when the screen rotates back.
+                val fallback = if (requestedPreset.railOnRight) MultitaskPreset.TWIN else MultitaskPreset.TWIN_LEFT
+                return plan(canvasW, canvasH, density, topInsetDp, order, requestedPage, fallback, focusedMainId)
+                    ?.copy(splitPermille = splitPermille)
+            }
+            if (order.isNotEmpty()) return stackedLayout(split, canvasW, top, canvasH, density, order,
+                requestedPage, focusedMainId, requestedPreset, splitPermille)
+            return MultitaskLayout(bar, body, emptyMap(), order, 0, 1, false, requestedPreset,
+                mainCapacity = 2, splitPermille = splitPermille)
+        }
         val narrow = body.width < px(350f)
         val eligible = availablePresets(body.width / density, body.height / density)
         val preset = when {
@@ -208,7 +265,12 @@ internal object MultitaskLayoutPolicy {
             requestedPreset != MultitaskPreset.AUTO && requestedPreset in eligible -> requestedPreset
             else -> MultitaskPreset.LEFT
         }
-        if (preset.isTwin) return planTwin(bar, body, density, order, requestedPage, focusedMainId, preset)
+        val grid = custom?.takeIf { it.isValid() }
+        if (grid != null || preset.isTwin ||
+            (requestedPreset in setOf(MultitaskPreset.AUTO, MultitaskPreset.LEFT, MultitaskPreset.RIGHT) &&
+                body.width >= px(600f) && body.height >= px(320f))) {
+            return MultitaskGridPlanner.plan(bar, body, density, order, requestedPage, focusedMainId, preset, grid)
+        }
         val horizontal = preset == MultitaskPreset.TOP
         val length = if (horizontal) body.width else body.height
         val capacity = when {
@@ -229,7 +291,7 @@ internal object MultitaskLayoutPolicy {
                 else -> body.copy(right = body.left + breadth)
             }
             return MultitaskLayout(bar, body, order.firstOrNull()?.let { mapOf(it to body) }.orEmpty(),
-                order, 0, 1, horizontal, preset, newRail)
+                order, 0, 1, horizontal, preset, newRail, railCapacity = capacity)
         }
         val pages = (order.size - 2) / capacity + 1
         val page = requestedPage.coerceIn(0, pages - 1)
@@ -272,36 +334,7 @@ internal object MultitaskLayoutPolicy {
             }
             else -> fillRail(railIds, body.copy(right = main.left), false)
         }
-        return MultitaskLayout(bar, main, slots, order, page, pages, horizontal, actualPreset)
+        return MultitaskLayout(bar, main, slots, order, page, pages, horizontal, actualPreset,
+            railCapacity = capacity)
     }
-    /** Two equal live panes with a user-selected preview stack on either edge. */
-    private fun planTwin(bar: WindowRect, body: WindowRect, density: Float, order: List<Int>,
-        requestedPage: Int, focused: Int?, preset: MultitaskPreset): MultitaskLayout {
-        if (order.size <= 1) {
-            val future = if (order.size == 1) body.copy(left = body.left + body.width / 2) else null
-            return MultitaskLayout(bar, body, order.firstOrNull()?.let { mapOf(it to body) }.orEmpty(),
-                order, 0, 1, false, preset, future, focused)
-        }
-        val capacity = (body.height / (94f * density).roundToInt().coerceAtLeast(1)).coerceIn(1, 4)
-        val breadth = (body.width * .22f).roundToInt().coerceIn(1, body.width - 2)
-        val existingRail = order.size > 2
-        val rail = if (preset.railOnRight) body.copy(left = body.right - breadth) else body.copy(right = body.left + breadth)
-        val mainLeft = if (existingRail && !preset.railOnRight) rail.right else body.left
-        val mainRight = if (existingRail && preset.railOnRight) rail.left else body.right
-        val middle = mainLeft + (mainRight - mainLeft) / 2
-        val left = body.copy(left = mainLeft, right = middle)
-        val right = body.copy(left = middle, right = mainRight)
-        val slots = linkedMapOf(order[0] to left, order[1] to right)
-        val pages = if (existingRail) (order.size - 3) / capacity + 1 else 1
-        val page = requestedPage.coerceIn(0, pages - 1)
-        val railIds = order.drop(2 + page * capacity).take(capacity)
-        railIds.forEachIndexed { idx, id ->
-            slots[id] = rail.copy(top = body.top + body.height * idx / railIds.size,
-                bottom = body.top + body.height * (idx + 1) / railIds.size)
-        }
-        // Canonical left pane buffer for all apps; odd pixel width on right does not trigger resize.
-        return MultitaskLayout(bar, left, slots, order, page, pages, false, preset,
-            if (existingRail) null else rail, focused)
-    }
-
 }

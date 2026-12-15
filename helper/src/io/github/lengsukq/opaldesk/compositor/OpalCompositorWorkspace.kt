@@ -256,9 +256,23 @@ internal fun OpalCompositorWorkspace(
             }
         }
 
-        DisposableEffect(ui.showSpotlight, spotlightController) {
-            if (ui.showSpotlight) {
-                val keyHandler: (android.view.KeyEvent) -> Boolean = { ev -> spotlightController.handleKeyEvent(ev) }
+        // The host normally forwards physical arrows to the focused virtual display
+        // before Compose. Claim only divider shortcuts while its own tools are open.
+        val splitKeys = ui.multitask.splitKeyHandler.takeIf { ui.multitask.splitToolsOpen }
+        val movingApp = ui.multitask.interacting
+        DisposableEffect(ui.showSpotlight, spotlightController, splitKeys, movingApp) {
+            if (ui.showSpotlight || splitKeys != null || movingApp) {
+                val keyHandler: (android.view.KeyEvent) -> Boolean = { ev ->
+                    when {
+                        ui.showSpotlight -> spotlightController.handleKeyEvent(ev)
+                        ev.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                            if (ev.action == android.view.KeyEvent.ACTION_DOWN && ev.repeatCount == 0)
+                                ui.dismissAnyOpenOverlay()
+                            true
+                        }
+                        else -> splitKeys?.invoke(ev) == true
+                    }
+                }
                 WorkstationKeyDispatcher.setActiveSpotlightKeyHandler(keyHandler)
                 onDispose {
                     WorkstationKeyDispatcher.clearActiveSpotlightKeyHandler(keyHandler)

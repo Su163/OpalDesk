@@ -10,7 +10,7 @@ internal data class StageOverlayPolicy(val visible: Boolean, val interactive: Bo
                 visible && drawer && !busy && !editor)
         }
         fun from(ui: WorkspaceUiState, connected: Boolean, fullscreen: Boolean) =
-            resolve(ui.stageRequested, connected, fullscreen, ui.hasAnyOpenOverlay(ignoreAppDrawer = true),
+            resolve(ui.stageRequested, connected, fullscreen, ui.hasAnyOpenOverlay(ignoreAppDrawer = true, ignoreStageEditor = true),
                 ui.showAppDrawer, ui.stage.busy, ui.stage.menuGroupId != null)
     }
 }

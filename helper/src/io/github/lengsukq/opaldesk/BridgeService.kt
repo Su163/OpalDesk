@@ -694,12 +694,24 @@ class BridgeService : Service() {
         val remote = BridgeClient.remoteStatusFlow.value
         val hasRemoteCast = remote.connected || remote.moonlightEnabled || remote.moonlightActive
         val wirelessListening = remote.wifiEnabled
+        // Android also calls onTaskRemoved for ExternalDesktopActivity.finishAndRemoveTask().
+        // Check for a live console, excluding cached Recents entries with no activities.
+        val consoleClass = MainActivity::class.java.name
+        val consoleTaskRunning = rootIntent?.component?.className != consoleClass && runCatching {
+            getSystemService(ActivityManager::class.java)?.appTasks.orEmpty().any { task ->
+                val info = runCatching { task.taskInfo }.getOrNull()
+                info != null && info.numActivities > 0 && info.baseIntent.component?.className == consoleClass
+            }
+        }.getOrDefault(false)
         OpalLogStore.i(
             "Service",
-            "App task swiped from Recents -> reconcile mouse focus (ext=$hasPhysicalExternal, cast=$hasRemoteCast)",
+            "Task removed (consoleRunning=$consoleTaskRunning, ext=$hasPhysicalExternal, cast=$hasRemoteCast)",
         )
         BridgeClient.onHostTaskRemoved(hasPhysicalExternal = hasPhysicalExternal)
-        if (BridgeServiceLifecyclePolicy.shouldStopSelfOnTaskRemoved(hasPhysicalExternal, hasRemoteCast, wirelessListening)) {
+        if (BridgeServiceLifecyclePolicy.shouldStopSelfOnTaskRemoved(
+                hasPhysicalExternal, hasRemoteCast, wirelessListening, consoleTaskRunning,
+            )
+        ) {
             OpalLogStore.i("Service", "No active external/cast session on task removal -> stopping BridgeService cleanly")
             stopSelf()
         }

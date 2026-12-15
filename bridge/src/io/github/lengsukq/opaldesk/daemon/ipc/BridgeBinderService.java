@@ -324,21 +324,32 @@ public final class BridgeBinderService extends Binder {
                 }
                 return true;
             }
+            case BridgeProtocol.TX_OPEN_STAGE_WINDOW:
             case BridgeProtocol.TX_RESTORE_WINDOW_INSTANCE:
             case BridgeProtocol.TX_OPEN_INDEPENDENT_WINDOW:
             case BridgeProtocol.TX_OPEN_WINDOW: {
                 String pkg = data.readString();
                 String cls = data.readString();
                 boolean restoring = code == BridgeProtocol.TX_RESTORE_WINDOW_INSTANCE;
-                if (data.dataAvail() != (restoring ? 28 : 20)) return false;
+                boolean stage = code == BridgeProtocol.TX_OPEN_STAGE_WINDOW;
+                if (data.dataAvail() != (restoring ? 28 : stage ? 24 : 20)) return false;
                 int left = data.readInt();
                 int top = data.readInt();
                 int right = data.readInt();
                 int bottom = data.readInt();
-                int userId = Math.max(0, data.readInt());
-                int winId = restoring ? compositor.restoreWindowInstance(pkg, cls, userId, left, top, right, bottom,
-                        data.readInt(), data.readInt() != 0)
-                        : compositor.openOrFocusWindow(pkg, cls, userId, left, top, right, bottom, code == BridgeProtocol.TX_OPEN_INDEPENDENT_WINDOW);
+                int userId = data.readInt();
+                int winId;
+                if (stage) {
+                    int independent = data.readInt();
+                    if (independent != 0 && independent != 1) return false;
+                    winId = compositor.openStageWindow(pkg, cls, userId, left, top, right, bottom, independent == 1);
+                } else if (restoring) {
+                    winId = compositor.restoreWindowInstance(pkg, cls, Math.max(0, userId), left, top, right, bottom,
+                            data.readInt(), data.readInt() != 0);
+                } else {
+                    winId = compositor.openOrFocusWindow(pkg, cls, Math.max(0, userId), left, top, right, bottom,
+                            code == BridgeProtocol.TX_OPEN_INDEPENDENT_WINDOW);
+                }
                 if (reply != null) reply.writeInt(winId);
                 return true;
             }

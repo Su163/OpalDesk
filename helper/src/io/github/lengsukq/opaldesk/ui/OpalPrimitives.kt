@@ -3,7 +3,6 @@ package io.github.lengsukq.opaldesk.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +33,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,7 +64,7 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -498,8 +496,12 @@ fun OpalSwitchRow(
     enabled: Boolean = true,
 ) {
     val colors = LocalOpalColors.current
-    val track by animateColorAsState(if (checked) colors.accentBlue else colors.switchTrackOff, tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease), label = "switchTrack")
-    val thumbX by animateDpAsState(if (checked) 19.dp else 0.dp, tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease), label = "switchThumb")
+    val appearance = LocalDesktopChromeAppearance.current
+    val track by animateColorAsState(if (checked) colors.accentBlue else colors.switchTrackOff,
+        DesktopMotionStyle.PANEL_ENTER.spec(appearance), label = "switchTrack")
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val thumbX by animateDpAsState(if (checked) 19.dp else 0.dp,
+        DesktopMotionStyle.PANEL_ENTER.spec(appearance), label = "switchThumb")
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -522,13 +524,15 @@ fun OpalSwitchRow(
                 .width(44.dp)
                 .height(25.dp)
                 .clip(CircleShape)
-                .background(track.copy(alpha = if (enabled) track.alpha else track.alpha * .5f))
+                .drawBehind { drawRect(if (enabled) track else track.copy(alpha = track.alpha * .5f)) }
                 .padding(2.5.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbX)
+                    .graphicsLayer {
+                        translationX = if (rtl) -thumbX.toPx() else thumbX.toPx()
+                    }
                     .size(20.dp)
                     .shadow(3.dp, CircleShape)
                     .clip(CircleShape)
@@ -552,9 +556,9 @@ fun OpalSegmentedRow(
     val shape = OpalShapes.capsule
     val validSelection = selectedIndex in options.indices && selectedIndex !in disabledIndices
     val animatedIndex = animateFloatAsState(selectedIndex.coerceIn(options.indices).toFloat(),
-        tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease), label = "segmentPosition")
+        DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current), label = "segmentPosition")
     val selectionAlpha = animateFloatAsState(if (validSelection) 1f else 0f,
-        tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease), label = "segmentVisibility")
+        DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current), label = "segmentVisibility")
     Row(
         modifier = modifier
             .fillMaxWidth()

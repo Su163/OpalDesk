@@ -4,13 +4,11 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +63,8 @@ import io.github.lengsukq.opaldesk.prefs.DockCustomizationStore
 import io.github.lengsukq.opaldesk.prefs.DockPosition
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.LocalOpalColors
 import io.github.lengsukq.opaldesk.ui.LocalOpalGlassBackdrop
 import kotlinx.coroutines.delay
@@ -261,11 +261,9 @@ fun DesktopDockOrbHost(
         isIdleDimmed = true
     }
 
-    val posSpec = if (isDraggingOrb) {
-        snap<Float>()
-    } else {
-        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-    }
+    val appearance = LocalDesktopChromeAppearance.current
+    val direct = isDraggingOrb || appearance.speed == 0
+    val posSpec = if (direct) snap<Float>() else DesktopMotionStyle.SNAP.spec<Float>(appearance)
     val animatedOrbX by animateFloatAsState(targetValue = rawOrbX, animationSpec = posSpec, label = "orbX")
     val animatedOrbY by animateFloatAsState(targetValue = rawOrbY, animationSpec = posSpec, label = "orbY")
 
@@ -277,7 +275,8 @@ fun DesktopDockOrbHost(
     )
     val animatedOrbAlpha by animateFloatAsState(
         targetValue = targetOrbAlpha,
-        animationSpec = tween(durationMillis = if (isIdleDimmed) 420 else 180, easing = FastOutSlowInEasing),
+        animationSpec = (if (isIdleDimmed) DesktopMotionStyle.DOCK_DIM else DesktopMotionStyle.DOCK_SETTLE)
+            .spec(appearance),
         label = "orbAlpha",
     )
 
@@ -288,14 +287,14 @@ fun DesktopDockOrbHost(
     }
     val animatedOrbScale by animateFloatAsState(
         targetValue = orbScaleTarget,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        animationSpec = (if (isPressingOrb) DesktopMotionStyle.PRESS else DesktopMotionStyle.RELEASE).spec(appearance),
         label = "orbScale",
     )
 
-    val isDockedRight = (animatedOrbX + containerSizePx * 0.5f) >= (canvasW.coerceAtLeast(1) * 0.5f)
+    val isDockedRight = (rawOrbX + containerSizePx * 0.5f) >= (canvasW.coerceAtLeast(1) * 0.5f)
     val expandOrigin = TransformOrigin(if (isDockedRight) 0.92f else 0.08f, 1f)
-    val expandSpringFloat = spring<Float>(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
-    val expandSpringOffset = spring<IntOffset>(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
+    val reveal = DesktopMotionStyle.DOCK_ENTER
+    val dismiss = DesktopMotionStyle.DOCK_EXIT
 
     Box(modifier = modifier.fillMaxSize()) {
         // Transparent outside-click scrim behind the expanded Dock so tapping/clicking anywhere
@@ -321,24 +320,24 @@ fun DesktopDockOrbHost(
             )
         }
 
-        // Expanded Dock with coordinated spring scale + fade + edge-directional slide
+        // Expanded Dock with coordinated scale + fade + edge-directional slide
         AnimatedVisibility(
             visible = orbExpanded,
-            enter = fadeIn(tween(180)) +
-                scaleIn(animationSpec = expandSpringFloat, initialScale = 0.84f, transformOrigin = expandOrigin) +
-                slideIn(animationSpec = expandSpringOffset) { fullSize ->
+            enter = fadeIn(reveal.spec(appearance)) +
+                scaleIn(animationSpec = reveal.spec(appearance), initialScale = 0.84f, transformOrigin = expandOrigin) +
+                slideIn(animationSpec = reveal.spec(appearance)) { fullSize ->
                     IntOffset(
                         x = if (isDockedRight) (fullSize.width * 0.14f).roundToInt() else -(fullSize.width * 0.14f).roundToInt(),
                         y = (fullSize.height * 0.42f).roundToInt(),
                     )
                 },
-            exit = fadeOut(tween(150)) +
+            exit = fadeOut(dismiss.spec(appearance)) +
                 scaleOut(
-                    animationSpec = tween(170, easing = FastOutSlowInEasing),
+                    animationSpec = dismiss.spec(appearance),
                     targetScale = 0.86f,
                     transformOrigin = expandOrigin,
                 ) +
-                slideOut(animationSpec = tween(170, easing = FastOutSlowInEasing)) { fullSize ->
+                slideOut(animationSpec = dismiss.spec(appearance)) { fullSize ->
                     IntOffset(
                         x = if (isDockedRight) (fullSize.width * 0.12f).roundToInt() else -(fullSize.width * 0.12f).roundToInt(),
                         y = (fullSize.height * 0.36f).roundToInt(),
@@ -407,19 +406,20 @@ fun DesktopDockOrbHost(
         // Liquid Glass Floating Assistive Orb
         AnimatedVisibility(
             visible = !orbExpanded,
-            enter = fadeIn(tween(180)) + scaleIn(
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            enter = fadeIn(reveal.spec(appearance)) + scaleIn(
+                animationSpec = reveal.spec(appearance),
                 initialScale = 0.72f,
             ),
-            exit = fadeOut(tween(130)) + scaleOut(tween(140), targetScale = 0.76f),
+            exit = fadeOut(dismiss.spec(appearance)) + scaleOut(dismiss.spec(appearance), targetScale = 0.76f),
             modifier = Modifier.offset {
-                IntOffset(animatedOrbX.roundToInt(), animatedOrbY.roundToInt())
+                if (direct) IntOffset(rawOrbX.roundToInt(), rawOrbY.roundToInt())
+                else IntOffset(animatedOrbX.roundToInt(), animatedOrbY.roundToInt())
             },
         ) {
             LiquidGlassDockOrb(
                 orbOpacity = activeOpacity,
-                animatedAlpha = animatedOrbAlpha,
-                animatedScale = animatedOrbScale,
+                animatedAlpha = { animatedOrbAlpha },
+                animatedScale = { animatedOrbScale },
                 isActive = isHoveringOrb || isDraggingOrb || isPressingOrb,
                 modifier = Modifier
                     .pointerInput(dockCustom.orbHoverExpand) {
@@ -497,29 +497,27 @@ fun DesktopDockOrbHost(
 @Composable
 private fun LiquidGlassDockOrb(
     orbOpacity: Float,
-    animatedAlpha: Float,
-    animatedScale: Float,
+    animatedAlpha: () -> Float,
+    animatedScale: () -> Float,
     isActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalOpalColors.current
     val backdrop = LocalOpalGlassBackdrop.current
     val orbOrigin = remember { mutableStateOf(Offset.Zero) }
-    val coreBreath = if (isActive) {
+    val appearance = LocalDesktopChromeAppearance.current
+    val coreBreath = if (isActive && appearance.speed > 0) {
         val pulseTransition = rememberInfiniteTransition(label = "orbPulse")
-        val breath by pulseTransition.animateFloat(
+        pulseTransition.animateFloat(
             initialValue = 0.97f,
             targetValue = 1.03f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2_800, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = appearance.duration(2_800), easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "coreBreath",
         )
-        breath
-    } else {
-        1.0f
-    }
+    } else null
     val glassOpacity = DockAppearancePolicy.clampOrbOpacity(orbOpacity)
     val intensity = DockAppearancePolicy.computeOrbGlassIntensity(glassOpacity)
     val isDark = colors.isDark
@@ -530,9 +528,9 @@ private fun LiquidGlassDockOrb(
         modifier = modifier
             .size(ORB_CONTAINER_SIZE_DP.dp)
             .graphicsLayer {
-                alpha = animatedAlpha
-                scaleX = animatedScale
-                scaleY = animatedScale
+                alpha = animatedAlpha()
+                scaleX = animatedScale()
+                scaleY = scaleX
                 clip = false
             },
         contentAlignment = Alignment.Center,
@@ -681,7 +679,7 @@ private fun LiquidGlassDockOrb(
                 )
 
                 // 5. Crisp frosted pearl center core with subtle specular sheen
-                val coreR = r * 0.33f * coreBreath
+                val coreR = r * 0.33f * (coreBreath?.value ?: 1f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colorStops = arrayOf(

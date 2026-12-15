@@ -11,6 +11,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorSceneParser
+import io.github.lengsukq.opaldesk.protocol.WindowRect
 
 @Volatile private var airMouseQueueUsed = false
 private val airMouseWindowQueue by lazy { AirMouseWindowQueue { BridgeClient.inputExec.execute(it) } }
@@ -46,6 +47,11 @@ internal fun BridgeClient.fetchSecondaryUserAppsJsonImpl(): String {
     }?.takeIf { it.isNotBlank() } ?: "[]"
 }
 
+internal fun BridgeClient.openStageWindow(
+    pkg: String, activityClass: String, userId: Int, frame: WindowRect, independent: Boolean = false,
+): Int = openWindowImpl(pkg, activityClass, frame.left, frame.top, frame.right, frame.bottom,
+    userId, independent, stageLaunch = true)
+
 internal fun BridgeClient.openWindowImpl(
     pkg: String,
     activityClass: String,
@@ -58,7 +64,9 @@ internal fun BridgeClient.openWindowImpl(
     grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(),
     idle: IdleMaintenance? = null,
     geometryInstanceSlot: Int? = null,
+    stageLaunch: Boolean = false,
 ): Int {
+    if (stageLaunch && (idle != null || geometryInstanceSlot != null || userId < 0)) return -1
     val safeUserId = userId.coerceAtLeast(0)
     val svc = grant?.takeIf { DesktopSessionCoordinator.isCurrent(it) }?.daemon ?: idle?.service() ?: run {
         OpalLogStore.w("IPC", "openWindow($pkg, u=$safeUserId) aborted: daemon not connected")
@@ -66,8 +74,12 @@ internal fun BridgeClient.openWindowImpl(
     }
     val winId = transact(
         svc,
-        if (geometryInstanceSlot != null) BridgeProtocol.Tx.RESTORE_WINDOW_INSTANCE
-        else if (independent) BridgeProtocol.Tx.OPEN_INDEPENDENT_WINDOW else BridgeProtocol.Tx.OPEN_WINDOW,
+        when {
+            stageLaunch -> BridgeProtocol.Tx.OPEN_STAGE_WINDOW
+            geometryInstanceSlot != null -> BridgeProtocol.Tx.RESTORE_WINDOW_INSTANCE
+            independent -> BridgeProtocol.Tx.OPEN_INDEPENDENT_WINDOW
+            else -> BridgeProtocol.Tx.OPEN_WINDOW
+        },
         oneway = false,
         writeArgs = { d ->
             d.writeDesktopGrant(grant)
@@ -80,8 +92,8 @@ internal fun BridgeClient.openWindowImpl(
             d.writeInt(safeUserId)
             if (geometryInstanceSlot != null) {
                 d.writeInt(geometryInstanceSlot)
-                d.writeInt(if (independent) 1 else 0)
             }
+            if (stageLaunch || geometryInstanceSlot != null) d.writeInt(if (independent) 1 else 0)
         },
     ) { it.readInt() } ?: -1
     if (winId > 0) {

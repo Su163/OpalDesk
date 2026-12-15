@@ -1,8 +1,9 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.StageRailPosition
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -47,10 +48,12 @@ import androidx.compose.ui.zIndex
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.DockPosition
+import io.github.lengsukq.opaldesk.prefs.DesktopChromeAppearance
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.settings.DexSettingsOverlay
 import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalFaqModal
 import io.github.lengsukq.opaldesk.widgets.DesktopWidgetStore
 import io.github.lengsukq.opaldesk.widgets.DesktopWidgetStoreModal
@@ -65,8 +68,9 @@ internal fun KeepPanelForExit(visible: Boolean, content: @Composable (() -> Floa
     if (!visible && !retained) return
     val motion = remember { WorkspacePanelExitMotion() }
     SideEffect { if (visible) retained = true }
-    LaunchedEffect(visible) {
-        motion.settle(visible)
+    val appearance = LocalDesktopChromeAppearance.current
+    LaunchedEffect(visible, appearance.speed == 0) {
+        motion.settle(visible, appearance)
         if (!visible) retained = false
     }
     content { motion.opacity }
@@ -76,9 +80,14 @@ internal class WorkspacePanelExitMotion {
     private val alpha = Animatable(1f)
     val opacity: Float get() = alpha.value
 
-    suspend fun settle(visible: Boolean) {
+    suspend fun settle(visible: Boolean, appearance: DesktopChromeAppearance = DesktopChromeAppearance()) {
         val target = if (visible) 1f else 0f
-        if (alpha.value != target) alpha.animateTo(target, tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease))
+        if (alpha.value == target) return
+        if (appearance.speed == 0) alpha.snapTo(target)
+        else {
+            val style = if (visible) DesktopMotionStyle.RELEASE else DesktopMotionStyle.PANEL_EXIT
+            alpha.animateTo(target, style.spec(appearance))
+        }
     }
 }
 
@@ -242,6 +251,10 @@ internal fun BoxScope.WorkspaceOverlayHost(
     }
     val stageDragEnabled = ui.showAppDrawer && StageOverlayPolicy.from(ui, status.connected, hasFullscreenWindow).catalogDrag
     var catalogOrigin by remember { mutableStateOf(Offset.Zero) }
+    val multitaskLauncher = rememberMultitaskLauncher(ui)
+    val multitaskDrag = if (ui.showAppDrawer && ui.multitaskRequested &&
+        ui.multitask.currentLayout != null && !hasFullscreenWindow && status.connected)
+        rememberMultitaskDragController(ui, multitaskLauncher) { catalogOrigin } else null
     Box(Modifier.fillMaxSize().onGloballyPositioned { catalogOrigin = it.positionInRoot() })
     fun targetAt(point: Offset): StageCatalogTarget? {
         if (!ui.showAppDrawer) return null
@@ -287,15 +300,16 @@ internal fun BoxScope.WorkspaceOverlayHost(
 
     // Floating Rounded Glass App Launcher Popover above Dock or below Top Menu Bar
     KeepPanelForExit(ui.showAppDrawer) { exitOpacity ->
-        val drawerBottomPadDp = if (dockVisible && dockEdgeInsets.bottom > 0f) dockEdgeInsets.bottom + 8f else 16f
-        val stageRailOpen = StageOverlayPolicy.from(ui, status.connected, hasFullscreenWindow).visible
-        val topRail = StageWorkspaceLayout.usesTopRail(canvasW, canvasH)
-        val railWidthDp = StageWorkspaceLayout.railWidthDp(canvasW, densityVal, isCompactWidth, dockEdgeInsets.left, dockEdgeInsets.right)
+        val rail = ui.stage.railPlan?.takeIf { StageOverlayPolicy.from(ui, status.connected, hasFullscreenWindow).visible }
+        fun inset(edge: StageRailPosition) = rail?.drawerInset(edge) ?: 0f
+        val drawerBottomPadDp = (if (dockVisible && dockEdgeInsets.bottom > 0f) dockEdgeInsets.bottom + 8f else 16f) +
+            inset(StageRailPosition.BOTTOM)
         val drawerTopPadDp = effectiveTopBarDp + (if (dockVisible && dockEdgeInsets.top > 0f) dockEdgeInsets.top + 8f else 10f) +
-            (if (stageRailOpen && topRail) StageWorkspaceLayout.TOP_RAIL_HEIGHT_DP else 0f)
+            inset(StageRailPosition.TOP)
         val drawerStartPadDp = (if (dockVisible && dockEdgeInsets.left > 0f) dockEdgeInsets.left + 10f else 12f) +
-            (if (stageRailOpen && !topRail) railWidthDp else 0f)
-        val drawerEndPadDp = if (dockVisible && dockEdgeInsets.right > 0f) dockEdgeInsets.right + 10f else 12f
+            inset(StageRailPosition.LEFT)
+        val drawerEndPadDp = (if (dockVisible && dockEdgeInsets.right > 0f) dockEdgeInsets.right + 10f else 12f) +
+            inset(StageRailPosition.RIGHT)
         val drawerAlignment = when {
             topBarVisible && (!dockVisible || dockCustom.orbMode) -> Alignment.TopStart
             !dockVisible || dockCustom.orbMode -> Alignment.BottomCenter
@@ -312,15 +326,16 @@ internal fun BoxScope.WorkspaceOverlayHost(
             modifier = Modifier.align(drawerAlignment).zIndex(10_020f)
                 .padding(start = drawerStartPadDp.dp, end = drawerEndPadDp.dp, top = drawerTopPadDp.dp, bottom = drawerBottomPadDp.dp),
         ) {
-            CompositionLocalProvider(LocalSpotlightDrag provides catalogDrag.takeIf { stageDragEnabled }) {
+            CompositionLocalProvider(LocalSpotlightDrag provides (multitaskDrag ?: catalogDrag.takeIf { stageDragEnabled })) {
                 DexAppDrawerPopover(
                     apps = ui.allApps,
-                    desktopPkgs = if (ui.stageRequested) emptyList() else desktopPkgs,
+                    desktopPkgs = if (ui.stageRequested || ui.multitaskRequested) emptyList() else desktopPkgs,
                     dockPinnedPkgs = dockPinnedPkgs,
                     maxHeight = drawerMaxH,
                     stageAddMode = ui.stageRequested && ui.stage.addAppPicker,
                     stageNewGroupMode = ui.stageRequested && ui.stage.newGroupPicker,
                     stageDragEnabled = stageDragEnabled,
+                    multitaskMode = multitaskDrag != null,
                     onLaunch = { entry ->
                         if (!ui.showAppDrawer) return@DexAppDrawerPopover
                         val stageGroup = ui.stage.pickerTargetGroupId()?.takeIf { ui.stageRequested }
@@ -333,6 +348,8 @@ internal fun BoxScope.WorkspaceOverlayHost(
                                 if (WorkspaceWindowActions.selectSplitCompanion(ui, entry.appKey, scene)) return@DexAppDrawerPopover
                             }
                             ui.stage.catalogDrop = StageCatalogDrop(entry.appKey, stageGroup)
+                        } else if (ui.multitaskRequested) {
+                            multitaskLauncher.place(entry, null)
                         } else {
                             ui.showAppDrawer = false
                             AppPrefs.recordAppLaunch(ctx, entry.appKey)
@@ -346,7 +363,7 @@ internal fun BoxScope.WorkspaceOverlayHost(
                         val running = scene.windows.firstOrNull { it.pkg == entry.pkg && it.userId == entry.userId }
                         ui.contextMenuTarget = Triple(entry.appKey, running, rootPos)
                     },
-                    modifier = Modifier.graphicsLayer { alpha = if (catalogDrag.item != null) 0f else 1f },
+                    modifier = Modifier.graphicsLayer { alpha = if (catalogDrag.item != null || (multitaskDrag != null && ui.multitask.drag != null)) 0f else 1f },
                 )
             }
         }

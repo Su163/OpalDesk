@@ -453,8 +453,14 @@ internal fun DexWindowsSettingsSection(
         OpalSegmentedRow(options = if (isZh) listOf("自动隐藏", "始终显示") else listOf("Auto-hide", "Always show"),
             selectedIndex = if (stagePrefs.dock == io.github.lengsukq.opaldesk.prefs.StageBarVisibility.SHOW) 1 else 0,
             onSelect = { i -> io.github.lengsukq.opaldesk.prefs.StageModePrefs.update(ctx) { it.copy(dock = if (i == 1) io.github.lengsukq.opaldesk.prefs.StageBarVisibility.SHOW else io.github.lengsukq.opaldesk.prefs.StageBarVisibility.AUTO_HIDE) } })
+        OpalText(if (isZh) "台前调度 · 预览栏位置" else "Stage Manager · Preview rail", fontSize = 12.sp, color = OpalPalette.TextSecondary)
+        OpalSegmentedRow(options = if (isZh) listOf("自动", "左", "右", "上", "下") else listOf("Auto", "Left", "Right", "Top", "Bottom"),
+            selectedIndex = stagePrefs.railPosition.ordinal,
+            onSelect = { i -> io.github.lengsukq.opaldesk.prefs.StageModePrefs.update(ctx) {
+                it.copy(railPosition = io.github.lengsukq.opaldesk.prefs.StageRailPosition.entries[i])
+            } })
         OpalSwitchRow(title = if (isZh) "自动隐藏任务组缩略图" else "Auto-hide recent groups",
-            subtitle = if (isZh) "扩大工作区，触碰左侧边缘显示任务组" else "Expand the workspace and reveal groups at the left edge",
+            subtitle = if (isZh) "扩大工作区，轻触边缘的把手显示预览栏" else "Expand the workspace and tap the edge handle to reveal groups",
             checked = stagePrefs.autoHideRail, onCheckedChange = { enabled -> io.github.lengsukq.opaldesk.prefs.StageModePrefs.update(ctx) { it.copy(autoHideRail = enabled) } })
         DexSettingsDivider()
         OpalSwitchRow(

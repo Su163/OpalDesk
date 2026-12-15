@@ -138,6 +138,7 @@ internal object ProfileConfigCodec {
             append(",\"keepLayoutOnExit\":").append(p.keepLayoutOnExit)
             append(",\"autoRestoreLayout\":").append(p.autoRestoreLayout)
             append(",\"startupMode\":").append(MiniJson.quote(p.startupMode.name))
+            appendMultitaskLayouts(p.multitaskLayouts)
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
             val resSpec = if (!p.isLocalOnlySlot) p.customResolution else null
@@ -202,6 +203,37 @@ internal object ProfileConfigCodec {
             append('}')
         }
         append("]}")
+    }
+
+    private fun StringBuilder.appendMultitaskLayouts(book: MultitaskLayoutBook) {
+        if (book == MultitaskLayoutBook()) return
+        append(",\"multitaskLayouts\":{")
+        book.selected?.let { append("\"selected\":").append(MiniJson.quote(it)).append(',') }
+        if (book.stackedPermille != 0) append("\"stackedPermille\":").append(book.stackedPermille).append(',')
+        if (book.stackedRightPermille != 0) append("\"stackedRightPermille\":").append(book.stackedRightPermille).append(',')
+        append("\"layouts\":[")
+        book.layouts.forEachIndexed { i, entry ->
+            if (i > 0) append(',')
+            append("{\"id\":").append(MiniJson.quote(entry.id))
+            append(",\"name\":").append(MiniJson.quote(entry.name))
+            append(",\"grid\":").append(MiniJson.quote(entry.grid.key())).append('}')
+        }
+        append("]}")
+    }
+
+    private fun parseMultitaskLayouts(obj: Map<*, *>?): MultitaskLayoutBook {
+        if (obj == null) return MultitaskLayoutBook()
+        val entries = obj.arr("layouts").orEmpty().asSequence().mapNotNull {
+            val entry = it as? Map<*, *> ?: return@mapNotNull null
+            val id = entry["id"] as? String ?: return@mapNotNull null
+            val name = (entry["name"] as? String)?.trim() ?: return@mapNotNull null
+            val grid = MultitaskGrid.fromKey(entry["grid"] as? String) ?: return@mapNotNull null
+            MultitaskNamedLayout(id, name, grid)
+        }
+        return MultitaskLayoutBook.decode(obj["selected"] as? String, entries).copy(
+            stackedPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedPermille", 0)),
+            stackedRightPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedRightPermille", 0)),
+        )
     }
 
     fun fromJson(raw: String?, legacy: SlotDisplayPreferences = SlotDisplayPreferences()): ProfileStoreState? {
@@ -302,6 +334,7 @@ internal object ProfileConfigCodec {
                         savedLayout = layoutList,
                         stageWorkspace = savedStage,
                         startupMode = WorkspaceLaunchMode.fromSaved(po["startupMode"] as? String, savedStage?.enabled == true),
+                        multitaskLayouts = parseMultitaskLayouts(po.obj("multitaskLayouts")),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),
                             windowSupersampleMode = po.int("windowSupersampleMode", legacy.windowSupersampleMode ?: -1).takeIf { it in 0..2 },

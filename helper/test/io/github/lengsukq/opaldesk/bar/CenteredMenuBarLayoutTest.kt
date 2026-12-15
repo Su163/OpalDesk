@@ -1,10 +1,25 @@
 package io.github.lengsukq.opaldesk.bar
 
+import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CenteredMenuBarLayoutTest {
+    @Test fun actionTargetsFitToolbarAndKeepNarrowRegionsSeparated() {
+        val action = MenuBarActionWidth.value.toInt()
+        val gap = MenuBarItemGap.value.toInt()
+        assertTrue(MenuBarActionHeight.value <= CompositorGeometry.TOP_BAR_ENABLED_DP)
+        assertTrue(MenuBarIconSize.value < minOf(MenuBarActionWidth.value, MenuBarActionHeight.value))
+        assertTrue(MenuBarActionRadius.value * 2 < MenuBarActionHeight.value)
+        val twoProtected = action * 2 + gap
+        val side = action + gap
+        val width = 2 * side + twoProtected + action
+        val x = menuBarCenterStart(width, side, side + twoProtected, action)
+        assertEquals(side, x)
+        assertEquals(width - side - twoProtected, x + action)
+    }
+
     @Test fun clockStaysOnScreenMidpointAsStatusAndTitlesChange() {
         for ((start, end) in listOf(18 to 250, 250 to 18, 0 to 0, 110 to 180)) {
             assertEquals(460, menuBarCenterStart(1000, start, end, 80))

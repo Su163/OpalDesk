@@ -1,7 +1,6 @@
 package io.github.lengsukq.opaldesk.settings
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +39,7 @@ internal fun DesktopChromeAppearanceCard(isZh: Boolean, appearance: DesktopChrom
     DexSettingsGroupCard(title = if (isZh) "窗口动效与玻璃" else "Window motion & glass",
         subtitle = if (isZh) "拖动实时预览，松开自动保存。动画速度应用于下一次窗口操作。" else "Live preview while dragging; release to save. Motion speed applies to the next window action.") {
         ChromeValue(isZh, SettingId.CHROME_SPEED,
-            if (isZh) "打开、关闭、最小化、恢复、全屏与吸附。0% 关闭动效；关闭淡出有时长上限。" else "Open, close, minimize, restore, fullscreen and snap. 0% turns motion off; close fades are time-limited.",
+            if (isZh) "三种模式共用，包含窗口缩放、开关、吸附、Dock 和面板。0% 关闭动效；关闭淡出有时长上限。" else "All three modes: window transitions, snapping, Dock and panels. 0% turns motion off; close fades are time-limited.",
             appearance.speed, 200, 25,
             preview = { v -> DesktopThemePrefs.previewChrome(v?.let { n -> { a: DesktopChromeAppearance -> a.copy(speed = n) } }) }
         ) { v -> update { it.copy(speed = v) } }
@@ -72,10 +70,9 @@ private fun DesktopChromePreview(isZh: Boolean) {
         if (run == 0) return@LaunchedEffect
         close.snapTo(0f)
         val systemScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        val closeDuration = appearance.closeDuration(DesktopMotion.WINDOW_CLOSE, systemScale)
-        if (closeDuration == 0) close.snapTo(1f)
-        else close.animateTo(1f, tween(closeDuration, easing = DesktopMotion.Ease))
-        close.animateTo(0f, tween(appearance.duration(DesktopMotion.WINDOW_RESTORE), easing = DesktopMotion.Ease))
+        if (DesktopMotionStyle.WINDOW_CLOSE.duration(appearance, systemScale) == 0) return@LaunchedEffect
+        close.animateTo(1f, DesktopMotionStyle.WINDOW_CLOSE.spec(appearance, systemScale))
+        close.animateTo(0f, DesktopMotionStyle.WINDOW_RESTORE.spec(appearance))
     }
     val shape = RoundedCornerShape(16.dp)
     val fill = Brush.verticalGradient(listOf(

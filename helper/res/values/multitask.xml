@@ -23,8 +23,20 @@
     <string name="multitask_layout_grid6">Left grid 2 × 3</string>
     <string name="multitask_layout_quota_hint">Six live previews plus the main app require up to seven active windows. The existing window quota and resource policy still apply.</string>
     <string name="multitask_launch_drop">Release to open here</string>
-    <string name="multitask_layout_twin">Two main apps + right previews</string>
-    <string name="multitask_layout_twin_left">Two main apps + left previews</string>
+    <string name="multitask_layout_twin">Side by side · right previews</string>
+    <string name="multitask_layout_twin_left">Side by side · left previews</string>
+    <string name="multitask_layout_stacked">Stacked main apps · left previews</string>
+    <string name="multitask_layout_stacked_right">Stacked main apps · right previews</string>
+    <string name="multitask_split_hint">The top app stays pinned. Drag the center grip to resize or double-tap to reset. Drag either app icon onto the other pane to swap.</string>
+    <string name="multitask_split_add">Open a second app</string>
+    <string name="multitask_split_adjust">Drag to resize the top pane, double-tap to reset. Tap to open tools and adjust with the up and down keys.</string>
+    <string name="multitask_split_reset">Reset height</string>
+    <string name="multitask_split_tools">Show or hide workspace tools</string>
+    <string name="multitask_split_exchange">Swap upper and lower apps</string>
+    <string name="multitask_split_upper">Upper: %1$s. Drag down to swap.</string>
+    <string name="multitask_split_lower">Lower: %1$s. Drag up to swap.</string>
+    <string name="multitask_split_ratio">Top %1$d%%</string>
+    <string name="multitask_split_not_saved">Layout changed. Adjust the height again.</string>
     <string name="multitask_layout_grid4_right">Right grid 2 × 2</string>
     <string name="multitask_layout_grid6_right">Right grid 2 × 3</string>
 </resources>

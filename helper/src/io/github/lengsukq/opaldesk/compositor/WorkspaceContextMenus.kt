@@ -65,6 +65,7 @@ internal fun WorkspaceContextMenusHost(
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberDesktopCommandScope()
+    val multitaskLauncher = rememberMultitaskLauncher(ui)
 
     // Built-in Desktop "使用指南" Icon Right-Click / Long-Press Context Menu
     RetiringMenuAnchor(ui.guideIconMenuPos) { pos, visible, opacity ->
@@ -249,6 +250,11 @@ internal fun WorkspaceContextMenusHost(
         } else {
             ""
         }
+        if (ui.multitaskRequested) {
+            MultitaskContextMenu(ui, multitaskLauncher, appEntry, win, baseLabel + profileSuffix,
+                anchorPos, canvasW, canvasH, appKey in dockPinnedPkgs)
+            return@let
+        }
         val menuW = with(density) { 248.dp.toPx() }.roundToInt()
         val menuH = with(density) { (if (win != null) 316.dp else 174.dp).toPx() }.roundToInt()
         val (xPx, yPx) = CompositorGeometry.computeAnchoredMenuPosition(
@@ -268,20 +274,14 @@ internal fun WorkspaceContextMenusHost(
             isOnDesktop = desktopPkgs.contains(appKey),
             isPinnedToDock = dockPinnedPkgs.contains(appKey),
             dockPinnedCount = dockPinnedPkgs.size,
+            stageMode = ui.stageRequested,
             onFocusOrLaunch = {
                 ui.showSpotlight = false
                 ui.showAppDrawer = false
                 if (win != null) {
                     WorkspaceWindowActions.focus(ui, win)
                 } else {
-                    AppPrefs.recordAppLaunch(ctx, appKey)
-                    scope.launch(Dispatchers.IO) {
-                        BridgeClient.openWindow(
-                            targetPkg,
-                            appEntry?.activityClass.orEmpty(),
-                            userId = targetUserId,
-                        )
-                    }
+                    launchNewWorkspaceApp(ctx, scope, ui, targetPkg, appEntry?.activityClass.orEmpty(), targetUserId)
                 }
             },
             onSnapLeft = {

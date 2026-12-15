@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -38,7 +37,8 @@ import androidx.compose.ui.zIndex
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.DockPosition
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.PairingConsentModal
 import kotlinx.coroutines.launch
@@ -218,7 +218,7 @@ internal fun BoxScope.WorkspaceUtilityModalsHost(
             onOpenSystemImeSettings = {
                 ui.showImePopover = false
                 ui.dismissAllPopovers()
-                launchSystemSettingsInDex(ctx, scope, status.connected, android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)
+                launchSystemSettingsInDex(ctx, scope, ui, status.connected, android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)
             },
             onDismiss = { ui.showImePopover = false },
             modifier = Modifier
@@ -298,8 +298,8 @@ internal fun BoxScope.WorkspaceUtilityModalsHost(
                 },
                 isOpen = dpiTarget != null,
                 panelModifier = Modifier.animateEnterExit(
-                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.98f),
-                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.98f),
+                    enter = fadeIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current)) + scaleIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current), initialScale = 0.98f),
+                    exit = fadeOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current)) + scaleOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current), targetScale = 0.98f),
                 ),
             )
         }
@@ -375,13 +375,13 @@ internal class AnchoredPanelMotion(private val edge: DockPosition, private val t
         DockPosition.LEFT -> IntOffset(-width / divisor, 0)
         DockPosition.RIGHT -> IntOffset(width / divisor, 0)
     }
-    fun enter(): EnterTransition =
-        fadeIn(tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease)) +
-            slideIn(tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease)) { offset(it.width, it.height, 18) } +
-            scaleIn(tween(DesktopMotion.ENTER, easing = DesktopMotion.Ease), initialScale = .98f, transformOrigin = origin)
+    @Composable fun enter(): EnterTransition =
+        fadeIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current)) +
+            slideIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current)) { offset(it.width, it.height, 18) } +
+            scaleIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current), initialScale = .98f, transformOrigin = origin)
 
-    fun exit(): ExitTransition =
-        fadeOut(tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease)) +
-            slideOut(tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease)) { offset(it.width, it.height, 24) } +
-            scaleOut(tween(DesktopMotion.EXIT, easing = DesktopMotion.Ease), targetScale = .98f, transformOrigin = origin)
+    @Composable fun exit(): ExitTransition =
+        fadeOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current)) +
+            slideOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current)) { offset(it.width, it.height, 24) } +
+            scaleOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current), targetScale = .98f, transformOrigin = origin)
 }

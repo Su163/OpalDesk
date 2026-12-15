@@ -32,6 +32,7 @@ internal class StageSessionState {
     var appDropRequest by mutableStateOf<Pair<String, Int>?>(null)
     var hoverId by mutableStateOf<Int?>(null)
     var railRevealed by mutableStateOf(false)
+    var railPlan by mutableStateOf<StageRailPlan?>(null)
     var railBounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var mergeRequest by mutableStateOf<Int?>(null)
     var menuGroupId by mutableStateOf<Int?>(null)
@@ -50,6 +51,26 @@ internal class StageSessionState {
     var pendingSplit by mutableStateOf<StageSplitSelection?>(null)
     val managedWindows = mutableSetOf<Int>()
     val dropTargets = mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
+
+    fun forgetGroup(id: Int) {
+        // Keep managedWindows and hiddenByStage: leaving Stage must still restore DeX.
+        layoutStamps.remove(id)
+        savedLayouts.remove(id)
+        layoutFailures.remove(id)
+        dropTargets.remove(id)
+        if (hoverId == id) hoverId = null
+        if (failedRestoreGroup == id) failedRestoreGroup = null
+        if (deferredPermit == id) deferredPermit = null
+        if (splitAssist?.groupId == id) splitAssist = null
+        if (pendingSplit?.assist?.groupId == id) pendingSplit = null
+        if (linkedUndo?.groupId == id) linkedUndo = null
+    }
+
+    fun canEditGroup(expected: StageTaskGroups, groupId: Int, revision: Long?): Boolean =
+        revision != null && slotRevision == revision && groups == expected && menuGroupId == groupId &&
+            !busy && slotRestore == null && catalogLaunch == null && catalogDrop == null && !catalogDragging &&
+            switchRequest == null && moveRequest == null && mergeRequest == null && appDropRequest == null &&
+            frameRequest == null && snapRequest == null && tilingRequest == null && splitSelection == null
 
     fun clearTransientRequests() {
         addAppPicker = false

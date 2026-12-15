@@ -1,15 +1,11 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,7 +17,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -35,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -52,7 +46,7 @@ internal fun MultitaskCardChrome(
         val target = BridgeClient.sceneFlow.value.windows.firstOrNull {
             it.windowId == id && it.appKey == window.appKey && !it.isMinimized
         } ?: return
-        if (!ui.multitaskRequested || state.drag != null || state.launchInProgress) return
+        if (!ui.multitaskRequested || state.interacting || state.launchInProgress) return
         ui.dexSettingsFocused = false
         if (action == BridgeProtocol.WinAction.FOCUS) WorkspaceWindowActions.focus(ui, target)
         else BridgeClient.sendWindowActionAsync(id, action)
@@ -67,10 +61,10 @@ internal fun MultitaskCardChrome(
         return true
     }
     val source = rememberMultitaskSource(ui, layout, id)
-    // The live primary app owns every pixel. Its drag handle is the selected app icon in
-    // the toolbar; the side tiles are whole-surface touch targets, never miniature DeX windows.
+    // Both primary apps own every content pixel. Their icons, including the two
+    // divider grips, are separate drag targets. Previews own the whole surface.
     if (!secondary) {
-        if (layout.preset.isTwin) Box(Modifier.fillMaxSize()) {
+        if (layout.hasMultipleMains && layout.split == null) Box(Modifier.fillMaxSize()) {
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (window.focused) 1.dp else .5.dp)
                 .background(if (window.focused) OpalPalette.AccentBlue.copy(alpha = .65f) else OpalPalette.DividerColor))
         }
@@ -87,13 +81,8 @@ internal fun MultitaskCardChrome(
             }
         }.clickable(onClickLabel = label) { command(BridgeProtocol.WinAction.FOCUS) }) {
         // A hairline is a boundary, not a margin. Avoid covering the application with header controls.
-        if (layout.horizontalRail) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
-        } else {
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
-        }
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
         if (hovered || drag?.source == id) Box(Modifier.fillMaxSize()
             .background(if (hovered) OpalPalette.AccentBlue.copy(alpha = .16f) else Color.Black.copy(alpha = .12f))
             .border(2.dp, OpalPalette.AccentBlue))
@@ -110,20 +99,20 @@ internal fun MultitaskIcon(pkg: String, userId: Int, profile: String, size: Dp) 
 }
 
 @Composable
-internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = 44.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).semantics { contentDescription = label }.clickable(onClick = onClick),
-        contentAlignment = Alignment.Center) {
+internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = MultitaskToolbar.TILE_DP.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(OpalShapes.control).semantics { contentDescription = label }
+        .desktopMotionClick(onClick = onClick), contentAlignment = Alignment.Center) {
         OpalGlyphIcon(glyph, tint = if (glyph == ChromeGlyph.CLOSE) OpalPalette.AccentDanger else OpalPalette.TextPrimary,
-            size = if (size <= 40.dp) 15.dp else 18.dp)
+            size = MultitaskToolbar.GLYPH_DP.dp)
     }
 }
 
 @Composable
-internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayout, source: Int, toolbar: Boolean = false): Modifier {
+internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayout, source: Int): Modifier {
     val geometry = LocalWindowVisualGeometry.current
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val state = ui.multitask
-    return Modifier.onGloballyPositioned { coordinates = it }.pointerInput(layout, source, toolbar) {
+    return Modifier.onGloballyPositioned { coordinates = it }.pointerInput(layout, source) {
         fun canvas(point: Offset): Offset? = coordinates?.takeIf { it.isAttached }?.let {
             it.localToRoot(point) - (geometry?.canvasOrigin ?: Offset.Zero)
         }
@@ -133,9 +122,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             if (!commit || !ui.multitaskRequested) return
             val latest = BridgeClient.sceneFlow.value
             if (latest.visibleWindows.any { it.isFullscreen } ||
-                (if (layout.preset.isTwin)
-                    MultitaskLayoutPolicy.reconcileTwin(state.order, latest, state.lastMainFocus)
-                else MultitaskLayoutPolicy.reconcile(state.order, latest)) != layout.order) return
+                state.order != layout.order || layout.reconcile(latest, state.lastMainFocus) != layout.order) return
             when (val result = drag.release()) {
                 is MultitaskDrop.Reorder -> state.order = result.order
                 is MultitaskDrop.Activate -> latest.visibleWindows.firstOrNull { it.windowId == result.id }?.let {
@@ -146,7 +133,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             }
         }
         fun start(point: Offset) {
-            if (layout.slots.size > 1 && state.drag == null && !state.launchInProgress) canvas(point)?.let {
+            if (layout.slots.size > 1 && !state.interacting && !state.launchInProgress) canvas(point)?.let {
                 ui.dexSettingsFocused = false
                 state.drag = MultitaskDrag(layout, source, it)
             }
@@ -160,10 +147,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             }
         }
         try {
-            if (toolbar) detectDragGesturesAfterLongPress(
-                onDragStart = ::start, onDragCancel = { finish(false) }, onDragEnd = { finish(true) }
-            ) { change, _ -> move(change) }
-            else detectDragGestures(
+            detectDragGestures(
                 onDragStart = ::start, onDragCancel = { finish(false) }, onDragEnd = { finish(true) }
             ) { change, _ -> move(change) }
         } finally { finish(false) }
@@ -176,19 +160,20 @@ internal fun MultitaskDragBadge(ui: WorkspaceUiState, layout: MultitaskLayout, w
     val drag = ui.multitask.drag?.takeIf { it.layout == layout }
     var last by remember(layout) { mutableStateOf<MultitaskDrag?>(null) }
     val progress = remember(layout) { Animatable(0f) }
-    val duration = LocalDesktopChromeAppearance.current.duration(DesktopMotion.RELEASE)
+    val appearance = LocalDesktopChromeAppearance.current
+    val motionEnabled = appearance.speed > 0
     SideEffect { if (drag != null) last = drag }
-    LaunchedEffect(drag, layout) {
+    LaunchedEffect(drag, layout, motionEnabled) {
         val previous = last
         if (drag == null && previous != null) {
-            if (!previous.committed && duration > 0) {
+            if (!previous.committed && motionEnabled) {
                 progress.snapTo(0f)
-                progress.animateTo(1f, tween(duration, easing = DesktopMotion.Ease))
+                progress.animateTo(1f, DesktopMotionStyle.RELEASE.spec(appearance))
             }
             last = null
         }
     }
-    val item = drag ?: last?.takeUnless { it.committed || duration == 0 } ?: return
+    val item = drag ?: last?.takeUnless { it.committed || !motionEnabled } ?: return
     val app = item.app
     val window = windows[item.source]
     if (app == null && window == null) return

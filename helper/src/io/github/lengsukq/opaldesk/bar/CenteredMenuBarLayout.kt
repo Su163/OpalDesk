@@ -12,6 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.dp
 
+internal val MenuBarItemGap = 4.dp
+internal val MenuBarIconSize = 13.dp
+internal val MenuBarActionWidth = 25.dp
+internal val MenuBarActionHeight = 22.dp
+internal val MenuBarActionRadius = 6.dp
+
 /** Position within the cutout-safe width, not the midpoint of the leftover gap. */
 internal fun menuBarCenterStart(width: Int, start: Int, end: Int, center: Int): Int =
     ((width - center) / 2).coerceIn(start, width - end - center)
@@ -25,7 +31,7 @@ internal fun CenteredMenuBarLayout(
     val start = bar.visibleItems(BarRegion.LEFT)
     val center = bar.visibleItems(BarRegion.CENTER)
     val end = bar.visibleItems(BarRegion.RIGHT)
-    val spacing = 4.dp
+    val spacing = MenuBarItemGap
     Layout(
         modifier = Modifier.fillMaxWidth(),
         content = {

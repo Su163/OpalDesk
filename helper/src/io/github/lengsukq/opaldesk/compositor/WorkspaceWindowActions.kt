@@ -72,8 +72,12 @@ internal object WorkspaceWindowActions {
         if (ui.stageRequested) {
             if (ui.stage.busy) return
             val groups = ui.stage.groups
+            if (window.windowId in groups?.detached.orEmpty()) {
+                ui.stage.switchRequest = StageGroupSwitchRequest(StageTaskGroups.NEW_GROUP_TARGET, window.windowId)
+                return
+            }
             val owner = groups?.groups?.firstOrNull { window.windowId in it.windows }
-            if (owner != null && owner.id != groups.activeId) {
+            if (owner != null && (owner.id != groups.activeId || window.isMinimized || window.isHibernated)) {
                 ui.stage.switchRequest = StageGroupSwitchRequest(owner.id, window.windowId)
                 return
             }

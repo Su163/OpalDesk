@@ -1,43 +1,57 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import io.github.lengsukq.opaldesk.ui.OpalShapes
-
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntOffsetAsState
-import androidx.compose.animation.core.animateIntSizeAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.protocol.WindowRect
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.OpalShapes
 
-/** Only animates the snap affordance; live app surfaces and committed geometry are untouched. */
+/** Draw bounds directly; changing snap zones never remeasures the preview or the app. */
 @Composable
 internal fun AnimatedSnapPreview(rect: WindowRect?, modifier: Modifier = Modifier) {
-    var last by remember { mutableStateOf<WindowRect?>(null) }
+    val appearance = LocalDesktopChromeAppearance.current
+    val enabled = appearance.speed > 0
+    var last by remember(enabled) { mutableStateOf<WindowRect?>(null) }
+    val target = rect ?: last?.takeIf { enabled } ?: return
     SideEffect { if (rect != null) last = rect }
-    val target = rect ?: last ?: return
-    val density = LocalDensity.current
-    val alpha by animateFloatAsState(if (rect == null) 0f else 1f, tween(if (rect == null) 110 else 150), label = "snapAlpha")
-    val position by animateIntOffsetAsState(IntOffset(target.left, target.top), tween(145, easing = DesktopMotion.Ease), label = "snapPosition")
-    val size by animateIntSizeAsState(IntSize(target.width.coerceAtLeast(1), target.height.coerceAtLeast(1)), tween(145, easing = DesktopMotion.Ease), label = "snapSize")
-    if (alpha <= .001f && rect == null) return
-    val shape = OpalShapes.window
-    Box(modifier.offset { position }.size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
-        .graphicsLayer { this.alpha = alpha }.clip(shape)
-        .background(OpalPalette.AccentBlue.copy(alpha = .18f))
-        .border(1.5.dp, OpalPalette.AccentBlue.copy(alpha = .78f), shape))
+    val show = rect != null
+    val alpha = remember { Animatable(if (enabled) 0f else 1f) }
+    LaunchedEffect(show, enabled) {
+        if (!enabled) alpha.snapTo(1f)
+        else if (show) alpha.animateTo(1f, DesktopMotionStyle.SNAP_HINT.spec(appearance))
+        else {
+            alpha.animateTo(0f, DesktopMotionStyle.HANDOFF.spec(appearance))
+            last = null
+        }
+    }
+    val destination = Rect(target.left.toFloat(), target.top.toFloat(), target.right.toFloat(), target.bottom.toFloat())
+    val animated by animateRectAsState(destination, DesktopMotionStyle.SNAP_HINT.spec(appearance), label = "snapBounds")
+    val tint = OpalPalette.AccentBlue
+    Canvas(modifier.fillMaxSize()) {
+        val area = if (enabled) animated else destination
+        if (area.isEmpty) return@Canvas
+        val opacity = if (enabled) alpha.value else 1f
+        val radius = CornerRadius(OpalShapes.windowRadius.toPx())
+        drawRoundRect(tint.copy(alpha = .18f * opacity), area.topLeft, area.size, radius)
+        val stroke = 1.5.dp.toPx()
+        val edge = area.deflate(stroke / 2f)
+        if (!edge.isEmpty) drawRoundRect(tint.copy(alpha = .78f * opacity), edge.topLeft, edge.size,
+            CornerRadius((radius.x - stroke / 2f).coerceAtLeast(0f)), style = Stroke(stroke))
+    }
 }

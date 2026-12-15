@@ -2,15 +2,14 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.animation.AnimatedVisibility
 import io.github.lengsukq.opaldesk.ui.desktopMotionClick
-import io.github.lengsukq.opaldesk.ui.DesktopMotion
-import androidx.compose.animation.core.tween
+import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.slideIn
+import androidx.compose.animation.slideOut
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,16 +45,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import io.github.lengsukq.opaldesk.ui.LocalDockShortcutDrag
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,7 +71,6 @@ import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.widgets.DockWidgetType
 import io.github.lengsukq.opaldesk.widgets.DockWidgetsStripHost
-import io.github.lengsukq.opaldesk.ui.LocalOpalColors
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
@@ -79,9 +78,6 @@ import io.github.lengsukq.opaldesk.ui.UnifiedAppItem
 import io.github.lengsukq.opaldesk.ui.UnifiedAppLauncherPanel
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 
 internal data class TaskbarAppSlot(
@@ -207,9 +203,6 @@ fun DexMacTaskbar(
     val iconCorner = ((if (isCompactWidth) 8f else 9f) * clampedScale).coerceIn(6f, 13f).dp
     val hPadDp = metrics.horizontalPaddingDp.dp
     val vPadDp = metrics.verticalPaddingDp.dp
-    val leadBtnSize = metrics.leadBtnDp.dp
-    val searchBtnSize = metrics.searchBtnDp.dp
-    val navBtnSize = metrics.navBtnDp.dp
     val appTileSize = metrics.appTileDp.dp
     val appIconSize = metrics.appIconDp.dp
     var hoveredAppKey by remember { mutableStateOf<String?>(null) }
@@ -338,18 +331,19 @@ fun DexMacTaskbar(
             }
         }
 
-        val enterAnim = when (dockPos) {
-            DockPosition.BOTTOM -> fadeIn(tween(170)) + slideInVertically(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { it }
-            DockPosition.TOP -> fadeIn(tween(170)) + slideInVertically(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.LEFT -> fadeIn(tween(170)) + slideInHorizontally(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.RIGHT -> fadeIn(tween(170)) + slideInHorizontally(tween(DesktopMotion.DOCK_ENTER, easing = DesktopMotion.Ease)) { it }
+        val appearance = LocalDesktopChromeAppearance.current
+        val displaced: (IntSize) -> IntOffset = { size ->
+            when (dockPos) {
+                DockPosition.BOTTOM -> IntOffset(0, size.height)
+                DockPosition.TOP -> IntOffset(0, -size.height)
+                DockPosition.LEFT -> IntOffset(-size.width, 0)
+                DockPosition.RIGHT -> IntOffset(size.width, 0)
+            }
         }
-        val exitAnim = when (dockPos) {
-            DockPosition.BOTTOM -> fadeOut(tween(150)) + slideOutVertically(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { it }
-            DockPosition.TOP -> fadeOut(tween(150)) + slideOutVertically(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.LEFT -> fadeOut(tween(150)) + slideOutHorizontally(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { -it }
-            DockPosition.RIGHT -> fadeOut(tween(150)) + slideOutHorizontally(tween(DesktopMotion.DOCK_EXIT, easing = DesktopMotion.Ease)) { it }
-        }
+        val enterAnim = fadeIn(DesktopMotionStyle.DOCK_ENTER.spec(appearance)) +
+            slideIn(DesktopMotionStyle.DOCK_ENTER.spec(appearance), initialOffset = displaced)
+        val exitAnim = fadeOut(DesktopMotionStyle.DOCK_EXIT.spec(appearance)) +
+            slideOut(DesktopMotionStyle.DOCK_EXIT.spec(appearance), targetOffset = displaced)
 
         AnimatedVisibility(
             visible = dockShown,
@@ -434,27 +428,32 @@ fun DexMacTaskbar(
                     } else listOf(DockLayoutEntry("component:$id", id, when (id) {
                         BarComponentId.WIDGETS -> if (isVertical) (metrics.appTileDp*2.35f+10f).coerceIn(102f,136f)
                             else (metrics.appTileDp*2.75f+12f).coerceIn(124f,156f)
-                        BarComponentId.APPS -> metrics.leadBtnDp
-                        BarComponentId.SEARCH, BarComponentId.CONTROL -> metrics.searchBtnDp
-                        else -> metrics.navBtnDp
+                        else -> metrics.appTileDp
                     }))
                 }
             }
+            val zh = LocalConfiguration.current.locales[0].language == "zh"
             val renderTool: @Composable (String) -> Unit = { id ->
-                when (id) {
-                    BarComponentId.APPS -> GlassDockButton(ChromeGlyph.APPS_GRID, showAppDrawer, leadBtnSize, onClick = onToggleAppDrawer)
-                    BarComponentId.SEARCH -> GlassDockButton(ChromeGlyph.SEARCH, showSpotlight, searchBtnSize, onClick = onOpenSearch)
-                    BarComponentId.CONTROL -> GlassDockSettingButton(showControlCenter, searchBtnSize, onClick = onToggleControlCenter)
-                    BarComponentId.SETTINGS -> GlassDockButton(ChromeGlyph.CONSOLE, dexSettingsActive, navBtnSize, onClick = onToggleDexSettings)
-                    BarComponentId.SHELF -> if (onToggleFileShelf != null) GlassDockButton(ChromeGlyph.FILE_SHELF, showFileShelf, navBtnSize, onClick = onToggleFileShelf)
-                    BarComponentId.KEYBOARD -> if (onToggleSoftKeyboard != null) GlassDockButton(ChromeGlyph.KEYBOARD, imeActive, navBtnSize, onClick = onToggleSoftKeyboard)
-                    BarComponentId.NOTIFICATION -> GlassDockNotificationButton(showNotificationCenter, unreadNotificationCount, navBtnSize, onClick = onToggleNotificationCenter)
-                    BarComponentId.TILE -> GlassDockButton(ChromeGlyph.TILE_LEFT, showTiling, navBtnSize, onClick = onToggleTiling)
-                    BarComponentId.DESKTOP -> GlassDockButton(ChromeGlyph.HOME_DESKTOP, false, navBtnSize, onClick = onShowDesktopToggle)
-                    BarComponentId.EXPOSE -> GlassDockButton(if (stageMode) ChromeGlyph.HOME_DESKTOP else ChromeGlyph.EXPOSE, !stageMode && showExpose, navBtnSize, onClick = onToggleExpose)
-                    BarComponentId.COLLAPSE -> if (onCollapseToOrb != null) GlassDockButton(ChromeGlyph.CHEVRON_DOWN, false, navBtnSize, onClick = onCollapseToOrb)
-                    BarComponentId.WIDGETS -> DockWidgetsStripHost(activeDockWidgets, isVertical, metrics.appTileDp, metrics.itemSpacingDp, onToggleControlCenter)
+                val tool = when (id) {
+                    BarComponentId.APPS -> DockTool(ChromeGlyph.APPS_GRID, stringResource(R.string.taskbar_apps), showAppDrawer, onToggleAppDrawer)
+                    BarComponentId.SEARCH -> DockTool(ChromeGlyph.SEARCH, if (zh) "搜索" else "Search", showSpotlight, onOpenSearch)
+                    BarComponentId.CONTROL -> DockTool(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.taskbar_cc_title), showControlCenter, onToggleControlCenter)
+                    BarComponentId.SETTINGS -> DockTool(ChromeGlyph.SETTINGS, stringResource(R.string.taskbar_cc_dex_settings), dexSettingsActive, onToggleDexSettings)
+                    BarComponentId.SHELF -> DockTool(ChromeGlyph.FILE_SHELF, stringResource(R.string.file_shelf_title), showFileShelf, onToggleFileShelf)
+                    BarComponentId.KEYBOARD -> DockTool(ChromeGlyph.KEYBOARD, if (zh) "屏幕键盘" else "On-screen keyboard", imeActive, onToggleSoftKeyboard)
+                    BarComponentId.NOTIFICATION -> DockTool(ChromeGlyph.NOTIFICATIONS,
+                        if (zh) "通知中心" else "Notification Center", showNotificationCenter, onToggleNotificationCenter, unreadNotificationCount)
+                    BarComponentId.TILE -> DockTool(ChromeGlyph.TILE_LEFT, stringResource(R.string.taskbar_tiling_title), showTiling, onToggleTiling)
+                    BarComponentId.DESKTOP -> DockTool(ChromeGlyph.HOME_DESKTOP, stringResource(R.string.dash_hero_show_desktop), false, onShowDesktopToggle)
+                    BarComponentId.EXPOSE -> DockTool(if (stageMode) ChromeGlyph.HOME_DESKTOP else ChromeGlyph.EXPOSE,
+                        stringResource(if (stageMode) R.string.workspace_switch_to_desktop else R.string.workspace_expose_title),
+                        !stageMode && showExpose, onToggleExpose)
+                    BarComponentId.COLLAPSE -> DockTool(ChromeGlyph.CHEVRON_DOWN, stringResource(R.string.taskbar_fs_collapse), false, onCollapseToOrb)
+                    else -> null
                 }
+                if (tool != null) GlassDockButton(tool, metrics.appTileDp.dp, metrics.toolGlyphDp.dp)
+                if (id == BarComponentId.WIDGETS)
+                    DockWidgetsStripHost(activeDockWidgets, isVertical, metrics.appTileDp, metrics.itemSpacingDp, onToggleControlCenter)
             }
             val renderEntry: @Composable (DockLayoutEntry, Modifier) -> Unit = { entry, animation ->
                 if (entry.appIndex >= 0) {
@@ -465,15 +464,13 @@ fun DexMacTaskbar(
             }
             // On very narrow screens a fixed recovery cluster can otherwise
             // consume the entire scrollable viewport at 200%.
-            val recoverySize = componentPlan.recovery.sumOf {
-                (if (it == BarComponentId.APPS) metrics.leadBtnDp else metrics.navBtnDp).toDouble()
-            }.toFloat() + componentPlan.recovery.size * metrics.itemSpacingDp
+            val recoverySize = componentPlan.recovery.size * (metrics.appTileDp + metrics.itemSpacingDp)
             val screen = androidx.compose.ui.platform.LocalConfiguration.current
             val availableAxis = if (isVertical) minOf(screen.screenHeightDp.toFloat(), if (isFloating) 560f else Float.MAX_VALUE)
                 else minOf(screen.screenWidthDp.toFloat(), if (isFloating) metrics.maxWidthDp else Float.MAX_VALUE)
             val scrollRecovery = recoverySize + metrics.horizontalPaddingDp * 2 + metrics.appTileDp > availableAxis
             val renderedRegions = if (scrollRecovery) regions + listOf(componentPlan.recovery.map { id ->
-                DockLayoutEntry("component:$id", id, if (id == BarComponentId.APPS) metrics.leadBtnDp else metrics.navBtnDp)
+                DockLayoutEntry("component:$id", id, metrics.appTileDp)
             }) else regions
             if (isVertical) {
                 Column(Modifier.then(if (isFloating) Modifier.heightIn(max = 560.dp) else Modifier.fillMaxHeight())
@@ -494,162 +491,32 @@ fun DexMacTaskbar(
     }
 }
 
-@Composable
-private fun GlassDockButton(
-    glyph: ChromeGlyph,
-    active: Boolean,
-    size: Dp = 38.dp,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape((size * 0.34f).coerceIn(9.dp, 16.dp))
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(shape)
-            .background(if (active) OpalPalette.AccentBlue else OpalPalette.ChipFill)
-            .border(
-                width = 0.75.dp,
-                color = if (active) OpalPalette.AccentBlue else OpalPalette.BorderHairline,
-                shape = shape,
-            )
-            .desktopMotionClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        OpalGlyphIcon(
-            glyph = glyph,
-            tint = if (active) Color.White else OpalPalette.TextPrimary.copy(alpha = 0.86f),
-            size = size * 0.46f,
-        )
-    }
-}
+private data class DockTool(
+    val glyph: ChromeGlyph,
+    val label: String,
+    val active: Boolean,
+    val action: (() -> Unit)?,
+    val count: Int = 0,
+)
 
 @Composable
-private fun GlassDockNotificationButton(
-    active: Boolean,
-    unreadCount: Int,
-    size: Dp = 34.dp,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape((size * 0.34f).coerceIn(9.dp, 16.dp))
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(shape)
-            .background(if (active) OpalPalette.AccentBlue else OpalPalette.ChipFill)
-            .border(
-                width = 0.75.dp,
-                color = if (active) OpalPalette.AccentBlue else OpalPalette.BorderHairline,
-                shape = shape,
-            )
-            .desktopMotionClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        OpalGlyphIcon(
-            glyph = ChromeGlyph.NOTIFICATIONS,
-            tint = if (active) Color.White else OpalPalette.TextPrimary.copy(alpha = 0.86f),
-            size = size * 0.46f,
-        )
-        if (unreadCount > 0) {
-            val badgeText = if (unreadCount > 9) "9+" else "$unreadCount"
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-                    .clip(CircleShape)
-                    .background(OpalPalette.AccentDanger)
-                    .padding(horizontal = 3.5.dp, vertical = 0.5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                OpalText(
-                    text = badgeText,
-                    fontSize = 7.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassDockSettingButton(
-    active: Boolean,
-    size: Dp = 38.dp,
-    onClick: () -> Unit,
-) {
-    val colors = LocalOpalColors.current
-    val accent = colors.accentBlue
-    val shape = RoundedCornerShape((size * 0.34f).coerceIn(9.dp, 16.dp))
-    val fill = if (active) {
-        Brush.verticalGradient(
-            listOf(
-                accent.copy(alpha = if (colors.isDark) 0.92f else 0.95f),
-                colors.accentCyan.copy(alpha = if (colors.isDark) 0.78f else 0.84f),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                if (colors.isDark) Color(0x28FFFFFF) else Color(0x8AFFFFFF),
-                colors.chipFill,
-            ),
-        )
-    }
-    val borderBrush = if (active) {
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.88f),
-                colors.accentCyan.copy(alpha = 0.85f),
-            ),
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(
-                colors.glassRimTop.copy(alpha = if (colors.isDark) 0.40f else 0.88f),
-                colors.borderHairline,
-            ),
-        )
-    }
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(shape)
-            .background(fill)
-            .border(width = if (active) 1.1.dp else 0.8.dp, brush = borderBrush, shape = shape)
-            .desktopMotionClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(size * 0.48f)) {
-            val cx = this.size.width * 0.5f
-            val cy = this.size.height * 0.5f
-            val sw = 1.65.dp.toPx()
-            val innerR = this.size.minDimension * 0.17f
-            val bodyR = this.size.minDimension * 0.33f
-            val toothOut = this.size.minDimension * 0.47f
-            val tint = if (active) Color.White else colors.textPrimary.copy(alpha = 0.88f)
-            if (active) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.36f), Color.Transparent),
-                        center = Offset(cx, cy),
-                        radius = this.size.minDimension * 0.65f,
-                    ),
-                    radius = this.size.minDimension * 0.65f,
-                    center = Offset(cx, cy),
-                )
-            }
-            drawCircle(color = tint, radius = innerR, center = Offset(cx, cy), style = Stroke(sw))
-            drawCircle(color = tint, radius = bodyR, center = Offset(cx, cy), style = Stroke(sw))
-            for (i in 0 until 8) {
-                val rad = (i * 45.0) * PI / 180.0
-                drawLine(
-                    color = tint,
-                    start = Offset(cx + (bodyR * cos(rad)).toFloat(), cy + (bodyR * sin(rad)).toFloat()),
-                    end = Offset(cx + (toothOut * cos(rad)).toFloat(), cy + (toothOut * sin(rad)).toFloat()),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Round,
-                )
+private fun GlassDockButton(tool: DockTool, size: Dp, glyphSize: Dp) {
+    val action = tool.action ?: return
+    val shape = RoundedCornerShape((size * .28f).coerceIn(8.dp, 19.dp))
+    Box(Modifier.size(size).clip(shape)
+        .semantics {
+            contentDescription = if (tool.count > 0) "${tool.label} · ${tool.count}" else tool.label
+            selected = tool.active
+        }.desktopMotionClick(onClick = action), contentAlignment = Alignment.Center) {
+        if (tool.active) Box(Modifier.size(size * .82f).clip(shape).background(OpalPalette.ChipActiveFill))
+        val tint = if (tool.active) OpalPalette.AccentBlue else OpalPalette.TextPrimary.copy(alpha = .88f)
+        OpalGlyphIcon(tool.glyph, tint = tint, size = glyphSize)
+        if (tool.count > 0) {
+            val label = if (tool.count > 9) "9+" else tool.count.toString()
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).clip(CircleShape)
+                .background(OpalPalette.AccentDanger).padding(horizontal = 3.5.dp),
+                contentAlignment = Alignment.Center) {
+                OpalText(label, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
             }
         }
     }
@@ -672,6 +539,7 @@ fun DexAppDrawerPopover(
     stageAddMode: Boolean = false,
     stageDragEnabled: Boolean = false,
     stageNewGroupMode: Boolean = false,
+    multitaskMode: Boolean = false,
 ) {
     val launchCounts by AppPrefs.appLaunchCountsFlow.collectAsState()
 
@@ -703,7 +571,12 @@ fun DexAppDrawerPopover(
                 ?: InstalledAppEntry(item.pkg, item.activityClass, item.label, item.userId, item.profileType)
             onLaunch(entry)
         },
-        headerContent = if (stageAddMode || stageDragEnabled) ({
+        headerContent = if (multitaskMode) ({
+            val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
+            OpalText(if (zh) "轻点在主区打开 · 长按选位置 · 拖到主区或预览栏"
+                else "Tap to focus · Hold to choose a pane · Drag to place",
+                fontSize = 12.sp, color = OpalPalette.TextSecondary)
+        }) else if (stageAddMode || stageDragEnabled) ({
             if (stageAddMode) OpalText(stringResource(if (stageNewGroupMode) R.string.stage_new_group_title else R.string.stage_add_app_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             OpalText(stringResource(if (stageNewGroupMode) R.string.stage_new_group_hint else if (stageDragEnabled) R.string.stage_catalog_drag_hint else R.string.stage_add_app_hint),
                 fontSize = 12.sp, color = OpalPalette.TextSecondary)

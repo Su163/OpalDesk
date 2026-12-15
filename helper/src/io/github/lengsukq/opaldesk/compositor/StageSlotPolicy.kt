@@ -98,7 +98,11 @@ internal object StageSlotPolicy {
         }.sortedBy { g -> saved.groups.indexOfFirst { it.id == g.id } }.toMutableList()
         var nextId = (groups.maxOfOrNull { it.id } ?: 0) + 1
         // Never close existing applications simply because they were absent from the saved slot.
-        val extras = available.sortedBy { it.windowId }
+        // A manual template may explicitly take a detached app back, but unrelated
+        // templates and screen rotation must not resurrect a dismissed rail card.
+        val detached = available.filter { it.isMinimized && it.windowId in prior?.detached.orEmpty() }
+            .mapTo(mutableSetOf()) { it.windowId }
+        val extras = available.filterNot { it.windowId in detached }.sortedBy { it.windowId }
         extras.forEach { win ->
             if (groups.size < StageWorkspaceCodec.MAX_GROUPS) {
                 groups.add(StageTaskGroup(nextId, name(nextId), setOf(win.windowId)))
@@ -120,6 +124,6 @@ internal object StageSlotPolicy {
                     group.windows.any { matchesInstance(w, it) }
                 }))
         }.mapTo(mutableSetOf()) { it.windowId }
-        return StageSlotPlan(StageTaskGroups(groups, active, hidden, nextId), layouts)
+        return StageSlotPlan(StageTaskGroups(groups, active, hidden, nextId, detached), layouts)
     }
 }

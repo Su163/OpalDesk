@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
+import io.github.lengsukq.opaldesk.openStageWindow
 import io.github.lengsukq.opaldesk.performWindowActionSync
 import io.github.lengsukq.opaldesk.updateWindowFrameSync
 import io.github.lengsukq.opaldesk.protocol.WindowRect
@@ -76,16 +77,10 @@ internal fun StageManagerHost(
     scene: CompositorScene,
     connected: Boolean,
     showPanel: Boolean,
-    railWidthDp: Float,
-    towardRight: Boolean,
+    rail: StageRailPlan,
     canvasW: Int,
     canvasH: Int,
     stageWorkArea: WindowRect?,
-    railTopInsetDp: Float,
-    railBottomInsetDp: Float,
-    railSideInsetDp: Float,
-    railRightInsetDp: Float,
-    autoHideRail: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -95,14 +90,15 @@ internal fun StageManagerHost(
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
     val density = LocalDensity.current
-    val state = ui.stage.groups
     val busy = ui.stage.busy
 
     fun planForGroup(groupId: Int, windows: List<io.github.lengsukq.opaldesk.protocol.CompositorWindow>): Pair<StageLayoutStamp, Map<Int, WindowRect>>? {
         val area = stageWorkArea ?: return null
         val ids = windows.map { it.windowId }.sorted()
         val stamp = StageLayoutStamp(area, ids.toSet())
-        if (ui.stage.layoutStamps[groupId] == stamp || ui.stage.layoutFailures[groupId] == stamp) return null
+        if (windows.any { it.multitaskFrame == true }) return null
+        if (ui.stage.layoutFailures[groupId] == stamp ||
+            (ui.stage.layoutStamps[groupId] == stamp && windows.all(StageLaunchPolicy::owns))) return null
         val pending = ui.stage.pendingSplit?.takeIf { it.assist.groupId == groupId }
         val companion = pending?.let { selection -> windows.firstOrNull { it.appKey == selection.appKey && it.windowId !in selection.assist.occupied } }
         val filled = if (pending != null && companion != null &&
@@ -135,14 +131,21 @@ internal fun StageManagerHost(
         // Stage layout is a transient daemon frame command. It neither changes the
         // saved ordinary desktop geometry nor raises windows during automatic layout.
         if (frames.isEmpty()) { ui.stage.layoutStamps[active.activeId] = stamp; return }
+        val fitted = visible.filter { StageLaunchPolicy.fitted(it, frames.getValue(it.windowId)) }.map { it.windowId }.toSet()
+        ui.stage.managedWindows.addAll(fitted)
+        if (fitted.size == frames.size) {
+            ui.stage.layoutStamps[active.activeId] = stamp
+            ui.stage.layoutFailures.remove(active.activeId)
+            completeSplit(active.activeId, frames)
+            return
+        }
         ui.stage.busy = true
-        visible.filter { frames[it.windowId] != it.frame }.forEach { LiveWindowPreviewRegistry.armResizeBridgeSync(it.windowId) }
         scope.launch {
             try {
                 val applied = withContext(Dispatchers.IO) {
                     val success = mutableSetOf<Int>()
                     for ((id, frame) in frames) {
-                        if (applyStageFrameWithRetry(id, frame)) success.add(id)
+                        if (id in fitted || applyStageFrameWithRetry(id, frame)) success.add(id)
                     }
                     BridgeClient.refreshSceneSnapshot()
                     success
@@ -162,7 +165,7 @@ internal fun StageManagerHost(
         }
     }
 
-    fun transition(next: StageTaskGroups, target: Int, disable: Boolean = false, explicit: Boolean = false, afterSuccess: () -> Unit = {}, afterFailure: () -> Unit = {}) {
+    fun transition(next: StageTaskGroups, target: Int, disable: Boolean = false, explicit: Boolean = false, focusId: Int? = null, afterSuccess: () -> Unit = {}, afterFailure: () -> Unit = {}) {
         if (ui.stage.busy || !connected) return
         val current = ui.stage.groups ?: return
         val latest = BridgeClient.sceneFlow.value
@@ -174,34 +177,35 @@ internal fun StageManagerHost(
         val selectedCompanion = ui.stage.pendingSplit?.takeIf { it.assist.groupId == target }?.let { selection ->
             latest.windows.firstOrNull { it.appKey == selection.appKey && it.windowId in targetMembers }?.windowId
         }
-        val change = when {
-            !disable && selectedCompanion != null && selectedCompanion !in visible -> planned.copy(restore = planned.restore + selectedCompanion)
-            !disable && explicit && planned.restore.isEmpty() && (targetMembers intersect visible).isEmpty() -> planned.copy(restore = targetMembers intersect existing)
-            else -> planned
-        }
+        val change = if (disable) planned else StageLaunchPolicy.selectForRestore(
+            planned, targetMembers, existing, visible, selectedCompanion ?: focusId, explicit,
+        )
         val targetVisible = (visible - change.minimize) + change.restore
         val layout = if (disable) null else planForGroup(target, latest.windows.filter { it.windowId in targetVisible && it.windowId in targetMembers })
         val targetFrames = layout?.second.orEmpty()
+        val fitted = latest.windows.filter { win ->
+            targetFrames[win.windowId]?.let { StageLaunchPolicy.fitted(win, it) } == true
+        }.map { it.windowId }.toSet()
         ui.stage.busy = true
         val outgoingWindows = latest.visibleWindows.filter { it.windowId in change.minimize }
             .sortedByDescending { it.zOrder }.take(6)
         val anchors = ui.stage.dropTargets.toMap()
         val managed = ui.stage.managedWindows.toSet()
         val priorFocus = latest.focusedWindow?.windowId
-        val savedFocus = ui.stage.savedLayouts[target]?.focusId
+        val savedFocus = focusId ?: ui.stage.savedLayouts[target]?.focusId
         scope.launch {
             try {
-            val animate = StageSwitchMotionPolicy.enabled(appearance.speed,
+            val animate = !disable && StageSwitchMotionPolicy.enabled(appearance.speed,
                 coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
             ui.stage.ghosts = if (animate) {
                 val captured = mutableMapOf<Int, android.graphics.Bitmap>()
                 val budget = StageSwitchMotionPolicy.captureBudgetMs(animate, latest.memoryPressure)
                 if (budget > 0L) withTimeoutOrNull(budget) {
-                    for ((index, win) in outgoingWindows.withIndex()) {
-                        // Refresh the frontmost app; reuse cached backgrounds when possible.
-                        if (index == 0 || LiveWindowPreviewRegistry.getCachedPreview(win.windowId) == null) {
-                            LiveWindowPreviewRegistry.capturePassivePreview(win.windowId)?.let { captured[win.windowId] = it }
-                        }
+                    // At most one optional asynchronous copy. Cached previews never stall switching.
+                    outgoingWindows.firstOrNull()?.takeIf {
+                        LiveWindowPreviewRegistry.getCachedPreview(it.windowId) == null
+                    }?.let { win ->
+                        LiveWindowPreviewRegistry.capturePassivePreview(win.windowId)?.let { captured[win.windowId] = it }
                     }
                 }
                 val outgoing = outgoingWindows.asReversed().mapNotNull { win ->
@@ -232,7 +236,7 @@ internal fun StageManagerHost(
                     // Fit the incoming task before it becomes visible, eliminating the
                     // small-window flash on a first switch.
                     for ((id, frame) in targetFrames) {
-                        if (applyStageFrameWithRetry(id, frame)) stageApplied.add(id)
+                        if (id in fitted || applyStageFrameWithRetry(id, frame)) stageApplied.add(id)
                         else { ok = false; break }
                     }
                 }
@@ -245,12 +249,13 @@ internal fun StageManagerHost(
                 }
                 if (ok && !disable) {
                     val focus = savedFocus?.takeIf { it in targetVisible && it in targetMembers }
-                    if (focus != null) BridgeClient.performWindowActionSync(focus, BridgeProtocol.WinAction.FOCUS)
+                    if (focus != null && restored.lastOrNull() != focus)
+                        BridgeClient.performWindowActionSync(focus, BridgeProtocol.WinAction.FOCUS)
                 }
                 if (!ok) {
                     // Roll back geometry as well as visibility. A failed newly managed
                     // window releases its transient stage state; existing stage windows keep theirs.
-                    for (id in stageApplied.toList()) {
+                    for (id in stageApplied - fitted) {
                         val prior = latest.windows.firstOrNull { it.windowId == id } ?: continue
                         val reverted = if (id in managed) applyStageFrameWithRetry(id, prior.frame)
                             else BridgeClient.updateWindowFrameSync(id, 0, 0, 0, 0, BridgeProtocol.Presentation.STAGE_RESTORE)
@@ -325,6 +330,8 @@ internal fun StageManagerHost(
         }
         if (busy || ui.stage.slotRevision != ProfileConfigStore.stateFlow.value.loadRevision) return@LaunchedEffect
         if (holdFrames && ui.stage.slotRestore == null) return@LaunchedEffect
+        // Wait for the previous mode to release its transient frame, not a failed Stage stamp.
+        if (ui.stageRequested && scene.windows.any { it.multitaskFrame == true }) return@LaunchedEffect
         if (ui.stage.catalogLaunch != null && ui.stage.deferredPermit == null) return@LaunchedEffect
         val current = ui.stage.groups
         val savedSlot = ui.stage.slotRestore
@@ -394,7 +401,7 @@ internal fun StageManagerHost(
             val joinIds = scene.windows.filter { it.appKey == ui.stage.joinNextAppKey }.map { it.windowId }.toSet()
             val joined = if (joinIds.isNotEmpty()) current.joinUnassigned(joinIds, scene.windows.associate { it.windowId to it.appKey }).also { ui.stage.joinNextAppKey = null } else current
             val assigned = joined.groups.flatMap { it.windows }.toMutableSet()
-            val fresh = scene.windows.filterNot { it.windowId in assigned }
+            val fresh = scene.windows.filterNot { it.windowId in assigned || it.windowId in joined.detached }
             val adopted = joined.groups.map { group ->
                 val matches = group.deferred.mapNotNull { entry ->
                     fresh.firstOrNull { StageSlotPolicy.matchesInstance(it, entry) && it.windowId !in assigned }?.let { win ->
@@ -422,7 +429,8 @@ internal fun StageManagerHost(
                 val area = stageWorkArea
                 val activeWindows = scene.visibleWindows.filter { it.windowId in next.first.active.windows && !it.isFullscreen }
                 val stamp = ui.stage.layoutStamps[next.first.activeId]
-                if (area != null && stamp == StageLayoutStamp(area, activeWindows.map { it.windowId }.toSet()) && activeWindows.isNotEmpty()) {
+                if (area != null && stamp == StageLayoutStamp(area, activeWindows.map { it.windowId }.toSet()) && activeWindows.isNotEmpty() &&
+                    activeWindows.all(StageLaunchPolicy::owns)) {
                     val frames = activeWindows.associate { it.windowId to it.frame }
                     val defaults = StageWorkspaceLayout.defaultFrames(frames.keys.sorted(), area, with(density) { 8.dp.roundToPx() })
                     ui.stage.savedLayouts[next.first.activeId] = StageSavedLayout(area, frames,
@@ -496,7 +504,7 @@ internal fun StageManagerHost(
         ui.stage.busy = true
         if (frameRequest != null) ui.stage.linkedPreview = desired
         ui.stage.splitAssist = null
-        desired.filter { (id, frame) -> before[id] != frame }.keys.forEach { LiveWindowPreviewRegistry.armResizeBridgeSync(it) }
+        desired.filter { (id, frame) -> before[id] != frame }.keys.forEach { LiveWindowPreviewRegistry.armResizeBridgeSync(it, preserveAspect = true) }
         scope.launch {
         try {
             val success = withContext(Dispatchers.IO) {
@@ -556,7 +564,13 @@ internal fun StageManagerHost(
         val current = ui.stage.groups ?: return@LaunchedEffect
         val snapshot = BridgeClient.sceneFlow.value
         val appKey = catalogDrop.appKey
-        val entry = ui.allApps.firstOrNull { it.appKey == appKey } ?: return@LaunchedEffect
+        if (catalogDrop.directEntry == null && ui.allApps.none { it.appKey == appKey }) return@LaunchedEffect
+        if (catalogDrop.directEntry != null) {
+            WorkspaceWindowActions.preferredInstance(snapshot.windows, appKey, current)?.let {
+                WorkspaceWindowActions.focus(ui, it)
+                return@LaunchedEffect
+            }
+        }
         val requested = catalogDrop.groupId
         val isNew = requested == StageTaskGroups.NEW_GROUP_TARGET
         if (isNew && current.groups.size >= 16) {
@@ -571,9 +585,8 @@ internal fun StageManagerHost(
         if (live != null || deferred) {
             ui.stage.pendingSplit = null
             Toast.makeText(ctx, label("该任务组已包含此应用", "This group already contains the app"), Toast.LENGTH_SHORT).show()
-            if (targetId != current.activeId) transition(next, targetId, explicit = true, afterSuccess = {
-                live?.let { BridgeClient.sendWindowActionAsync(it.windowId, BridgeProtocol.WinAction.FOCUS) }
-            }) else live?.let { BridgeClient.sendWindowActionAsync(it.windowId, BridgeProtocol.WinAction.FOCUS) }
+            if (live != null) WorkspaceWindowActions.focus(ui, live)
+            else if (targetId != current.activeId) transition(next, targetId, explicit = true)
             return@LaunchedEffect
         }
         val request = catalogDrop.copy(groupId = targetId)
@@ -592,7 +605,7 @@ internal fun StageManagerHost(
         if (ui.stage.deferredPermit == current.activeId) return@LaunchedEffect
         ui.stage.catalogLaunch = null
         if (current.activeId != catalogLaunch.groupId) { ui.stage.pendingSplit = null; return@LaunchedEffect }
-        val entry = ui.allApps.firstOrNull { it.appKey == catalogLaunch.appKey } ?: return@LaunchedEffect
+        val entry = catalogLaunch.directEntry ?: ui.allApps.firstOrNull { it.appKey == catalogLaunch.appKey } ?: return@LaunchedEffect
         val revision = ui.stage.slotRevision
         val prior = BridgeClient.sceneFlow.value
         val priorIds = prior.windows.map { it.windowId }.toSet()
@@ -607,6 +620,14 @@ internal fun StageManagerHost(
             return@LaunchedEffect
         }
         val independent = prior.windows.any { it.appKey == entry.appKey }
+        if (independent && catalogLaunch.directEntry != null) {
+            prior.windows.firstOrNull { it.appKey == entry.appKey }?.let { WorkspaceWindowActions.focus(ui, it) }
+            return@LaunchedEffect
+        }
+        val members = prior.visibleWindows.filter { it.windowId in current.active.windows }
+        val gap = with(density) { 8.dp.roundToPx() }
+        val saved = ui.stage.savedLayouts[current.activeId]
+        val initial = StageLaunchPolicy.firstFrame(members.map { it.windowId }, area, gap, saved, vacancy)
         val previousGroup = ui.stage.catalogReturnGroup
         ui.stage.catalogReturnGroup = null
         ui.stage.busy = true
@@ -615,11 +636,7 @@ internal fun StageManagerHost(
             var confirmed = false
             try {
                 opened = withContext(Dispatchers.IO) {
-                    val rect = vacancy
-                    val id = BridgeClient.openWindow(entry.pkg, entry.activityClass,
-                        rect?.left ?: 0, rect?.top ?: 0, rect?.right ?: 0, rect?.bottom ?: 0, entry.userId,
-                        independent = independent)
-                    if (id > 0 && id !in priorIds && rect != null) applyStageFrameWithRetry(id, rect)
+                    val id = BridgeClient.openStageWindow(entry.pkg, entry.activityClass, entry.userId, initial, independent)
                     BridgeClient.refreshSceneSnapshot()
                     id
                 }
@@ -630,7 +647,20 @@ internal fun StageManagerHost(
                 ui.stage.groups = live.copy(groups = live.groups.map {
                     if (it.id == current.activeId) it.copy(windows = it.windows + opened) else it
                 })
-                if (vacancy != null) ui.stage.managedWindows.add(opened)
+                ui.stage.managedWindows.add(opened)
+                // Fit the existing members now, not when the new Android task eventually reports ready.
+                // No speculative resize for a selected vacancy, or a member already in its target slot.
+                if (vacancy == null && members.isNotEmpty() && ui.stageRequested && ui.stage.workArea == area) {
+                    val plan = StageWorkspaceLayout.planRemembered(members.map { it.windowId }.sorted() + opened, area, gap, saved)
+                    withContext(Dispatchers.IO) {
+                        for (member in members) {
+                            val frame = plan.getValue(member.windowId)
+                            if (StageLaunchPolicy.owns(member) && member.frame != frame &&
+                                StageLaunchController.isCurrent(revision)) applyStageFrameWithRetry(member.windowId, frame)
+                        }
+                        BridgeClient.refreshSceneSnapshot()
+                    }
+                }
                 ui.stage.layoutStamps.remove(current.activeId)
                 // The binder returns an allocated session before the Surface starts the Android task.
                 // Wait for a distinct task and display; never treat a provisional session as success.
@@ -640,6 +670,7 @@ internal fun StageManagerHost(
                 if (!confirmed) {
                     StageLaunchController.rollback(opened, priorIds, entry.appKey, revision)
                     if (ui.stage.slotRevision == revision) {
+                        if (opened !in priorIds) ui.stage.managedWindows.remove(opened)
                         ui.stage.groups = ui.stage.groups?.let { groups ->
                             groups.copy(groups = groups.groups.map { it.copy(windows = it.windows - opened) })
                         }
@@ -668,7 +699,7 @@ internal fun StageManagerHost(
             val group = current.groups.first { it.id == target }
             val existing = BridgeClient.sceneFlow.value.windows.firstOrNull { it.appKey == appKey && it.windowId in group.windows }
             if (existing != null) {
-                transition(current, target, explicit = true, afterSuccess = { BridgeClient.sendWindowActionAsync(existing.windowId, BridgeProtocol.WinAction.FOCUS) })
+                transition(current, target, explicit = true, focusId = existing.windowId)
                 return@LaunchedEffect
             }
             if (group.deferred.any { StageSlotPolicy.key(it) == appKey }) {
@@ -676,9 +707,7 @@ internal fun StageManagerHost(
                 return@LaunchedEffect
             }
             val next = current.moveWindow(running.windowId, target)
-            transition(next, target, explicit = true, afterSuccess = {
-                BridgeClient.sendWindowActionAsync(running.windowId, BridgeProtocol.WinAction.FOCUS)
-            })
+            transition(next, target, explicit = true, focusId = running.windowId)
         } else if (entry != null) {
             ui.stage.catalogDrop = StageCatalogDrop(entry.appKey, target)
 
@@ -692,7 +721,17 @@ internal fun StageManagerHost(
         val targetId = switchRequest.groupId
         val current = ui.stage.groups ?: return@LaunchedEffect
         ui.memory.unfreeze()
-        if (targetId == current.activeId && current.active.deferred.any(WorkspaceSnapshotPolicy::launchable)) {
+        if (targetId == StageTaskGroups.NEW_GROUP_TARGET && focusId != null && focusId in current.detached) {
+            val keys = BridgeClient.sceneFlow.value.windows.associate { it.windowId to it.appKey }
+            if (focusId !in keys) return@LaunchedEffect
+            val next = current.openSingle(focusId, keys) { label("任务组 $it", "Group $it") }
+            val target = next.groups.firstOrNull { focusId in it.windows }
+            if (target == null) Toast.makeText(ctx, label("任务组数量已达上限", "Group limit reached"), Toast.LENGTH_SHORT).show()
+            else transition(next, target.id, explicit = true, focusId = focusId)
+        } else if (targetId == current.activeId && focusId != null && focusId in current.active.windows) {
+            ui.stage.layoutFailures.remove(targetId)
+            transition(current, targetId, explicit = true, focusId = focusId)
+        } else if (targetId == current.activeId && current.active.deferred.any(WorkspaceSnapshotPolicy::launchable)) {
             ui.stage.failedRestoreGroup = null
             ui.stage.deferredPermit = targetId
         } else if (targetId != current.activeId && current.groups.any { it.id == targetId }) {
@@ -700,12 +739,8 @@ internal fun StageManagerHost(
             ui.stage.pendingSplit = null
             ui.stage.joinNextAppKey = null
             ui.stage.layoutFailures.remove(targetId)
-            transition(current, targetId, explicit = true, afterSuccess = {
-                ui.stage.deferredPermit = targetId
-                if (focusId != null && current.groups.firstOrNull { it.id == targetId }?.windows?.contains(focusId) == true) {
-                    BridgeClient.sendWindowActionAsync(focusId, BridgeProtocol.WinAction.FOCUS)
-                }
-            })
+            transition(current, targetId, explicit = true, focusId = focusId,
+                afterSuccess = { ui.stage.deferredPermit = targetId })
         }
     }
     LaunchedEffect(request, busy) {
@@ -743,8 +778,15 @@ internal fun StageManagerHost(
         }
         transition(current.mergeIntoActive(mergeRequest), current.activeId)
     }
-    StageTaskRail(ui, scene, connected, showPanel, railWidthDp, towardRight, canvasW, canvasH,
-        railTopInsetDp, railBottomInsetDp, railSideInsetDp, railRightInsetDp, autoHideRail, modifier)
+    StageTaskRail(ui, scene, connected, showPanel, rail, canvasW, canvasH, modifier) { next, removed ->
+        ui.memory.unfreeze()
+        if (removed == ui.stage.groups?.activeId) {
+            transition(next, next.activeId, afterSuccess = { ui.stage.forgetGroup(removed) })
+        } else {
+            ui.stage.groups = next
+            ui.stage.forgetGroup(removed)
+        }
+    }
 }
 
 private data class StageSwitchResult(val ok: Boolean, val minimized: Set<Int>, val restored: Set<Int>, val stageApplied: Set<Int>, val failedRestore: Set<Int>)
