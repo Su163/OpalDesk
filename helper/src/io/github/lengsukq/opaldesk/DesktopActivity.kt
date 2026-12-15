@@ -94,6 +94,7 @@ class DesktopActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FORCE_LANDSCAPE = "force_landscape"
         const val EXTRA_WORKSPACE_MODE = "workspace_mode"
+        internal const val EXTRA_KEEP_RUNNING_WORKSPACE_MODE = "keep_running_workspace_mode"
     }
 
     private var launchSequence = 0L
@@ -367,7 +368,7 @@ class DesktopActivity : ComponentActivity() {
             finish()
             return
         }
-        acceptWorkspaceLaunch(intent)
+        if (!intent.getBooleanExtra(EXTRA_KEEP_RUNNING_WORKSPACE_MODE, false)) acceptWorkspaceLaunch(intent)
         applyOrientationPreference(intent)
     }
 

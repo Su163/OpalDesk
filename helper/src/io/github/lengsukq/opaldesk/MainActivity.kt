@@ -30,6 +30,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadLauncher
+import io.github.lengsukq.opaldesk.prefs.homeModeForNextLaunch
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import io.github.lengsukq.opaldesk.service.QuickEntryPolicy
@@ -167,14 +168,15 @@ class MainActivity : ComponentActivity() {
                     spotlightController = spotlightController,
                     onSetShowSpotlight = { showSpotlight = it },
                     onDisarmAutoEnterDex = { autoEnterDexArmed = false },
+                    isAutoEnterDexArmedNow = { autoEnterDexArmed },
                     onRequestLocalNetworkPerm = {
                         if (Build.VERSION.SDK_INT >= 37) {
                             localNetPermLauncher.launch(OpalPeerDiscovery.PERMISSION_ACCESS_LOCAL_NETWORK)
                         }
                     },
-                    onEnterDesktop = { launchDesktopWorkstation(forceLandscape = false) },
-                    onEnterWorkspaceMode = { mode -> launchDesktopWorkstation(workspaceMode = mode) },
-                    onEnterLandscapeMirrorDesktop = { launchDesktopWorkstation(forceLandscape = true) },
+                    onEnterDesktop = { launchDesktopWorkstation() },
+                    onEnterHomeDesktop = { launchDesktopWorkstation(fromHome = true) },
+                    onEnterLandscapeMirrorDesktop = { launchDesktopWorkstation(forceLandscape = true, fromHome = true) },
                     onOpenRemoteTrackpad = ::launchRemoteTrackpad,
                     onProjectExternalOrTrackpad = ::launchExternalOrTrackpad,
                     onProjectSpecificDisplay = ::launchSpecificExternalDisplay,
@@ -300,8 +302,9 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun launchDesktopWorkstation(forceLandscape: Boolean = false, workspaceMode: String? = null) {
-        if (BridgeClient.statusFlow.value.restartRequired) {
+    private fun launchDesktopWorkstation(forceLandscape: Boolean = false, fromHome: Boolean = false) {
+        val status = BridgeClient.statusFlow.value
+        if (status.restartRequired || (fromHome && !status.engineReady)) {
             openActivationPulse++
             return
         }
@@ -318,7 +321,10 @@ class MainActivity : ComponentActivity() {
                 Intent(this, DesktopActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
-                    workspaceMode?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it) }
+                    if (fromHome) {
+                        putExtra(DesktopActivity.EXTRA_KEEP_RUNNING_WORKSPACE_MODE, true)
+                        homeModeForNextLaunch()?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
+                    }
                 },
             )
         } catch (e: SecurityException) {
@@ -341,16 +347,10 @@ class MainActivity : ComponentActivity() {
             ExternalTrackpadLauncher.openPhoneTrackpad(this)
             return
         }
-        val matched = BridgeService.detectedExternalDisplaysFlow.value.firstOrNull { it.displayId == displayId }
-            ?: BridgeService.externalDisplayFlow.value
-        val transport = matched?.transport ?: ExternalDisplayTransport.WIRED
-        val presCapable = matched?.isPresentationCapable ?: true
-        BridgeService.projectToDisplay(
-            ctx = this,
-            displayId = displayId,
-            transport = transport,
-            isPresentationCapable = presCapable,
-        )
+        val transport = BridgeService.detectedExternalDisplaysFlow.value.firstOrNull { it.displayId == displayId }?.transport
+            ?: BridgeService.externalDisplayFlow.value?.takeIf { it.displayId == displayId }?.transport
+            ?: ExternalDisplayTransport.WIRED
+        launchSpecificExternalDisplay(displayId, transport, forcePresentation = false)
     }
 
     private fun launchSpecificExternalDisplay(
@@ -363,8 +363,12 @@ class MainActivity : ComponentActivity() {
             ExternalTrackpadLauncher.openPhoneTrackpad(this)
             return
         }
+        if (!BridgeClient.statusFlow.value.engineReady) {
+            openActivationPulse++
+            return
+        }
         val matched = BridgeService.detectedExternalDisplaysFlow.value.firstOrNull { it.displayId == displayId }
-            ?: BridgeService.externalDisplayFlow.value
+            ?: BridgeService.externalDisplayFlow.value?.takeIf { it.displayId == displayId }
         val presCapable = matched?.isPresentationCapable ?: true
         BridgeService.projectToDisplay(
             ctx = this,

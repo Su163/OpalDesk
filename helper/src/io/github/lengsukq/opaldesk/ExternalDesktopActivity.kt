@@ -50,6 +50,9 @@ import io.github.lengsukq.opaldesk.external.ExternalTrackpadLauncher
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadPolicy
 import io.github.lengsukq.opaldesk.external.HardwareMouseDetectingFrameLayout
 import io.github.lengsukq.opaldesk.external.WirelessDisplayHelper
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
+import io.github.lengsukq.opaldesk.prefs.homeModeForNextLaunch
+import io.github.lengsukq.opaldesk.prefs.resolveExternalWorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import io.github.lengsukq.opaldesk.wallpaper.WallpaperPickerHandler
@@ -219,19 +222,28 @@ class ExternalDesktopActivity : ComponentActivity() {
     internal var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
         private set
 
-    private fun acceptExplicitWorkspaceLaunch(src: Intent?) {
-        val mode = io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(
-            src?.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE))
+    private fun acceptExplicitWorkspaceLaunch(src: Intent?, newRemoteDesktop: Boolean = false) {
+        val mode = src?.let {
+            resolveExternalWorkspaceLaunchMode(
+                rawExplicitMode = it.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE),
+                targetDisplayId = it.getIntExtra(EXTRA_TARGET_DISPLAY_ID, -1),
+                physicalToken = it.getStringExtra(EXTRA_PHYSICAL_LAUNCH_TOKEN)?.toLongOrNull() ?: 0L,
+                newRemoteDesktop = newRemoteDesktop,
+                findPhysicalMode = ExternalAutoLaunchState.tracker::workspaceModeForLaunch,
+                selectedAtEntry = ::homeModeForNextLaunch,
+            )
+        }
         workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
             ++launchSequence, mode, allowAutomatic = false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        acceptExplicitWorkspaceLaunch(intent?.takeIf {
-            savedInstanceState == null && (it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
-        })
         val target = display?.takeIf { ExternalDisplayPolicy.isRemoteCastDisplay(it.displayId, it.name, BridgeClient.remoteStatusFlow.value) }?.displayId ?: -1
+        val freshLaunch = intent?.takeIf {
+            savedInstanceState == null && (it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        }
+        acceptExplicitWorkspaceLaunch(freshLaunch, newRemoteDesktop = target > 0)
         if (BridgeClient.currentBinderFast() == null || DesktopSessionCoordinator.phase.value == DesktopSessionPhase.STOPPING ||
             DesktopSessionCoordinator.phase.value == DesktopSessionPhase.RECOVERING ||
             DesktopSessionCoordinator.mustWaitForRemoteHandoff(target)) {
@@ -608,7 +620,10 @@ class ExternalDesktopActivity : ComponentActivity() {
             finishAndRemoveTask()
             return
         }
-        acceptExplicitWorkspaceLaunch(intent)
+        // Trackpad/foreground intents must not replay a launch or apply a new Home choice.
+        if (WorkspaceLaunchMode.parse(intent.getStringExtra(DesktopActivity.EXTRA_WORKSPACE_MODE)) != null) {
+            acceptExplicitWorkspaceLaunch(intent)
+        }
         val currentDisplayId = display?.displayId
             ?: Display.DEFAULT_DISPLAY
         if (runningInPresentationMode && intent.getBooleanExtra(EXTRA_OPEN_TRACKPAD, false)) {

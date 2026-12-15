@@ -46,6 +46,7 @@ import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.WirelessDisplayHelper
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.prefs.homeWorkspaceLaunchModes
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
@@ -66,7 +67,7 @@ fun ConsoleDashboardTab(
     needsLocalNetworkPerm: Boolean = false,
     onRequestLocalNetworkPerm: () -> Unit = {},
     onEnterLocalDesktop: () -> Unit,
-    onEnterWorkspaceMode: (String) -> Unit,
+    onChooseWorkspaceMode: () -> Unit,
     onEnterLandscapeMirrorDesktop: () -> Unit = onEnterLocalDesktop,
     onOpenRemoteTrackpad: () -> Unit,
     onOpenExternalOrTrackpad: (Int) -> Unit,
@@ -84,6 +85,7 @@ fun ConsoleDashboardTab(
     val ctx = LocalContext.current
     val extSession by ExternalTrackpadBridge.sessionFlow.collectAsState()
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
+    val homeModes by homeWorkspaceLaunchModes.bySlot.collectAsState()
     val localTarget = remember { ProfileConfigStore.resolveDisplayTarget(isExternalMonitor = false, remoteConnected = false) }
     val startupSlot = if (profileState.autoMatchTargetSlot)
         profileState.slots.firstOrNull { it.id == ProfileConfigStore.resolveSlotIdForTarget(localTarget, profileState) }
@@ -159,16 +161,19 @@ fun ConsoleDashboardTab(
             physicalExtActive, status.restartRequired)
         HostSessionHero(
             stage = stage, status = status, remote = remote, extDisplay = extDisplay,
-            localEntryAllowed = localEntryAllowed, startupSlot = startupSlot,
+            localEntryAllowed = localEntryAllowed, defaultMode = startupSlot.startupMode,
+            selectedMode = homeModes[profileState.activeSlotId],
             wireless = extSession.isWirelessDisplay, displaySummary = activeExtSummary,
             windowCount = scene.windows.size, nav = navController, onActivation = onOpenActivation,
-            onEnter = onEnterLocalDesktop, onEnterWorkspaceMode = onEnterWorkspaceMode, onRemoteTrackpad = onOpenRemoteTrackpad,
+            onEnter = onEnterLocalDesktop,
+            onSelectMode = { mode ->
+                onChooseWorkspaceMode()
+                homeWorkspaceLaunchModes.choose(profileState.activeSlotId, mode)
+            },
+            onRemoteTrackpad = onOpenRemoteTrackpad,
             onPhysicalTrackpad = { onOpenExternalOrTrackpad(activeExtDisplayId) },
             onProject = { extDisplay?.let { onOpenExternalOrTrackpad(it.displayId) } },
             onDisconnect = { BridgeClient.disconnectRemoteStreamAsync() },
-            onShowDesktop = {
-                scene.visibleWindows.forEach { BridgeClient.sendWindowActionAsync(it.windowId, BridgeProtocol.WinAction.MINIMIZE) }
-            },
         )
 
         if (!status.connected) {

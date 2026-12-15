@@ -29,19 +29,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
-import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 
-/** Local mode shortcuts share one row; utility and destructive actions stay secondary. */
+/** Choose a mode first, then open on the desired display. */
 @Composable
 internal fun HostSessionHero(
     stage: HostSessionStage, status: DaemonStatus, remote: RemoteStreamStatus,
-    localEntryAllowed: Boolean, startupSlot: WorkspaceProfileConfig,
+    localEntryAllowed: Boolean, defaultMode: WorkspaceLaunchMode, selectedMode: WorkspaceLaunchMode?,
     extDisplay: BridgeService.ExternalDisplayInfo?, wireless: Boolean, displaySummary: String,
     windowCount: Int, nav: ConsoleNavigationController?, onActivation: () -> Unit,
-    onEnter: () -> Unit, onEnterWorkspaceMode: (String) -> Unit, onRemoteTrackpad: () -> Unit, onPhysicalTrackpad: () -> Unit,
-    onProject: () -> Unit, onDisconnect: () -> Unit, onShowDesktop: () -> Unit,
+    onEnter: () -> Unit, onSelectMode: (WorkspaceLaunchMode?) -> Unit, onRemoteTrackpad: () -> Unit,
+    onPhysicalTrackpad: () -> Unit, onProject: () -> Unit, onDisconnect: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val canChooseMode = hostCanChooseWorkspaceMode(stage, localEntryAllowed)
@@ -79,7 +79,10 @@ internal fun HostSessionHero(
         }
         else -> buildList {
             if (windowCount > 0) add(stringResource(R.string.dash_hero_window_count, windowCount))
-            add(stringResource(R.string.host_mode_launch_default, hostWorkspaceModeLabel(startupSlot.startupMode)))
+            add(stringResource(
+                if (selectedMode == null) R.string.host_mode_launch_default else R.string.host_mode_launch_selected,
+                hostWorkspaceModeLabel(selectedMode ?: defaultMode),
+            ))
         }.joinToString(" · ")
     }
     val powerLabel = stringResource(if (status.hostScreenOff) R.string.dash_hero_screen_on else R.string.dash_hero_screen_off)
@@ -112,7 +115,7 @@ internal fun HostSessionHero(
             HostSessionStage.REACTIVATE -> stringResource(R.string.engine_upgrade_reactivate)
             HostSessionStage.REMOTE_DESKTOP, HostSessionStage.EXTERNAL -> stringResource(R.string.dash_hero_open_trackpad)
             HostSessionStage.REMOTE_APP -> if (nav != null && !status.hostScreenOff) stringResource(R.string.host_manage_connection) else powerLabel
-            HostSessionStage.READY -> null // Three explicit one-shot launches, never a second default button.
+            HostSessionStage.READY -> null // The selector has a separate, named launch target below.
         }
         val launch: () -> Unit = {
             when (stage) {
@@ -135,7 +138,7 @@ internal fun HostSessionHero(
             val fontScale = LocalDensity.current.fontScale
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 if (canChooseMode) {
-                    HostWorkspaceQuickLaunch(startupSlot.startupMode, onEnterWorkspaceMode,
+                    HostWorkspaceModeSelector(selectedMode ?: defaultMode, onSelectMode,
                         Modifier.width(hostWorkspaceRowWidth(maxWidth.value, fontScale).dp))
                 } else if (primaryLabel != null) {
                     HostSessionLauncher(primaryLabel, glyph, launch, modifier)
@@ -178,27 +181,38 @@ internal fun HostSessionHero(
             }
         }
         if (local) {
-            if (!localEntryAllowed) {
+            if (canChooseMode) {
+                Spacer(Modifier.height(10.dp))
+                if (extDisplay != null) {
+                    HostQuickActionPair(
+                        Modifier.fillMaxWidth(),
+                        first = { HostSessionLauncher(stringResource(R.string.host_launch_local_desktop), ChromeGlyph.HOME_DESKTOP, onEnter, it) },
+                        second = {
+                            HostSessionAction(
+                                stringResource(if (extDisplay.isWirelessDisplay) R.string.host_launch_tv_desktop else R.string.host_launch_external_desktop),
+                                onProject, it,
+                            )
+                        },
+                    )
+                } else {
+                    HostSessionLauncher(stringResource(R.string.host_launch_local_desktop), ChromeGlyph.HOME_DESKTOP, onEnter, Modifier.fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OpalText(stringResource(if (selectedMode == null) R.string.host_mode_target_default else R.string.host_mode_target_override),
+                        Modifier.weight(1f), color = OpalPalette.TextSecondary, fontSize = 11.5.sp)
+                    if (selectedMode != null) {
+                        OpalTopPillChip(stringResource(R.string.host_mode_clear_selection), onClick = { onSelectMode(null) })
+                    }
+                }
+            } else if (!localEntryAllowed) {
                 Spacer(Modifier.height(8.dp))
                 OpalText(stringResource(R.string.toast_desktop_session_busy), color = OpalPalette.TextSecondary, fontSize = 12.sp)
-            }
-            if (stage == HostSessionStage.REACTIVATE && localEntryAllowed) {
-                Spacer(Modifier.height(8.dp))
-                HostSessionAction(stringResource(R.string.dash_hero_enter_dex), onEnter, Modifier.fillMaxWidth())
-            }
-            if (extDisplay != null) {
-                Spacer(Modifier.height(8.dp))
-                HostSessionAction(stringResource(if (extDisplay.isWirelessDisplay) R.string.dash_hero_project_tv else R.string.dash_hero_project_ext),
-                    onProject, Modifier.fillMaxWidth())
             }
             if (status.hostScreenOff) {
                 Spacer(Modifier.height(8.dp))
                 OpalText(stringResource(R.string.dash_hero_host_screen_off_banner), color = OpalPalette.TextSecondary, fontSize = 12.sp)
                 HostSessionAction(stringResource(R.string.dash_hero_wake_screen), power, Modifier.fillMaxWidth())
-            }
-            if (windowCount > 0) {
-                Spacer(Modifier.height(8.dp))
-                HostSessionAction(stringResource(R.string.dash_hero_show_desktop), onShowDesktop, Modifier.fillMaxWidth())
             }
         }
     }

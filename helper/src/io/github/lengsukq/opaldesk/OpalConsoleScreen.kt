@@ -90,9 +90,10 @@ internal fun OpalConsoleScreen(
     spotlightController: OpalSpotlightController,
     onSetShowSpotlight: (Boolean) -> Unit,
     onDisarmAutoEnterDex: () -> Unit,
+    isAutoEnterDexArmedNow: () -> Boolean,
     onRequestLocalNetworkPerm: () -> Unit,
     onEnterDesktop: () -> Unit,
-    onEnterWorkspaceMode: (String) -> Unit,
+    onEnterHomeDesktop: () -> Unit,
     onEnterLandscapeMirrorDesktop: () -> Unit,
     onOpenRemoteTrackpad: () -> Unit,
     onProjectExternalOrTrackpad: (Int) -> Unit,
@@ -194,7 +195,7 @@ internal fun OpalConsoleScreen(
                 isColdLaunch = true,
                 launchedFromDesktop = false,
                 bypassAutoEnter = false,
-                userManuallyCancelled = !autoEnterDexArmed,
+                userManuallyCancelled = !isAutoEnterDexArmedNow(),
                 userStopping = BridgeService.sUserStopping,
                 engineConnected = status.connected,
                 remoteCastConnected = freshRemote.connected || freshRemote.moonlightActive,
@@ -299,19 +300,22 @@ internal fun OpalConsoleScreen(
                             onRequestLocalNetworkPerm = onRequestLocalNetworkPerm,
                             onEnterLocalDesktop = {
                                 onDisarmAutoEnterDex()
-                                onEnterDesktop()
+                                onEnterHomeDesktop()
                             },
-                            onEnterWorkspaceMode = { mode ->
-                                onDisarmAutoEnterDex()
-                                onEnterWorkspaceMode(mode)
-                            },
+                            onChooseWorkspaceMode = onDisarmAutoEnterDex,
                             onEnterLandscapeMirrorDesktop = {
                                 onDisarmAutoEnterDex()
                                 onEnterLandscapeMirrorDesktop()
                             },
                             onOpenRemoteTrackpad = onOpenRemoteTrackpad,
-                            onOpenExternalOrTrackpad = onProjectExternalOrTrackpad,
-                            onProjectSpecificDisplay = onProjectSpecificDisplay,
+                            onOpenExternalOrTrackpad = { displayId ->
+                                onDisarmAutoEnterDex()
+                                onProjectExternalOrTrackpad(displayId)
+                            },
+                            onProjectSpecificDisplay = { displayId, transport, preferPresentation ->
+                                onDisarmAutoEnterDex()
+                                onProjectSpecificDisplay(displayId, transport, preferPresentation)
+                            },
                             onConnectPeerCast = onConnectPeerCast,
                             onOpenFloatingAppPicker = { host, port, label ->
                                 val check = OpalPeerCastMutex.validateStartReceiving(

@@ -279,10 +279,10 @@
     <string name="interconnect_revoked_all_toast">已撤销所有永久授权设备</string>
     <string name="interconnect_revoke">撤销</string>
     <string name="interconnect_revoked_one_toast">已撤销「%1$s」的永久授权</string>
-    <string name="interconnect_project_dex">投射 DeX</string>
+    <string name="interconnect_project_dex">在此屏开启</string>
     <string name="interconnect_tv_empty">尚未检测到无线电视副屏。先点下方按钮通过系统「无线投屏（Miracast）」连接电视。</string>
     <string name="interconnect_open_miracast">打开系统无线投屏</string>
-    <string name="interconnect_landscape_mirror">横屏镜像 DeX</string>
+    <string name="interconnect_landscape_mirror">横屏镜像桌面</string>
     <string name="interconnect_tv_tips">• 支持 Miracast 独立副屏的机型连上电视后会自动以 Presentation 模式满屏投射 DeX，手机变为触控板。\n• 仅支持主屏镜像的机型，在系统投屏后点击「横屏镜像 DeX」即可横屏满画幅显示在电视上。</string>
 
     <!-- Display Tab & Custom Resolution -->

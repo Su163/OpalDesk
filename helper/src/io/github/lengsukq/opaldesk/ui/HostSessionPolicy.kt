@@ -30,12 +30,12 @@ internal fun hostHeroSideBySide(availableWidthDp: Float, fontScale: Float): Bool
 internal fun hostNavInline(availableWidthDp: Float, fontScale: Float): Boolean =
     availableWidthDp >= 560f * fontScale.coerceAtLeast(1f)
 
-/** Keep three equal launch targets together, beside the copy only when both have room. */
+/** Keep three equal mode tiles together, beside the copy only when both have room. */
 internal fun hostWorkspaceRowWidth(availableWidthDp: Float, fontScale: Float): Float =
     if (hostHeroSideBySide(availableWidthDp, fontScale))
         minOf(availableWidthDp * .56f, 420f * fontScale.coerceAtLeast(1f))
     else availableWidthDp
 
-/** Expose the one-shot launches only when the session gate allows local entry. */
+/** Expose the mode selector and launch actions only when the session gate allows local entry. */
 internal fun hostCanChooseWorkspaceMode(stage: HostSessionStage, localEntryAllowed: Boolean): Boolean =
     stage == HostSessionStage.READY && localEntryAllowed

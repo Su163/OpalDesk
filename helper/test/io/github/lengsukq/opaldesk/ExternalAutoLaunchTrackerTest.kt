@@ -1,8 +1,12 @@
 package io.github.lengsukq.opaldesk
 
 import io.github.lengsukq.opaldesk.external.ExternalAutoLaunchTracker
+import io.github.lengsukq.opaldesk.prefs.HomeWorkspaceLaunchModes
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
+import io.github.lengsukq.opaldesk.prefs.resolveExternalWorkspaceLaunchMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -126,5 +130,55 @@ class ExternalAutoLaunchTrackerTest {
         tracker.markUserDismissed(displayId = 0)
         assertEquals(4, tracker.snapshotDismissedDisplayId())
         assertFalse(tracker.shouldAutoProject(primaryDisplayId = 4, autoExternalEnabled = true))
+    }
+
+    @Test fun localPhysicalAndWirelessDesktopTakeSameHomeChoiceBeforeTargetSlotMatching() {
+        val home = HomeWorkspaceLaunchModes()
+        val currentSlot = 0
+        val targetDefaults = listOf(WorkspaceLaunchMode.STAGE, WorkspaceLaunchMode.MULTITASK, WorkspaceLaunchMode.DESKTOP)
+        WorkspaceLaunchMode.entries.forEach { mode ->
+            val tracker = ExternalAutoLaunchTracker()
+            home.choose(currentSlot, mode)
+            val local = home.selected(currentSlot)
+            val direct = tracker.beginLaunch(99, userInitiated = true, workspaceMode = local)
+            val physical = resolveExternalWorkspaceLaunchMode(null, 99, direct, false, tracker::workspaceModeForLaunch) {
+                error("Physical entry may not consult the UI after its launch has been reserved")
+            }
+            val remote = resolveExternalWorkspaceLaunchMode(null, 100, 0, true, tracker::workspaceModeForLaunch) {
+                home.selected(currentSlot)
+            }
+            listOf(local, physical, remote).zip(targetDefaults).forEach { (explicit, slotDefault) ->
+                assertEquals(mode, WorkspaceLaunchMode.resolve(explicit, slotDefault, false))
+            }
+            assertNull(home.selected(currentSlot + 1))
+        }
+    }
+
+    @Test fun presentationAndDirectFallbackKeepOriginalChoiceAcrossNewReservations() {
+        val tracker = ExternalAutoLaunchTracker()
+        val token = tracker.beginLaunch(9, userInitiated = true, workspaceMode = WorkspaceLaunchMode.MULTITASK)
+        val fallback = tracker.beginFallback(9, token)
+        val lookup = tracker::workspaceModeForLaunch
+        val newChoice = { WorkspaceLaunchMode.STAGE }
+        val mode = resolveExternalWorkspaceLaunchMode(null, 9, fallback, false, lookup, newChoice)
+        assertEquals(WorkspaceLaunchMode.MULTITASK, mode)
+        assertNull(resolveExternalWorkspaceLaunchMode(null, 9, token, false, lookup, newChoice))
+        assertNull(resolveExternalWorkspaceLaunchMode(null, 10, fallback, false, lookup, newChoice))
+        tracker.markUserDismissed(9)
+        assertNull(lookup(9, fallback))
+        val reconnect = tracker.beginLaunch(9, userInitiated = true)
+        assertNull(resolveExternalWorkspaceLaunchMode(null, 9, reconnect, false, lookup, newChoice))
+    }
+
+    @Test fun existingTrackpadIntentDoesNotPickANewModeAndExplicitShortcutWins() {
+        val tracker = ExternalAutoLaunchTracker()
+        val lookUp = tracker::workspaceModeForLaunch
+        assertNull(resolveExternalWorkspaceLaunchMode(null, 10, 0, false, lookUp) {
+            error("Foreground and trackpad intents are not a new cast session")
+        })
+        assertEquals(WorkspaceLaunchMode.STAGE, resolveExternalWorkspaceLaunchMode("STAGE", 10, 0, true, lookUp) {
+            WorkspaceLaunchMode.MULTITASK
+        })
+        assertNull(resolveExternalWorkspaceLaunchMode(null, 10, 0, true, lookUp) { null })
     }
 }

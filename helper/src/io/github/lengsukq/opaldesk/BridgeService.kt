@@ -31,6 +31,7 @@ import io.github.lengsukq.opaldesk.external.ExternalDisplayPolicy
 import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.homeModeForNextLaunch
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.PendingPairingRequest
 import io.github.lengsukq.opaldesk.service.BridgeServiceLifecyclePolicy
@@ -257,7 +258,9 @@ class BridgeService : Service() {
                 )
                 return
             }
-            val launchToken = ExternalAutoLaunchState.tracker.beginLaunch(displayId, userInitiated)
+            val launchToken = ExternalAutoLaunchState.tracker.beginLaunch(
+                displayId, userInitiated, workspaceMode = homeModeForNextLaunch(),
+            )
             if (launchToken < 0L) {
                 OpalLogStore.i(
                     "OpalExtDesktop",

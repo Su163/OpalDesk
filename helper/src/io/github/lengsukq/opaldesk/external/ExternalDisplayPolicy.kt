@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.input.DisplayGeometryCore
 import java.util.Locale
 import kotlin.math.max
@@ -25,6 +26,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
     private var userDismissedDisplayId: Int = -1
     private var launchGeneration: Long = 1L
     private var ready = false
+    private var workspaceMode: WorkspaceLaunchMode? = null
     private data class Failure(val count: Int, val retryAfterMs: Long)
     private val failures = mutableMapOf<Int, Failure>()
 
@@ -56,6 +58,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
     fun beginLaunch(
         displayId: Int,
         userInitiated: Boolean,
+        workspaceMode: WorkspaceLaunchMode? = null,
     ): Long {
         if (displayId <= 0) return -1L
         // Even explicit taps must not invalidate a reservation already in flight.
@@ -66,6 +69,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
             userDismissedDisplayId = -1
         }
         lastProjectedDisplayId = displayId
+        this.workspaceMode = workspaceMode
         ready = false
         launchGeneration += 1L
         return launchGeneration
@@ -81,6 +85,10 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
             displayId > 0 &&
             displayId == lastProjectedDisplayId &&
             displayId != userDismissedDisplayId
+
+    @Synchronized
+    fun workspaceModeForLaunch(displayId: Int, token: Long): WorkspaceLaunchMode? =
+        workspaceMode.takeIf { isLaunchTokenActive(displayId, token) }
 
     @Synchronized
     fun markReady(displayId: Int, token: Long): Boolean {
@@ -104,6 +112,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
     fun failLaunch(displayId: Int, token: Long): Boolean {
         if (!isLaunchTokenActive(displayId, token) || ready) return false
         lastProjectedDisplayId = -1
+        workspaceMode = null
         ready = false
         launchGeneration++
         failures[displayId] = Failure((failures[displayId]?.count ?: 0) + 1, nowMs() + RETRY_DELAY_MS)
@@ -118,12 +127,14 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
             userDismissedDisplayId = effectiveId
         }
         lastProjectedDisplayId = -1
+        workspaceMode = null
     }
 
     @Synchronized
     fun onDisplayRemoved(displayId: Int) {
         if (displayId == lastProjectedDisplayId) {
             lastProjectedDisplayId = -1
+            workspaceMode = null
             launchGeneration += 1L
             ready = false
         }
@@ -149,6 +160,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
     fun reset() {
         lastProjectedDisplayId = -1
         userDismissedDisplayId = -1
+        workspaceMode = null
         launchGeneration++
         ready = false
         failures.clear()

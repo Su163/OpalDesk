@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,9 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -58,13 +57,12 @@ internal enum class HostWorkspaceEntry(
         R.string.host_mode_multitask_detail, ChromeGlyph.TILE_LEFT);
 
     val launchGlyph get() = if (this == DESKTOP) ChromeGlyph.EXTERNAL_MONITOR else glyph
-    fun launch(onEnter: (String) -> Unit) = onEnter(mode.name)
 }
 
-/** One-shot buttons, not a selector: neither a click nor the emphasis changes the saved slot. */
+/** Mode selection only. Launching a workspace is a separate, explicit target action. */
 @Composable
-internal fun HostWorkspaceQuickLaunch(
-    defaultMode: WorkspaceLaunchMode, onEnter: (String) -> Unit, modifier: Modifier = Modifier,
+internal fun HostWorkspaceModeSelector(
+    selectedMode: WorkspaceLaunchMode, onSelect: (WorkspaceLaunchMode) -> Unit, modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
         val entries = HostWorkspaceEntry.entries
@@ -75,34 +73,29 @@ internal fun HostWorkspaceQuickLaunch(
         }
         val measurer = rememberTextMeasurer()
         val labelStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        val defaultDescription = stringResource(R.string.host_mode_default_title)
         val accent = OpalPalette.AccentBlue
         val shape = OpalShapes.control
         val glass = LocalDesktopChromeAppearance.current.glass > 0
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             entries.forEach { entry ->
-                val isDefault = entry.mode == defaultMode
+                val selected = entry.mode == selectedMode
                 val title = stringResource(entry.title)
                 val fits = measurer.measure(title, style = labelStyle, softWrap = false).size.width <= textWidth
                 // The hero already supplies the blurred backdrop. Add just a film and rim per tile.
                 val film = when {
-                    isDefault -> Modifier.background(OpalPalette.ChipActiveFill).border(1.dp, accent.copy(alpha = .54f), shape)
+                    selected -> Modifier.background(OpalPalette.ChipActiveFill).border(1.dp, accent.copy(alpha = .54f), shape)
                     glass -> Modifier.background(OpalPalette.LiquidDockFill).border(.85.dp, OpalPalette.LiquidGlassRim, shape)
                     else -> Modifier.background(OpalPalette.ChipFill).border(.85.dp, OpalPalette.BorderSubtle, shape)
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(shape).then(film)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = title
-                            if (isDefault) stateDescription = defaultDescription
-                        }
-                        .desktopMotionClick { entry.launch(onEnter) }
+                        .semantics { contentDescription = title }
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(entry.mode) })
                         .heightIn(min = 72.dp).padding(horizontal = inset, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OpalGlyphIcon(entry.launchGlyph, tint = if (isDefault) accent else OpalPalette.TextSecondary, size = 24.dp)
+                    OpalGlyphIcon(entry.launchGlyph, tint = if (selected) accent else OpalPalette.TextSecondary, size = 24.dp)
                     OpalText(if (fits) title else stringResource(entry.shortTitle),
                         Modifier.clearAndSetSemantics {}, fontSize = labelStyle.fontSize,
                         fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, textAlign = TextAlign.Center)

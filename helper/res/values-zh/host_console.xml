@@ -2,5 +2,11 @@
     <string name="host_manage_connection">管理连接</string>
     <string name="host_update_available">可更新至 %1$s</string>
     <string name="host_version_line">%1$s · v%2$s</string>
-    <string name="host_launch_local_desktop">进入本机桌面</string>
+    <string name="host_launch_local_desktop">本机开启</string>
+    <string name="host_launch_external_desktop">外接屏开启</string>
+    <string name="host_launch_tv_desktop">电视上开启</string>
+    <string name="host_mode_launch_selected">已选：%1$s</string>
+    <string name="host_mode_target_default">未选时，各屏幕按对应槽位的默认模式开启。</string>
+    <string name="host_mode_target_override">本机、外接屏和桌面投屏下次开启时使用所选模式。</string>
+    <string name="host_mode_clear_selection">按槽位默认</string>
 </resources>

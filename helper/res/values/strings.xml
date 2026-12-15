@@ -279,10 +279,10 @@
     <string name="interconnect_revoked_all_toast">Revoked all trusted devices</string>
     <string name="interconnect_revoke">Revoke</string>
     <string name="interconnect_revoked_one_toast">Revoked trust for \"%1$s\"</string>
-    <string name="interconnect_project_dex">Cast DeX</string>
+    <string name="interconnect_project_dex">Open on display</string>
     <string name="interconnect_tv_empty">No wireless TV display detected yet. Connect via System Wireless Display (Miracast) first.</string>
     <string name="interconnect_open_miracast">Open Wireless Display</string>
-    <string name="interconnect_landscape_mirror">Landscape Mirror DeX</string>
+    <string name="interconnect_landscape_mirror">Landscape mirror desktop</string>
     <string name="interconnect_tv_tips">• Devices with Miracast secondary display auto-launch full-bleed DeX in Presentation mode with phone trackpad.\n• Mirror-only devices can tap \"Landscape Mirror DeX\" after system cast for widescreen TV display.</string>
 
     <!-- Display Tab & Custom Resolution -->
