@@ -13,14 +13,19 @@ internal data class StageTaskGroups(
     val activeId: Int,
     val hiddenByStage: Set<Int> = emptySet(),
     val nextId: Int = 2,
+    // Windows from removed groups still belong to this session. They can be resumed
+    // from Recents/Dock, but must not be mistaken for new launches during reconciliation.
+    val detached: Set<Int> = emptySet(),
 ) {
     val active: StageTaskGroup get() = groups.first { it.id == activeId }
 
     fun reconcile(existing: Set<Int>, visible: Set<Int>): StageTaskGroups {
         // An app explicitly opened from Dock/Spotlight belongs to the current group.
         val assigned = groups.flatMap { it.windows }.toSet()
-        val adopt = (existing - assigned) + (visible - active.windows)
+        val retained = (detached intersect existing) - visible
+        val adopt = (existing - assigned - retained) + (visible - active.windows)
         return copy(
+            detached = retained,
             groups = groups.map { group ->
                 group.copy(windows = if (group.id == activeId) {
                     (group.windows intersect existing) + adopt
@@ -42,7 +47,7 @@ internal data class StageTaskGroups(
             if (keys[id]?.let { StageCatalogDropPolicy.duplicate(target, it, keys) } != true)
                 target = target.copy(windows = target.windows + id)
         }
-        return copy(groups = groups.map { if (it.id == activeId) target else it })
+        return copy(groups = groups.map { if (it.id == activeId) target else it }, detached = detached - target.windows)
     }
 
     fun splitWindow(windowId: Int, name: String): StageTaskGroups {
@@ -59,22 +64,23 @@ internal data class StageTaskGroups(
     /** Explicitly focusing an inactive group switches to it instead of stealing its windows. */
     fun reconcileDesktop(existing: Set<Int>, visible: Set<Int>, focused: Int?, keys: Map<Int, String> = emptyMap(), name: (Int) -> String): Pair<StageTaskGroups, Int> {
         var next = copy(groups = groups.map { it.copy(windows = it.windows intersect existing) },
-            hiddenByStage = (hiddenByStage intersect existing) - visible)
-        val fresh = existing - next.groups.flatMap { it.windows }.toSet()
-        for (id in fresh.sorted()) {
-            if (!next.active.hasMembers || next.groups.size >= 16) {
-                next = next.admitExisting(id, keys)
-            } else {
-                next = next.create(name(next.nextId)).let { created ->
-                    created.copy(groups = created.groups.map { if (it.id == next.nextId) it.copy(windows = setOf(id)) else it })
-                }
-            }
-        }
+            hiddenByStage = (hiddenByStage intersect existing) - visible,
+            detached = (detached intersect existing) - visible)
+        val fresh = existing - next.groups.flatMap { it.windows }.toSet() - next.detached
+        for (id in fresh.sorted()) next = next.openSingle(id, keys, name)
         val target = next.groups.firstOrNull { focused != null && focused in it.windows }?.id
             ?: if (active.hasMembers && !next.active.hasMembers)
                 next.groups.firstOrNull { it.id != next.activeId && (it.deferred.isNotEmpty() || it.windows.any { id -> id in next.hiddenByStage }) }?.id ?: next.activeId
             else next.activeId
         return next.copy(groups = next.groups.filter { it.hasMembers || it.id == target || it.id == next.activeId }) to target
+    }
+
+    /** Both a fresh launch and an explicit return from Recents own a new single-app group. */
+    fun openSingle(id: Int, keys: Map<Int, String>, name: (Int) -> String): StageTaskGroups {
+        if (groups.any { id in it.windows }) return this
+        if (!active.hasMembers || groups.size >= 16) return admitExisting(id, keys)
+        return copy(groups = groups + StageTaskGroup(nextId, name(nextId), setOf(id)),
+            nextId = nextId + 1, detached = detached - id)
     }
 
     /** At capacity use a group without this identity; leave overflow unassigned
@@ -84,15 +90,17 @@ internal data class StageTaskGroups(
         val target = (listOf(active) + groups.filter { it.id != activeId }).firstOrNull { group ->
             keys[id]?.let { !StageCatalogDropPolicy.duplicate(group, it, keys) } ?: true
         } ?: return this
-        return copy(groups = groups.map { if (it.id == target.id) it.copy(windows = it.windows + id) else it })
+        return copy(groups = groups.map { if (it.id == target.id) it.copy(windows = it.windows + id) else it },
+            detached = detached - id)
     }
 
     fun rename(id: Int, name: String): StageTaskGroups =
         copy(groups = groups.map { if (it.id == id) it.copy(name = name.trim().take(60).ifBlank { it.name }) else it })
 
     fun moveWindow(windowId: Int, targetId: Int): StageTaskGroups {
-        if (groups.none { it.id == targetId } || groups.none { windowId in it.windows }) return this
-        return copy(groups = groups.map { it.copy(windows = if (it.id == targetId) it.windows + windowId else it.windows - windowId) })
+        if (groups.none { it.id == targetId } || windowId !in detached && groups.none { windowId in it.windows }) return this
+        return copy(groups = groups.map { it.copy(windows = if (it.id == targetId) it.windows + windowId else it.windows - windowId) },
+            detached = detached - windowId)
     }
 
     fun reorder(id: Int, delta: Int): StageTaskGroups {
@@ -100,6 +108,36 @@ internal data class StageTaskGroups(
         val to = from + delta
         if (from < 0 || to !in groups.indices) return this
         return copy(groups = groups.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    /** Remove only the named grouping. A parked app stays parked until explicitly selected
+     * or Stage exits, and a manually minimized app must never be awakened by this command. */
+    fun removeGroup(id: Int): StageTaskGroups? {
+        val source = groups.firstOrNull { it.id == id } ?: return null
+        val remaining = groups.filterNot { it.id == id }
+        if (remaining.none { it.hasMembers }) return null
+        val fallback = if (id != activeId) active else {
+            val ordered = groups.dropWhile { it.id != id }.drop(1) + groups.takeWhile { it.id != id }.asReversed()
+            ordered.firstOrNull { sibling -> sibling.windows.any { it in hiddenByStage } }
+                ?: ordered.first { it.hasMembers }
+        }
+        return copy(groups = remaining, activeId = fallback.id, detached = detached + source.windows)
+    }
+
+    /** A fallback group can contain only deferred or manually minimized apps.
+     * Offer a manual return without treating removal as consent to launch or unminimize. */
+    fun resumeCurrentRequest(visible: Set<Int>): StageGroupSwitchRequest? {
+        if (active.windows.any { it in visible }) return null
+        val member = active.windows.firstOrNull()
+        if (member == null && active.deferred.none(WorkspaceSnapshotPolicy::launchable)) return null
+        return StageGroupSwitchRequest(activeId, member)
+    }
+
+    /** Reject partial/stale captures without persisting background windows as a new group. */
+    fun coversScene(existing: Set<Int>, visible: Set<Int>): Boolean {
+        val assigned = groups.flatMap { it.windows }
+        return assigned.size + detached.size == existing.size && assigned.toSet() + detached == existing &&
+            detached.none { it in visible }
     }
 
     fun mergeIntoActive(id: Int): StageTaskGroups {

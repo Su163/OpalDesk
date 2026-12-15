@@ -1,6 +1,8 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import android.view.KeyEvent
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -67,7 +69,16 @@ internal fun Modifier.stageTileGesture(
     val menu by rememberUpdatedState(onMenu)
     val drag by rememberUpdatedState(onDrag)
     val drop by rememberUpdatedState(onDrop)
-    return pointerInput(id, edge, activeId, canvas, scroll) {
+    return onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        val editor = key.keyCode == KeyEvent.KEYCODE_MENU || key.keyCode == KeyEvent.KEYCODE_F10 && key.isShiftPressed
+        val activate = key.keyCode == KeyEvent.KEYCODE_ENTER || key.keyCode == KeyEvent.KEYCODE_SPACE ||
+            key.keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+        if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) {
+            if (editor) menu(origin()) else if (activate) tap()
+        }
+        editor || activate
+    }.pointerInput(id, edge, activeId, canvas, scroll) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
             if (scroll.isScrollInProgress || currentEvent.changes.size != 1) return@awaitEachGesture

@@ -76,7 +76,7 @@ private fun WorkspaceMemorySession.bindStage(snapshot: SavedStageWorkspace?, sce
     val area = stage.workArea ?: return
     val surviving = scene.windows.map { it.windowId }.toSet()
     val prior = stage.groups
-    if (warm && prior != null && prior.groups.flatMap { it.windows }.toSet() == surviving) return
+    if (warm && prior != null && prior.coversScene(surviving, scene.visibleWindows.mapTo(mutableSetOf()) { it.windowId })) return
     val plan = StageSlotPolicy.prepare(snapshot ?: SavedStageWorkspace(), scene, area, prior,
         preserveDormant = true) { "Group $it" }
     val groups = plan.groups

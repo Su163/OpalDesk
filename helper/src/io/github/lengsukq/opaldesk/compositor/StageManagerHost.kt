@@ -90,7 +90,6 @@ internal fun StageManagerHost(
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
     val density = LocalDensity.current
-    val state = ui.stage.groups
     val busy = ui.stage.busy
 
     fun planForGroup(groupId: Int, windows: List<io.github.lengsukq.opaldesk.protocol.CompositorWindow>): Pair<StageLayoutStamp, Map<Int, WindowRect>>? {
@@ -402,7 +401,7 @@ internal fun StageManagerHost(
             val joinIds = scene.windows.filter { it.appKey == ui.stage.joinNextAppKey }.map { it.windowId }.toSet()
             val joined = if (joinIds.isNotEmpty()) current.joinUnassigned(joinIds, scene.windows.associate { it.windowId to it.appKey }).also { ui.stage.joinNextAppKey = null } else current
             val assigned = joined.groups.flatMap { it.windows }.toMutableSet()
-            val fresh = scene.windows.filterNot { it.windowId in assigned }
+            val fresh = scene.windows.filterNot { it.windowId in assigned || it.windowId in joined.detached }
             val adopted = joined.groups.map { group ->
                 val matches = group.deferred.mapNotNull { entry ->
                     fresh.firstOrNull { StageSlotPolicy.matchesInstance(it, entry) && it.windowId !in assigned }?.let { win ->
@@ -722,7 +721,14 @@ internal fun StageManagerHost(
         val targetId = switchRequest.groupId
         val current = ui.stage.groups ?: return@LaunchedEffect
         ui.memory.unfreeze()
-        if (targetId == current.activeId && focusId != null && focusId in current.active.windows) {
+        if (targetId == StageTaskGroups.NEW_GROUP_TARGET && focusId != null && focusId in current.detached) {
+            val keys = BridgeClient.sceneFlow.value.windows.associate { it.windowId to it.appKey }
+            if (focusId !in keys) return@LaunchedEffect
+            val next = current.openSingle(focusId, keys) { label("任务组 $it", "Group $it") }
+            val target = next.groups.firstOrNull { focusId in it.windows }
+            if (target == null) Toast.makeText(ctx, label("任务组数量已达上限", "Group limit reached"), Toast.LENGTH_SHORT).show()
+            else transition(next, target.id, explicit = true, focusId = focusId)
+        } else if (targetId == current.activeId && focusId != null && focusId in current.active.windows) {
             ui.stage.layoutFailures.remove(targetId)
             transition(current, targetId, explicit = true, focusId = focusId)
         } else if (targetId == current.activeId && current.active.deferred.any(WorkspaceSnapshotPolicy::launchable)) {
@@ -772,7 +778,15 @@ internal fun StageManagerHost(
         }
         transition(current.mergeIntoActive(mergeRequest), current.activeId)
     }
-    StageTaskRail(ui, scene, connected, showPanel, rail, canvasW, canvasH, modifier)
+    StageTaskRail(ui, scene, connected, showPanel, rail, canvasW, canvasH, modifier) { next, removed ->
+        ui.memory.unfreeze()
+        if (removed == ui.stage.groups?.activeId) {
+            transition(next, next.activeId, afterSuccess = { ui.stage.forgetGroup(removed) })
+        } else {
+            ui.stage.groups = next
+            ui.stage.forgetGroup(removed)
+        }
+    }
 }
 
 private data class StageSwitchResult(val ok: Boolean, val minimized: Set<Int>, val restored: Set<Int>, val stageApplied: Set<Int>, val failedRestore: Set<Int>)

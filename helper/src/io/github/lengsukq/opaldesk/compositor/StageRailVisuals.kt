@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -66,7 +68,8 @@ internal fun StagePreviewTile(
     val motion = LocalDesktopChromeAppearance.current
     val interactions = remember { MutableInteractionSource() }
     val over by interactions.collectIsHoveredAsState()
-    val emphasis = highlighted || over
+    val focused by interactions.collectIsFocusedAsState()
+    val emphasis = highlighted || over || focused
     val lift by animateFloatAsState(if (emphasis) 1f else 0f,
         DesktopMotionStyle.FOCUS.spec(motion), label = "stageTileLift")
     val opacity by animateFloatAsState(if (dragging) .38f else 1f,
@@ -98,10 +101,11 @@ internal fun StagePreviewTile(
     val layout = remember(rail, ratios) { StageRailTileLayout.resolve(rail, ratios) }
     val tint = when {
         highlighted -> accent.copy(alpha = .22f)
-        over -> ink.copy(alpha = .09f)
+        over || focused -> ink.copy(alpha = .09f)
         else -> Color.Transparent
     }
-    Column(modifier.size(layout.widthDp.dp, layout.heightDp.dp).hoverable(interactions).graphicsLayer {
+    Column(modifier.size(layout.widthDp.dp, layout.heightDp.dp).hoverable(interactions)
+        .focusable(interactionSource = interactions).graphicsLayer {
         alpha = opacity
         scaleX = 1f + .025f * lift
         scaleY = scaleX
@@ -158,37 +162,42 @@ private fun StageThumbnail(win: CompositorWindow, bitmap: Bitmap?, modifier: Mod
 }
 
 @Composable
-internal fun StageNewGroup(
-    description: String, title: String?, emphasized: Boolean, enabled: Boolean, modifier: Modifier,
+internal fun StageRailAction(
+    description: String, manage: Boolean, emphasized: Boolean, enabled: Boolean, modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
-    val active = emphasized || hovered
+    val focused by source.collectIsFocusedAsState()
+    val active = emphasized || hovered || focused
     val motion = LocalDesktopChromeAppearance.current
     val scale by animateFloatAsState(when {
         pressed -> .94f
         active -> 1.045f
         else -> 1f
-    }, (if (pressed) DesktopMotionStyle.PRESS else DesktopMotionStyle.RELEASE).spec(motion), label = "stageNewGroup")
+    }, (if (pressed) DesktopMotionStyle.PRESS else DesktopMotionStyle.RELEASE).spec(motion), label = "stageRailAction")
     val tint = OpalPalette.AccentBlue
     val cyan = OpalPalette.AccentCyan
     val film = remember(tint, cyan, active) {
         Brush.linearGradient(listOf(cyan.copy(alpha = if (active) .32f else .16f),
             tint.copy(alpha = if (active) .29f else .12f)))
     }
-    Column(modifier.pointerHoverIcon(PointerIcon.Hand)
+    Box(modifier.pointerHoverIcon(PointerIcon.Hand)
         .semantics { contentDescription = description }
         .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
             alpha = if (enabled) 1f else .48f
-        }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-        Box(Modifier.size(42.dp).background(film, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(24.dp)) {
+        }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize(.84f).background(film, RoundedCornerShape(35)), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize(.59f)) {
                 val unit = size.minDimension / 24f
+                if (manage) {
+                    for (i in -1..1) drawCircle(tint, 2.2f * unit, center + Offset(i * 7f * unit, 0f))
+                    return@Canvas
+                }
                 val radius = CornerRadius(2.7f * unit)
                 val tile = Size(8.4f * unit, 8.4f * unit)
                 drawRoundRect(tint, Offset(1.6f * unit, 1.6f * unit), tile, radius)
@@ -201,7 +210,6 @@ internal fun StageNewGroup(
                 drawLine(tint, center - dy, center + dy, 2.5f * unit, StrokeCap.Round)
             }
         }
-        if (title != null) OpalText(title, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

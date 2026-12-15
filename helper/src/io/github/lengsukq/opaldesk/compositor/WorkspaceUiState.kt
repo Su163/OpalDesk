@@ -261,8 +261,8 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
             windowHeaderMenu != null ||
             hasPendingPairing
 
-    fun hasAnyOpenOverlay(ignoreAppDrawer: Boolean = false): Boolean =
-        multitask.pickerOpen || showSpotlight ||
+    fun hasAnyOpenOverlay(ignoreAppDrawer: Boolean = false, ignoreStageEditor: Boolean = false): Boolean =
+        (!ignoreStageEditor && stage.menuGroupId != null) || multitask.pickerOpen || showSpotlight ||
             (showAppDrawer && !ignoreAppDrawer) ||
             showExposeOverview ||
             showWorkstationMenu ||

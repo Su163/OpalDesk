@@ -2,6 +2,19 @@ package io.github.lengsukq.opaldesk.compositor
 
 import kotlin.math.round
 
+/** Stack the two rail actions across the short axis so adding group management
+ * never steals a preview slot on a compact phone. */
+internal data class StageRailActionLayout(val touchDp: Float, val stacked: Boolean) {
+    companion object {
+        const val GAP_DP = 2f
+        fun resolve(rail: StageRailPlan): StageRailActionLayout {
+            val half = (rail.depthDp - GAP_DP) / 2f
+            val stacked = half >= 40f
+            return StageRailActionLayout(if (stacked) kotlin.math.floor(half).coerceAtMost(48f) else 48f, stacked)
+        }
+    }
+}
+
 /** Use the screenshot aspect, not title length or the unscaled app frame, to size a rail item. */
 internal data class StageRailTileLayout(
     val widthDp: Float, val heightDp: Float, val captionDp: Float,
