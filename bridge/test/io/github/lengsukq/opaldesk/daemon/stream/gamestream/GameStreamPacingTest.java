@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.extensions.moonlight;
 
 import io.github.lengsukq.opaldesk.daemon.stream.gamestream.*;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import org.junit.Test;
 import static org.junit.Assert.*;
 

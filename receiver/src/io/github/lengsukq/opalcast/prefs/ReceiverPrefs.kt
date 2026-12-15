@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.prefs
 
+import io.github.lengsukq.opaldesk.net.CastPort
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.lengsukq.opalcast.policy.ReceiverPolicy
@@ -163,9 +164,9 @@ object ReceiverPrefs {
             val parts = line.split('|')
             if (parts.size < 2) continue
             val host = parts[0].trim()
-            val port = parts[1].trim().toIntOrNull() ?: ReceiverPolicy.DEFAULT_CAST_PORT
+            val port = CastPort.parse(parts[1]) ?: continue
             val label = parts.getOrNull(2)?.trim().orEmpty().ifBlank { host }
-            if (host.isNotEmpty() && port in 1..65535) {
+            if (host.isNotEmpty()) {
                 out.add(RecentPeer(host, port, label))
             }
         }
@@ -174,10 +175,10 @@ object ReceiverPrefs {
 
     fun recordRecentPeer(ctx: Context, host: String, port: Int, label: String) {
         val cleanHost = host.trim()
-        if (cleanHost.isEmpty() || io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.isRoute(cleanHost)) return
+        if (port !in 1..65535 || cleanHost.isEmpty() || io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.isRoute(cleanHost)) return
         val safeLabel = label.trim().replace("|", "").replace("\n", "").ifBlank { cleanHost }
         val existing = getRecentPeers(ctx).filterNot { it.host == cleanHost && it.port == port }
-        val merged = (listOf(RecentPeer(cleanHost, port.coerceIn(1, 65535), safeLabel)) + existing).take(MAX_RECENT_PEERS)
+        val merged = (listOf(RecentPeer(cleanHost, port, safeLabel)) + existing).take(MAX_RECENT_PEERS)
         val serialized = merged.joinToString("\n") { "${it.host}|${it.port}|${it.label}" }
         prefs(ctx).edit().putString(KEY_RECENT_PEERS, serialized).apply()
     }

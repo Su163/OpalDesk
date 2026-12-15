@@ -669,10 +669,10 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean) 
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.WIFI),
             title = SettingId.WIFI.title(isZh),
-            subtitle = if (remoteStatus.wifiEnabled && remoteStatus.lanIp.isNotBlank()) "${remoteStatus.lanIp}:${remoteStatus.wifiPort}" else "",
+            subtitle = remoteStatus.lanEndpoint,
             checked = remoteStatus.wifiEnabled,
             onCheckedChange = { enabled ->
-                bridge.setWifiStreamEnabledAsync(enabled = enabled, port = 19878, bindScope = BridgeProtocol.TlsBindScope.ALL)
+                bridge.setWifiStreamEnabledAsync(enabled, bindScope = BridgeProtocol.TlsBindScope.ALL)
             },
         )
         OpalText(

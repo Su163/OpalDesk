@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
+import io.github.lengsukq.opaldesk.net.CastPort
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -66,7 +67,7 @@ class PeerCastViewerActivity : ComponentActivity() {
     private var targetHost: String = ""
     private var usbAdbFingerprint = ""
     private var usbAdbSecret = ""
-    private var targetPort: Int = 19878
+    private var targetPort: Int = CastPort.DEFAULT
     private var targetLabel: String = ""
     private var initialDisplayMode: Int = OpalCastPeerClient.DISPLAY_MODE_DEX
     private var reqWidth: Int = 1920
@@ -144,7 +145,12 @@ class PeerCastViewerActivity : ComponentActivity() {
             finish()
             return
         }
-        val port = intent.getIntExtra(EXTRA_PORT, 19878).coerceIn(1, 65535)
+        val port = if (intent.hasExtra(EXTRA_PORT)) intent.getIntExtra(EXTRA_PORT, 0) else CastPort.DEFAULT
+        if (port !in 1..65535) {
+            Toast.makeText(this, R.string.cast_invalid_port, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
         val label = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { host }
         val initMode = intent.getIntExtra(EXTRA_INITIAL_DISPLAY_MODE, OpalCastPeerClient.DISPLAY_MODE_DEX)
         targetHost = host

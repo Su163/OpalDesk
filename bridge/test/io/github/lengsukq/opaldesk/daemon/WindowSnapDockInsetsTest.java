@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
 import io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol;
 import org.junit.Test;
 import static org.junit.Assert.*;

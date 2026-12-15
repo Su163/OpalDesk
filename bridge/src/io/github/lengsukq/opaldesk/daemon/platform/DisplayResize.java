@@ -8,9 +8,8 @@ import android.os.SystemClock;
 import android.view.Display;
 import android.view.Surface;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
-import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
 
 import static io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver.displayMatchesSpec;
 
@@ -25,7 +24,7 @@ final class DisplayResize {
         int displayId = (disp != null) ? disp.getDisplayId() : -1;
         try {
             String before = describeDisplay(disp);
-            PerDisplayInputRouter router = self.inputRouter;
+            DisplayInputLifecycle router = self.inputLifecycle;
             if (router != null && !displayMatchesSpec(disp, width, height, dpi)) {
                 router.cancelMotionsForDisplay(displayId);
             }

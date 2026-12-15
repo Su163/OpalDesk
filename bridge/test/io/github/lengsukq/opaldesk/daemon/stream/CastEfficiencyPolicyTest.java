@@ -1,13 +1,15 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.sink.VideoFrameBufferPool;
+
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 
 import org.junit.Test;

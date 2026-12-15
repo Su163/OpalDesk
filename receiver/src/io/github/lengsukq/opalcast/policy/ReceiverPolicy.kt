@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.policy
 
+import io.github.lengsukq.opaldesk.net.CastPort
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -10,7 +11,7 @@ import kotlin.math.roundToInt
  * Cast Receiver). Zero Android framework runtime dependencies.
  */
 object ReceiverPolicy {
-    const val DEFAULT_CAST_PORT = 19878
+    const val DEFAULT_CAST_PORT = CastPort.DEFAULT
     const val MODALITY_UNKNOWN = 0
     const val MODALITY_TOUCH = 1
     const val MODALITY_MOUSE = 2
@@ -129,11 +130,6 @@ object ReceiverPolicy {
         val height: Int,
         val dpi: Int,
         val fps: Int,
-    )
-
-    data class ParsedEndpoint(
-        val host: String,
-        val port: Int,
     )
 
     fun normalizeCodecPreference(raw: Int): Int = when (raw) {
@@ -255,35 +251,8 @@ object ReceiverPolicy {
     fun resolveTransportHint(isUsbTether: Boolean): String =
         if (isUsbTether) TRANSPORT_HINT_USB_TETHER else TRANSPORT_HINT_WIFI_TLS
 
-    fun parseHostPort(rawInput: String?, defaultPort: Int = DEFAULT_CAST_PORT): ParsedEndpoint? {
-        val text = rawInput?.trim().orEmpty()
-        if (text.isEmpty() || text.any { it.isWhitespace() }) return null
-        // Bracketed IPv6: [fe80::1]:19878 or [::1]
-        if (text.startsWith("[")) {
-            val closeIdx = text.indexOf(']')
-            if (closeIdx <= 1) return null
-            val host = text.substring(1, closeIdx).trim()
-            if (host.isEmpty()) return null
-            val rest = text.substring(closeIdx + 1)
-            if (rest.isEmpty()) return ParsedEndpoint(host, defaultPort)
-            if (!rest.startsWith(":")) return null
-            val port = rest.substring(1).toIntOrNull() ?: return null
-            if (port !in 1..65535) return null
-            return ParsedEndpoint(host, port)
-        }
-        val colonCount = text.count { it == ':' }
-        return when {
-            colonCount == 0 -> ParsedEndpoint(text, defaultPort)
-            colonCount == 1 -> {
-                val idx = text.indexOf(':')
-                val host = text.substring(0, idx).trim()
-                val port = text.substring(idx + 1).trim().toIntOrNull() ?: return null
-                if (host.isEmpty() || port !in 1..65535) return null
-                ParsedEndpoint(host, port)
-            }
-            else -> ParsedEndpoint(text, defaultPort) // Bare IPv6 address
-        }
-    }
+    fun parseHostPort(rawInput: String?, defaultPort: Int = DEFAULT_CAST_PORT): CastPort.Endpoint? =
+        CastPort.parseEndpoint(rawInput?.trim(), defaultPort)
 
     /**
      * Computes an aspect-ratio-preserving stream request spec for Android phones, tablets,

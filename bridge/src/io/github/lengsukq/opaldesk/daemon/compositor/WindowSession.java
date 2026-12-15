@@ -1,7 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
-import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
 
 /**
@@ -23,7 +24,7 @@ public final class WindowSession {
     WorkspaceReplayController.Reservation replay;
     public int geometryInstanceSlot = 0;
     public String geometryMemoryKey() {
-        String key = UserProfileAppPolicy.formatAppKey(pkg, userId);
+        String key = AppIdentity.formatAppKey(pkg, userId);
         return geometryInstanceSlot == 0 ? key : key + "#w" + geometryInstanceSlot;
     }
     /** Bounded grace after unexpected Helper process death, not an explicit desktop exit. */
@@ -97,7 +98,7 @@ public final class WindowSession {
             int contentHeight,
             int contentDpi,
             long nowMs) {
-        this(windowId, pkg, UserProfileAppPolicy.PRIMARY_USER_ID, UserProfileAppPolicy.PROFILE_PRIMARY,
+        this(windowId, pkg, AppIdentity.PRIMARY_USER_ID, AppIdentity.PROFILE_PRIMARY,
                 activityClass, title, initialFrame, contentWidth, contentHeight, contentDpi, nowMs);
     }
 
@@ -116,7 +117,7 @@ public final class WindowSession {
         this.windowId = windowId;
         this.pkg = pkg != null ? pkg : "";
         this.userId = Math.max(0, userId);
-        this.profileType = UserProfileAppPolicy.normalizeProfileType(profileType, this.userId);
+        this.profileType = AppIdentity.normalizeProfileType(profileType, this.userId);
         this.activityClass = activityClass != null ? activityClass : "";
         this.title = (title != null && !title.isEmpty()) ? title : this.pkg;
         // Start in LIVE so client mounts TextureView and calls attachWindowSurface() immediately;
@@ -147,7 +148,7 @@ public final class WindowSession {
     }
 
     public String appKey() {
-        return UserProfileAppPolicy.formatAppKey(pkg, userId);
+        return AppIdentity.formatAppKey(pkg, userId);
     }
 
     public boolean isLive() {

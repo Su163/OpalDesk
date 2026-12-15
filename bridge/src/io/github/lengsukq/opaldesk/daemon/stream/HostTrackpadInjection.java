@@ -5,7 +5,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 
 import io.github.lengsukq.opaldesk.daemon.input.MouseRoutingPolicy;
-import io.github.lengsukq.opaldesk.daemon.input.InputContract;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 
 import static io.github.lengsukq.opaldesk.daemon.stream.OpalCastInputAdapter.clearMouseState;
 

@@ -6,7 +6,7 @@ import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvid
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructStat;
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.util.DaemonStorage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,6 +26,7 @@ public final class OfficialPluginRuntime {
     private static long cachedVersion = -1;
     private static long cachedIpv6Version = -1;
     private static final java.util.EnumMap<Id, Long> versions = new java.util.EnumMap<>(Id.class);
+    private static final java.util.Set<Id> betaPackages = java.util.EnumSet.noneOf(Id.class);
     private static final java.util.Set<Id> running = java.util.EnumSet.noneOf(Id.class);
     private static String activeIpv6Digest = "";
     private static PublicIpv6PluginPolicy activeIpv6Policy;
@@ -46,6 +47,28 @@ public final class OfficialPluginRuntime {
             case ICCOA: case CARPLAY:return projectionVersion(plugin);
             default:return -1;
         }
+    }
+
+    public static synchronized OfficialPluginStatus status(Id id, boolean moonlightRestartRequired) {
+        long version = pluginVersion(id.value);
+        boolean official = configured();
+        boolean beta = version > 0 && betaPackages.contains(id);
+        switch (id) {
+            case MOONLIGHT:
+                return new OfficialPluginStatus(version, supportsMoonlight(), !official && moonlightPackaged(),
+                        moonlightRestartRequired, beta);
+            case IPV6:
+                return new OfficialPluginStatus(version, official, !official, false, beta);
+            case ICCOA: case CARPLAY:
+                return new OfficialPluginStatus(version, official, false, false, beta);
+            default: return OfficialPluginStatus.ABSENT;
+        }
+    }
+
+    private static long rememberVerifiedManifest(OfficialPluginVerifier.Manifest manifest) {
+        if (manifest.beta) betaPackages.add(manifest.id);
+        else betaPackages.remove(manifest.id);
+        return manifest.version;
     }
 
     public static long maxPackageBytes(String id) {
@@ -72,7 +95,7 @@ public final class OfficialPluginRuntime {
             if (version == DAMAGED) {
                 var pkg = store().read(id, 1);
                 readRegisteredPayload(pkg);
-                version = pkg.manifest.version;
+                version = rememberVerifiedManifest(pkg.manifest);
             }
         } catch (IOException | GeneralSecurityException | RuntimeException | LinkageError ignored) {}
         versions.put(id, version);
@@ -112,6 +135,18 @@ public final class OfficialPluginRuntime {
     }
 
     public static synchronized void releaseProvider(Id id) { running.remove(id); }
+
+    public static final String MOONLIGHT_NATIVE_ENTRY = "native/arm64-v8a/libopal_enet.so";
+
+    public static boolean moonlightPackaged() {
+        if (configured()) return moonlightVersion() > 0;
+        if (!Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) return false;
+        try (var zip = new java.util.zip.ZipFile(DaemonStorage.JAR)) {
+            return zip.getEntry(MOONLIGHT_NATIVE_ENTRY) != null;
+        } catch (IOException failure) {
+            return false;
+        }
+    }
 
     public static boolean supportsMoonlight() {
         return configured() && Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
@@ -158,7 +193,7 @@ public final class OfficialPluginRuntime {
         try {
             OfficialPluginStore current = store();
             cachedVersion = current.exists(OfficialPluginVerifier.Id.MOONLIGHT) ? DAMAGED : 0;
-            if (cachedVersion == DAMAGED) cachedVersion = readMoonlight().manifest.version;
+            if (cachedVersion == DAMAGED) cachedVersion = rememberVerifiedManifest(readMoonlight().manifest);
         } catch (IOException | GeneralSecurityException | RuntimeException | LinkageError e) {
             System.err.println("OPALDESK_PLUGIN_STATUS moonlight " + e.getClass().getSimpleName());
             if (cachedVersion != DAMAGED) cachedVersion = STORAGE_UNAVAILABLE;
@@ -212,7 +247,7 @@ public final class OfficialPluginRuntime {
             if (cachedIpv6Version == DAMAGED) {
                 OfficialPluginPackage pkg = current.read(OfficialPluginVerifier.Id.IPV6, 1);
                 validateIpv6Payload(pkg);
-                cachedIpv6Version = pkg.manifest.version;
+                cachedIpv6Version = rememberVerifiedManifest(pkg.manifest);
             }
         } catch (IOException | GeneralSecurityException | RuntimeException | LinkageError e) {
             System.err.println("OPALDESK_PLUGIN_STATUS ipv6 " + e.getClass().getSimpleName());
@@ -279,7 +314,7 @@ public final class OfficialPluginRuntime {
         if(plugin==null)throw new IOException("Unknown plugin");
         boolean moon = plugin==OfficialPluginVerifier.Id.MOONLIGHT;
         if (!configured()) {
-            if (moon && !io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamNativeLibrary.isPackaged())
+            if (moon && !moonlightPackaged())
                 throw new IOException("Moonlight not bundled");
             return PluginCodeRuntime.previewSettings(id);
         }

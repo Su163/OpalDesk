@@ -2,8 +2,8 @@
   {
     "id": "moonlight",
     "abi": "arm64-v8a",
-    "minApi": 1,
-    "hostApi": 3,
+    "minApi": 4,
+    "hostApi": 4,
     "maxDownloadBytes": 6293516,
     "native": "libopal_enet.so",
     "entry": "io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl",

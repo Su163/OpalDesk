@@ -34,7 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.adb.ShizukuBootstrap
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
-import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
 import io.github.lengsukq.opaldesk.cast.RemoteAppPickerModal
 import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
@@ -608,12 +607,6 @@ internal fun OpalConsoleScreen(
                                     }
                                     BridgeClient.setWifiStreamEnabledAsync(enable, 19878, BridgeProtocol.TlsBindScope.ALL) {
                                         val latest = BridgeClient.remoteStatusFlow.value
-                                        OpalPeerDiscovery.syncAdvertise(
-                                            ctx,
-                                            latest.isLanShareActive,
-                                            latest.wifiPort,
-                                            latest.certFingerprint,
-                                        )
                                         Toast.makeText(
                                             ctx,
                                             ctx.getString(if (latest.isLanShareActive) R.string.toast_lan_share_on else R.string.toast_lan_share_off),

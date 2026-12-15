@@ -311,4 +311,5 @@
     <string name="feedback_success_code">接收端反馈码：%1$s</string>
     <string name="feedback_copy">复制反馈码</string>
     <string name="feedback_copied">已复制反馈码</string>
+    <string name="cast_invalid_port">请输入 1 到 65535 之间的端口号。</string>
 </resources>

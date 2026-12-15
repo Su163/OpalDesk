@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.io.BufferedInputStream;

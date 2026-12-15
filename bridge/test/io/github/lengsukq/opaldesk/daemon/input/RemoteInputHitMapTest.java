@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
 import org.junit.Test;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import static org.junit.Assert.*;
 
 public class RemoteInputHitMapTest {

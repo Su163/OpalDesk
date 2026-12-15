@@ -1,6 +1,9 @@
 package io.github.lengsukq.opaldesk.daemon;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;

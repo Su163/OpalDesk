@@ -2,8 +2,6 @@ package io.github.lengsukq.opaldesk.daemon.platform;
 
 import android.os.SystemClock;
 
-import io.github.lengsukq.opaldesk.daemon.input.DoubleTapWakeDetector;
-import io.github.lengsukq.opaldesk.daemon.input.VolumeKeyWakeDetector;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.io.BufferedReader;

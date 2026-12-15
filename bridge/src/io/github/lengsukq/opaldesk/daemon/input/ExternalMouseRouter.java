@@ -1,11 +1,12 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.util.AtomicFiles;
 

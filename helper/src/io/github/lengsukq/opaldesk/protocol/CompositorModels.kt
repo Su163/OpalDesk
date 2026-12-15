@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.protocol
 
+import io.github.lengsukq.opaldesk.net.CastPort
+import io.github.lengsukq.opaldesk.net.Ipv6PairingLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,7 +87,7 @@ data class RemoteStreamStatus(
     val fpsX100: Int = 0,
     val bitrateKbps: Int = 0,
     val wifiEnabled: Boolean = false,
-    val wifiPort: Int = 19878,
+    val wifiPort: Int = CastPort.DEFAULT,
     val certFingerprint: String = "",
     val activeSessionPermanent: Boolean = false,
     val trustedCount: Int = 0,
@@ -105,10 +107,16 @@ data class RemoteStreamStatus(
         get() = connected || moonlightEnabled || moonlightActive
     val hasActiveDesktopCast: Boolean
         get() = connected && desktopDisplayId > 0
+    // The daemon permits unprivileged listener ports only. A connect target is validated separately.
+    val nextListenerPort: Int get() = wifiPort.takeIf { it in 1024..65535 } ?: CastPort.DEFAULT
     val isUsbTetherOnlyMode: Boolean
         get() = wifiEnabled && tlsBindScope == BridgeProtocol.TlsBindScope.USB_TETHER_ONLY
     val isLanShareActive: Boolean
         get() = wifiEnabled && (tlsBindScope == BridgeProtocol.TlsBindScope.ALL || isPublicIpv6Enabled)
+    val lanEndpoint: String
+        get() = if (isLanShareActive && lanIp.isNotBlank() && wifiPort in 1..65535) {
+            Ipv6PairingLink.formatEndpoint(lanIp, wifiPort)
+        } else ""
     val isPublicIpv6Enabled: Boolean
         get() = wifiEnabled && tlsBindScope == BridgeProtocol.TlsBindScope.PUBLIC_IPV6
     val hasUsbTetherInterface: Boolean

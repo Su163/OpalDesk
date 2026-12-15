@@ -67,6 +67,8 @@ class BridgeProvider : ContentProvider() {
             )
             return Bundle().apply { putBoolean("ok", false) }
         }
+        // A daemon reconnect can start the process before an Activity supplies the application context.
+        if (BridgeClient.appContext == null) context?.applicationContext?.let { BridgeClient.appContext = it }
         BridgeClient.setBinder(cb)
         BridgeService.ensureStarted(context, requireForegroundProcess = true)
         return Bundle().apply {

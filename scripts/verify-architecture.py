@@ -26,8 +26,8 @@ def graph(root):
                 dst = name if name[0].islower() else 'root'
                 if src != dst:
                     edges.add((src, dst))
-                if path.parts[:3] == ('plugin', 'sdk', 'projection') and (
-                        dst != 'plugin' or not tail.startswith('.sdk.')):
+                if path.parts[:2] == ('plugin', 'sdk') and (
+                        dst != 'plugin' or (tail != '.sdk' and not tail.startswith('.sdk.'))):
                     raise ValueError(f'{path} imports a host implementation: {name}{tail}')
     if not edges:
         raise ValueError('Empty daemon graph')
@@ -59,9 +59,9 @@ def verify_binder():
         return dict(re.findall(r'public static final \w+ (\w+) =\s*([^;]+);', source))
 
     contracts = {}
-    for path in ('compositor/WindowContract.java', 'input/InputContract.java',
-                 'platform/DisplayContract.java', 'platform/TaskLaunchPolicy.java',
-                 'DaemonConfig.java', 'stream/TlsBindScope.java'):
+    for path in ('contract/WindowContract.java', 'contract/InputContract.java',
+                 'contract/DisplayContract.java', 'platform/TaskLaunchPolicy.java',
+                 'config/DaemonConfig.java', 'stream/TlsBindScope.java'):
         model = daemon / path
         contracts[model.stem] = constants(model.read_text())
 
@@ -98,12 +98,28 @@ def verify_binder():
             print(f'Binder v{host["PROTOCOL_VERSION"]}: {len(codes)} transactions')
 
 
+def verify_sdk_owners(names, origin):
+    # A deleted Java source may leave a perfectly valid-looking .class (and even a
+    # matching stale javap baseline). Neither is authoritative for SDK membership.
+    owners = {name.split('$', 1)[0] for name in names}
+    sources = {
+        '.'.join(path.relative_to(ROOT / folder).with_suffix('').parts)
+        for folder in ('bridge/src', 'shared/plugins/src')
+        for path in (ROOT / folder / DAEMON / 'plugin/sdk').rglob('*.java')
+        if path.name != 'package-info.java'
+    }
+    if not sources or owners != sources:
+        raise ValueError(f'Plugin SDK {origin} disagrees with sources; clean :bridge before regenerating ABI. '
+                         f'Extra: {sorted(owners - sources)}; missing: {sorted(sources - owners)}')
+
+
 def abi(classes):
     sdk = classes / DAEMON / 'plugin/sdk'
     names = sorted('.'.join(p.relative_to(classes).with_suffix('').parts)
                    for p in sdk.rglob('*.class') if not re.search(r'\$\d+', p.stem))
     if not names:
         raise ValueError('Compile :bridge:classes first')
+    verify_sdk_owners(names, 'classes')
     javap = str(Path(os.environ['JAVA_HOME']) / 'bin/javap') if 'JAVA_HOME' in os.environ else 'javap'
     raw = subprocess.check_output([javap, '-classpath', str(classes), '-public', '-s', '-constants', *names], text=True)
     return ''.join(line + '\n' for line in raw.splitlines() if line and not line.startswith('Compiled from'))
@@ -122,6 +138,8 @@ def main():
         print(abi(args.classes), end='')
         return
     verify_binder()
+    expected = (BASE / 'plugin-sdk.txt').read_text()
+    verify_sdk_owners(re.findall(r'^(?:[\w]+ )*(?:class|interface|enum) ([\w.$]+)', expected, re.M), 'baseline')
     edges = graph(ROOT)
     allowed = (BASE / 'daemon-edges.txt').read_text()
     if render(edges) != allowed:
@@ -130,9 +148,10 @@ def main():
     groups = cycles(edges)
     internal = sum(any(a in group and b in group for group in groups) for a, b in edges)
     print(f'{len(edges)} edges, {len(groups)} cyclic SCC(s), {internal} internal edges: {groups}')
+    if groups:
+        raise ValueError(f"Daemon package cycles are forbidden: {groups}")
     if args.classes:
         actual = abi(args.classes)
-        expected = (BASE / 'plugin-sdk.txt').read_text()
         if expected != actual:
             raise ValueError('Plugin SDK ABI changed\n' +
                              ''.join(difflib.unified_diff(expected.splitlines(True), actual.splitlines(True))))

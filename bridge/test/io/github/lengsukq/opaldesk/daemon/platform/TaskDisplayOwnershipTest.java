@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.ParkedTaskState;
 import java.util.Arrays;
 import java.util.Collections;
 import org.junit.Test;
@@ -32,12 +33,12 @@ public class TaskDisplayOwnershipTest {
 
     @Test public void stageKeepsUnknownTruncatedOrUnrelatedDisplayObservations() {
         Task other = new Task(60, 0, true, 1);
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(null, 11, 15));
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(Collections.emptyList(), 11, 15));
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(null, 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(Collections.emptyList(), 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(
                 Collections.nCopies(TaskApiAdapter.DEFAULT_MAX_TASKS, other), 11, 15));
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(Arrays.asList(other, null), 11, 15));
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(Arrays.asList(new Task(11, 17, true, 1)), 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(Arrays.asList(other, null), 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(Arrays.asList(new Task(11, 17, true, 1)), 11, 15));
     }
 
     @Test public void stageDistinguishesHiddenOrReplacementActivitiesFromExitAndHostReturn() {
@@ -45,11 +46,11 @@ public class TaskDisplayOwnershipTest {
         Task nested = new Task(12, 15, true, 1);
         Task finished = new Task(11, 15, false, 0);
         Task host = new Task(11, 0, true, 1);
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(Arrays.asList(parked), 11, 15));
-        assertEquals(ParkedTaskState.KEEP, ParkedTaskState.inspect(Arrays.asList(finished, nested), 11, 15));
-        assertEquals(ParkedTaskState.EMPTY, ParkedTaskState.inspect(Arrays.asList(finished), 11, 15));
-        assertEquals(ParkedTaskState.EMPTY, ParkedTaskState.inspect(Arrays.asList(new Task(12, 0, true, 1)), 11, 15));
-        assertEquals(ParkedTaskState.ON_HOST, ParkedTaskState.inspect(Arrays.asList(host), 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(Arrays.asList(parked), 11, 15));
+        assertEquals(ParkedTaskState.KEEP, ParkedTaskInspector.inspect(Arrays.asList(finished, nested), 11, 15));
+        assertEquals(ParkedTaskState.EMPTY, ParkedTaskInspector.inspect(Arrays.asList(finished), 11, 15));
+        assertEquals(ParkedTaskState.EMPTY, ParkedTaskInspector.inspect(Arrays.asList(new Task(12, 0, true, 1)), 11, 15));
+        assertEquals(ParkedTaskState.ON_HOST, ParkedTaskInspector.inspect(Arrays.asList(host), 11, 15));
     }
 
     @Test public void emptyOrFinishedTaskIsNotRunning() {

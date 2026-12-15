@@ -29,7 +29,10 @@ public interface ProjectionResources extends AutoCloseable {
         void updateTargetUids(Collection<Integer> uids);
         void stop();
     }
-    /** Optional host-managed routing: no plugin-side UID lookup or duplicate scope refresh. */
+    /**
+     * Optional for generic connectors, required by Moonlight API 4. Only the host
+     * owns and refreshes UID grants; the plugin starts capture with startGranted().
+     */
     interface RoutedPcmCapture extends PcmCapture {
         boolean startGranted();
     }

@@ -1,10 +1,11 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import android.hardware.display.DisplayManager;
 import android.os.SystemClock;
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.lang.reflect.Method;

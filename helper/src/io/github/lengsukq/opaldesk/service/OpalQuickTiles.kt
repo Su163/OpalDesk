@@ -18,7 +18,6 @@ import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.MainActivity
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
-import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import java.util.concurrent.Executors
@@ -240,7 +239,7 @@ class HostScreenOffTileService : BaseOpalTileService() {
     }
 }
 
-/** Quick Settings Tile: Toggle LAN TLS Wireless Share service (port 19878). */
+/** Quick Settings Tile: Toggle the current LAN TLS listener without replacing its port. */
 class WifiShareTileService : BaseOpalTileService() {
     override fun computeTileSpec(): QuickEntryPolicy.QuickTileSpec =
         QuickEntryPolicy.resolveWifiShareTileState(
@@ -257,11 +256,7 @@ class WifiShareTileService : BaseOpalTileService() {
             !status.connected -> getString(R.string.tile_engine_inactive_sub)
             receiving -> getString(R.string.tile_wifi_receiving_sub)
             !remote.wifiEnabled -> getString(R.string.common_disabled)
-            remote.lanIp.isNotEmpty() -> {
-                val port = if (remote.wifiPort > 0) remote.wifiPort else 19878
-                "${remote.lanIp}:$port"
-            }
-            else -> getString(R.string.common_enabled)
+            else -> remote.lanEndpoint.ifEmpty { getString(R.string.common_enabled) }
         }
     }
 
@@ -288,20 +283,13 @@ class WifiShareTileService : BaseOpalTileService() {
                 }
             }
             OpalLogStore.i("Tile", "WifiShareTileService -> setWifiStreamEnabled($enable)")
-            BridgeClient.setWifiStreamEnabledAsync(enable, 19878) {
+            BridgeClient.setWifiStreamEnabledAsync(enable) {
                 val latest = BridgeClient.remoteStatusFlow.value
-                OpalPeerDiscovery.syncAdvertise(
-                    applicationContext,
-                    latest.wifiEnabled,
-                    latest.wifiPort,
-                    latest.certFingerprint,
-                )
                 renderFromFlows()
                 requestAllTilesUpdate(applicationContext)
                 val msg = if (latest.wifiEnabled) {
-                    val port = if (latest.wifiPort > 0) latest.wifiPort else 19878
-                    if (latest.lanIp.isNotEmpty()) {
-                        getString(R.string.tile_wifi_on_addr_toast, latest.lanIp, port)
+                    if (latest.lanEndpoint.isNotEmpty()) {
+                        getString(R.string.tile_wifi_on_addr_toast, latest.lanEndpoint)
                     } else {
                         getString(R.string.tile_wifi_on_toast)
                     }

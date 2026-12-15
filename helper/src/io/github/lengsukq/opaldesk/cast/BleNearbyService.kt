@@ -739,7 +739,7 @@ object BleNearbyService {
             hotspotActive = detectLocalHotspotInterfaceActive(),
             hotspotTriggerSupported = true,
         )
-        val port = if (remote.wifiPort > 0) remote.wifiPort else 19878
+        val port = remote.nextListenerPort
         val batteryPct = readBatteryPercent(appCtx)
         return BleNearbyAdvertisementBuilder.encodeManufacturerData(
             capFlags = capFlags,

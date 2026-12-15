@@ -20,24 +20,12 @@ import java.util.zip.ZipFile;
  * payload. Never accepts caller-supplied paths or unverified executable bytes.
  */
 public final class GameStreamNativeLibrary {
-    private static final String ENTRY = "native/arm64-v8a/libopal_enet.so";
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static volatile boolean loaded;
     private static volatile boolean compatible;
     private static final int EXPECTED_NATIVE_ABI = 1;
     private static native int nativeAbiVersion();
     private GameStreamNativeLibrary() {}
-
-    /** Ordinary builds do not contain a native library and must not expose this feature. */
-    public static boolean isPackaged() {
-        if (!Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) return false;
-        if (OfficialPluginRuntime.configured()) return OfficialPluginRuntime.moonlightVersion() > 0;
-        try (ZipFile zip = new ZipFile(DaemonStorage.JAR)) {
-            return zip.getEntry(ENTRY) != null;
-        } catch (IOException failure) {
-            return false;
-        }
-    }
 
     public static synchronized boolean requiresRestartForChange() { return loaded; }
 
@@ -79,7 +67,7 @@ public final class GameStreamNativeLibrary {
             if (bytes == null && OfficialPluginRuntime.configured()) return false;
             if (bytes == null) {
             try (ZipFile zip = new ZipFile(DaemonStorage.JAR)) {
-                var entry = zip.getEntry(ENTRY);
+                var entry = zip.getEntry(OfficialPluginRuntime.MOONLIGHT_NATIVE_ENTRY);
                 if (entry == null) return false;
                 if (entry.getSize() < 64 || entry.getSize() > MAX_BYTES) {
                     throw new IOException("Invalid native library size");

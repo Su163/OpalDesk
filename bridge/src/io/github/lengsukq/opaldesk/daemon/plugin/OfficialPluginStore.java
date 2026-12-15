@@ -41,12 +41,20 @@ public final class OfficialPluginStore {
     private static final class Floor {
         final long version;
         final String digest;
-        Floor(long version, String digest) { this.version = version; this.digest = digest; }
+        final String manifestDigest;
+        Floor(long version, String digest, String manifestDigest) {
+            this.version = version;
+            this.digest = digest;
+            this.manifestDigest = manifestDigest;
+        }
         boolean matches(OfficialPluginVerifier.Manifest m) {
-            return version == m.version && digest != null && digest.equals(m.sha256);
+            return version == m.version && digest != null && digest.equals(m.sha256)
+                    // Records from earlier stable-only hosts never authorize beta.
+                    && (manifestDigest == null ? !m.beta
+                        : manifestDigest.equals(OfficialPluginVerifier.manifestDigest(m)));
         }
         void check(OfficialPluginVerifier.Manifest m) throws GeneralSecurityException {
-            if (m.version < version || (m.version == version && digest != null && !digest.equals(m.sha256))) {
+            if (m.version < version || (m.version == version && digest != null && !matches(m))) {
                 throw new GeneralSecurityException("Plugin downgrade or version reuse");
             }
         }
@@ -54,14 +62,14 @@ public final class OfficialPluginStore {
 
     private Floor floor(OfficialPluginVerifier.Id id) throws IOException {
         Path file = floorPath(id);
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return new Floor(1, null);
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 90)
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return new Floor(1, null, null);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 139)
             throw new IOException("Invalid plugin version record");
         try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            String raw = new String(io.github.lengsukq.opaldesk.daemon.util.BoundedInput.readUpTo(input, 91), StandardCharsets.US_ASCII);
-            if (!raw.matches("[1-9][0-9]{0,8} [a-f0-9]{64}")) throw new IOException("Invalid plugin version record");
+            String raw = new String(io.github.lengsukq.opaldesk.daemon.util.BoundedInput.readUpTo(input, 140), StandardCharsets.US_ASCII);
+            if (!raw.matches("[1-9][0-9]{0,8} [a-f0-9]{64}( [a-f0-9]{64})?")) throw new IOException("Invalid plugin version record");
             String[] fields = raw.split(" ");
-            return new Floor(Long.parseLong(fields[0]), fields[1]);
+            return new Floor(Long.parseLong(fields[0]), fields[1], fields.length == 3 ? fields[2] : null);
         } catch (NumberFormatException e) {
             throw new IOException("Invalid plugin version record", e);
         }
@@ -75,10 +83,12 @@ public final class OfficialPluginStore {
             throws IOException, GeneralSecurityException {
         Floor previous = floor(id);
         previous.check(manifest);
-        if (previous.matches(manifest)) return;
+        if (previous.manifestDigest != null && previous.matches(manifest)) return;
         Path staged = Files.createTempFile(directory, ".floor-", ".tmp");
         try {
-            Files.write(staged, (manifest.version + " " + manifest.sha256).getBytes(StandardCharsets.US_ASCII));
+            String record = manifest.version + " " + manifest.sha256 + " "
+                    + OfficialPluginVerifier.manifestDigest(manifest);
+            Files.write(staged, record.getBytes(StandardCharsets.US_ASCII));
             try (FileChannel channel = FileChannel.open(staged, StandardOpenOption.WRITE)) { channel.force(true); }
             Files.move(staged, floorPath(id), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             syncDirectory();
@@ -188,9 +198,15 @@ public final class OfficialPluginStore {
             }
             OfficialPluginPackage verified = readAt(staged, id, Math.max(minimumVersion, record.version));
             record.check(verified.manifest);
+            if (existing != null && existing.manifest.version == verified.manifest.version
+                    && !java.util.Arrays.equals(existing.manifest.signedBytes(), verified.manifest.signedBytes())) {
+                throw new GeneralSecurityException("Plugin downgrade or version reuse");
+            }
             validator.validate(verified);
-            if (existing != null && record.matches(verified.manifest)
-                    && existing.manifest.sha256.equals(verified.manifest.sha256)) return existing.manifest;
+            if (existing != null && record.matches(verified.manifest)) {
+                persistFloor(id, existing.manifest);
+                return existing.manifest;
+            }
             try (FileChannel channel = FileChannel.open(staged, StandardOpenOption.WRITE)) { channel.force(true); }
             // Durable pending payload first, then commit the version/digest, then promote.
             // Recovery can finish a committed transaction after process/power interruption.

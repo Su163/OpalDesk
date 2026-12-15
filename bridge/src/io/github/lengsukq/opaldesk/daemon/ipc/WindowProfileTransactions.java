@@ -2,8 +2,8 @@ package io.github.lengsukq.opaldesk.daemon.ipc;
 
 import android.os.Parcel;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.WindowProfileStore;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.WindowProfileStore;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 
 /** Window profile persistence and the matching compositor reapply, after Binder admission. */

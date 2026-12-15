@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.extensions.moonlight;
 
-import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,14 +19,14 @@ import java.util.concurrent.TimeUnit;
 public final class GameStreamRtspTransport implements AutoCloseable {
     private final ServerSocket server;
     private final Inet4Address peer;
-    private final MoonlightExtension.Session negotiation;
+    private final RtspSession negotiation;
     private final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
     private volatile boolean closed;
     private volatile Socket active;
     private Thread worker;
 
     public GameStreamRtspTransport(Inet4Address bind, int port, Inet4Address peer,
-            MoonlightExtension.Session negotiation) throws IOException {
+            RtspSession negotiation) throws IOException {
         if (bind == null || peer == null || negotiation == null
                 || !(bind.isSiteLocalAddress() || bind.isLoopbackAddress())
                 || !(peer.isSiteLocalAddress() || peer.isLoopbackAddress())

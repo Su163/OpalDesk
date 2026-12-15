@@ -8,9 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 
-/** Bounded single-payload OPL1 container. No ZIP extraction or arbitrary paths. */
+/** Bounded single-payload official plugin container. No ZIP extraction or arbitrary paths. */
 public final class OfficialPluginPackage {
-    private static final int MAGIC = 0x4f504c31; // OPL1
+    private static final int STABLE_MAGIC = 0x4f504c31; // OPL1
+    private static final int BETA_MAGIC = 0x4f504231;   // OPB1
     public static final long MAX_PACKAGE_BYTES = OfficialPluginVerifier.MAX_ARTIFACT_BYTES + 2048;
     public final OfficialPluginVerifier.Manifest manifest;
     private final byte[] payload;
@@ -36,7 +37,7 @@ public final class OfficialPluginPackage {
         return new OfficialPluginPackage(manifest, payload);
     }
 
-    /** The release sidecar is exactly the signed OPL1 header, without payload. */
+    /** The release sidecar is exactly the signed package header, without payload. */
     public static OfficialPluginVerifier.Manifest readManifest(byte[] header, PublicKey trustedKey,
             OfficialPluginVerifier.Id id, String abi) throws IOException, GeneralSecurityException {
         if (header == null || header.length > 2048) throw new IOException("Invalid plugin manifest size");
@@ -46,10 +47,17 @@ public final class OfficialPluginPackage {
         return manifest;
     }
 
+    /** Returns the claimed header channel. It is authoritative only after signature verification. */
+    public static boolean betaMagic(int magic) throws IOException {
+        if (magic == BETA_MAGIC) return true;
+        if (magic == STABLE_MAGIC) return false;
+        throw new IOException("Invalid plugin package");
+    }
+
     private static OfficialPluginVerifier.Manifest readHeader(DataInputStream input, PublicKey trustedKey,
             OfficialPluginVerifier.Id expectedId, String abi, long minimumVersion)
             throws IOException, GeneralSecurityException {
-        if (input.readInt() != MAGIC) throw new IOException("Invalid plugin package");
+        boolean beta = betaMagic(input.readInt());
         String identity = readAscii(input, 16);
         if (!identity.equals(expectedId.value)) throw new GeneralSecurityException("Unexpected plugin");
         long version = input.readLong();
@@ -59,7 +67,7 @@ public final class OfficialPluginPackage {
         String sha256 = readAscii(input, 64);
         OfficialPluginVerifier.Manifest manifest;
         try {
-            manifest = new OfficialPluginVerifier.Manifest(expectedId, version, api, packageAbi, size, sha256);
+            manifest = new OfficialPluginVerifier.Manifest(expectedId, version, api, packageAbi, size, sha256, beta);
         } catch (IllegalArgumentException e) {
             throw new IOException("Invalid plugin metadata", e);
         }

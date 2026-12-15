@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.platform.DoubleTapWakeDetector;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol;
 
 import org.junit.Test;

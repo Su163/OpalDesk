@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.sink.VideoCodec;
+
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources;
 import io.github.lengsukq.opaldesk.daemon.sink.RemoteStreamSink;
 import java.util.Objects;
@@ -10,11 +12,11 @@ import java.util.function.Consumer;
  * valid byte count, timestamp and release callback. */
 final class ProjectionVideoCallbacks {
     private ProjectionVideoCallbacks(){}
-    static int codecFromWire(int codec){
+    static int profileCodec(VideoCodec codec){
         switch(codec){
-            case OpalCastProtocol.VIDEO_CODEC_H264:return ProjectionResources.VideoProfile.H264;
-            case OpalCastProtocol.VIDEO_CODEC_HEVC:return ProjectionResources.VideoProfile.HEVC;
-            case OpalCastProtocol.VIDEO_CODEC_AV1:return ProjectionResources.VideoProfile.AV1;
+            case H264:return ProjectionResources.VideoProfile.H264;
+            case HEVC:return ProjectionResources.VideoProfile.HEVC;
+            case AV1:return ProjectionResources.VideoProfile.AV1;
             default:throw new IllegalArgumentException("Unsupported encoder format");
         }
     }
@@ -35,13 +37,14 @@ final class ProjectionVideoCallbacks {
     static RemoteStreamSink.FrameListener adapt(ProjectionResources.VideoListener listener){
         Objects.requireNonNull(listener);
         return new RemoteStreamSink.FrameListener(){
-            public void onVideoConfig(OpalCastProtocol.VideoConfig cfg,long ts){
-                listener.onVideoConfig(new ProjectionResources.VideoFormat(codecFromWire(cfg.codec),cfg.width,cfg.height,cfg.dpi,cfg.rotation,cfg.fpsX100,cfg.displayMode,cfg.csdAnnexB),ts);
+            public void onVideoConfig(VideoCodec codec, int width, int height, int dpi, int rotation,
+                    int fpsX100, int displayMode, byte[] csd, long ts) {
+                listener.onVideoConfig(new ProjectionResources.VideoFormat(profileCodec(codec),
+                        width, height, dpi, rotation, fpsX100, displayMode, csd), ts);
             }
-            public void onVideoFrame(byte[] data,int flags,long ts){onVideoFrame(data,data==null?0:data.length,flags,ts,null);}
-            public void onVideoFrame(byte[] data,int length,int flags,long ts,Consumer<byte[]> release){
-                listener.onVideoFrame(data,length,(flags&OpalCastProtocol.FLAG_VIDEO_KEYFRAME)!=0,
-                        (flags&OpalCastProtocol.FLAG_VIDEO_CONFIG_INLINE)!=0,ts,release);
+            public void onVideoFrame(byte[] data, int length, boolean key, boolean inline,
+                    long ts, Consumer<byte[]> release) {
+                listener.onVideoFrame(data, length, key, inline, ts, release);
             }
             public void onEncoderError(String reason){listener.onEncoderError(reason);}
             public void onEncoderRuntimeError(String reason){listener.onEncoderRuntimeError(reason);}

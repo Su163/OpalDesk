@@ -9,7 +9,7 @@ public interface MoonlightControlPlane extends AutoCloseable {
     int HTTPS_PORT = 47984;
     interface DesktopBackend {
         boolean active();
-        default int codecSupport() { return 1; }
+        default boolean hevc() { return false; }
         default int hevcPixels() { return 0; }
         String launch(String peer, String fingerprint, byte[] key, int keyId) throws Exception;
         default String resume(String peer, String fingerprint, byte[] key, int keyId) throws Exception { return null; }

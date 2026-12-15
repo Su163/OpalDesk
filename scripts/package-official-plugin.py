@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build OPL1 containers. The release private key must be supplied outside the repo."""
+"""Build stable OPL1 or beta OPB1 containers. The release private key must be supplied outside the repo."""
 import argparse
 import hashlib
 import os
@@ -12,6 +12,8 @@ import tempfile
 
 MAX_PAYLOAD = 32 * 1024 * 1024
 POLICY = runpy.run_path(str(Path(__file__).with_name("plugin-policy.py")))["POLICY"]
+CHANNEL_SPEC = runpy.run_path(str(Path(__file__).with_name("plugin-channels.py")))
+CHANNELS = CHANNEL_SPEC["CHANNELS"]
 HOST_APIS = {name: item["hostApi"] for name, item in POLICY.items()}
 MAX_DEX = 2 * 1024 * 1024
 MAX_NATIVE = 4 * 1024 * 1024
@@ -34,6 +36,7 @@ def field(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--channel", choices=CHANNELS, default="stable")
     parser.add_argument("--id", choices=tuple(HOST_APIS), required=True)
     parser.add_argument("--experimental-carplay", action="store_true", help="Explicitly package the CarPlay lab candidate; not a published release")
     versions = parser.add_mutually_exclusive_group(required=True)
@@ -72,6 +75,10 @@ def main():
     if not 1 <= len(payload) <= MAX_PAYLOAD:
         parser.error("payload size out of bounds")
     manifest = args.manifest or Path(str(args.output) + ".manifest")
+    root = Path(__file__).resolve().parents[1]
+    wrong_dist = root / CHANNELS["stable" if args.channel == "beta" else "beta"][2]
+    if args.output.resolve().is_relative_to(wrong_dist) or manifest.resolve().is_relative_to(wrong_dist):
+        parser.error("Output belongs to the other plugin channel")
     protected = {args.dex.resolve(), args.key.resolve()}
     if args.native:
         protected.add(args.native.resolve())
@@ -79,10 +86,9 @@ def main():
         parser.error("output must not overwrite payload or signing key")
     digest = hashlib.sha256(payload).hexdigest()
     host_api = HOST_APIS[args.id]
-    canonical = (
-        f"OpalDeskPlugin/1\n{args.id}\n{args.version}\n{host_api}\n"
-        f"{args.abi}\n{len(payload)}\n{digest}\n"
-    ).encode("ascii")
+    canonical = CHANNEL_SPEC["canonical_manifest"](
+        args.channel, args.id, args.version, host_api, args.abi, len(payload), digest,
+    )
     signature = subprocess.run(
         ["openssl", "dgst", "-sha256", "-sign", str(args.key)],
         input=canonical, capture_output=True, check=True,
@@ -90,7 +96,7 @@ def main():
     if not 1 <= len(signature) <= 1024:
         raise ValueError("Invalid signature length")
     header = (
-        b"OPL1" + field(args.id) + struct.pack(">qi", args.version, host_api)
+        CHANNELS[args.channel][3] + field(args.id) + struct.pack(">qi", args.version, host_api)
         + field(args.abi) + struct.pack(">q", len(payload)) + field(digest)
         + struct.pack(">H", len(signature)) + signature
     )

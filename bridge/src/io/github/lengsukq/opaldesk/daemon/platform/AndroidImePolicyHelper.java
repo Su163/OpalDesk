@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import android.content.Context;
 import android.hardware.input.InputManager;
 import android.provider.Settings;

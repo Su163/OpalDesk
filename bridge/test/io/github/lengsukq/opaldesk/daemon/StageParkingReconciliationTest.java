@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.CompositorEngineTest.FakeRuntime;
 import io.github.lengsukq.opaldesk.daemon.CompositorEngineTest.RecordingDriver;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;

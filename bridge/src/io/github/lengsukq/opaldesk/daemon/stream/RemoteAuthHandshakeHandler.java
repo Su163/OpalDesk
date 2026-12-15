@@ -3,7 +3,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 import android.net.LocalSocket;
 import android.os.SystemClock;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.security.PairingApprovalCoordinator;
 import io.github.lengsukq.opaldesk.daemon.security.TrustStoreManager;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
@@ -41,17 +41,13 @@ final class RemoteAuthHandshakeHandler {
         void clear() throws IOException;
     }
 
+    interface AdmissionReply {
+        void send(RemoteSessionRegistry.Admission admission) throws IOException;
+    }
+
     interface AuthenticatedSessionRunner {
-        void run(
-                int sinkType,
-                boolean isAdbLocalSocket,
-                boolean permanentTrust,
-                String clientId,
-                String clientName,
-                OpalCastProtocol.HelloMsg hello,
-                Closeable transport,
-                OpalCastFrameTransport frameTransport,
-                OpalCastUdpMediaChannel udpMediaChannel);
+        void run(ClientSession current, OpalCastProtocol.HelloMsg hello,
+                OpalCastFrameTransport frameTransport, AdmissionReply reply);
     }
 
     private final String deviceName;
@@ -171,8 +167,7 @@ final class RemoteAuthHandshakeHandler {
                 // random secret only over the authorized USB ADB channel. Never rotate
                 // or reuse a wireless pairing credential for this temporary connection.
                 String clientId = TrustStoreManager.sanitizeClientId(hello.clientId);
-                if (clientId.isEmpty() || !OpalCastProtocol.SESSION_ROLE_DESKTOP.equalsIgnoreCase(hello.sessionRole)
-                        || sessions.hasActiveSession()) {
+                if (clientId.isEmpty() || !OpalCastProtocol.SESSION_ROLE_DESKTOP.equalsIgnoreCase(hello.sessionRole)) {
                     sendAuthFailureAndClose(frameTransport, sock, "USB receiver unavailable");
                     return;
                 }
@@ -362,11 +357,11 @@ final class RemoteAuthHandshakeHandler {
             String clientId, String clientName, String issuedToken, String authMsg,
             boolean permanentTokenFlag, OpalCastProtocol.HelloMsg hello,
             Closeable sock, TimeoutClearer clearTimeout, OpalCastFrameTransport frameTransport) throws IOException {
-        if (!sessions.hasCapacityForSession(hello, clientId)) {
-            String errMsg = hello.isCompanion()
-                    ? ("Maximum " + RemoteStreamServer.MAX_COMPANION_SESSIONS + " companion sessions active")
-                    : ("Maximum " + RemoteStreamServer.MAX_STANDALONE_SESSIONS + " standalone app sessions active");
-            sendAuthFailureAndClose(frameTransport, sock, errMsg);
+        ClientSession current = ClientSession.fromHello(sessions.nextSessionId(), sinkType, isAdbLocalSocket,
+                permanentTrust, hello, clientId, clientName, sock, frameTransport, listener);
+        RemoteSessionRegistry.Admission preliminary = sessions.preflight(current);
+        if (preliminary != RemoteSessionRegistry.Admission.ACCEPTED) {
+            sendAuthFailureAndClose(frameTransport, sock, preliminary.message);
             return;
         }
         // WAN IPv6 uses the existing single TLS port; no extra UDP firewall rules.
@@ -378,7 +373,14 @@ final class RemoteAuthHandshakeHandler {
         }
         OpalCastUdpMediaChannel udpChannel = publicIpv6 ? null
                 : maybeCreateUdpMediaChannel(sinkType, isAdbLocalSocket, hello);
-        try {
+        current.attachUdpMediaChannel(udpChannel);
+        // Only acknowledge success after the registry has rechecked and reserved the slot.
+        sessionRunner.run(current, hello, frameTransport, admission -> {
+            if (admission != RemoteSessionRegistry.Admission.ACCEPTED) {
+                writeAuthResultImmediate(frameTransport, new OpalCastProtocol.AuthResultMsg(
+                        false, "", admission.message, deviceName, tlsAcceptor.getCertFingerprint()));
+                return;
+            }
             OpalCastProtocol.AuthResultMsg okMsg = (udpChannel != null)
                     ? new OpalCastProtocol.AuthResultMsg(
                             true, issuedToken, authMsg, deviceName, tlsAcceptor.getCertFingerprint(),
@@ -388,13 +390,7 @@ final class RemoteAuthHandshakeHandler {
                             true, issuedToken, authMsg, deviceName, tlsAcceptor.getCertFingerprint(), permanentTokenFlag);
             writeAuthResultImmediate(frameTransport, okMsg);
             clearTimeout.clear();
-        } catch (IOException | RuntimeException e) {
-            ClientSession.closeTransportQuietly(udpChannel);
-            throw e;
-        }
-        sessionRunner.run(
-                sinkType, isAdbLocalSocket, permanentTrust, clientId, clientName,
-                hello, sock, frameTransport, udpChannel);
+        });
     }
 
     private static int resolveHelloBitrateKbps(int sinkType, OpalCastProtocol.HelloMsg hello) {

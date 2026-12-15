@@ -12,6 +12,8 @@ import tempfile
 import zipfile
 
 POLICY = runpy.run_path(str(Path(__file__).with_name("plugin-policy.py")))["POLICY"]
+CHANNEL_SPEC = runpy.run_path(str(Path(__file__).with_name("plugin-channels.py")))
+CHANNELS = CHANNEL_SPEC["CHANNELS"]
 PREFIX = "Lio/github/lengsukq/opaldesk/extensions/"
 
 
@@ -56,53 +58,73 @@ def contains_dex_string(dex, value):
     return False
 
 
-def package(path, expected, key):
+def package(path, expected, key, *, historical=False, channel="stable"):
     require(expected in POLICY, "Unknown plugin identity")
     trusted = POLICY[expected]
     require(path.stat().st_size <= trusted["maxDownloadBytes"], "Plugin exceeds Helper transfer bound")
     data = path.read_bytes()
-    require(data[:4] == b"OPL1", "Invalid package magic")
+    require(len(data) >= 28 and data[:4] == CHANNELS[channel][3], f"Invalid {channel} package magic")
     pos = 4
 
     def ascii_field():
         nonlocal pos
+        require(pos < len(data), "Truncated package field")
         size = data[pos]
         pos += 1
+        require(pos + size <= len(data), "Truncated package field")
         value = data[pos:pos + size].decode("ascii")
         pos += size
         return value
 
     identity = ascii_field()
+    require(pos + 12 <= len(data), "Missing package version/API")
     version, api = struct.unpack_from(">qi", data, pos)
     pos += 12
     abi = ascii_field()
+    require(pos + 8 <= len(data), "Missing payload length")
     size, = struct.unpack_from(">q", data, pos)
     pos += 8
     digest = ascii_field()
+    require(pos + 2 <= len(data), "Missing signature length")
     sig_size, = struct.unpack_from(">H", data, pos)
     pos += 2
+    require(1 <= sig_size <= 1024 and pos + sig_size <= len(data), "Invalid signature length")
     signature = data[pos:pos + sig_size]
     pos += sig_size
     payload = data[pos:]
-    require(identity == expected and trusted["minApi"] <= api <= trusted["hostApi"]
+    # Read old signed Moonlight releases only to preserve version history across the API 4 cutover.
+    minimum = 1 if historical and channel == "stable" and expected == "moonlight" else trusted["minApi"]
+    require(identity == expected and minimum <= api <= trusted["hostApi"]
             and 1 <= version <= 999999999, "Wrong plugin identity/API/version")
     require(abi == trusted["abi"], "Wrong ABI")
     require(pos <= 2048 and size <= trusted["maxDownloadBytes"] - 2048, "Oversized plugin section")
-    require(path.with_name(path.name + ".manifest").read_bytes() == data[:pos], "Sidecar mismatch")
+    manifest = path.with_name(path.name + ".manifest")
+    require(manifest.stat().st_size == pos and manifest.read_bytes() == data[:pos], "Sidecar mismatch")
     require(size == len(payload) and digest == hashlib.sha256(payload).hexdigest(), "Digest mismatch")
-    canonical = f"OpalDeskPlugin/1\n{identity}\n{version}\n{api}\n{abi}\n{size}\n{digest}\n".encode("ascii")
+    canonical = CHANNEL_SPEC["canonical_manifest"](channel, identity, version, api, abi, size, digest)
     with tempfile.TemporaryDirectory() as tmp:
         sig_path = Path(tmp) / "signature"
         sig_path.write_bytes(signature)
         subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(key), "-signature", str(sig_path)],
                        input=canonical, check=True, capture_output=True)
-    require(payload[:4] == b"OPC2", "Wrong code payload")
+    require(len(payload) >= 12 and payload[:4] == b"OPC2", "Wrong code payload")
     dex_size, native_size = struct.unpack_from(">II", payload, 4)
     require(12 + dex_size + native_size == len(payload) and 112 <= dex_size <= 2 * 1024 * 1024
             and (64 <= native_size <= 4 * 1024 * 1024 if trusted["native"] else native_size == 0),
             "Bad code section sizes")
     dex = payload[12:12 + dex_size]
     native = payload[12 + dex_size:]
+    count = verify_payload(dex, native, expected, api)
+    print(f"{expected} ({channel}): {count} DEX classes, {len(dex)} DEX bytes, {len(native)} native bytes; signed manifest verified")
+    return version, digest, api
+
+
+def verify_payload(dex, native, expected, api):
+    trusted = POLICY[expected]
+    require(112 <= len(dex) <= 2 * 1024 * 1024
+            and (64 <= len(native) <= 4 * 1024 * 1024 if trusted["native"] else not native)
+            and 12 + len(dex) + len(native) <= trusted["maxDownloadBytes"] - 2048,
+            "Bad staged code section sizes")
     names = classes(dex)
     entry = "L" + trusted["entry"].replace(".", "/") + ";"
     require(entry in names, "Missing plugin entry")
@@ -115,6 +137,9 @@ def package(path, expected, key):
                 (expected == "carplay" and name.startswith(("Lcom/mcarplay/app/", "Lkotlin/", "Lorg/bouncycastle/"))) for name in unexpected),
             "Unexpected class in plugin: " + repr(sorted(unexpected)))
     if expected == "moonlight":
+        if api == 4:
+            for cls in ("RtspSession", "SdpParser", "GameStreamStreamConfig"):
+                require(PREFIX + "moonlight/" + cls + ";" in names, "Missing plugin negotiation class: " + cls)
         require(codec_prefix + "OpusEncoder;" in names, "Moonlight Java codec missing")
         for cls in ("GameStreamControlServer", "GameStreamDesktopSession", "GameStreamVideoPacketizer",
                     "GameStreamAudioSender", "GameStreamInputDecoder", "LanDiscovery"):
@@ -133,20 +158,26 @@ def package(path, expected, key):
         for cls in ("Lcom/mcarplay/app/iap2/Iap2SenderSession;", "Lcom/mcarplay/app/video/VideoSender;",
                     PREFIX + "carplay/CarPlayConnector;", PREFIX + "carplay/protocol/CarPlayBluetoothLink;"):
             require(cls in names, "CarPlay protocol implementation missing: " + cls)
-    print(f"{expected}: {len(names)} DEX classes, {len(dex)} DEX bytes, {len(native)} native bytes; signed manifest verified")
+    return len(names)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--channel", choices=CHANNELS, default="stable")
     parser.add_argument("--core", required=True, type=Path)
+    parser.add_argument("--only", choices=POLICY, help="Verify one newly published plugin; default requires the core pair")
     for name in ("moonlight", "ipv6", "carplay", "iccoa", "key"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--helper", type=Path)
     parser.add_argument("--core-only", action="store_true", help="Verify the actual official APK and daemon without staged plugin packages")
     parser.add_argument("--verify-trust-key", action="store_true", help="Require the configured plugin public key in the actual DEX files")
     args = parser.parse_args()
-    if args.core_only:
-        if not args.helper or any((args.moonlight, args.ipv6, args.carplay, args.iccoa, args.key)):
+    selected = {name: getattr(args, name) for name in POLICY if getattr(args, name) is not None}
+    if args.only:
+        if args.core_only or not args.key or set(selected) != {args.only}:
+            parser.error("--only requires --key and exactly the requested plugin package")
+    elif args.core_only:
+        if not args.helper or selected or args.key:
             parser.error("--core-only requires --helper and no plugin package arguments")
     elif not all((args.moonlight, args.ipv6, args.key)):
         parser.error("--moonlight, --ipv6 and --key are required unless --core-only is used")
@@ -167,7 +198,12 @@ def main():
         require(not any(name.startswith(PREFIX) for name in names), "Plugin implementation bundled in core")
         require(not any(name.startswith("Lcom/mcarplay/app/") for name in names), "CarPlay vendor code bundled in core")
         require(not any(name.startswith("Lio/github/jaredmdobson/concentus/") for name in names), "Concentus bundled in core")
-        for cls in ("GameStreamControlServer", "GameStreamControlApi", "GameStreamPairingCoordinator",
+        retired = ("Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/carplay/",
+                   "Lio/github/lengsukq/opaldesk/daemon/stream/CarPlayTouchState")
+        require(not any(name.startswith(retired) for name in names), "Retired CarPlay code bundled in core")
+        for cls in ("GameStreamStreamConfig", "GameStreamRtspNegotiation", "GameStreamControlServer",
+                    "GameStreamControlApi", "GameStreamPairingCoordinator",
+                    "GameStreamDesktopResources", "GameStreamEncoderCapabilities",
                     "GameStreamPairingExchange", "GameStreamTrustStore", "GameStreamDesktopSession",
                     "GameStreamVideoPacketizer", "GameStreamAudioSender", "GameStreamInputDecoder", "LanDiscovery"):
             require(not any(name.endswith("/" + cls + ";") for name in names), "Moonlight control code bundled in core")
@@ -191,13 +227,8 @@ def main():
             for suffix in ("", "$Config", "$Request", "$Transport", "$Failure"):
                 require(abi + suffix + ";" in helper_names, "Helper plugin ABI missing: " + suffix)
             print("Official Helper: provider implementation excluded; shared contract present")
-    if not args.core_only:
-        package(args.moonlight, "moonlight", args.key)
-        package(args.ipv6, "ipv6", args.key)
-        if args.iccoa:
-            package(args.iccoa, "iccoa", args.key)
-        if args.carplay:
-            package(args.carplay, "carplay", args.key)
+    for identity, path in selected.items():
+        package(path, identity, args.key, channel=args.channel)
 
 
 if __name__ == "__main__":

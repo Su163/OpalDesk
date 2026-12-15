@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import io.github.lengsukq.opaldesk.net.CastPort
 import io.github.lengsukq.opaldesk.net.Ipv6PairingLink
 import io.github.lengsukq.opaldesk.net.Ipv6QrScanActivity
 import io.github.lengsukq.opaldesk.net.Ipv6TlsPinStore
@@ -58,29 +59,12 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.TrustedPeerEntry
 
-internal const val DEFAULT_OPAL_CAST_PORT = 19878
+internal const val DEFAULT_OPAL_CAST_PORT = CastPort.DEFAULT
 
-private fun parseManualPeerEndpoint(rawInput: String): Pair<String, Int>? {
-    val text = rawInput.trim()
-    if (text.isEmpty() || text.any { it.isWhitespace() }) return null
-    if (text.startsWith("[")) {
-        val end = text.indexOf(']')
-        if (end <= 1) return null
-        val host = text.substring(1, end)
-        val rest = text.substring(end + 1)
-        val port = if (rest.isEmpty()) DEFAULT_OPAL_CAST_PORT else {
-            if (!rest.startsWith(":")) return null
-            rest.drop(1).toIntOrNull() ?: return null
-        }
-        return if (port in 1..65535) Ipv6PairingLink.normalizeHost(host) to port else null
-    }
-    if (text.count { it == ':' } > 1) return Ipv6PairingLink.normalizeHost(text) to DEFAULT_OPAL_CAST_PORT
-    if (text.contains(':')) {
-        val host = text.substringBefore(':')
-        val port = text.substringAfter(':').toIntOrNull() ?: return null
-        return if (host.isNotBlank() && port in 1..65535) host to port else null
-    }
-    return text to DEFAULT_OPAL_CAST_PORT
+internal fun parseManualPeerEndpoint(rawInput: String): Pair<String, Int>? {
+    val endpoint = CastPort.parseEndpoint(rawInput.trim(), DEFAULT_OPAL_CAST_PORT) ?: return null
+    val host = if (':' in endpoint.host) Ipv6PairingLink.normalizeHost(endpoint.host) else endpoint.host
+    return host to endpoint.port
 }
 
 /**
@@ -336,7 +320,7 @@ private fun InterconnectConnectTab(
                     object : io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.Callback {
                         override fun connected(host: String, label: String) {
                             if (!usbActivity.isFinishing && !usbActivity.isDestroyed)
-                                onConnectPeerCast(host, 19878, label)
+                                onConnectPeerCast(host, DEFAULT_OPAL_CAST_PORT, label)
                         }
                         override fun failed(reason: String) {
                             if (!usbActivity.isFinishing && !usbActivity.isDestroyed)
@@ -647,20 +631,28 @@ private fun ManualPeerConnectCollapsible(
                     .padding(start = 12.dp, end = 12.dp, bottom = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val parsedPeer = remember(peerHostText) { parseManualPeerEndpoint(peerHostText) }
                 OpalTextInput(
                     value = peerHostText,
                     onValueChange = onPeerHostTextChange,
                     placeholder = stringResource(R.string.interconnect_manual_ip_placeholder, DEFAULT_OPAL_CAST_PORT),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (peerHostText.isNotBlank() && parsedPeer == null) {
+                    OpalText(
+                        text = stringResource(R.string.interconnect_manual_endpoint_error),
+                        color = OpalPalette.AccentDanger,
+                        fontSize = 12.sp,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OpalButton(
                         label = stringResource(if (lockedOut) R.string.interconnect_cast_locked else R.string.interconnect_cast_desktop),
-                        enabled = !lockedOut && peerHostText.isNotBlank(),
+                        enabled = !lockedOut && parsedPeer != null,
                         compact = true,
                         accent = OpalPalette.AccentEmerald,
                         onClick = {
-                            parseManualPeerEndpoint(peerHostText)?.let { (host, port) ->
+                            parsedPeer?.let { (host, port) ->
                                 onConnectPeerCast(host, port, host)
                             }
                         },
@@ -668,12 +660,12 @@ private fun ManualPeerConnectCollapsible(
                     )
                     OpalButton(
                         label = stringResource(R.string.interconnect_standalone_app),
-                        enabled = !lockedOut && peerHostText.isNotBlank(),
+                        enabled = !lockedOut && parsedPeer != null,
                         compact = true,
                         filled = false,
                         accent = OpalPalette.AccentBlue,
                         onClick = {
-                            parseManualPeerEndpoint(peerHostText)?.let { (host, port) ->
+                            parsedPeer?.let { (host, port) ->
                                 onOpenFloatingAppPicker(host, port, host)
                             }
                         },

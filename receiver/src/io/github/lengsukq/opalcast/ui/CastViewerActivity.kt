@@ -28,6 +28,7 @@ import android.window.OnBackInvokedDispatcher
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import io.github.lengsukq.opaldesk.net.CastPort
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.media.CastCameraCapturer
@@ -160,7 +161,12 @@ class CastViewerActivity : Activity() {
             finish()
             return
         }
-        targetPort = intent.getIntExtra(EXTRA_PORT, ReceiverPolicy.DEFAULT_CAST_PORT).coerceIn(1, 65535)
+        targetPort = if (intent.hasExtra(EXTRA_PORT)) intent.getIntExtra(EXTRA_PORT, 0) else CastPort.DEFAULT
+        if (targetPort !in 1..65535) {
+            Toast.makeText(this, R.string.cast_invalid_port, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
         targetLabel = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { targetHost }
         initialDisplayMode = if (intent.getIntExtra(EXTRA_INITIAL_DISPLAY_MODE, OpalCastClient.DISPLAY_MODE_DEX) == OpalCastClient.DISPLAY_MODE_MIRROR) {
             OpalCastClient.DISPLAY_MODE_MIRROR

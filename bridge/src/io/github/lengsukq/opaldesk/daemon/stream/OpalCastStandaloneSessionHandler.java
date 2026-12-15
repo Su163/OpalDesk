@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import io.github.lengsukq.opaldesk.daemon.util.Cleanup;
 
 import android.hardware.display.VirtualDisplay;
@@ -7,19 +8,18 @@ import android.view.Display;
 import android.view.KeyEvent;
 import android.view.Surface;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.ImeDisplayPolicyResolver;
 import io.github.lengsukq.opaldesk.daemon.input.MouseRoutingPolicy;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
-import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
 import io.github.lengsukq.opaldesk.daemon.platform.VirtualDisplayFactory;
 import io.github.lengsukq.opaldesk.daemon.sink.RemoteStreamSink;
 
@@ -583,7 +583,7 @@ final class OpalCastStandaloneSessionHandler {
             // Standalone VirtualDisplays always live on standard DisplayManager (never on the
             // temporary camera VirtualDevice) so toggling/closing remote camera never destroys them.
             String vdName = standalone
-                    ? ("OpalDesk-App-" + UserProfileAppPolicy.formatAppKey(s.appPackage, s.appUserId))
+                    ? ("OpalDesk-App-" + AppIdentity.formatAppKey(s.appPackage, s.appUserId))
                     : "OpalDesk-Remote";
             int[] candidates = standalone ? standaloneVdCandidates() : desktopVdCandidates();
             int[] chosenFlags = new int[1];

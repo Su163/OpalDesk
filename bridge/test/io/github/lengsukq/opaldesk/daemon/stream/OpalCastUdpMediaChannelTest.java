@@ -22,6 +22,22 @@ import java.util.Random;
 public class OpalCastUdpMediaChannelTest {
 
     @Test
+    public void reopensBeforeAdvertisingWhenKernelClampsBelowOneShard() throws Exception {
+        int fullShard = OpalCastUdpMediaChannel.HEADER_SIZE + OpalCastUdpMediaChannel.MAX_SHARD_BYTES;
+        for (int observed : new int[] {816, fullShard - 1, fullShard}) {
+            try (DatagramSocket candidate = new DatagramSocket(0) {
+                @Override public void setSendBufferSize(int size) {}
+                @Override public int getSendBufferSize() { return observed; }
+            }; DatagramSocket ready = OpalCastUdpMediaChannel.prepareSocket(candidate, 128 * 1024)) {
+                assertEquals(observed < fullShard, candidate.isClosed());
+                assertEquals(observed >= fullShard, ready == candidate);
+                assertTrue(ready.getLocalPort() > 0);
+                assertTrue(ready.getSendBufferSize() >= fullShard);
+            }
+        }
+    }
+
+    @Test
     public void verifiesHeaderLayoutIvFormatAndVideoLossRecoveryEndToEnd() throws Exception {
         int sessionId = 0x12345678;
         int frameSeq = 42;

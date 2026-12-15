@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 
 import io.github.lengsukq.opaldesk.daemon.util.Cleanup;

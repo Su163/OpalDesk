@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.sink.VideoCodec;
+
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -8,7 +10,9 @@ import static org.junit.Assert.*;
 
 public class ProjectionVideoCallbacksTest {
     @Test public void codecMetadataAndPooledFramesRoundTripWithoutCopy() {
-        for(int wireCodec:new int[]{OpalCastProtocol.VIDEO_CODEC_H264,OpalCastProtocol.VIDEO_CODEC_HEVC,OpalCastProtocol.VIDEO_CODEC_AV1}){
+        for (VideoCodec codec : VideoCodec.values()) {
+            int wireCodec = codec == VideoCodec.H264 ? OpalCastProtocol.VIDEO_CODEC_H264
+                    : codec == VideoCodec.HEVC ? OpalCastProtocol.VIDEO_CODEC_HEVC : OpalCastProtocol.VIDEO_CODEC_AV1;
             byte[] csd={1,2,3},buffer=new byte[128];
             var original=new OpalCastProtocol.VideoConfig(wireCodec,1920,1080,240,1,5994,1,csd);
             var released=new AtomicInteger();var configs=new AtomicInteger();var frames=new AtomicInteger();
@@ -27,13 +31,12 @@ public class ProjectionVideoCallbacksTest {
                 }
                 public void onEncoderError(String reason){fail(reason);}
             });
-            adapter.onVideoConfig(original,99);
-            adapter.onVideoFrame(buffer,23,3,100,release);
+            adapter.onVideoConfig(codec,1920,1080,240,1,5994,1,csd,99);
+            adapter.onVideoFrame(buffer,23,true,true,100,release);
             assertEquals(1,configs.get());assertEquals(1,frames.get());assertEquals(1,released.get());
         }
     }
     @Test public void rejectUnknownCodecInsteadOfSilentlyReportingHevc(){
-        assertThrows(IllegalArgumentException.class,()->ProjectionVideoCallbacks.codecFromWire(99));
         assertThrows(IllegalArgumentException.class,()->ProjectionVideoCallbacks.codecToWire(99));
     }
 }

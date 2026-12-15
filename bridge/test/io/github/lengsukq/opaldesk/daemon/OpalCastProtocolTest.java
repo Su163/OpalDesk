@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.audio.AudioRoutingPolicy;
 import io.github.lengsukq.opaldesk.daemon.audio.RemoteMicInjector;
 import io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol;

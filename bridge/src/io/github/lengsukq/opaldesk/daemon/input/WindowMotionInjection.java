@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;

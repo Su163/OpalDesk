@@ -16,7 +16,8 @@ def load_policy(rows):
                 or type(row["localOnly"]) is not bool
                 or row["abi"] not in ("arm64-v8a", "any")
                 or not re.fullmatch(r"io\.github\.lengsukq\.opaldesk\.extensions\." + name + r"\.[A-Za-z][A-Za-z0-9]*", row["entry"])
-                or not 1 <= row["minApi"] <= row["hostApi"] <= 3
+                or not 1 <= row["minApi"] <= row["hostApi"] <= (4 if name == "moonlight" else 3)
+                or (name == "moonlight" and row["minApi"] != 4)
                 or not 2048 < row["maxDownloadBytes"] <= 6293516
                 or (row["native"] is not None and not re.fullmatch(r"lib[a-z0-9_]+\.so", row["native"]))):
             raise ValueError(f"Invalid trusted plugin: {name}")

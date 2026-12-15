@@ -1,6 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 
 /**
  * Immutable renderer snapshot for validating a live window under the scene lock.

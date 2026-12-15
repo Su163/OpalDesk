@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.daemon.ipc;
 
 import android.os.Binder;
 import android.os.Parcel;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.stream.OpalCastCompositorBridge;
 
 /** Called after the Binder caller, descriptor and transaction policy checks. */

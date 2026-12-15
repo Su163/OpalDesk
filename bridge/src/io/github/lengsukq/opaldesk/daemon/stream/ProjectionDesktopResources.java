@@ -4,11 +4,11 @@ import io.github.lengsukq.opaldesk.daemon.util.Cleanup;
 
 import android.hardware.display.VirtualDisplay;
 import android.view.Surface;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.input.ImeDisplayPolicyResolver;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.platform.VirtualDisplayFactory;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
@@ -159,7 +159,7 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
             // Projection clients expect negotiated geometry and codec; reject incompatible fallback.
             if (surface == null || sink.getWidth() != width || sink.getHeight() != height
                     || Math.abs(sink.getFps() - requested.fps) > 0.5f
-                    || sink.getCodecId() != ProjectionVideoCallbacks.codecToWire(requested.codec)) {
+                    || ProjectionVideoCallbacks.profileCodec(sink.getVideoCodec()) != requested.codec) {
                 return false;
             }
             int[] chosen = new int[1];

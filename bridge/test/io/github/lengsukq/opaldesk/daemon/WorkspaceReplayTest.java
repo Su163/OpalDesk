@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
@@ -15,7 +17,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import static io.github.lengsukq.opaldesk.daemon.compositor.WindowContract.*;
+import static io.github.lengsukq.opaldesk.daemon.contract.WindowContract.*;
 import static org.junit.Assert.*;
 
 public class WorkspaceReplayTest {

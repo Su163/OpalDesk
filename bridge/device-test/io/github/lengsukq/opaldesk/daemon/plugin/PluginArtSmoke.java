@@ -1,6 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.plugin;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import java.io.File;
 import java.io.FileInputStream;
 import java.security.KeyFactory;

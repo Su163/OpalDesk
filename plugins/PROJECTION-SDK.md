@@ -28,12 +28,18 @@
 
 ## 迁移
 
-- Moonlight API2 使用通用资源、能力、会话接口。原 GameStreamDesktopResources / GameStreamEncoderCapabilities 仅保留 API1 二进制兼容入口；API2 使用真正的通用实现。协议协商、封装和输入解码仍在插件内。
+- Moonlight API 4 直接使用 ProjectionResources、ProjectionCapabilities 和 ProjectionSession。插件独立完成 RTSP 协商、SDP 解析、封装和输入解码。宿主保留独占租约、硬件能力查询与 JNI 绑定。Moonlight API 4 要求宿主提供 RoutedPcmCapture（对其他连接器仍为可选）。插件只调用 startGranted()；宿主负责 UID 授权、隔离和刷新，插件不能自行扩展采集范围。
 - OpalCast 的 daemon-wide 外部会话断开、几何、占用判断及音频 UID 同步已改为共享会话入口，H.264/HEVC/AV1 视频回调统一经过 ProjectionVideoCallbacks，保留原协议配置字节、帧缓冲区和 release callback。现有多设备/镜像/独立窗口通道仍由原多会话架构管理，未强行套用独占 DeX 资源模型。尚未将 OpalCast 整体搬入插件。
 - ICCOA 的热点、Wi-Fi Direct 和 USB AOA 共用一次认证后的协议会话。保存配对身份需要同时满足认证确认已发出和收到加密控制帧。
 - CarPlay 由 Helper 端的签名入口处理蓝牙、配件挑战、热点入网、控制邀请和 AirPlay 验证。已建立的 USB 网络可以承载有线 AirPlay。Daemon 端通过本地套接字交付 H.264 和 PCM。只有经过验证的接收端声明的 HID 描述符可用于反控。
 - 两个车机插件均仅限本地签名包，不自动下载或发布。旧版 CarPlay API 2 包可查看设置。API 3 允许同一可信设备在已开始投屏后因传输故障重试两次。配对密钥按协议和设备分开，使用 Android Keystore 加密。车机身份变化需用户确认忘记旧身份后重新配对。
-- 新 Moonlight API3 的签名元数据与实际入口必须一致；IPv6 仍为 API1。先发布支持 API3 的宿主再发布新 Moonlight 包。保留已有签名资产。未对真实旧版 DEX 做 ART 动态加载验证。
+- Moonlight 的签名头和入口均须为 API 4。IPv6 仍为 API 1，OpalCast 仍为 v2。
+
+### Moonlight 升级
+
+1. 保留旧宿主和匹配的已签名插件，另行备份旧版本数据。为新宿主准备版本号更高、由同一可信密钥签名的 API 4 包。构建脚本仅在核对历史版本及保留未更新的目录项时读取 API 1–3 旧包。新包须通过正式构建验证。
+2. 更新宿主后，旧包在加载 DEX 前被拒绝，插件中心显示“需修复”。若下载渠道尚无 API 4 包，使用手机主屏导入匹配的签名包。渠道更新后也可检查更新并选择“修复插件”。无需删除设置或配对文件。
+3. 验证插件设置、配对和会话启停。回退时使用匹配的宿主与插件及升级前备份。宿主拒绝降级，勿清除版本记录。
 
 ## 构建与验收
 

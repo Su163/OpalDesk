@@ -1,8 +1,9 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import android.os.SystemClock;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.audio.AudioCaptureControl;
 import io.github.lengsukq.opaldesk.daemon.audio.AudioRoutingPolicy;
 import io.github.lengsukq.opaldesk.daemon.audio.AudioStreamCapturer;
@@ -10,7 +11,6 @@ import io.github.lengsukq.opaldesk.daemon.audio.RemoteMicInjector;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
-import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
 import io.github.lengsukq.opaldesk.daemon.video.RootCameraBridge;
 
 import java.util.ArrayList;
@@ -307,7 +307,7 @@ final class RemoteMediaDevicesCoordinator {
         }
         for (ActiveRemoteSession s : sessions.values()) {
             if (s != null && !s.closed && s.standalone && !s.appPackage.isEmpty()) {
-                String key = UserProfileAppPolicy.formatAppKey(s.appPackage, s.appUserId);
+                String key = AppIdentity.formatAppKey(s.appPackage, s.appUserId);
                 if (!targets.containsKey(key)) {
                     targets.put(key, new CompositorEngine.WindowAppTarget(s.appPackage, s.appUserId));
                 }

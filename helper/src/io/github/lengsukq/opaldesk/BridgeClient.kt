@@ -202,15 +202,23 @@ object BridgeClient {
         if (binder === next) return
         io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.reset()
         io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher.clearKeyOwners()
-        binder = next
+        synchronized(_remoteStatusFlow) {
+            binder = next
+            publishRemoteStatus(next, RemoteStreamStatus())
+        }
         DesktopSessionCoordinator.onDaemonIdentityChanged()
         _statusFlow.value = DaemonStatus()
         OpalLogStore.i("IPC", "Daemon Binder connected")
         DaemonPostmortemCollector.onDaemonBinderConnected()
         try {
             next.linkToDeath({
-                if (binder === next) {
-                    binder = null
+                val disconnected = synchronized(_remoteStatusFlow) {
+                    if (binder !== next) false else {
+                        binder = null
+                        publishRemoteStatus(null, RemoteStreamStatus())
+                    }
+                }
+                if (disconnected) {
                     DesktopSessionCoordinator.onDaemonIdentityChanged()
                     io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.reset()
                     io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher.clearKeyOwners()
@@ -323,12 +331,14 @@ object BridgeClient {
         shutdownDaemonSyncImpl(closeWindows, removeTasks, waitForExitMs)
 
     internal fun resetAfterShutdown() {
-        binder = null
+        synchronized(_remoteStatusFlow) {
+            binder = null
+            publishRemoteStatus(null, RemoteStreamStatus())
+        }
         DesktopSessionCoordinator.onDaemonIdentityChanged()
         _statusFlow.value = DaemonStatus(connected = false)
         io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher.clearKeyOwners()
         _sceneFlow.value = CompositorScene()
-        _remoteStatusFlow.value = RemoteStreamStatus()
         _pendingPairingFlow.value = null
         _trustedPeersFlow.value = emptyList()
         _imeStateFlow.value = DexImeRuntimeState()
@@ -355,7 +365,7 @@ object BridgeClient {
 
     fun setWifiStreamEnabledAsync(
         enabled: Boolean,
-        port: Int = 19878,
+        port: Int = remoteStatusFlow.value.nextListenerPort,
         bindScope: Int = BridgeProtocol.TlsBindScope.ALL,
         onDone: (() -> Unit)? = null,
     ) = setWifiStreamEnabledAsyncImpl(enabled, port, bindScope, onDone)

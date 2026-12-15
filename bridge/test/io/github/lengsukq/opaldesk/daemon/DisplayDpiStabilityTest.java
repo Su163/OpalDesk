@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;

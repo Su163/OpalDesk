@@ -318,7 +318,7 @@ fun ConsoleEngineSettingsTab(
                         } else {
                             UsbTetherPeerDetector.stop()
                             if (BridgeClient.remoteStatusFlow.value.isUsbTetherOnlyMode) {
-                                BridgeClient.setWifiStreamEnabledAsync(false, 19878, BridgeProtocol.TlsBindScope.ALL)
+                                BridgeClient.setWifiStreamEnabledAsync(false)
                             }
                         }
                     },

@@ -137,8 +137,7 @@ object QuickEntryPolicy {
         if (!remote.wifiEnabled) {
             return QuickTileSpec(QuickTileVisualState.INACTIVE, "未开启")
         }
-        val port = if (remote.wifiPort > 0) remote.wifiPort else 19878
-        val subtitle = if (remote.lanIp.isNotEmpty()) "${remote.lanIp}:$port" else "服务运行中"
+        val subtitle = remote.lanEndpoint.ifEmpty { "服务运行中" }
         return QuickTileSpec(QuickTileVisualState.ACTIVE, subtitle)
     }
 }

@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
 import android.content.Context;
+import io.github.lengsukq.opaldesk.net.NetworkAddressPolicy;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import java.net.Inet4Address;
@@ -59,9 +60,8 @@ final class GameStreamLanDiscovery {
             NetworkInterface nic=nics.nextElement();
             if(!nic.isUp()||nic.isLoopback()||nic.isVirtual())continue;
             String name=nic.getName();
-            boolean wlan=name.startsWith("wlan")||name.startsWith("swlan");
-            boolean eth=name.startsWith("eth")&&!NetworkInterfaceClassifier.isUsbTetheringInterface(name);
-            if(!wlan&&!eth)continue;
+            if (!NetworkAddressPolicy.isDiscoveryInterface(name)) continue;
+            boolean wlan = NetworkAddressPolicy.isDiscoveryWifi(name);
             for(InterfaceAddress entry:nic.getInterfaceAddresses()){
                 if(!(entry.getAddress() instanceof Inet4Address)||!entry.getAddress().isSiteLocalAddress()
                         ||entry.getNetworkPrefixLength()<8||entry.getNetworkPrefixLength()>32)continue;
@@ -89,7 +89,7 @@ final class GameStreamLanDiscovery {
             NetworkInterface nic=NetworkInterface.getByInetAddress(addr);
             if(nic==null||!nic.isUp()||nic.isLoopback()||nic.isVirtual())return false;
             String name=nic.getName();
-            if(!name.startsWith("wlan")&&!name.startsWith("swlan")&&(!name.startsWith("eth")||NetworkInterfaceClassifier.isUsbTetheringInterface(name)))return false;
+            if (!NetworkAddressPolicy.isDiscoveryInterface(name)) return false;
             for(InterfaceAddress entry:nic.getInterfaceAddresses())
                 if(addr.equals(entry.getAddress())&&prefix==entry.getNetworkPrefixLength())return true;
         }catch(Exception ignored){}

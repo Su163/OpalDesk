@@ -1,9 +1,10 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.security.SelfSignedCertGenerator;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.*;
+import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamNativeLibrary;
+import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources;
 import io.github.lengsukq.opaldesk.daemon.util.DaemonStorage;
 import java.io.File;
 import java.net.Inet4Address;
@@ -12,7 +13,6 @@ import io.github.lengsukq.opaldesk.daemon.plugin.PluginCodeRuntime;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightDiscovery;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.function.Supplier;
 
@@ -20,8 +20,7 @@ import java.util.function.Supplier;
 final class GameStreamHost implements MoonlightControlPlane.DesktopBackend, AutoCloseable {
     private final AndroidServices services;
     private final DaemonConfig config;
-    private final java.util.function.Function<Boolean,io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources> reserve;
-    private final Supplier<Collection<Integer>> uids;
+    private final Supplier<ProjectionResources> reserve;
     private final Runnable changed;
     private final ProjectionSessions sessions;
     private MoonlightSession current(){return sessions.get("moonlight",MoonlightSession.class);}
@@ -30,27 +29,26 @@ final class GameStreamHost implements MoonlightControlPlane.DesktopBackend, Auto
     private MoonlightDiscovery discovery;
     private java.util.concurrent.ScheduledExecutorService networkWatch;
     private Inet4Address bind;
-    private volatile GameStreamEncoderCapabilities capabilities;
+    private volatile ProjectionEncoderCapabilities capabilities;
     private boolean permanentlyClosed;
     private boolean disabling;
     private volatile boolean enabled;
 
     GameStreamHost(AndroidServices services, DaemonConfig config,
-            java.util.function.Function<Boolean,io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources> reserve,Supplier<Collection<Integer>> uids,Runnable changed,ProjectionSessions sessions){
-        this.services=services;this.config=config;this.reserve=reserve;this.uids=uids;this.changed=changed;this.sessions=sessions;
+            Supplier<ProjectionResources> reserve,Runnable changed,ProjectionSessions sessions){
+        this.services=services;this.config=config;this.reserve=reserve;this.changed=changed;this.sessions=sessions;
     }
 
     synchronized boolean enable(Inet4Address address,int prefix) throws Exception {
         if(permanentlyClosed||disabling||!address.isSiteLocalAddress())return false;
         if(enabled)return address.equals(bind);
         if(sessions.active()||!GameStreamNativeLibrary.load())return false;
-        capabilities=GameStreamEncoderCapabilities.detect();
+        capabilities=ProjectionEncoderCapabilities.detect();
         if(!capabilities.available())return false;
-        var identity=SelfSignedCertGenerator.loadOrCreateGameStreamIdentity(
-                new File(DaemonStorage.CONFIG,"gamestream_identity.p12"),"OpalDesk","OpalDeskGameStreamLocal".toCharArray());
         MoonlightControlPlane candidate=null;
         try{
-            candidate=PluginCodeRuntime.moonlight().controlPlane(address,prefix,identity,
+            candidate=PluginCodeRuntime.moonlight().controlPlane(address,prefix,
+                    new File(DaemonStorage.CONFIG,"gamestream_identity.p12"),
                     new File(DaemonStorage.CONFIG,"gamestream_pins"),this);
             bind=address;server=candidate;enabled=true;
             candidate.start();
@@ -90,12 +88,9 @@ final class GameStreamHost implements MoonlightControlPlane.DesktopBackend, Auto
     synchronized String bindAddress(){return bind==null?"":bind.getHostAddress();}
     synchronized boolean discovered(){return discovery!=null&&discovery.isRegistered();}
     @Override public boolean active(){return current()!=null;}
-    @Override public int codecSupport(){var c=capabilities;return c==null?1:c.codecSupport();}
+    @Override public boolean hevc(){var c=capabilities;return c!=null&&c.hevc();}
     @Override public int hevcPixels(){var c=capabilities;return c==null?0:c.hevcPixels();}
-    GameStreamStreamConfig.Limits limits(){var c=capabilities;return c==null?GameStreamStreamConfig.Limits.p0():c.displayLimits();}
-    GameStreamDesktopResources.Geometry geometry(){var session=current();return session==null?null:session.geometry();}
-    int displayId(){var g=geometry();return g==null?-1:g.displayId;}
-    void syncAudioUids(){var session=current();if(session!=null)session.syncAudioUids();}
+    ProjectionEncoderCapabilities capabilities(){return capabilities;}
     synchronized MoonlightControlPlane.Request pending(){return server==null?null:server.pending();}
     synchronized boolean approve(String requestId,String pin)throws Exception{
         return enabled&&server!=null&&server.approve(requestId,pin);
@@ -113,12 +108,11 @@ final class GameStreamHost implements MoonlightControlPlane.DesktopBackend, Auto
         var extension=PluginCodeRuntime.moonlight();
         try{
             String url=sessions.launch("moonlight",()->{
-                var desktop=reserve.apply(extension.apiVersion()==1);
+                var desktop=reserve.get();
                 if(desktop!=null)usedKeys.add(digest);
                 return desktop;
             },desktop->extension.createProjectionSession(fingerprint,desktop,services.context,bind,(Inet4Address)ip,
-                    key,keyId,config.getCastAudioBitrate(),config.getAudioRouteMode()==DaemonConfig.AUDIO_ROUTE_SPLIT_BY_APP,
-                    uids,capabilities,this::ended),MoonlightSession::open);
+                    key,keyId,config.getCastAudioBitrate(),capabilities,this::ended),MoonlightSession::open);
             if(url!=null)changed.run();
             return url;
         }catch(Exception|LinkageError failure){

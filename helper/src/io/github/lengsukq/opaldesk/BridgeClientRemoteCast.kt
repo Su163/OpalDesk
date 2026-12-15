@@ -14,13 +14,46 @@ import io.github.lengsukq.opaldesk.protocol.PairingJsonParser
 import io.github.lengsukq.opaldesk.protocol.PendingPairingRequest
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.TrustedPeerEntry
+import io.github.lengsukq.opaldesk.protocol.WifiListenerResult
+import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
+// Keep GET snapshots ordered with SET replies. Never hold the publication lock across Binder IPC.
+private val remoteIoLock = Any()
+private val wifiConfigExec = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "OpalWifiConfig").apply { isDaemon = true }
+}
+
+internal fun BridgeClient.publishRemoteStatus(owner: IBinder?, status: RemoteStreamStatus): Boolean =
+    synchronized(_remoteStatusFlow) {
+        if (currentBinderFast() !== owner) return false
+        _remoteStatusFlow.value = status
+        reconcileAdvertisement()
+        true
+    }
+
+internal fun BridgeClient.reconcileAdvertisement() {
+    synchronized(_remoteStatusFlow) {
+        appContext?.let { OpalPeerDiscovery.syncAdvertise(it, _remoteStatusFlow.value) }
+    }
+}
+
 internal fun BridgeClient.refreshRemoteStatusImpl(requireFresh: Boolean = false): RemoteStreamStatus {
+    val status = synchronized(remoteIoLock) { readRemoteStatus() }
+        ?: return if (requireFresh) RemoteStreamStatus() else _remoteStatusFlow.value
+    if (!requireFresh) {
+        maybeAutoApplyCustomResolutionToRemote(status)
+        io.github.lengsukq.opaldesk.cast.BleNearbyService.onRemoteStatusUpdated(status)
+    }
+    return status
+}
+
+private fun BridgeClient.readRemoteStatus(): RemoteStreamStatus? {
     val svc = getService()
     if (svc == null) {
         val empty = RemoteStreamStatus()
-        _remoteStatusFlow.value = empty
+        publishRemoteStatus(null, empty)
         lastAutoResAppliedRemoteDisplayId = -1
         remoteCustomResolutionOverriddenDisplayId = -1
         return empty
@@ -59,13 +92,7 @@ internal fun BridgeClient.refreshRemoteStatusImpl(requireFresh: Boolean = false)
             moonlightActive = if (r.dataAvail() >= 4) r.readInt() != 0 else false,
             publicIpv6PluginAvailable = if (r.dataAvail() >= 4) r.readInt() != 0 else true,
         )
-    }?.also { st ->
-        _remoteStatusFlow.value = st
-        if (!requireFresh) {
-            maybeAutoApplyCustomResolutionToRemote(st)
-            io.github.lengsukq.opaldesk.cast.BleNearbyService.onRemoteStatusUpdated(st)
-        }
-    } ?: if (requireFresh) RemoteStreamStatus() else _remoteStatusFlow.value
+    }?.takeIf { publishRemoteStatus(svc, it) }
 }
 
 internal fun BridgeClient.usbReverseState(secret: String): Int {
@@ -186,37 +213,44 @@ internal fun BridgeClient.setWifiStreamEnabledAsyncImpl(
     bindScope: Int,
     onDone: (() -> Unit)?,
 ) {
-    ioExec.execute {
-        val svc = getService()
-        var failure: String? = if (enabled) "engine_unavailable" else null
-        if (svc != null) {
-            val result = transact(
-                svc,
-                BridgeProtocol.Tx.SET_WIFI_STREAM_ENABLED,
-                oneway = false,
-                writeArgs = { d ->
-                    d.writeInt(if (enabled) 1 else 0)
-                    d.writeInt(port)
-                    d.writeInt(bindScope)
-                },
-            ) { r ->
-                val active = r.readInt() != 0
-                r.readInt()
-                r.readString()
-                if (r.dataAvail() >= 4) r.readInt()
-                val error = if (r.dataAvail() > 0) r.readString().orEmpty() else ""
-                active to error
+    wifiConfigExec.execute {
+        val error = synchronized(remoteIoLock) {
+            val svc = getService()
+            if (svc == null) {
+                publishRemoteStatus(null, RemoteStreamStatus())
+                "engine_unavailable"
+            } else {
+                val result = transact(
+                    svc,
+                    BridgeProtocol.Tx.SET_WIFI_STREAM_ENABLED,
+                    oneway = false,
+                    writeArgs = { d ->
+                        d.writeInt(if (enabled) 1 else 0)
+                        d.writeInt(port)
+                        d.writeInt(bindScope)
+                    },
+                ) { r ->
+                    WifiListenerResult(
+                        enabled = r.readInt() != 0,
+                        port = r.readInt(),
+                        fingerprint = r.readString().orEmpty(),
+                        scope = if (r.dataAvail() >= 4) r.readInt() else BridgeProtocol.TlsBindScope.ALL,
+                        error = if (r.dataAvail() > 0) r.readString().orEmpty() else "",
+                    )
+                }
+                when {
+                    result == null -> "listener_failed"
+                    !publishRemoteStatus(svc, result.applyTo(_remoteStatusFlow.value)) -> "engine_unavailable"
+                    result.enabled != enabled -> result.error.ifEmpty { "listener_failed" }
+                    else -> result.error.takeIf { it.isNotEmpty() }
+                }
             }
-            failure = if (enabled && result?.first != true) {
-                result?.second?.takeIf { it.isNotEmpty() } ?: "listener_failed"
-            } else null
-            refreshRemoteStatus()
-            refreshPendingPairing()
         }
-        val error = failure
+        refreshRemoteStatus()
+        refreshPendingPairing()
         mainHandler.post {
             if (error != null) {
-                OpalLogStore.w("WifiShare", "enable_failed reason=$error")
+                OpalLogStore.w("WifiShare", "configure_failed reason=$error")
                 appContext?.let { ctx ->
                     val message = when (error) {
                         "permission_denied" -> R.string.wifi_share_error_permission

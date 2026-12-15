@@ -7,7 +7,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStreamReader
-import java.net.Inet4Address
+import io.github.lengsukq.opaldesk.net.NetworkAddressPolicy
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Locale
@@ -202,32 +202,8 @@ object AdbProcessRunner {
         catch (t: Throwable) { Log.d(TAG, "Rejected host '$host': ${t.message}"); false }
     }
 
-    fun getLocalIpv4(): String {
-        var best: String? = null
-        var fallback: String? = null
-        try {
-            val ifaces = NetworkInterface.getNetworkInterfaces()
-            while (ifaces != null && ifaces.hasMoreElements()) {
-                val nif = ifaces.nextElement()
-                if (!nif.isUp || nif.isLoopback) continue
-                val name = nif.name?.lowercase(Locale.ROOT).orEmpty()
-                if (name.startsWith("tun") || name.startsWith("utun") || name.startsWith("ppp") || name.startsWith("dummy")) continue
-                val addrs = nif.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val addr = addrs.nextElement()
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        val ip = addr.hostAddress ?: continue
-                        if (name.startsWith("wlan") || name.startsWith("ap") || name.startsWith("eth")) return ip
-                        if (!name.startsWith("rmnet") && !name.startsWith("ccmni")) { if (best == null) best = ip }
-                        else if (fallback == null) fallback = ip
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            OpalLogStore.w(TAG, "Failed to enumerate local IPv4 interfaces", t)
-        }
-        return best ?: fallback ?: "127.0.0.1"
-    }
+    fun getLocalIpv4(): String =
+        NetworkAddressPolicy.currentIpv4(NetworkAddressPolicy.Purpose.LOCAL_ADB)
 
     private inline fun runLogged(step: String, block: () -> Unit) {
         try { block() } catch (t: Throwable) { Log.d(TAG, "$step ignored: ${t.message}") }

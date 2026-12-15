@@ -1,17 +1,19 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.sink.VideoCodec;
+
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.ImeDisplayPolicyResolver;
 import io.github.lengsukq.opaldesk.daemon.input.MouseRoutingPolicy;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.platform.VirtualDisplayFactory;
 import io.github.lengsukq.opaldesk.daemon.sink.RemoteStreamSink;
@@ -396,7 +398,7 @@ final class OpalCastDisplayModeCoordinator {
                     return;
                 }
                 boolean reduced = s.encoderRecoveryAttempts > 1;
-                boolean tryHevc = !reduced && s.sink.getCodecId() == OpalCastProtocol.VIDEO_CODEC_AV1
+                boolean tryHevc = !reduced && s.sink.getVideoCodec() == VideoCodec.AV1
                         && s.codecPref == RemoteStreamSink.CODEC_PREF_AV1_HEVC;
                 s.codecPref = tryHevc ? RemoteStreamSink.CODEC_PREF_AUTO_HEVC : RemoteStreamSink.CODEC_PREF_H264;
                 int w = s.isMirror() ? s.dexWidth : s.width;
@@ -422,7 +424,7 @@ final class OpalCastDisplayModeCoordinator {
 
     void downgradeAv1Session(ActiveRemoteSession s) {
         synchronized (s.mediaTransitionLock) {
-            if (s.closed || s.sink == null || s.sink.getCodecId() != OpalCastProtocol.VIDEO_CODEC_AV1) return;
+            if (s.closed || s.sink == null || s.sink.getVideoCodec() != VideoCodec.AV1) return;
             s.codecPref = s.codecPref == RemoteStreamSink.CODEC_PREF_AV1_HEVC
                     ? RemoteStreamSink.CODEC_PREF_AUTO_HEVC : RemoteStreamSink.CODEC_PREF_H264;
             System.out.println("OPALDESK_AV1_RECEIVER_FALLBACK sid=" + s.sessionId);

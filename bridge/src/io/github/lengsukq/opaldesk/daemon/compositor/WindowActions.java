@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;

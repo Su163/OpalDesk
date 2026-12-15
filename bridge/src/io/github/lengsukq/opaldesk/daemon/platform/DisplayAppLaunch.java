@@ -3,7 +3,7 @@ package io.github.lengsukq.opaldesk.daemon.platform;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 import java.util.Map;
 
 /** Launcher resolution and guarded workspace replay. */

@@ -23,7 +23,7 @@ internal object CastAndCompanionPrefs {
     private const val KEY_AUTO_CHECK_UPDATE = "auto_check_app_update"
     private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
     private const val KEY_UPDATE_REMINDER_UNTIL = "update_reminder_until_ms_v1"
-    private const val KEY_UPDATE_DOWNLOAD_ROUTE = "update_download_route"
+    internal const val KEY_UPDATE_DOWNLOAD_ROUTE = "update_download_route"
     private const val KEY_INSTALLATION_ID = "anonymous_installation_id_v1"
     private const val KEY_FEEDBACK_REPORT_DATE = "feedback_report_date_v1"
     private const val KEY_FEEDBACK_REPORT_COUNT = "feedback_report_count_v1"

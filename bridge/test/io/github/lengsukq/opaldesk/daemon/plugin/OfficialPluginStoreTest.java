@@ -33,8 +33,18 @@ public class OfficialPluginStoreTest {
         KeyPair key = key();
         byte[] full = pack(key, 1010002);
         byte[] header = java.util.Arrays.copyOf(full, full.length - CONTENT.length);
-        assertEquals(1010002, OfficialPluginPackage.readManifest(header, key.getPublic(),
-                Id.MOONLIGHT, "arm64-v8a").version);
+        var stable = OfficialPluginPackage.readManifest(header, key.getPublic(), Id.MOONLIGHT, "arm64-v8a");
+        assertEquals(1010002, stable.version);
+        assertFalse(stable.beta);
+
+        byte[] rebranded = header.clone();
+        rebranded[2] = 'B';
+        assertThrows(GeneralSecurityException.class, () -> OfficialPluginPackage.readManifest(
+                rebranded, key.getPublic(), Id.MOONLIGHT, "arm64-v8a"));
+        byte[] impossibleMagic = header.clone();
+        impossibleMagic[2] = '?';
+        assertThrows(IOException.class, () -> OfficialPluginPackage.readManifest(
+                impossibleMagic, key.getPublic(), Id.MOONLIGHT, "arm64-v8a"));
         assertThrows(IOException.class, () -> OfficialPluginPackage.readManifest(full, key.getPublic(),
                 Id.MOONLIGHT, "arm64-v8a"));
         assertThrows(GeneralSecurityException.class, () -> OfficialPluginPackage.readManifest(
@@ -51,7 +61,11 @@ public class OfficialPluginStoreTest {
     }
 
     private static byte[] pack(KeyPair key, long version, Id id) throws Exception {
-        Manifest m = new Manifest(id, version, id.connector == null ? HOST_API : id.hostApi, id.abi, CONTENT.length, HASH);
+        return pack(key, version, id, id.hostApi);
+    }
+
+    private static byte[] pack(KeyPair key, long version, Id id, int api) throws Exception {
+        Manifest m = new Manifest(id, version, api, id.abi, CONTENT.length, HASH);
         Signature sig = Signature.getInstance("SHA256withECDSA");
         sig.initSign(key.getPrivate());
         sig.update(m.signedBytes());
@@ -76,6 +90,22 @@ public class OfficialPluginStoreTest {
         byte[] b = value.getBytes(StandardCharsets.US_ASCII);
         out.writeByte(b.length);
         out.write(b);
+    }
+
+    @Test public void signedLegacyInstallCanBeReplacedWithoutResettingVersionFloor() throws Exception {
+        KeyPair key = key();
+        Path dir = temp.newFolder().toPath();
+        var store = new OfficialPluginStore(dir, key.getPublic(), "arm64-v8a");
+        byte[] legacy = pack(key, 5, Id.MOONLIGHT, 3);
+        Files.write(dir.resolve("moonlight.oplugin"), legacy);
+        Files.writeString(dir.resolve("moonlight.version-floor"), "5 " + HASH);
+        assertThrows(GeneralSecurityException.class, () -> store.read(Id.MOONLIGHT, 1));
+        assertThrows(GeneralSecurityException.class, () ->
+                store.install(Id.MOONLIGHT, new ByteArrayInputStream(legacy), 1));
+        assertThrows(GeneralSecurityException.class, () ->
+                store.install(Id.MOONLIGHT, new ByteArrayInputStream(pack(key, 4)), 1));
+        store.install(Id.MOONLIGHT, new ByteArrayInputStream(pack(key, 6)), 1);
+        assertEquals(4, store.read(Id.MOONLIGHT, 1).manifest.hostApi);
     }
 
     @Test public void exportsOnlyExactCommittedIpv6VersionAndRejectsTamperedOrRemovedPackage() throws Exception {
@@ -160,8 +190,20 @@ public class OfficialPluginStoreTest {
         Files.write(dir.resolve("moonlight.oplugin"), new byte[]{1, 2, 3});
         assertThrows(IOException.class, () -> store.read(Id.MOONLIGHT, 1));
         assertThrows(GeneralSecurityException.class, () -> store.install(Id.MOONLIGHT, new ByteArrayInputStream(pack(key, 1)), 1));
-        assertEquals(2, store.install(Id.MOONLIGHT, new ByteArrayInputStream(v2), 1).version);
-        Files.write(dir.resolve("moonlight.oplugin"), new byte[]{1});
+        Manifest repaired = store.install(Id.MOONLIGHT, new ByteArrayInputStream(v2), 1);
+        assertEquals(2, repaired.version);
+        assertFalse(repaired.beta);
+        Path record = dir.resolve("moonlight.version-floor");
+        assertEquals("2 " + HASH + " " + manifestDigest(repaired), Files.readString(record));
+        // A verified beta commit would leave a distinct metadata fingerprint, even if payload matches.
+        Manifest beta = new Manifest(repaired.id, repaired.version, repaired.hostApi, repaired.abi,
+                repaired.size, repaired.sha256, true);
+        Files.writeString(record, "2 " + HASH + " " + manifestDigest(beta));
+        Files.write(dir.resolve("moonlight.pending"), v2);
+        assertThrows(GeneralSecurityException.class, () -> store.read(Id.MOONLIGHT, 1));
+        assertFalse(Files.exists(dir.resolve("moonlight.pending")));
+        assertThrows(GeneralSecurityException.class, () ->
+                store.install(Id.MOONLIGHT, new ByteArrayInputStream(v2), 1));
         assertTrue(store.uninstall(Id.MOONLIGHT));
         assertThrows(GeneralSecurityException.class, () -> store.install(Id.MOONLIGHT, new ByteArrayInputStream(pack(key, 1)), 1));
     }

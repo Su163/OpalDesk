@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.contract.InputBindingRule;
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
 
 import java.util.ArrayList;

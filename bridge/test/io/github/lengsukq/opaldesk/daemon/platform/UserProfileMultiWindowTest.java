@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
@@ -53,11 +54,11 @@ public class UserProfileMultiWindowTest {
 
         // User 999 XSpace -> clone, running -> scanned
         assertTrue(UserProfileAppPolicy.shouldScanUser(parsed.get(1)));
-        assertEquals(UserProfileAppPolicy.PROFILE_CLONE, parsed.get(1).profileType);
+        assertEquals(AppIdentity.PROFILE_CLONE, parsed.get(1).profileType);
 
         // User 10 Work profile (0x1030 has FLAG_MANAGED_PROFILE=0x20) -> work, running -> scanned
         assertTrue(UserProfileAppPolicy.shouldScanUser(parsed.get(2)));
-        assertEquals(UserProfileAppPolicy.PROFILE_WORK, parsed.get(2).profileType);
+        assertEquals(AppIdentity.PROFILE_WORK, parsed.get(2).profileType);
 
         // User 11 Guest -> excluded
         assertFalse(UserProfileAppPolicy.shouldScanUser(parsed.get(3)));
@@ -67,31 +68,31 @@ public class UserProfileMultiWindowTest {
 
         // User 95 not running -> excluded
         assertFalse(UserProfileAppPolicy.shouldScanUser(parsed.get(5)));
-        assertEquals(UserProfileAppPolicy.PROFILE_CLONE, parsed.get(5).profileType);
+        assertEquals(AppIdentity.PROFILE_CLONE, parsed.get(5).profileType);
     }
 
     @Test
     public void filtersSystemStubsInCloneProfileWhileKeepingThirdPartyClones() {
         assertTrue(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_CLONE, "com.tencent.mm", false));
+                AppIdentity.PROFILE_CLONE, "com.tencent.mm", false));
         assertFalse(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_CLONE, "com.android.settings", true));
+                AppIdentity.PROFILE_CLONE, "com.android.settings", true));
         assertFalse(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_CLONE, "com.android.documentsui", true));
+                AppIdentity.PROFILE_CLONE, "com.android.documentsui", true));
         assertFalse(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_CLONE, "io.github.lengsukq.opaldesk", false));
+                AppIdentity.PROFILE_CLONE, "io.github.lengsukq.opaldesk", false));
 
         // Work profiles keep system apps like Work Calendar / Work Chrome, but still drop Settings stub
         assertTrue(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_WORK, "com.android.chrome", true));
+                AppIdentity.PROFILE_WORK, "com.android.chrome", true));
         assertFalse(UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(
-                UserProfileAppPolicy.PROFILE_WORK, "com.android.settings", true));
+                AppIdentity.PROFILE_WORK, "com.android.settings", true));
     }
 
     @Test
     public void computesAppKeysAndMultiUserUids() {
-        assertEquals("com.tencent.mm", UserProfileAppPolicy.formatAppKey("com.tencent.mm", 0));
-        assertEquals("com.tencent.mm#u999", UserProfileAppPolicy.formatAppKey("com.tencent.mm", 999));
+        assertEquals("com.tencent.mm", AppIdentity.formatAppKey("com.tencent.mm", 0));
+        assertEquals("com.tencent.mm#u999", AppIdentity.formatAppKey("com.tencent.mm", 999));
 
         assertEquals(10256, UserProfileAppPolicy.computeUserUid(10256, 0));
         assertEquals(99910256, UserProfileAppPolicy.computeUserUid(10256, 999));
@@ -194,7 +195,7 @@ public class UserProfileMultiWindowTest {
         assertEquals(0, s0.userId);
         assertEquals("", s0.profileType);
         assertEquals(999, s999.userId);
-        assertEquals(UserProfileAppPolicy.PROFILE_CLONE, s999.profileType);
+        assertEquals(AppIdentity.PROFILE_CLONE, s999.profileType);
 
         int d0 = engine.attachWindowSurface(wPrimary, new Object(), 900, 600, 240, 60f);
         int d999 = engine.attachWindowSurface(wClone, new Object(), 900, 600, 240, 60f);

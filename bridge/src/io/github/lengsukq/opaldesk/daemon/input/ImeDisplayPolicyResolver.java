@@ -1,7 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 
 /**
  * Orthogonal single-source-of-truth resolver for VirtualDisplay {@code DisplayImePolicy} and

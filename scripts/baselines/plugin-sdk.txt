@@ -81,8 +81,8 @@ public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlP
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane$DesktopBackend {
   public abstract boolean active();
     descriptor: ()Z
-  public default int codecSupport();
-    descriptor: ()I
+  public default boolean hevc();
+    descriptor: ()Z
   public default int hevcPixels();
     descriptor: ()I
   public abstract java.lang.String launch(java.lang.String, java.lang.String, byte[], int) throws java.lang.Exception;
@@ -111,70 +111,26 @@ public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightDiscover
     descriptor: ()V
 }
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension extends io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionExtension {
-  public abstract int apiVersion();
-    descriptor: ()I
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings settings();
-    descriptor: ()Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/PluginSettings;
   public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightDiscovery discovery(android.content.Context, java.net.Inet4Address);
     descriptor: (Landroid/content/Context;Ljava/net/Inet4Address;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightDiscovery;
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createSession(java.lang.String, io.github.lengsukq.opaldesk.daemon.stream.GameStreamDesktopResources, android.content.Context, java.net.Inet4Address, java.net.Inet4Address, byte[], int, int, boolean, java.util.function.Supplier<java.util.Collection<java.lang.Integer>>, io.github.lengsukq.opaldesk.daemon.stream.GameStreamEncoderCapabilities, java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession>);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamDesktopResources;Landroid/content/Context;Ljava/net/Inet4Address;Ljava/net/Inet4Address;[BIIZLjava/util/function/Supplier;Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamEncoderCapabilities;Ljava/util/function/Consumer;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightSession;
-  public default io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createProjectionSession(java.lang.String, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources, android.content.Context, java.net.Inet4Address, java.net.Inet4Address, byte[], int, int, boolean, java.util.function.Supplier<java.util.Collection<java.lang.Integer>>, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionCapabilities, java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession>);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionResources;Landroid/content/Context;Ljava/net/Inet4Address;Ljava/net/Inet4Address;[BIIZLjava/util/function/Supplier;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionCapabilities;Ljava/util/function/Consumer;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightSession;
+  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane controlPlane(java.net.Inet4Address, int, java.io.File, java.io.File, io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane$DesktopBackend) throws java.lang.Exception;
+    descriptor: (Ljava/net/Inet4Address;ILjava/io/File;Ljava/io/File;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightControlPlane$DesktopBackend;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightControlPlane;
+  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createProjectionSession(java.lang.String, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources, android.content.Context, java.net.Inet4Address, java.net.Inet4Address, byte[], int, int, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionCapabilities, java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession>);
+    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionResources;Landroid/content/Context;Ljava/net/Inet4Address;Ljava/net/Inet4Address;[BIILio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionCapabilities;Ljava/util/function/Consumer;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightSession;
   public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension$JavaOpusEncoder createJavaOpus(int) throws java.lang.Exception;
     descriptor: (I)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightExtension$JavaOpusEncoder;
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane controlPlane(java.net.Inet4Address, int, io.github.lengsukq.opaldesk.daemon.security.SelfSignedCertGenerator$ServerIdentity, java.io.File, io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane$DesktopBackend) throws java.lang.Exception;
-    descriptor: (Ljava/net/Inet4Address;ILio/github/lengsukq/opaldesk/daemon/security/SelfSignedCertGenerator$ServerIdentity;Ljava/io/File;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightControlPlane$DesktopBackend;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightControlPlane;
-  public abstract io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig parse(java.lang.String, io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig$Limits);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/stream/gamestream/GameStreamStreamConfig$Limits;)Lio/github/lengsukq/opaldesk/daemon/stream/gamestream/GameStreamStreamConfig;
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension$Session negotiate(java.lang.String, io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig$Limits, io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamRtspNegotiation$Backend, java.security.SecureRandom, java.util.function.LongSupplier);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/stream/gamestream/GameStreamStreamConfig$Limits;Lio/github/lengsukq/opaldesk/daemon/stream/gamestream/GameStreamRtspNegotiation$Backend;Ljava/security/SecureRandom;Ljava/util/function/LongSupplier;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightExtension$Session;
 }
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension$JavaOpusEncoder {
   public abstract int encode(short[], int, byte[]) throws java.lang.Exception;
     descriptor: ([SI[B)I
-}
-public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension$Session extends java.lang.AutoCloseable {
-  public abstract java.lang.String pingPayload(io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamRtspNegotiation$Track);
-    descriptor: (Lio/github/lengsukq/opaldesk/daemon/stream/gamestream/GameStreamRtspNegotiation$Track;)Ljava/lang/String;
-  public abstract java.lang.String connectData();
-    descriptor: ()Ljava/lang/String;
-  public abstract java.lang.String handle(java.lang.String, java.lang.String);
-    descriptor: (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-  public abstract void close();
-    descriptor: ()V
-}
-public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension$V3 extends io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension {
-  public default io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createSession(java.lang.String, io.github.lengsukq.opaldesk.daemon.stream.GameStreamDesktopResources, android.content.Context, java.net.Inet4Address, java.net.Inet4Address, byte[], int, int, boolean, java.util.function.Supplier<java.util.Collection<java.lang.Integer>>, io.github.lengsukq.opaldesk.daemon.stream.GameStreamEncoderCapabilities, java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession>);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamDesktopResources;Landroid/content/Context;Ljava/net/Inet4Address;Ljava/net/Inet4Address;[BIIZLjava/util/function/Supplier;Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamEncoderCapabilities;Ljava/util/function/Consumer;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightSession;
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createProjectionSession(java.lang.String, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources, android.content.Context, java.net.Inet4Address, java.net.Inet4Address, byte[], int, int, boolean, java.util.function.Supplier<java.util.Collection<java.lang.Integer>>, io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionCapabilities, java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession>);
-    descriptor: (Ljava/lang/String;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionResources;Landroid/content/Context;Ljava/net/Inet4Address;Ljava/net/Inet4Address;[BIIZLjava/util/function/Supplier;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionCapabilities;Ljava/util/function/Consumer;)Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/MoonlightSession;
 }
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession extends io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionSession {
   public abstract java.lang.String fingerprint();
     descriptor: ()Ljava/lang/String;
   public abstract java.lang.String open() throws java.lang.Exception;
     descriptor: ()Ljava/lang/String;
-  public abstract boolean isPlaying();
-    descriptor: ()Z
   public abstract org.json.JSONObject stats() throws org.json.JSONException;
     descriptor: ()Lorg/json/JSONObject;
-  public abstract boolean awaitDrained(long);
-    descriptor: (J)Z
-  public abstract io.github.lengsukq.opaldesk.daemon.stream.GameStreamDesktopResources$Geometry geometry();
-    descriptor: ()Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamDesktopResources$Geometry;
-  public default io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources$Geometry projectionGeometry();
-    descriptor: ()Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionResources$Geometry;
-  public abstract void syncAudioUids();
-    descriptor: ()V
-  public abstract void close();
-    descriptor: ()V
-}
-public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession$V3 extends io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession {
-  public abstract io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources$Geometry projectionGeometry();
-    descriptor: ()Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/projection/ProjectionResources$Geometry;
-  public default io.github.lengsukq.opaldesk.daemon.stream.GameStreamDesktopResources$Geometry geometry();
-    descriptor: ()Lio/github/lengsukq/opaldesk/daemon/stream/GameStreamDesktopResources$Geometry;
 }
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.OfficialPluginExtension {
   public abstract int apiVersion();
@@ -251,56 +207,6 @@ public final class io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings$
     descriptor: ()Z
   public boolean accepts(java.lang.String);
     descriptor: (Ljava/lang/String;)Z
-}
-public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint extends java.lang.AutoCloseable {
-  public abstract boolean prepare(io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Profile, io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Sink);
-    descriptor: (Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/carplay/CarPlayMediaEndpoint$Profile;Lio/github/lengsukq/opaldesk/daemon/plugin/sdk/carplay/CarPlayMediaEndpoint$Sink;)Z
-  public abstract boolean activate();
-    descriptor: ()Z
-  public abstract boolean startPcm();
-    descriptor: ()Z
-  public abstract boolean requestIdr();
-    descriptor: ()Z
-  public abstract boolean touch(java.util.List<io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Contact>);
-    descriptor: (Ljava/util/List;)Z
-  public abstract void cancelTouch();
-    descriptor: ()V
-  public abstract void close();
-    descriptor: ()V
-}
-public final class io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Contact {
-  public io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Contact(int, float, float);
-    descriptor: (IFF)V
-  public int slot();
-    descriptor: ()I
-  public float x();
-    descriptor: ()F
-  public float y();
-    descriptor: ()F
-  public boolean equals(java.lang.Object);
-    descriptor: (Ljava/lang/Object;)Z
-  public int hashCode();
-    descriptor: ()I
-}
-public final class io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Profile {
-  public io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Profile(int, int, int, int);
-    descriptor: (IIII)V
-  public int width();
-    descriptor: ()I
-  public int height();
-    descriptor: ()I
-  public int fps();
-    descriptor: ()I
-  public int bitrateKbps();
-    descriptor: ()I
-}
-public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.carplay.CarPlayMediaEndpoint$Sink {
-  public abstract boolean video(byte[], int, boolean, long, byte[]);
-    descriptor: ([BIZJ[B)Z
-  public abstract boolean pcm(byte[], int);
-    descriptor: ([BI)Z
-  public abstract void ended();
-    descriptor: ()V
 }
 public interface io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionCapabilities {
   public abstract boolean available();

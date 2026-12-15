@@ -8,7 +8,7 @@ import android.content.pm.ProviderInfo;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 

@@ -1,10 +1,10 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.platform.ParkedTaskState;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,7 +39,7 @@ public final class CompositorEngine {
         }
 
         public String appKey() {
-            return UserProfileAppPolicy.formatAppKey(pkg, userId);
+            return AppIdentity.formatAppKey(pkg, userId);
         }
     }
 
@@ -66,7 +66,7 @@ public final class CompositorEngine {
     public interface AppRuntimeBridge {
         String resolveAppLabel(String pkg);
         default String resolveAppLabel(String pkg, int userId) { return resolveAppLabel(pkg); }
-        default String resolveProfileType(int userId) { return UserProfileAppPolicy.classifyProfileType(userId, "", 0, ""); }
+        default String resolveProfileType(int userId) { return AppIdentity.classifyProfileType(userId, "", 0, ""); }
         int launchOrMoveFullscreenApp(String pkg, String cls, int displayId, int existingTaskId);
         default int launchOrMoveFullscreenApp(String pkg, String cls, int userId, int displayId, int existingTaskId) {
             return launchOrMoveFullscreenApp(pkg, cls, displayId, existingTaskId);
@@ -293,7 +293,7 @@ public final class CompositorEngine {
     public int openOrFocusWindow(
             String pkg, String activityClass,
             int reqLeft, int reqTop, int reqRight, int reqBottom) {
-        return openOrFocusWindow(pkg, activityClass, UserProfileAppPolicy.PRIMARY_USER_ID,
+        return openOrFocusWindow(pkg, activityClass, AppIdentity.PRIMARY_USER_ID,
                 reqLeft, reqTop, reqRight, reqBottom);
     }
 

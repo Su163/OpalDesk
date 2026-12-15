@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.plugins
 
 import android.content.Context
+import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
 import java.io.File
 import java.io.IOException
@@ -21,7 +22,13 @@ internal object OfficialPluginDownloads {
         }
         return "https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/$id/opaldesk-$id.oplugin"
     }
-    private val repositoryPaths = io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.values().map { repositoryUrl(it.value) }.flatMap {
+    internal fun betaUrl(id: String): String {
+        if (OfficialPluginCatalog.find(id) == null) throw IOException("Unknown official plugin")
+        return "https://raw.githubusercontent.com/Su163/OpalDesk/plugin-beta/plugins/dist-beta/$id/opaldesk-$id.oplugin"
+    }
+    private val repositoryPaths = io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.values().flatMap {
+        listOf(repositoryUrl(it.value), betaUrl(it.value))
+    }.flatMap {
         listOf(URI(it).rawPath, URI(it + ".manifest").rawPath)
     }.toSet()
     private val allowedHosts = setOf("github.com", "release-assets.githubusercontent.com",
@@ -41,21 +48,32 @@ internal object OfficialPluginDownloads {
     }
 
     internal fun allowedForRoute(uri: URI, route: DownloadRoute, original: String): Boolean {
-        if (allowed(uri)) return true
+        val source = URI(original)
+        if (!allowed(source)) return false
+        if (uri == source) return true
+        // Raw files are immutable targets within a request. Only the legacy release
+        // endpoint needs GitHub's temporary asset redirects.
+        if (source.host == "github.com" && uri.host in allowedHosts && allowed(uri)) return true
         if (route == DownloadRoute.DIRECT) return false
         return uri.scheme == "https" && uri.host == route.proxyHost && uri.userInfo == null &&
             (uri.port == -1 || uri.port == 443) && uri.fragment == null &&
             uri == routedUrl(original, route)
     }
 
-    private class NotPublished : IOException("not_published")
+    internal class NotPublished : IOException("not_published")
 
-    enum class Channel { REPOSITORY, LEGACY }
+    enum class Channel(val track: UpdateChannel) {
+        REPOSITORY(UpdateChannel.STABLE), LEGACY(UpdateChannel.STABLE), BETA(UpdateChannel.BETA),
+    }
     data class PublishedManifest(val header: ByteArray, val channel: Channel)
 
     internal fun assetUrl(id: String, channel: Channel): String {
         val descriptor = OfficialPluginCatalog.find(id) ?: throw IOException("Unknown official plugin")
-        return if (channel == Channel.REPOSITORY) descriptor.releaseUrl else descriptor.legacyReleaseUrl
+        return when (channel) {
+            Channel.REPOSITORY -> descriptor.releaseUrl
+            Channel.LEGACY -> descriptor.legacyReleaseUrl
+            Channel.BETA -> betaUrl(id)
+        }
     }
 
     suspend fun download(ctx: Context, id: String, channel: Channel, route: DownloadRoute, progress: (Int?) -> Unit): File {
@@ -68,19 +86,23 @@ internal object OfficialPluginDownloads {
         }
     }
 
-    suspend fun manifest(ctx: Context, id: String, route: DownloadRoute): PublishedManifest {
+    internal suspend fun lookup(id: String, track: UpdateChannel, fetch: suspend (Channel) -> ByteArray): PublishedManifest {
         val descriptor = OfficialPluginCatalog.find(id) ?: throw IOException("Unknown official plugin")
-        suspend fun from(channel: Channel): PublishedManifest {
-            val file = downloadFrom(ctx, id, assetUrl(id, channel) + ".manifest", 2048L, route) {}
-            try { return PublishedManifest(file.readBytes(), channel) } finally { file.delete() }
-        }
+        suspend fun from(channel: Channel) = PublishedManifest(fetch(channel), channel)
+        if (track == UpdateChannel.BETA) return from(Channel.BETA)
         return try {
             from(Channel.REPOSITORY)
-        } catch (_: NotPublished) {
-            if (descriptor.key.connector != null) throw NotPublished()
+        } catch (missing: NotPublished) {
+            if (descriptor.key.connector != null) throw missing
             from(Channel.LEGACY)
         }
     }
+
+    suspend fun manifest(ctx: Context, id: String, route: DownloadRoute, track: UpdateChannel): PublishedManifest =
+        lookup(id, track) { channel ->
+            val file = downloadFrom(ctx, id, assetUrl(id, channel) + ".manifest", 2048L, route) {}
+            try { file.readBytes() } finally { file.delete() }
+        }
 
     private suspend fun downloadFrom(ctx: Context, id: String, url: String, maxBytes: Long, route: DownloadRoute, progress: (Int?) -> Unit): File {
         val file = File.createTempFile("$id-", ".oplugin", ctx.cacheDir)

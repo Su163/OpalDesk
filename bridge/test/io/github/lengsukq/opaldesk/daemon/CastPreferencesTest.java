@@ -1,6 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon;
 
-import io.github.lengsukq.opaldesk.daemon.audio.AudioStreamCapturer;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
+import io.github.lengsukq.opaldesk.daemon.contract.CastAudioBitrate;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -13,10 +15,10 @@ public class CastPreferencesTest {
     @Rule public TemporaryFolder temp = new TemporaryFolder();
 
     @Test public void defaultsAndNormalization() {
-        assertEquals(128_000, AudioStreamCapturer.normalizeBitrate(128_000));
-        assertEquals(256_000, AudioStreamCapturer.normalizeBitrate(0));
-        assertEquals(256_000, AudioStreamCapturer.normalizeBitrate(500_000));
-        assertEquals(320_000, AudioStreamCapturer.normalizeBitrate(320_000));
+        assertEquals(128_000, CastAudioBitrate.normalize(128_000));
+        assertEquals(256_000, CastAudioBitrate.normalize(0));
+        assertEquals(256_000, CastAudioBitrate.normalize(500_000));
+        assertEquals(320_000, CastAudioBitrate.normalize(320_000));
     }
 
     @Test public void unknownAudioModesAreRestrictedAfterSetAndReload() throws Exception {

@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Assume;
 import org.junit.Test;
-import io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl;
 import static org.junit.Assert.*;
 
 /** Official Common C client against real Java RTSP, ENet, encrypted audio/video.
@@ -25,7 +24,7 @@ public class GameStreamMoonlightCoreTest {
         byte[] key=new byte[16];Arrays.fill(key,(byte)0x42);
         Inet4Address loop=(Inet4Address)InetAddress.getByName("127.0.0.1");
         AtomicInteger keys=new AtomicInteger();
-        class Backend implements GameStreamRtspNegotiation.Backend {
+        class Backend implements RtspSession.Backend {
             GameStreamUdpChannel video,audio;
             GameStreamEnetTransport enet;
             GameStreamControlPump control;
@@ -34,7 +33,7 @@ public class GameStreamMoonlightCoreTest {
             GameStreamVideoPacketizer packetizer;
             final AtomicBoolean stopped=new AtomicBoolean();
             Thread worker;
-            public int port(GameStreamRtspNegotiation.Track track) {
+            public int port(RtspSession.Track track) {
                 switch(track){case VIDEO:return video.port();case AUDIO:return audio.port();default:return enet.port();}
             }
             public boolean prepare(GameStreamStreamConfig config)throws Exception{
@@ -82,10 +81,10 @@ public class GameStreamMoonlightCoreTest {
             }
         }
         Backend backend=new Backend();
-        try(var negotiation=new GameStreamRtspNegotiation(new MoonlightExtensionImpl(),loop.getHostAddress(),GameStreamStreamConfig.Limits.p0(),
+        try(var negotiation=new RtspSession(loop.getHostAddress(),GameStreamStreamConfig.Limits.p0(),
                 backend,new SecureRandom(),()->System.nanoTime()/1_000_000L)){
-            backend.video=new GameStreamUdpChannel(loop,0,loop,negotiation.pingPayload(GameStreamRtspNegotiation.Track.VIDEO));
-            backend.audio=new GameStreamUdpChannel(loop,0,loop,negotiation.pingPayload(GameStreamRtspNegotiation.Track.AUDIO));
+            backend.video=new GameStreamUdpChannel(loop,0,loop,negotiation.pingPayload(RtspSession.Track.VIDEO));
+            backend.audio=new GameStreamUdpChannel(loop,0,loop,negotiation.pingPayload(RtspSession.Track.AUDIO));
             backend.enet=new GameStreamEnetTransport(loop,0,loop,Long.parseUnsignedLong(negotiation.connectData()));
             try(var rtsp=new GameStreamRtspTransport(loop,0,loop,negotiation)){
                 rtsp.start();

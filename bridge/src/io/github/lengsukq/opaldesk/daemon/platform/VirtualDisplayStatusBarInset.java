@@ -42,7 +42,7 @@ public final class VirtualDisplayStatusBarInset {
     private static final long ATTACH_WAIT_MS = 800L;
 
     public static boolean isSdkSupported(int sdkInt) {
-        return io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.isVirtualDisplayStatusBarInsetSupported(sdkInt);
+        return io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.isVirtualDisplayStatusBarInsetSupported(sdkInt);
     }
 
     boolean requiresTaskLocalFallback() {
@@ -65,7 +65,7 @@ public final class VirtualDisplayStatusBarInset {
     }
 
     static boolean shouldDisableInsetAttachment(Throwable t) {
-        return io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(t);
+        return io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(t);
     }
 
     private static final class Entry {

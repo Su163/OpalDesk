@@ -9,7 +9,7 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.Surface;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
@@ -141,9 +141,9 @@ public final class BridgeBinderService extends Binder {
                     String unique = data.readString();
                     int width = data.readInt(), height = data.readInt();
                     String presentation = data.readString();
-                    var frame = new io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
-                    var surface = new io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
-                    var safe = new io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
+                    var frame = new io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
+                    var surface = new io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
+                    var safe = new io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt());
                     int targetZ = data.readInt();
                     int count = data.readInt();
                     if (count < 0 || count > 64 || data.dataAvail() < count * 28 + 8) {
@@ -151,13 +151,13 @@ public final class BridgeBinderService extends Binder {
                         if (reply != null) reply.writeInt(0);
                         return true;
                     }
-                    var blockers = new java.util.HashMap<Integer, io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect>();
+                    var blockers = new java.util.HashMap<Integer, io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect>();
                     var orders = new java.util.HashMap<Integer, Integer>();
                     var occluders = new java.util.HashSet<Integer>();
                     orders.put(wid, targetZ);
                     for (int i = 0; i < count; i++) {
                         int id = data.readInt();
-                        blockers.put(id, new io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt()));
+                        blockers.put(id, new io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect(data.readInt(), data.readInt(), data.readInt(), data.readInt()));
                         orders.put(id, data.readInt());
                         if (data.readInt() != 0) occluders.add(id);
                     }

@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.platform.DisplayInputLifecycle;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -7,7 +8,7 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 
@@ -23,7 +24,7 @@ import java.util.Map;
  * automatic fallback to Linux kernel {@code /dev/uhid} ({@link UhidInputDevice}) per display
  * when OEM ROMs restrict {@code INJECT_EVENTS}.
  */
-public final class PerDisplayInputRouter {
+public final class PerDisplayInputRouter implements DisplayInputLifecycle {
     static final long UHID_SETTLE_MS = 120L;
     static final long UHID_RETRY_COOLDOWN_MS = 10_000L;
     static final float TAP_SLOP_PX = 36f;
@@ -119,6 +120,7 @@ public final class PerDisplayInputRouter {
     }
 
     /** Resize invalidates only contacts in this display's old coordinate space. */
+    @Override
     public void cancelMotionsForDisplay(int displayId) {
         if (displayId > 0) cancelLocalMotions(displayId);
     }
@@ -683,6 +685,7 @@ public final class PerDisplayInputRouter {
         return dispatchToDisplay(ev, displayId, vdUniqueId, dispW, dispH);
     }
 
+    @Override
     public void releaseDisplayResources(int displayId) {
         DisplayInputDevices.releaseDisplayResources(this, displayId);
     }

@@ -19,6 +19,7 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.adb.AdbProcessRunner
 import io.github.lengsukq.opaldesk.adb.ShizukuBootstrap
 import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
+import io.github.lengsukq.opaldesk.net.NetworkAddressPolicy
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,6 +125,14 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
     @Volatile
     private var autoStopScheduled: Boolean = false
 
+    private fun webAddress(): String =
+        NetworkAddressPolicy.currentIpv4(NetworkAddressPolicy.Purpose.WEB_ACTIVATION)
+
+    private fun showAddress(ip: String, port: Int, code: String) {
+        val target = if (ip.isEmpty()) "等待局域网连接" else "地址 $ip:$port"
+        startForegroundBanner("$target · 访问码 $code（5 分钟后自动关闭）")
+    }
+
     private val expireRunnable = Runnable {
         OpalLogStore.i(TAG, "WebActivationService auto-expired after 5 minutes")
         stopSelf()
@@ -133,12 +142,14 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
         override fun run() {
             if (!isRunning) return
             val ds = AdbBootstrap.getDiscoveryState()
-            val curIp = AdbProcessRunner.getLocalIpv4()
+            val curIp = webAddress()
             val daemonUp = BridgeClient.statusFlow.value.connected
             val key = "$curIp|${ds.pairingPort}|${ds.connectPort}|$daemonUp|${ShizukuBootstrap.isReadyAndGranted()}"
             if (key != lastPushedDiscoveryKey) {
                 lastPushedDiscoveryKey = key
-                _stateFlow.value = _stateFlow.value.copy(
+                val previous = _stateFlow.value
+                if (curIp != previous.lanIp) showAddress(curIp, previous.port, previous.sessionCode)
+                _stateFlow.value = previous.copy(
                     lanIp = curIp,
                     pairingPort = ds.pairingPort,
                     connectPort = ds.connectPort,
@@ -179,14 +190,14 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
     private fun startActivationServerAsync() {
         ioExec.execute {
             try {
-                val lanIp = AdbProcessRunner.getLocalIpv4()
+                val lanIp = webAddress()
                 val certFile = File(filesDir, "opaldesk_web_act_tls.p12")
                 val devName = Build.MODEL?.trim().orEmpty().ifEmpty { "Android" }
                 val identity = LocalTlsCert.loadOrCreate(certFile, devName, lanIp)
                 val srv = MiniWebSocketServer(
                     identity = identity,
                     deviceName = devName,
-                    lanIpProvider = { AdbProcessRunner.getLocalIpv4() },
+                    lanIpProvider = { webAddress() },
                     listener = this,
                 )
                 val port = srv.start()
@@ -214,12 +225,12 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
 
                 mainHandler.post {
                     AdbBootstrap.ensureDiscoveryStarted(applicationContext)
-                    startForegroundBanner("地址 $lanIp:$port · 访问码 $code（5 分钟后自动关闭）")
+                    showAddress(lanIp, port, code)
                     resetAutoExpireTimer()
                     mainHandler.removeCallbacks(discoveryPollRunnable)
                     mainHandler.postDelayed(discoveryPollRunnable, 500L)
                 }
-                OpalLogStore.i(TAG, "WebActivationService listening on https://$lanIp:$port fp=${identity.shortFingerprint}")
+                OpalLogStore.i(TAG, "WebActivationService listening on port $port fp=${identity.shortFingerprint}")
             } catch (t: Throwable) {
                 OpalLogStore.e(TAG, "Failed to start WebActivationService", t)
                 _stateFlow.value = State(
@@ -292,7 +303,7 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
             )
             val st = _stateFlow.value
             mainHandler.post {
-                startForegroundBanner("地址 ${st.lanIp}:${st.port} · 新访问码 ${res.newCode}")
+                showAddress(st.lanIp, st.port, res.newCode)
             }
         }
         val reply = JSONObject().apply {
@@ -425,9 +436,8 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
         )
         BridgeClient.setWifiStreamEnabledAsync(true, WebActivationPolicy.DEFAULT_CAST_PORT) {
             val remote = BridgeClient.remoteStatusFlow.value
-            val lanIp = remote.lanIp.ifEmpty { AdbProcessRunner.getLocalIpv4() }
+            val lanIp = remote.lanIp.ifEmpty { webAddress() }
             val castPort = if (remote.wifiPort > 0) remote.wifiPort else WebActivationPolicy.DEFAULT_CAST_PORT
-            OpalPeerDiscovery.syncAdvertise(applicationContext, remote.wifiEnabled, castPort, remote.certFingerprint)
             broadcastJson(
                 JSONObject().apply {
                     put("type", "ready_for_cast")
@@ -447,7 +457,7 @@ class WebActivationService : Service(), MiniWebSocketServer.Listener {
 
     private fun buildStateJson(): String {
         val ds = AdbBootstrap.getDiscoveryState()
-        val lanIp = AdbProcessRunner.getLocalIpv4()
+        val lanIp = webAddress()
         val remote = BridgeClient.remoteStatusFlow.value
         val daemonUp = BridgeClient.statusFlow.value.connected
         return JSONObject().apply {

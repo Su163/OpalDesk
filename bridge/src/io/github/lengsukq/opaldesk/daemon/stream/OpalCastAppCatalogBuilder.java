@@ -1,11 +1,12 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
@@ -98,7 +99,7 @@ final class OpalCastAppCatalogBuilder {
                 if (ri == null || ri.activityInfo == null) continue;
                 String pkg = ri.activityInfo.packageName;
                 if (DaemonConfig.PackagePolicy.isBlockedWindowPkg(pkg)) continue;
-                String key = UserProfileAppPolicy.formatAppKey(pkg, 0);
+                String key = AppIdentity.formatAppKey(pkg, 0);
                 if (!seenKeys.add(key)) continue;
                 CharSequence lbl = ri.loadLabel(pm);
                 String label = (lbl != null && lbl.length() > 0) ? lbl.toString().trim() : pkg;

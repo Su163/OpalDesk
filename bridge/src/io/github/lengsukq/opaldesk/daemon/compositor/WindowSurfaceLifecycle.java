@@ -1,11 +1,12 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.IntRect;
-import io.github.lengsukq.opaldesk.daemon.WindowSnapGeometry;
-import io.github.lengsukq.opaldesk.daemon.platform.UserProfileAppPolicy;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -97,7 +98,7 @@ final class WindowSurfaceLifecycle {
         int geometrySlot = requestedSlot >= 0 ? requestedSlot : 0;
         while (usedGeometrySlots.contains(geometrySlot)) geometrySlot++;
         if (geometrySlot > 9999) return -1;
-        String geometryKey = UserProfileAppPolicy.formatAppKey(pkg, safeUserId)
+        String geometryKey = AppIdentity.formatAppKey(pkg, safeUserId)
                 + (geometrySlot == 0 ? "" : "#w" + geometrySlot);
         IntRect initialFrame;
         boolean userAdjustedGeometry = false;
@@ -136,7 +137,7 @@ final class WindowSurfaceLifecycle {
         String label = self.runtimeBridge.resolveAppLabel(pkg, safeUserId);
         String profileType = (safeUserId > 0)
                 ? self.runtimeBridge.resolveProfileType(safeUserId)
-                : UserProfileAppPolicy.PROFILE_PRIMARY;
+                : AppIdentity.PROFILE_PRIMARY;
 
         WindowSession created = new WindowSession(
                 winId, pkg, safeUserId, profileType, safeCls, label, initialFrame,

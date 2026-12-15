@@ -3,6 +3,25 @@
 # No credentials are sent to the asset servers; this never publishes anything.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+CHANNEL=stable
+if [[ "${1:-}" == "--channel" ]]; then
+  CHANNEL="${2:?Specify stable or beta}"
+  shift 2
+fi
+IDS=(moonlight ipv6)
+ARGS=()
+if [[ "${1:-}" == "--only" ]]; then
+  IDS=("${2:?Specify the target plugin}")
+  ARGS=(--only "$2")
+  shift 2
+fi
+ROOT_URL=$(python3 -B -c '
+import runpy, sys
+channels = runpy.run_path("scripts/plugin-channels.py")["CHANNELS"]
+if sys.argv[1] not in channels: sys.exit("Unknown plugin channel")
+repo, branch, path = channels[sys.argv[1]][:3]
+print(f"https://raw.githubusercontent.com/{repo}/{branch}/{path}")
+' "$CHANNEL")
 PINNED_KEY="$(cat plugins/official-public-key.txt)"
 export ORG_GRADLE_PROJECT_officialPluginPublicKey="${ORG_GRADLE_PROJECT_officialPluginPublicKey:-$PINNED_KEY}"
 if [[ "$ORG_GRADLE_PROJECT_officialPluginPublicKey" != "$PINNED_KEY" ]]; then
@@ -21,15 +40,20 @@ download() {
     --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
     --max-filesize "$3" --output "$2" "$1"
 }
-for id in moonlight ipv6; do
+for id in "${IDS[@]}"; do
+  limit=$(python3 -B -c '
+import runpy, sys
+policy = runpy.run_path("scripts/plugin-policy.py")["POLICY"]
+if sys.argv[1] not in policy: sys.exit("Unknown official plugin")
+print(policy[sys.argv[1]]["maxDownloadBytes"])
+' "$id")
   name="opaldesk-$id.oplugin"
-  url="https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/$id/$name"
-  limit=262144
-  if [ "$id" = moonlight ]; then limit=6293516; fi
-  echo "Verifying publicly downloadable $id package and signed manifest"
+  url="$ROOT_URL/$id/$name"
+  ARGS+=("--$id" "$TMP/$name")
+  echo "Verifying publicly downloadable $CHANNEL $id package and signed manifest"
   download "$url" "$TMP/$name" "$limit"
   download "$url.manifest" "$TMP/$name.manifest" 2048
 done
-python3 scripts/verify-official-plugin-artifacts.py --verify-trust-key --core bridge/build/libs/opaldesk.jar \
-  --moonlight "$TMP/opaldesk-moonlight.oplugin" --ipv6 "$TMP/opaldesk-ipv6.oplugin" \
+python3 scripts/verify-official-plugin-artifacts.py --channel "$CHANNEL" --verify-trust-key --core bridge/build/libs/opaldesk.jar \
+  "${ARGS[@]}" \
   --key "$TMP/public.pem" "$@"

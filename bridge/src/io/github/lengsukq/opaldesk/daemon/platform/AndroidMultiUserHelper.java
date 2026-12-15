@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -41,15 +42,15 @@ final class AndroidMultiUserHelper {
     }
 
     static String resolveProfileTypeForUser(int userId) {
-        if (userId <= UserProfileAppPolicy.PRIMARY_USER_ID) {
-            return UserProfileAppPolicy.PROFILE_PRIMARY;
+        if (userId <= AppIdentity.PRIMARY_USER_ID) {
+            return AppIdentity.PROFILE_PRIMARY;
         }
         for (UserProfileAppPolicy.UserProfileInfo info : querySecondaryUserProfiles()) {
             if (info.userId == userId) {
                 return info.profileType;
             }
         }
-        return UserProfileAppPolicy.classifyProfileType(userId, "", 0, "");
+        return AppIdentity.classifyProfileType(userId, "", 0, "");
     }
 
     static List<UserProfileAppPolicy.SecondaryAppEntry> querySecondaryUserLaunchableApps(Context context) {
@@ -74,13 +75,13 @@ final class AndroidMultiUserHelper {
                     if (!UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(profile.profileType, pkg, isSystem)) {
                         continue;
                     }
-                    String key = UserProfileAppPolicy.formatAppKey(pkg, profile.userId);
+                    String key = AppIdentity.formatAppKey(pkg, profile.userId);
                     if (!seenKeys.add(key)) continue;
                     String label = resolveResolveInfoLabel(context, ri, pm, pkg, profile.userId);
                     out.add(new UserProfileAppPolicy.SecondaryAppEntry(
                             pkg, cls, label, profile.userId, profile.profileType));
                 }
-            } else if (UserProfileAppPolicy.PROFILE_CLONE.equals(profile.profileType)) {
+            } else if (AppIdentity.PROFILE_CLONE.equals(profile.profileType)) {
                 // Fallback when an OEM ROM restricts IPackageManager.queryIntentActivities across users:
                 // `pm list packages -3 --user <id>` returns exact user-cloned third-party packages.
                 ShellCommand.Result pkgRes = ShellCommand.runWithTimeout(
@@ -90,7 +91,7 @@ final class AndroidMultiUserHelper {
                         if (!UserProfileAppPolicy.shouldIncludeSecondaryProfileApp(profile.profileType, pkg, false)) {
                             continue;
                         }
-                        String key = UserProfileAppPolicy.formatAppKey(pkg, profile.userId);
+                        String key = AppIdentity.formatAppKey(pkg, profile.userId);
                         if (!seenKeys.add(key)) continue;
                         ComponentName comp = resolveLaunchComponentForUser(context, pkg, profile.userId);
                         String cls = (comp != null && comp.getClassName() != null) ? comp.getClassName() : "";

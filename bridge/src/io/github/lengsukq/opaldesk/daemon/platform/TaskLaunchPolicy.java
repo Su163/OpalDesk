@@ -125,10 +125,6 @@ public final class TaskLaunchPolicy {
         return isPhysicalOrWirelessExternal;
     }
 
-    public static boolean isTaskMovedToHostDisplay(int currentTaskDisplayId, int windowVirtualDisplayId) {
-        return windowVirtualDisplayId > 0 && currentTaskDisplayId == 0;
-    }
-
     /** A cold launch must not promote an empty or unrelated virtual display to global focus. */
     public static boolean shouldPromoteLaunchedDisplay(int launchedTaskId, int visibleTaskId,
             boolean matchingIdentity) {

@@ -102,11 +102,29 @@ public final class OpalCastUdpMediaChannel implements Closeable {
         this.fecPct = clampFecPct(fecPct);
         this.punchTimeoutMs = Math.max(200L, punchTimeoutMs);
         this.createdAtMs = System.nanoTime() / 1_000_000L;
-        this.socket = new DatagramSocket(0);
-        try { this.socket.setTrafficClass(REALTIME_DSCP_EF); } catch (SocketException ignored) {}
-        int effSendBuf = Math.max(MIN_UDP_SEND_BUF_BYTES, sendBufBytes);
-        try { this.socket.setSendBufferSize(effSendBuf); } catch (SocketException ignored) {}
-        this.socket.setSoTimeout(PUNCH_POLL_TIMEOUT_MS);
+        socket = prepareSocket(new DatagramSocket(0), sendBufBytes);
+    }
+
+    // Configure once, before negotiating a port. Re-tuning a live socket can shrink
+    // SO_SNDBUF below a shard, when it's too late to bind a replacement port.
+    static DatagramSocket prepareSocket(DatagramSocket candidate, int sendBufBytes) throws SocketException {
+        try {
+            if (!configureSendBuffer(candidate, sendBufBytes)) {
+                // Some kernels accept SO_SNDBUF but leave less than one shard, even on reset.
+                // Reopen once before advertising the port and retain the system default.
+                candidate.close();
+                candidate = new DatagramSocket(0);
+                if (candidate.getSendBufferSize() < HEADER_SIZE + MAX_SHARD_BYTES) {
+                    throw new SocketException("Default UDP buffer cannot carry a full media shard");
+                }
+            }
+            try { candidate.setTrafficClass(REALTIME_DSCP_EF); } catch (SocketException ignored) {}
+            candidate.setSoTimeout(PUNCH_POLL_TIMEOUT_MS);
+            return candidate;
+        } catch (SocketException failure) {
+            candidate.close();
+            throw failure;
+        }
     }
 
     public static OpalCastUdpMediaChannel create(int fecPct, int sendBufBytes) throws SocketException {
@@ -156,10 +174,14 @@ public final class OpalCastUdpMediaChannel implements Closeable {
         return peerAddress;
     }
 
-    public void updateSendBufferBytes(int sendBufBytes) {
-        if (closed.get()) return;
-        int effSendBuf = Math.max(MIN_UDP_SEND_BUF_BYTES, sendBufBytes);
-        try { socket.setSendBufferSize(effSendBuf); } catch (SocketException ignored) {}
+    private static boolean configureSendBuffer(DatagramSocket socket, int requested) {
+        try {
+            socket.setSendBufferSize(Math.max(MIN_UDP_SEND_BUF_BYTES, requested));
+            return socket.getSendBufferSize() >= HEADER_SIZE + MAX_SHARD_BYTES;
+        } catch (SocketException failure) {
+            if (!socket.isClosed()) System.err.println("UDP send buffer configuration failed: " + failure);
+            return false;
+        }
     }
 
     public void startPunchListener() {

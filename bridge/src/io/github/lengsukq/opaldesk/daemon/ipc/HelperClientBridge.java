@@ -10,8 +10,8 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 

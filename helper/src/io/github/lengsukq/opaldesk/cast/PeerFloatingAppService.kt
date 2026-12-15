@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import io.github.lengsukq.opaldesk.net.CastPort
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
@@ -149,7 +150,7 @@ class PeerFloatingAppService : Service() {
     internal var client: OpalCastPeerClient? = null
     private var wifiLowLatencyLock: WifiLowLatencyLock? = null
     internal var host: String = ""
-    internal var port: Int = 19878
+    internal var port: Int = CastPort.DEFAULT
     internal var peerLabel: String = ""
     private var appPackage: String = ""
     private var appActivity: String = ""
@@ -193,7 +194,7 @@ class PeerFloatingAppService : Service() {
         }
 
         val nextHost = intent?.getStringExtra(EXTRA_HOST).orEmpty().trim()
-        val nextPort = (intent?.getIntExtra(EXTRA_PORT, 19878) ?: 19878).coerceIn(1, 65535)
+        val nextPort = if (intent?.hasExtra(EXTRA_PORT) == true) intent.getIntExtra(EXTRA_PORT, 0) else CastPort.DEFAULT
         val nextIsMirror = intent?.getBooleanExtra(EXTRA_IS_MIRROR, false) == true
         val nextPkg = intent?.getStringExtra(EXTRA_APP_PACKAGE).orEmpty().trim()
             .ifBlank { if (nextIsMirror) MIRROR_SENTINEL_PKG else "" }
@@ -219,6 +220,11 @@ class PeerFloatingAppService : Service() {
             return START_NOT_STICKY
         }
 
+        if (nextPort !in 1..65535) {
+            Toast.makeText(this, R.string.cast_invalid_port, Toast.LENGTH_SHORT).show()
+            stopForegroundAndSelf()
+            return START_NOT_STICKY
+        }
         if (nextHost.isEmpty() || (!nextIsMirror && nextPkg.isEmpty())) {
             OpalLogStore.w(TAG, "Aborting start: missing host or appPackage (mirror=$nextIsMirror pkg='$nextPkg')")
             stopForegroundAndSelf()

@@ -399,43 +399,37 @@ public final class RemoteStreamServer {
             int sinkType, boolean isAdbLocalSocket, boolean permanentTrust,
             String clientId, String clientName, OpalCastProtocol.HelloMsg hello,
             Closeable transport, OpalCastFrameTransport frameTransport) {
-        runAuthenticatedSession(
-                sinkType, isAdbLocalSocket, permanentTrust, clientId, clientName, hello, transport, frameTransport, null);
+        ClientSession current = ClientSession.fromHello(sessions.nextSessionId(), sinkType, isAdbLocalSocket,
+                permanentTrust, hello, clientId, clientName, transport, frameTransport, listener);
+        runAuthenticatedSession(current, hello, frameTransport, ignored -> {});
     }
 
-    private void runAuthenticatedSession(
-            int sinkType, boolean isAdbLocalSocket, boolean permanentTrust,
-            String clientId, String clientName, OpalCastProtocol.HelloMsg hello,
-            Closeable transport, OpalCastFrameTransport frameTransport,
-            OpalCastUdpMediaChannel udpMediaChannel) {
-        int sessionId = sessions.nextSessionId();
-        boolean isStandalone = hello.isStandaloneApp();
-        boolean isCatalog = hello.isAppCatalog();
-        boolean isCompanion = hello.isCompanion();
-        ClientSession current = new ClientSession(
-                sessionId, sinkType, isAdbLocalSocket, permanentTrust, hello.sessionRole, hello.appPackage,
-                clientId, clientName, transport, frameTransport, listener);
+    void runAuthenticatedSession(ClientSession current, OpalCastProtocol.HelloMsg hello,
+            OpalCastFrameTransport frameTransport, RemoteAuthHandshakeHandler.AdmissionReply reply) {
+        int sessionId = current.sessionId;
+        int sinkType = current.sinkType;
+        String clientName = current.clientName;
         current.setTargetFps(hello.fps > 0 ? hello.fps : 60f);
-        current.attachUdpMediaChannel(udpMediaChannel);
-        current.setCompanionEventsSubscribed(
-                isCompanion || (!isStandalone && !isCatalog && hello.companionEvents));
+        current.setCompanionEventsSubscribed(hello.isCompanion()
+                || (!hello.isStandaloneApp() && !hello.isAppCatalog() && hello.companionEvents));
 
-        RemoteSessionRegistry.RegistrationOutcome outcome = sessions.registerSession(current, hello, clientId);
-        if (outcome.capacityExceeded) {
-            current.close(outcome.projectionBusy ? "Another projection is in use"
-                    : isCompanion ? "Maximum companion sessions reached" : "Maximum standalone app sessions reached");
-            return;
-        }
-        if (outcome.replacedSession != null) {
-            outcome.replacedSession.close("Replaced by new session");
-        }
-
+        RemoteSessionRegistry.RegistrationOutcome outcome = sessions.reserveSession(current);
+        boolean accepted = outcome.admission == RemoteSessionRegistry.Admission.ACCEPTED;
+        boolean committed = false;
         boolean notifiedConnect = false;
         try {
+            reply.send(outcome.admission);
+            if (!accepted) return;
+            committed = sessions.commitSession(current);
+            if (!committed) return;
+            if (outcome.replacedSession != null) {
+                outcome.replacedSession.close("Replaced by new session");
+            }
+            if (current.isClosed()) return;
             current.startSenderThread();
             if (listener != null) {
                 notifiedConnect = true;
-                listener.onSessionConnected(sessionId, sinkType, clientId, clientName, hello);
+                listener.onSessionConnected(sessionId, sinkType, current.clientId, clientName, hello);
             }
             while (!tlsAcceptor.isStopped() && !current.isClosed()) {
                 OpalCastProtocol.Frame frame = frameTransport.readFrame();
@@ -450,13 +444,14 @@ public final class RemoteStreamServer {
             }
         } finally {
             try {
-                current.close("Session closed");
-                sessions.unregisterSession(current, isCompanion, isStandalone, isCatalog);
+                current.close(accepted ? "Session closed" : outcome.admission.message);
+                if (committed) sessions.unregisterSession(current);
                 if (notifiedConnect && listener != null) {
                     listener.onSessionDisconnected(sessionId, sinkType, current.sessionRole, current.closeReason);
                 }
             } finally {
-                sessions.finishTransportCleanup(sessionId);
+                if (committed) sessions.finishTransportCleanup(sessionId);
+                else if (accepted) sessions.cancelReservation(current);
             }
         }
     }

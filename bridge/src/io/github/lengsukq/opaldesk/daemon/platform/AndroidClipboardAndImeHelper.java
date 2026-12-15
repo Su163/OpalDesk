@@ -7,8 +7,7 @@ import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.provider.Settings;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.input.ImmsDumpInspector;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.io.BufferedReader;

@@ -1,9 +1,9 @@
 package io.github.lengsukq.opaldesk.daemon.ipc;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.compositor.WindowContract;
-import io.github.lengsukq.opaldesk.daemon.input.InputContract;
-import io.github.lengsukq.opaldesk.daemon.platform.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.daemon.platform.TaskLaunchPolicy;
 import io.github.lengsukq.opaldesk.daemon.stream.TlsBindScope;
 

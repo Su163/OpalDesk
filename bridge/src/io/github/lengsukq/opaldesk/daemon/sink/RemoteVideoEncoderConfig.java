@@ -4,8 +4,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.os.Build;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.stream.OpalCastProtocol;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -276,20 +275,20 @@ final class RemoteVideoEncoderConfig {
     }
 
     static byte[] extractCsd(MediaFormat fmt) {
-        if (fmt == null) return OpalCastProtocol.EMPTY_BYTES;
+        if (fmt == null) return VideoFrameBufferPool.EMPTY_BYTES;
         ByteBuffer csd0 = fmt.containsKey("csd-0") ? fmt.getByteBuffer("csd-0") : null;
         ByteBuffer csd1 = fmt.containsKey("csd-1") ? fmt.getByteBuffer("csd-1") : null;
         int len0 = (csd0 != null) ? csd0.remaining() : 0;
         int len1 = (csd1 != null) ? csd1.remaining() : 0;
-        if (len0 + len1 <= 0) return OpalCastProtocol.EMPTY_BYTES;
+        if (len0 + len1 <= 0) return VideoFrameBufferPool.EMPTY_BYTES;
         byte[] out = new byte[len0 + len1];
         if (len0 > 0) csd0.duplicate().get(out, 0, len0);
         if (len1 > 0) csd1.duplicate().get(out, len0, len1);
         return out;
     }
 
-    static boolean hasInlineParameterSets(int codecId, byte[] annexB, int length) {
-        if (codecId == OpalCastProtocol.VIDEO_CODEC_AV1) {
+    static boolean hasInlineParameterSets(VideoCodec codecId, byte[] annexB, int length) {
+        if (codecId == VideoCodec.AV1) {
             return Av1Obu.hasSequenceHeader(annexB, length);
         }
         if (annexB == null || length < 5 || annexB.length < 5) return false;
@@ -302,7 +301,7 @@ final class RemoteVideoEncoderConfig {
             return false;
         }
         int nalByte = annexB[offset] & 0xFF;
-        if (codecId == OpalCastProtocol.VIDEO_CODEC_HEVC) {
+        if (codecId == VideoCodec.HEVC) {
             int nalType = (nalByte >> 1) & 0x3F;
             return nalType == 32 || nalType == 33 || nalType == 34; // VPS, SPS, PPS
         }

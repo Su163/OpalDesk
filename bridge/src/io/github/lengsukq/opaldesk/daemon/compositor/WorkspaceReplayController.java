@@ -1,14 +1,14 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
-import io.github.lengsukq.opaldesk.daemon.WindowSnapGeometry;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.lengsukq.opaldesk.daemon.compositor.WindowContract.*;
+import static io.github.lengsukq.opaldesk.daemon.contract.WindowContract.*;
 
 /**
  * A single renderer may replay one automatic batch. All mutable state is under the scene lock.

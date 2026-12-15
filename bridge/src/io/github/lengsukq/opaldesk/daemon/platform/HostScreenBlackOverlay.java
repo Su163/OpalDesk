@@ -7,7 +7,7 @@ import android.os.IBinder;
 import android.os.Bundle;
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 
 import java.util.UUID;
 

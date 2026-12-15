@@ -5,7 +5,7 @@ import android.os.Parcel;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.input.DexImeManager;
@@ -295,7 +295,7 @@ final class DeviceTransactions {
                                 && self.taskApi != null) {
                             int displayId = self.mouseRouter.getObservedExternalDisplayId();
                             String top = self.taskApi.findTopVisiblePackageOnDisplay(displayId);
-                            if (top != null && !top.isEmpty() && !top.equals(io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig.HELPER_PACKAGE)) {
+                            if (top != null && !top.isEmpty() && !top.equals(io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig.HELPER_PACKAGE)) {
                                 diagnostics += "\nDisplay #" + displayId + " · other visible task: " + top + "\n";
                             }
                         }
@@ -520,7 +520,7 @@ final class DeviceTransactions {
                         WindowSession focused = self.compositor.getFocusedLiveWindow();
                         if (focused != null && focused.isLive()
                                 && (imeDisplayId <= 0 || focused.displayId == imeDisplayId)) {
-                            int hostType = io.github.lengsukq.opaldesk.daemon.input.ImmsDumpInspector
+                            int hostType = io.github.lengsukq.opaldesk.daemon.platform.ImmsDumpInspector
                                     .sanitizeHostInputType(inputType);
                             self.helperBridge.pushImeRequest(focused.windowId, true, hostType);
                         }

@@ -16,18 +16,8 @@ final class OfficialPluginTransactions {
     private OfficialPluginTransactions() {}
 
     private static OfficialPluginStatus status(Id id) {
-        boolean official = OfficialPluginRuntime.configured();
-        switch (id) {
-            case MOONLIGHT:
-                return new OfficialPluginStatus(OfficialPluginRuntime.moonlightVersion(),
-                        OfficialPluginRuntime.supportsMoonlight(), !official && GameStreamNativeLibrary.isPackaged(),
-                        GameStreamNativeLibrary.requiresRestartForChange());
-            case IPV6:
-                return new OfficialPluginStatus(OfficialPluginRuntime.ipv6Version(), official, !official, false);
-            case ICCOA: case CARPLAY:
-                return new OfficialPluginStatus(OfficialPluginRuntime.pluginVersion(id.value), official, false, false);
-            default: return OfficialPluginStatus.ABSENT;
-        }
+        return OfficialPluginRuntime.status(id,
+                id == Id.MOONLIGHT && GameStreamNativeLibrary.requiresRestartForChange());
     }
 
     static void projection(int code, Parcel data, Parcel reply, OpalCastCompositorBridge remote) {
@@ -80,11 +70,13 @@ final class OfficialPluginTransactions {
     }
 
     static void writeState(Parcel data, Parcel reply) {
-        if (data.dataAvail() == 4 && data.readInt() == OfficialPluginStatus.FORMAT) {
+        int bytes = data.dataAvail();
+        if ((bytes == 4 || bytes == 8) && data.readInt() == OfficialPluginStatus.FORMAT) {
+            boolean includeChannel = bytes == 8 && data.readInt() == OfficialPluginStatus.CHANNEL_CAPABILITY;
             var states = new EnumMap<Id, OfficialPluginStatus>(Id.class);
             for (Id id : Id.values()) states.put(id, status(id));
             reply.writeInt(OfficialPluginStatus.FORMAT);
-            reply.writeByteArray(OfficialPluginStatus.encode(states));
+            reply.writeByteArray(OfficialPluginStatus.encode(states, includeChannel));
             return;
         }
         // Previous Helper sends an empty request. Freeze this layout; add new IDs only to OPS1.

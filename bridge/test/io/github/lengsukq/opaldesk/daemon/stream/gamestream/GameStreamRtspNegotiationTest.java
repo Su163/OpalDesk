@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
-import io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl;
 import static org.junit.Assert.*;
 
 public class GameStreamRtspNegotiationTest {
@@ -18,10 +17,10 @@ public class GameStreamRtspNegotiationTest {
             + "a=x-nv-video[0].packetSize:1392 \r\n"
             + "a=x-nv-vqos[0].bw.maximumBitrateKbps:20000 \r\n"
             + "a=x-ss-general.encryptionEnabled:7 \r\n";
-    static final class FakeBackend implements GameStreamRtspNegotiation.Backend {
+    static final class FakeBackend implements RtspSession.Backend {
         int prepares, plays, releases;
         GameStreamStreamConfig config;
-        @Override public int port(GameStreamRtspNegotiation.Track track) {
+        @Override public int port(RtspSession.Track track) {
             switch (track) {
                 case AUDIO: return 48000;
                 case VIDEO: return 47998;
@@ -49,14 +48,14 @@ public class GameStreamRtspNegotiationTest {
 
     @Test public void completeHandshakeUsesRealPortsAndNegotiatedConfig() {
         FakeBackend backend = new FakeBackend();
-        try (var rtsp = new GameStreamRtspNegotiation(new MoonlightExtensionImpl(), PEER, GameStreamStreamConfig.Limits.p0(),
+        try (var rtsp = new RtspSession(PEER, GameStreamStreamConfig.Limits.p0(),
                 backend, new SecureRandom(), () -> 100L)) {
             assertTrue(rtsp.handle(PEER, request("OPTIONS", "rtsp://host", 1, null, "")).contains("200 OK"));
             assertTrue(rtsp.handle(PEER, request("DESCRIBE", "rtsp://host", 2, null, "")).contains("encryptionSupported:7"));
             String audio = rtsp.handle(PEER, request("SETUP", "streamid=audio/0/0", 3, null, ""));
             String token = session(audio);
             assertTrue(audio.contains("server_port=48000"));
-            assertTrue(audio.contains(rtsp.pingPayload(GameStreamRtspNegotiation.Track.AUDIO)));
+            assertTrue(audio.contains(rtsp.pingPayload(RtspSession.Track.AUDIO)));
             assertTrue(rtsp.handle(PEER, request("SETUP", "streamid=video/0/0", 4, token, "")).contains("server_port=47998"));
             assertTrue(rtsp.handle(PEER, request("SETUP", "streamid=control/13/0", 5, token, "")).contains("server_port=47999"));
             assertTrue(rtsp.handle(PEER, request("ANNOUNCE", "streamid=control/13/0", 6, token, SDP)).contains("200 OK"));
@@ -75,7 +74,7 @@ public class GameStreamRtspNegotiationTest {
     @Test public void rejectsForeignPeerEarlyPlayAndExpiredLaunch() {
         AtomicLong now = new AtomicLong(100L);
         FakeBackend backend = new FakeBackend();
-        try (var rtsp = new GameStreamRtspNegotiation(new MoonlightExtensionImpl(), PEER, GameStreamStreamConfig.Limits.p0(),
+        try (var rtsp = new RtspSession(PEER, GameStreamStreamConfig.Limits.p0(),
                 backend, new SecureRandom(), now::get)) {
             assertTrue(rtsp.handle("192.168.1.99", request("OPTIONS", "/", 1, null, "")).contains("403"));
             assertTrue(rtsp.handle(PEER, request("PLAY", "/", 1, null, "")).contains("455"));
@@ -88,12 +87,11 @@ public class GameStreamRtspNegotiationTest {
 
     @Test public void strictSdpAndFutureCapabilities() {
         var limits = GameStreamStreamConfig.Limits.p0();
-        var plugin = new MoonlightExtensionImpl();
-        assertThrows(IllegalArgumentException.class, () -> plugin.parse(SDP.replace("1920", "3840"), limits));
-        assertThrows(IllegalArgumentException.class, () -> plugin.parse(SDP.replace("1392", "1391"), limits));
-        assertThrows(IllegalArgumentException.class, () -> plugin.parse(SDP + "a=x-nv-video[0].maxFPS:60\r\n", limits));
+        assertThrows(IllegalArgumentException.class, () -> SdpParser.parse(SDP.replace("1920", "3840"), limits));
+        assertThrows(IllegalArgumentException.class, () -> SdpParser.parse(SDP.replace("1392", "1391"), limits));
+        assertThrows(IllegalArgumentException.class, () -> SdpParser.parse(SDP + "a=x-nv-video[0].maxFPS:60\r\n", limits));
         var p1 = new GameStreamStreamConfig.Limits(3840, 2160, 120, 80000, true);
-        var config = plugin.parse(SDP.replace("1920", "3840").replace("1080", "2160")
+        var config = SdpParser.parse(SDP.replace("1920", "3840").replace("1080", "2160")
                 .replace("maxFPS:60", "maxFPS:120") + "a=x-nv-vqos[0].bitStreamFormat:1\r\n", p1);
         assertEquals(3840, config.width);
         assertEquals(120, config.fps);
@@ -103,7 +101,7 @@ public class GameStreamRtspNegotiationTest {
     @Test public void tcpTransactionsUseOneLaunchSession() throws Exception {
         var loop = (java.net.Inet4Address) java.net.InetAddress.getByName("127.0.0.1");
         FakeBackend backend = new FakeBackend();
-        var negotiation = new GameStreamRtspNegotiation(new MoonlightExtensionImpl(), loop.getHostAddress(),
+        var negotiation = new RtspSession(loop.getHostAddress(),
                 GameStreamStreamConfig.Limits.p0(), backend, new SecureRandom(), () -> 100L);
         try (var transport = new GameStreamRtspTransport(loop, 0, loop, negotiation)) {
             transport.start();

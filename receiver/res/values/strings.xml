@@ -311,4 +311,5 @@
     <string name="feedback_success_code">Receiver feedback code: %1$s</string>
     <string name="feedback_copy">Copy code</string>
     <string name="feedback_copied">Feedback code copied</string>
+    <string name="cast_invalid_port">Enter a port from 1 to 65535.</string>
 </resources>

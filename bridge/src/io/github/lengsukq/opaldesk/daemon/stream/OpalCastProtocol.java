@@ -1,6 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.audio.MicrophoneFormat;
 import io.github.lengsukq.opaldesk.daemon.video.CameraFormat;
 

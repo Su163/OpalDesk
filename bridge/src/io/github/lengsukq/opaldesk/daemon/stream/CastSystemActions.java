@@ -3,10 +3,10 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 import android.view.Display;
 import android.view.KeyEvent;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
-import io.github.lengsukq.opaldesk.daemon.input.InputBindingRule;
-import io.github.lengsukq.opaldesk.daemon.compositor.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.contract.InputBindingRule;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
 
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;

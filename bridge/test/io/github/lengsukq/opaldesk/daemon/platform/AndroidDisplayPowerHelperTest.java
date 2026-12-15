@@ -1,7 +1,5 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
-import io.github.lengsukq.opaldesk.daemon.input.DoubleTapWakeDetector;
-import io.github.lengsukq.opaldesk.daemon.input.VolumeKeyWakeDetector;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import org.junit.Test;

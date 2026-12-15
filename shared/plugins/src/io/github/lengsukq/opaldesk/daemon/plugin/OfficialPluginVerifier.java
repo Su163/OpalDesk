@@ -27,7 +27,7 @@ public final class OfficialPluginVerifier {
 
     public enum Id {
         // BEGIN official-plugins.json (regenerate with python3 scripts/plugin-policy.py --write)
-        MOONLIGHT("moonlight", "arm64-v8a", 1, 3, 6293516, "libopal_enet.so",
+        MOONLIGHT("moonlight", "arm64-v8a", 4, 4, 6293516, "libopal_enet.so",
                 "io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl", false, null),
         IPV6("ipv6", "any", 1, 1, 262144, null,
                 "io.github.lengsukq.opaldesk.extensions.ipv6.Ipv6ExtensionImpl", false, null),
@@ -72,8 +72,13 @@ public final class OfficialPluginVerifier {
         public final String abi;
         public final long size;
         public final String sha256;
+        public final boolean beta;
 
         public Manifest(Id id, long version, int hostApi, String abi, long size, String sha256) {
+            this(id, version, hostApi, abi, size, sha256, false);
+        }
+
+        public Manifest(Id id, long version, int hostApi, String abi, long size, String sha256, boolean beta) {
             this.id = Objects.requireNonNull(id);
             if (version < 1 || version > 999999999L || hostApi < 1 || size < 1 || size > MAX_ARTIFACT_BYTES
                     || !("arm64-v8a".equals(abi) || "any".equals(abi))
@@ -85,12 +90,21 @@ public final class OfficialPluginVerifier {
             this.abi = abi;
             this.size = size;
             this.sha256 = sha256;
+            this.beta = beta;
         }
 
         public byte[] signedBytes() {
-            return ("OpalDeskPlugin/1\n" + id.value + "\n" + version + "\n" + hostApi
+            return ((beta ? "OpalDeskPlugin/1/beta\n" : "OpalDeskPlugin/1\n") + id.value + "\n" + version + "\n" + hostApi
                     + "\n" + abi + "\n" + size + "\n" + sha256 + "\n")
                     .getBytes(StandardCharsets.US_ASCII);
+        }
+    }
+
+    static String manifestDigest(Manifest manifest) {
+        try {
+            return toHex(MessageDigest.getInstance("SHA-256").digest(manifest.signedBytes()));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
         }
     }
 

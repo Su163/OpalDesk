@@ -1,10 +1,5 @@
 package io.github.lengsukq.opaldesk.extensions.moonlight;
 
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamRtspNegotiation.Backend;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamRtspNegotiation.Track;
-import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension;
-
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.EnumSet;
@@ -19,7 +14,19 @@ import java.util.function.LongSupplier;
  * exclusive desktop lease. The socket layer must bind requests to the launch peer.
  * The backend must reserve real media resources before this session is advertised.
  */
-final class RtspSession implements MoonlightExtension.Session {
+final class RtspSession implements AutoCloseable {
+    public enum Track { AUDIO, VIDEO, CONTROL }
+    public interface Backend {
+        /** Actual bound UDP port, not an unreserved default. */
+        int port(Track track);
+        /** Prepare media for the negotiated wire configuration, returning only on success. */
+        boolean prepare(GameStreamStreamConfig config) throws Exception;
+        boolean play() throws Exception;
+        default int inputFeatureFlags() { return 0; }
+        void release();
+    }
+
+
     private final String peer, session, audioPing, videoPing, connectData;
     private final GameStreamStreamConfig.Limits limits;
     private final Backend backend;

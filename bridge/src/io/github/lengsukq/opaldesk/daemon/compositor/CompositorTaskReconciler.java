@@ -1,9 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon.compositor;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.platform.ParkedTaskState;
-import io.github.lengsukq.opaldesk.daemon.platform.TaskLaunchPolicy;
+import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -183,7 +182,7 @@ final class CompositorTaskReconciler {
         }
         if (taskId > 0
                 && runtimeBridge.taskIdentityMatches(taskId, pkg, userId)
-                && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(taskId), displayId)) {
+                && ParkedTaskState.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(taskId), displayId)) {
             dispatcher.detachMovedToHostWindow(windowId, ws -> sameTarget.test(ws)
                     && ws.lastResizeAtMs == resizeAt && ws.lastActiveAtMs == activeAt
                     && !inResizeGrace(ws, System.currentTimeMillis()));
@@ -277,7 +276,7 @@ final class CompositorTaskReconciler {
                 discoveredVisibleTasks.put(wid, topVisibleTid);
             } else {
                 // A tracked task can migrate to Display 0 while still running.
-                if (tid > 0 && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(tid), dId)
+                if (tid > 0 && ParkedTaskState.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(tid), dId)
                         && runtimeBridge.taskIdentityMatches(tid, checkPkgs.get(i), checkUserIds.get(i))) {
                     movedToHostDisplay.put(wid, Boolean.TRUE);
                     continue;
@@ -420,7 +419,7 @@ final class CompositorTaskReconciler {
             int expectedTask = checkedTasks.get(wid);
             WindowSession observed = observedSessions.get(wid);
             if (observed != null && runtimeBridge.taskIdentityMatches(expectedTask, observed.pkg, observed.userId)
-                    && TaskLaunchPolicy.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(expectedTask), expectedDisplay)) {
+                    && ParkedTaskState.isTaskMovedToHostDisplay(runtimeBridge.inspectTaskDisplayId(expectedTask), expectedDisplay)) {
                 dispatcher.detachMovedToHostWindow(wid, ws -> stillObserved.test(ws)
                         && (ws.isLive() || ws.isMinimized()) && !inResizeGrace(ws, now));
             }

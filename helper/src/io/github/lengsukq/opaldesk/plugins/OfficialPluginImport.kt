@@ -2,6 +2,9 @@ package io.github.lengsukq.opaldesk.plugins
 
 import android.content.Context
 import android.net.Uri
+import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginPackage
+import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier
+import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
@@ -10,9 +13,12 @@ import java.io.InputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Only splits the bounded OPL1 container; the daemon is the trust authority. */
+/** Read only bounded framing and reject wrong channels early. Trust always requires daemon verification. */
 internal object OfficialPluginImport {
-    internal fun header(input: InputStream, expectedId: String): ByteArray {
+    class ChannelMismatch : IOException("wrong_channel")
+    class UnsupportedApi : IOException("incompatible_api")
+
+    internal fun header(input: InputStream, expectedId: String, track: UpdateChannel = UpdateChannel.STABLE): ByteArray {
         val source = DataInputStream(input)
         val out = ByteArrayOutputStream()
         fun take(n: Int): ByteArray = ByteArray(n).also { source.readFully(it); out.write(it) }
@@ -21,9 +27,12 @@ internal object OfficialPluginImport {
             if (n !in 1..max) throw IOException("invalid_package")
             return take(n)
         }
-        if (!take(4).contentEquals("OPL1".toByteArray(Charsets.US_ASCII))) throw IOException("invalid_package")
+        val magic = java.nio.ByteBuffer.wrap(take(4)).int
+        if (OfficialPluginPackage.betaMagic(magic) != (track == UpdateChannel.BETA)) throw ChannelMismatch()
         if (!field(48).contentEquals(expectedId.toByteArray(Charsets.US_ASCII))) throw IOException("wrong_plugin")
-        take(12) // signed version and host API, checked by daemon
+        take(8)
+        val api = java.nio.ByteBuffer.wrap(take(4)).int
+        if (!OfficialPluginVerifier.supportsApi(OfficialPluginVerifier.Id.fromValue(expectedId), api)) throw UnsupportedApi()
         field(32) // ABI
         take(8) // payload size
         if (field(64).size != 64) throw IOException("invalid_package")

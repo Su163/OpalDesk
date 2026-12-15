@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import android.os.ParcelFileDescriptor;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.sink.RemoteStreamSink;
 
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;

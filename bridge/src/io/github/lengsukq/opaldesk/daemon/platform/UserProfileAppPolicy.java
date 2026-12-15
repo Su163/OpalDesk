@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
 
 import java.util.ArrayList;
@@ -21,28 +22,14 @@ import java.util.regex.Pattern;
  * deterministically verified by JVM JUnit 4 tests.
  */
 public final class UserProfileAppPolicy {
-    public static final int PRIMARY_USER_ID = 0;
     public static final int PER_USER_UID_RANGE = 100_000;
-
-    // Canonical wire profile types shared across daemon, Android Helper, macOS, Web/Windows, and Receiver.
-    public static final String PROFILE_PRIMARY = "";
-    public static final String PROFILE_CLONE = "clone";
-    public static final String PROFILE_WORK = "work";
-    public static final String PROFILE_PRIVATE = "private";
-    public static final String PROFILE_SECONDARY = "profile";
 
     // Standard AOSP android.content.pm.UserInfo flags.
     public static final int FLAG_GUEST = 0x00000004;
     public static final int FLAG_RESTRICTED = 0x00000008;
-    public static final int FLAG_MANAGED_PROFILE = 0x00000020;
     public static final int FLAG_DISABLED = 0x00000040;
     public static final int FLAG_QUIET_MODE = 0x00000080;
     public static final int FLAG_DEMO = 0x00000200;
-
-    // Well-known secondary user IDs assigned by mainstream Android implementations for app clones.
-    private static final int USER_ID_CLONE_999 = 999; // MIUI/HyperOS, ColorOS, OriginOS, etc.
-    private static final int USER_ID_CLONE_95 = 95;   // Samsung Dual Messenger
-    private static final int USER_ID_CLONE_128 = 128; // Huawei/Honor App Twin
 
     // Matches: UserInfo{999:XSpace:800010} running
     private static final Pattern PM_LIST_USER_LINE = Pattern.compile(
@@ -73,7 +60,7 @@ public final class UserProfileAppPolicy {
             this.userType = (userType != null) ? userType.trim() : "";
             this.running = running;
             this.quietMode = quietMode || ((flags & FLAG_QUIET_MODE) != 0);
-            this.profileType = classifyProfileType(this.userId, this.name, this.flags, this.userType);
+            this.profileType = AppIdentity.classifyProfileType(this.userId, this.name, this.flags, this.userType);
         }
 
         public boolean isGuest() {
@@ -106,76 +93,17 @@ public final class UserProfileAppPolicy {
             this.cls = (cls != null) ? cls.trim() : "";
             this.label = (label != null && !label.trim().isEmpty()) ? label.trim() : this.pkg;
             this.userId = Math.max(0, userId);
-            this.profileType = normalizeProfileType(profileType, this.userId);
+            this.profileType = AppIdentity.normalizeProfileType(profileType, this.userId);
         }
 
         public String appKey() {
-            return formatAppKey(pkg, userId);
+            return AppIdentity.formatAppKey(pkg, userId);
         }
-    }
-
-    /**
-     * Classifies a user profile into a stable cross-platform tag:
-     * {@code ""}, {@code "clone"}, {@code "work"}, {@code "private"}, or {@code "profile"}.
-     */
-    public static String classifyProfileType(int userId, String name, int flags, String userType) {
-        if (userId <= PRIMARY_USER_ID) {
-            return PROFILE_PRIMARY;
-        }
-        String ut = (userType != null) ? userType.toUpperCase(Locale.ROOT) : "";
-        if (ut.contains("PRIVATE")) {
-            return PROFILE_PRIVATE;
-        }
-        if (ut.contains("CLONE")) {
-            return PROFILE_CLONE;
-        }
-        if ((flags & FLAG_MANAGED_PROFILE) != 0 || ut.contains("MANAGED")) {
-            return PROFILE_WORK;
-        }
-        if (userId == USER_ID_CLONE_999 || userId == USER_ID_CLONE_95 || userId == USER_ID_CLONE_128) {
-            return PROFILE_CLONE;
-        }
-        String n = (name != null) ? name.toLowerCase(Locale.ROOT) : "";
-        if (n.contains("clone")
-                || n.contains("dual")
-                || n.contains("xspace")
-                || n.contains("multiapp")
-                || n.contains("twin")
-                || n.contains("parallel")
-                || n.contains("分身")
-                || n.contains("双开")
-                || n.contains("多开")) {
-            return PROFILE_CLONE;
-        }
-        if (n.contains("work") || n.contains("工作")) {
-            return PROFILE_WORK;
-        }
-        if (n.contains("private") || n.contains("隐私")) {
-            return PROFILE_PRIVATE;
-        }
-        return PROFILE_SECONDARY;
-    }
-
-    public static String normalizeProfileType(String raw, int userId) {
-        if (userId <= PRIMARY_USER_ID) {
-            return PROFILE_PRIMARY;
-        }
-        if (raw == null || raw.trim().isEmpty()) {
-            return classifyProfileType(userId, "", 0, "");
-        }
-        String clean = raw.trim().toLowerCase(Locale.ROOT);
-        if (PROFILE_CLONE.equals(clean)
-                || PROFILE_WORK.equals(clean)
-                || PROFILE_PRIVATE.equals(clean)
-                || PROFILE_SECONDARY.equals(clean)) {
-            return clean;
-        }
-        return classifyProfileType(userId, clean, 0, clean);
     }
 
     /** Returns {@code true} if the user profile is an active secondary profile worth scanning. */
     public static boolean shouldScanUser(UserProfileInfo info) {
-        if (info == null || info.userId <= PRIMARY_USER_ID) {
+        if (info == null || info.userId <= AppIdentity.PRIMARY_USER_ID) {
             return false;
         }
         if (!info.running || info.quietMode) {
@@ -198,7 +126,7 @@ public final class UserProfileAppPolicy {
         if (PackagePolicy.isBlockedWindowPkg(pkg)) {
             return false;
         }
-        if (PROFILE_CLONE.equals(profileType)) {
+        if (AppIdentity.PROFILE_CLONE.equals(profileType)) {
             return !isSystemApp;
         }
         // In Work / Private / other secondary profiles, exclude Settings stub noise if system.
@@ -206,17 +134,6 @@ public final class UserProfileAppPolicy {
             return false;
         }
         return true;
-    }
-
-    /**
-     * Formats the canonical cross-platform application identity key.
-     * User 0 maps to plain {@code pkg} for 100% backward compatibility with persisted config/prefs;
-     * secondary users map to {@code pkg + "#u" + userId}.
-     */
-    public static String formatAppKey(String pkg, int userId) {
-        String safePkg = (pkg != null) ? pkg.trim() : "";
-        if (safePkg.isEmpty()) return "";
-        return (userId > PRIMARY_USER_ID) ? (safePkg + "#u" + userId) : safePkg;
     }
 
     /**
@@ -276,7 +193,7 @@ public final class UserProfileAppPolicy {
         SimpleJson.ArrayBuilder arr = new SimpleJson.ArrayBuilder();
         if (apps != null) {
             for (SecondaryAppEntry e : apps) {
-                if (e == null || e.pkg.isEmpty() || e.userId <= PRIMARY_USER_ID) continue;
+                if (e == null || e.pkg.isEmpty() || e.userId <= AppIdentity.PRIMARY_USER_ID) continue;
                 arr.addRaw(new SimpleJson.ObjectBuilder()
                         .put("pkg", e.pkg)
                         .put("cls", e.cls)

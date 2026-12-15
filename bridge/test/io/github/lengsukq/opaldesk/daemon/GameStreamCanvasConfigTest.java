@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import java.io.File;
 import org.junit.Rule;
 import org.junit.Test;

@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 import java.io.ByteArrayOutputStream;
 import org.junit.Test;
+import static io.github.lengsukq.opaldesk.daemon.stream.RemoteSessionRegistry.Admission.*;
 import static org.junit.Assert.*;
 
 public class RemoteSessionStressTest {
@@ -14,11 +15,11 @@ public class RemoteSessionStressTest {
             var old = connect(registry, hello, null);
             var next = connect(registry, hello, old);
             old.close("replaced");
-            registry.unregisterSession(old, false, false, false);
+            registry.unregisterSession(old);
             registry.finishTransportCleanup(old.sessionId);
             assertSame(next, registry.getDesktopSession());
             next.close("disconnected");
-            registry.unregisterSession(next, false, false, false);
+            registry.unregisterSession(next);
             registry.finishOpalCastSetup(next.sessionId);
             assertEquals(0, registry.acquireProjectionLease());
             if (i % 2 == 0) {
@@ -38,11 +39,11 @@ public class RemoteSessionStressTest {
 
     private ClientSession connect(RemoteSessionRegistry registry, OpalCastProtocol.HelloMsg hello,
             ClientSession expected) {
-        var client = new ClientSession(registry.nextSessionId(), DisplaySink.SINK_REMOTE_WIFI,
-                false, true, OpalCastProtocol.SESSION_ROLE_DESKTOP, "", "client", "test",
-                () -> {}, new ByteArrayOutputStream(), null);
-        var outcome = registry.registerSession(client, hello, "client");
-        assertFalse(outcome.capacityExceeded);
+        var client = ClientSession.fromHello(registry.nextSessionId(), DisplaySink.SINK_REMOTE_WIFI,
+                false, true, hello, "client", "test",
+                () -> {}, OpalCastFrameTransport.raw(null, new ByteArrayOutputStream()), null);
+        var outcome = registry.registerSession(client);
+        assertEquals(ACCEPTED, outcome.admission);
         assertSame(expected, outcome.replacedSession);
         assertTrue(registry.beginOpalCastSetup(client.sessionId));
         return client;

@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -96,7 +97,7 @@ final class ClientSession {
     final boolean isAdbLocalSocket;
     final boolean permanentTrust;
     final String sessionRole;
-    final String appPackage;
+    final String appKey;
     final String clientId;
     final String clientName;
     private final Closeable transport;
@@ -125,19 +126,28 @@ final class ClientSession {
     volatile String closeReason = "";
     private Thread senderThread;
 
+    static ClientSession fromHello(
+            int sessionId, int sinkType, boolean isAdbLocalSocket, boolean permanentTrust,
+            OpalCastProtocol.HelloMsg hello, String clientId, String clientName,
+            Closeable transport, OpalCastFrameTransport frames, RemoteStreamServer.SessionListener listener) {
+        String appKey = AppIdentity.formatAppKey(hello.appPackage, hello.appUserId);
+        return new ClientSession(sessionId, sinkType, isAdbLocalSocket, permanentTrust,
+                hello.sessionRole, appKey, clientId, clientName, transport, frames, listener);
+    }
+
     ClientSession(
             int sessionId,
             int sinkType,
             boolean isAdbLocalSocket,
             boolean permanentTrust,
             String sessionRole,
-            String appPackage,
+            String appKey,
             String clientId,
             String clientName,
             Closeable transport,
             OutputStream out,
             RemoteStreamServer.SessionListener listener) {
-        this(sessionId, sinkType, isAdbLocalSocket, permanentTrust, sessionRole, appPackage,
+        this(sessionId, sinkType, isAdbLocalSocket, permanentTrust, sessionRole, appKey,
                 clientId, clientName, transport, OpalCastFrameTransport.raw(null, out), listener);
     }
 
@@ -147,13 +157,13 @@ final class ClientSession {
             boolean isAdbLocalSocket,
             boolean permanentTrust,
             String sessionRole,
-            String appPackage,
+            String appKey,
             String clientId,
             String clientName,
             Closeable transport,
             OpalCastFrameTransport frameWriter,
             RemoteStreamServer.SessionListener listener) {
-        this(sessionId, sinkType, isAdbLocalSocket, permanentTrust, sessionRole, appPackage,
+        this(sessionId, sinkType, isAdbLocalSocket, permanentTrust, sessionRole, appKey,
                 clientId, clientName, transport, frameWriter, listener,
                 () -> System.nanoTime() / 1_000_000L);
     }
@@ -164,7 +174,7 @@ final class ClientSession {
             boolean isAdbLocalSocket,
             boolean permanentTrust,
             String sessionRole,
-            String appPackage,
+            String appKey,
             String clientId,
             String clientName,
             Closeable transport,
@@ -177,7 +187,7 @@ final class ClientSession {
         this.permanentTrust = permanentTrust;
         this.sessionRole = (sessionRole != null && !sessionRole.isEmpty())
                 ? sessionRole : OpalCastProtocol.SESSION_ROLE_DESKTOP;
-        this.appPackage = (appPackage != null) ? appPackage : "";
+        this.appKey = (appKey != null) ? appKey : "";
         this.clientId = clientId;
         this.clientName = clientName;
         this.transport = transport;
@@ -219,10 +229,6 @@ final class ClientSession {
         int sendBufBytes = computeWifiTcpSendBufferBytes(bitrateKbps);
         if (transport instanceof Socket) {
             try { ((Socket) transport).setSendBufferSize(sendBufBytes); } catch (SocketException ignored) {}
-        }
-        OpalCastUdpMediaChannel udp = this.udpMediaChannel;
-        if (udp != null) {
-            udp.updateSendBufferBytes(Math.max(OpalCastUdpMediaChannel.MIN_UDP_SEND_BUF_BYTES, sendBufBytes));
         }
     }
 

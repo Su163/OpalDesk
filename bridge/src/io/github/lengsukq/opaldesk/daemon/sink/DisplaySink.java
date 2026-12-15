@@ -18,7 +18,7 @@ public interface DisplaySink {
     }
 
     static boolean isWiredSink(int sinkType) {
-        return io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil.isWiredSinkType(sinkType);
+        return io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.isWiredSinkType(sinkType);
     }
 
     int getSinkType();

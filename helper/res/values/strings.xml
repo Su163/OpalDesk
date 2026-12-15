@@ -237,6 +237,7 @@
     <string name="interconnect_cast_desktop">Cast Desktop</string>
     <string name="interconnect_standalone_app">Standalone Window</string>
     <string name="interconnect_manual_ip_title">Connect by Manual IP</string>
+    <string name="interconnect_manual_endpoint_error">Check the address and port (1–65535). For IPv6 with a port, use [address]:port.</string>
     <string name="interconnect_manual_ip_placeholder">Peer IP:Port (e.g. 192.168.1.8:%1$d)</string>
     <string name="interconnect_share_switch_title">Allow LAN Devices to Connect</string>
     <string name="interconnect_share_sub_receiving">Receiving from another device; sharing temporarily locked</string>
@@ -676,4 +677,5 @@
     <string name="update_route_proxy1">Mirror 1</string>
     <string name="update_route_proxy2">Mirror 2</string>
     <string name="update_open_releases">Open GitHub Releases in Browser ↗</string>
+    <string name="cast_invalid_port">Enter a port from 1 to 65535.</string>
 </resources>

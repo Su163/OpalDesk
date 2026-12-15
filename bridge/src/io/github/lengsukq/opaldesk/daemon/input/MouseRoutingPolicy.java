@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 /**
  * Pure JVM-testable policy rules for physical external mouse routing & stepless pointer speed mapping.
  *

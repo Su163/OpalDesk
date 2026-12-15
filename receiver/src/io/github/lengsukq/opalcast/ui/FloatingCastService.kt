@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import io.github.lengsukq.opaldesk.net.CastPort
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.net.OpalCastClient
@@ -219,8 +220,7 @@ class FloatingCastService : Service() {
         }
 
         val nextHost = intent?.getStringExtra(EXTRA_HOST).orEmpty().trim()
-        val nextPort = (intent?.getIntExtra(EXTRA_PORT, ReceiverPolicy.DEFAULT_CAST_PORT)
-            ?: ReceiverPolicy.DEFAULT_CAST_PORT).coerceIn(1, 65535)
+        val nextPort = if (intent?.hasExtra(EXTRA_PORT) == true) intent.getIntExtra(EXTRA_PORT, 0) else CastPort.DEFAULT
         val nextIsMirror = intent?.getBooleanExtra(EXTRA_IS_MIRROR, false) == true
         val nextPkg = intent?.getStringExtra(EXTRA_APP_PACKAGE).orEmpty().trim()
             .ifBlank { if (nextIsMirror) MIRROR_SENTINEL_PKG else "" }
@@ -245,6 +245,11 @@ class FloatingCastService : Service() {
 
         if (!AndroidApiCompat.canDrawOverlays(this)) {
             Toast.makeText(this, getString(R.string.perm_overlay_required), Toast.LENGTH_SHORT).show()
+            stopForegroundAndSelf()
+            return START_NOT_STICKY
+        }
+        if (nextPort !in 1..65535) {
+            Toast.makeText(this, R.string.cast_invalid_port, Toast.LENGTH_SHORT).show()
             stopForegroundAndSelf()
             return START_NOT_STICKY
         }

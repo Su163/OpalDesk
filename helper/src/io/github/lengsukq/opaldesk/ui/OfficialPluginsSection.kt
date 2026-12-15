@@ -6,6 +6,9 @@ import androidx.compose.ui.res.stringResource
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
+import io.github.lengsukq.opaldesk.plugins.PluginChannels
+import kotlinx.coroutines.coroutineScope
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -14,7 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,30 +61,38 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
     var state by remember { mutableStateOf(OfficialPluginState()) }
     val busy by OfficialPluginUpdateChecker.activeOperation.collectAsState()
     val projection by ProjectionConnectionService.status.collectAsState()
-    val allReleases by OfficialPluginUpdateChecker.releaseFlow.collectAsState()
-    val routeIndex by AppPrefs.updateDownloadRouteFlow.collectAsState()
-    val route = DownloadRoute.fromIndex(routeIndex)
-    val releases = allReleases.filterValues { it.route == route }
+    val directory by remember(ctx) { PluginChannels.observe(ctx) }.collectAsState()
+    val session = directory.session
+    val route = session.feed.route
+    val track = session.feed.track
+    val releases = directory.releases
     var operationJob by remember { mutableStateOf<Job?>(null) }
     var installing by remember { mutableStateOf(false) }
     val remote by BridgeClient.remoteStatusFlow.collectAsState()
     var progress by remember { mutableStateOf<Int?>(null) }
-    var message by remember { mutableStateOf("") }
+    var message by remember(session) { mutableStateOf("") }
     val plugins = OfficialPluginCatalog.entries.filter { !it.localOnly || it.supported(state) }
     var expanded by remember { mutableStateOf<String?>(null) }
-    var confirmRemove by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var checkRequest by remember { mutableIntStateOf(0) }
-    LaunchedEffect(connected, state.supported, state.ipv6Supported, checkRequest, route) {
-        if (!connected || (!state.supported && !state.ipv6Supported)) return@LaunchedEffect
+    var confirmRemove by remember(session) { mutableStateOf<String?>(null) }
+    val candidates = plugins.filter { it.supported(state) && !it.bundled(state) }
+    val ids = candidates.map { it.id }
+    var checking by remember(session) { mutableStateOf(false) }
+    var checkRequest by remember(session) { mutableIntStateOf(0) }
+    LaunchedEffect(session) {
+        if (!installing) operationJob?.cancel()
+    }
+    LaunchedEffect(connected, ids, checkRequest, session) {
+        if (!connected || ids.isEmpty()) return@LaunchedEffect
         var manual = checkRequest > 0
         while (true) {
             checking = true
             try {
-                plugins.filter { it.supported(state) }.forEach { OfficialPluginUpdateChecker.check(ctx, it.id, force = manual, route = route) }
+                coroutineScope {
+                    ids.forEach { id -> launch { OfficialPluginUpdateChecker.check(ctx, session, id, force = manual) } }
+                }
             } finally { checking = false }
             manual = false
-            val failed = plugins.filter { it.supported(state) }.any { OfficialPluginUpdateChecker.releaseFlow.value[it.id]?.takeIf { release -> release.route == route }?.version == OfficialPluginVersion.UNKNOWN }
+            val failed = ids.any { (PluginChannels.published(session, it)?.version ?: -1L) < 0L }
             kotlinx.coroutines.delay(if (failed) 60_000L else 6 * 60 * 60 * 1000L)
         }
     }
@@ -94,13 +107,15 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
     }
 
     fun operation(id: String, remove: Boolean, localUri: Uri? = null) {
+        if (!PluginChannels.active(ctx, session)) return
         val descriptor = OfficialPluginCatalog.find(id) ?: return
         if (ProjectionConnectionService.status.value.owns(descriptor.key)) return
         if (busy != null || !connected || !onPhone || !descriptor.supported(state) ||
             (if (remove) descriptor.removalBlocked(state) else descriptor.updateBlocked(state, remote))) return
         val release = if (remove || localUri != null) null else releases[id] ?: return
         val header = release?.header()
-        if (!remove && localUri == null && (header == null || release?.channel == null)) return
+        if (!remove && localUri == null && (header == null || release.channel?.track != track ||
+                release.route != route || release.version <= descriptor.version(state))) return
         if (!OfficialPluginUpdateChecker.tryBeginOperation(id)) return
         progress = null
         message = ""
@@ -114,15 +129,18 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                             else OfficialPluginDownloads.download(ctx, id, requireNotNull(release?.channel), requireNotNull(release).route) { progress = it }
                         try {
                             currentCoroutineContext().ensureActive()
-                            installing = true
-                            val signedHeader = if (localUri != null) file.inputStream().use { OfficialPluginImport.header(it, id) }
-                                else requireNotNull(header)
-                            if (localUri != null) {
-                                val candidate = BridgeClient.verifyOfficialPluginManifest(id, signedHeader)
-                                if (candidate !in 1..OfficialPluginVersion.MAX_CODE) return@withContext "invalid_package"
-                                val installed = descriptor.version(BridgeClient.officialPluginState())
-                                if (installed > candidate) return@withContext "downgrade"
+                            val signedHeader = file.inputStream().use { OfficialPluginImport.header(it, id, track) }
+                            if (localUri == null && !signedHeader.contentEquals(header)) return@withContext "release_changed"
+                            val candidate = BridgeClient.verifyOfficialPluginManifest(id, signedHeader)
+                            if (candidate !in 1..OfficialPluginVersion.MAX_CODE) return@withContext "invalid_package"
+                            val installed = BridgeClient.officialPluginState()[descriptor.key]
+                            if (installed.version > candidate) return@withContext "downgrade"
+                            if (installed.version == candidate && installed.beta != (track == UpdateChannel.BETA)) {
+                                return@withContext "channel_conflict"
                             }
+                            currentCoroutineContext().ensureActive()
+                            if (!PluginChannels.active(ctx, session)) return@withContext "wrong_channel"
+                            installing = true
                             BridgeClient.installOfficialPlugin(id, file, signedHeader)
                         }
                         finally { file.delete() }
@@ -133,6 +151,8 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                     "restart_required" -> if (isZh) "请先重启引擎" else "Restart the engine first"
                     "disable_required" -> if (isZh) "请先关闭公网远程控制" else "Disable public remote access first"
                     "release_changed" -> if (isZh) "发布版本已变化，请重新检查更新" else "Release changed; check for updates again"
+                    "wrong_channel" -> if (isZh) "插件渠道已切换，请重新选择" else "Plugin channel changed. Select the package again."
+                    "channel_conflict" -> if (isZh) "渠道不同，请选择更高版本" else "Switching channels requires a newer version."
                     "downgrade" -> if (isZh) "不允许安装低于当前版本的插件" else "Plugin downgrade is not allowed"
                     else -> if (isZh) "插件验证或安装失败" else "Plugin verification or installation failed"
                 }
@@ -142,13 +162,17 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                 throw e
             }
             catch (e: Exception) {
-                message = if (e.message == "release_changed") {
+                message = if (e is OfficialPluginImport.ChannelMismatch) {
+                    if (isZh) "插件包与所选渠道不符，已取消安装" else "Package channel mismatch. Installation cancelled."
+                } else if (e is OfficialPluginImport.UnsupportedApi) {
+                    if (isZh) "该插件与当前宿主版本不兼容" else "This plugin is incompatible with this host."
+                } else if (e.message == "release_changed") {
                     checkRequest++
                     if (isZh) "发布版本已变化，请重新检查更新" else "Release changed; check for updates again"
                 } else if (e.message == "not_published") {
                     if (isZh) "官方插件尚未发布" else "Official plugin has not been published"
                 } else if (localUri != null) {
-                    if (isZh) "本地插件读取或验证失败，请选择对应的正式签名包" else "Local plugin invalid; choose a matching official signed package"
+                    if (isZh) "读取或验证失败，请选择所选渠道的官方签名包" else "Local plugin invalid; choose a matching official signed package"
                 } else if (isZh) "下载失败，请检查网络或切换上方下载线路" else "Download failed; check your network or switch the download route above"
             } finally {
                 OfficialPluginUpdateChecker.endOperation()
@@ -162,11 +186,11 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
         }
     }
 
-    var importId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var importId by androidx.compose.runtime.saveable.rememberSaveable(session) { mutableStateOf<String?>(null) }
     val importLauncher = if (onPhone) rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val id = importId
         importId = null
-        if (uri != null && id != null) operation(id, false, uri)
+        if (uri != null && id != null && PluginChannels.active(ctx, session)) operation(id, false, uri)
     } else null
     Column(
         modifier = Modifier.fillMaxWidth().consoleSearchAnchor(navController, ConsoleSectionKeys.PLUGINS),
@@ -181,45 +205,71 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
             accentBorder = if (updateCount > 0) OpalPalette.AccentBlue else null,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        OpalText(
-                            text = if (isZh) "官方插件中心" else "Official plugins",
-                            modifier = Modifier.settingSearchHighlight(SettingId.PLUGIN_CENTER),
-                            fontSize = 16.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        )
-                        if (updateCount > 0) {
-                            PluginStatusPill(
-                                text = if (isZh) "$updateCount 项可更新" else "$updateCount updates",
-                                tone = OpalPalette.AccentBlue,
+                    OpalText(
+                        text = if (isZh) "官方插件中心" else "Official plugins",
+                        modifier = Modifier.weight(1f).settingSearchHighlight(SettingId.PLUGIN_CENTER),
+                        fontSize = 16.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    )
+                    OpalButton(
+                        label = if (checking) { if (isZh) "检查中…" else "Checking…" }
+                        else if (isZh) "检查更新" else "Check updates",
+                        compact = true,
+                        filled = updateCount > 0,
+                        enabled = connected && ids.isNotEmpty() && !checking && busy == null,
+                        onClick = { checkRequest++ },
+                    )
+                }
+                if (session.allowBeta) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val wide = maxWidth >= 390.dp
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            if (wide) OpalText(
+                                text = if (isZh) "插件渠道" else "Plugin channel",
+                                fontSize = 13.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OpalSegmentedRow(
+                                options = listOf(if (isZh) "正式版" else "Stable", if (isZh) "测试版" else "Beta"),
+                                selectedIndex = track.ordinal,
+                                disabledIndices = if (busy == null) emptySet() else setOf(1 - track.ordinal),
+                                onSelect = { index -> PluginChannels.choose(ctx, UpdateChannel.entries[index]) },
+                                modifier = if (wide) Modifier.width(230.dp) else Modifier.fillMaxWidth(),
                             )
                         }
                     }
-                    OpalText(
-                        text = if (isZh) "按需扩展公网穿透、串流增强与诊断能力" else "Extend streaming, public access & diagnostics on demand",
-                        fontSize = 12.sp,
-                        color = OpalPalette.TextSecondary,
-                    )
                 }
-                OpalButton(
-                    label = if (checking) { if (isZh) "检查中…" else "Checking…" }
-                    else if (isZh) "检查更新" else "Check updates",
-                    compact = true,
-                    filled = updateCount > 0,
-                    enabled = connected && plugins.any { it.supported(state) } && !checking && busy == null,
-                    onClick = { checkRequest++ },
+                val available = ids.map { releases[it]?.version }
+                val networkFailure = OfficialPluginVersion.UNKNOWN in available
+                val emptyBeta = track == UpdateChannel.BETA && ids.isNotEmpty() &&
+                    available.all { it == OfficialPluginVersion.NOT_PUBLISHED }
+                val directoryHint = when {
+                    checking -> if (isZh) "正在检查所选渠道的插件…" else "Checking the selected channel…"
+                    networkFailure -> if (isZh) "部分插件检查失败，请重试或切换下载线路。"
+                        else "Some checks failed. Retry or change the download route."
+                    emptyBeta -> if (isZh) "暂未发布测试插件，可切换到正式版。"
+                        else "No beta plugins published yet. Switch to Stable to browse releases."
+                    updateCount > 0 -> if (isZh) "$updateCount 项可更新，需手动安装。"
+                        else "$updateCount updates available. Install individually."
+                    session.allowBeta -> if (isZh) "切换只改变更新来源，不会替换已安装的插件。"
+                        else "Changing the source leaves installed plugins untouched."
+                    else -> if (isZh) "按需扩展公网访问、串流与车机连接。" else "Add remote access, streaming and in-car connections."
+                }
+                OpalText(
+                    text = directoryHint,
+                    fontSize = 12.sp,
+                    color = if (networkFailure && !checking) OpalPalette.AccentAmber else OpalPalette.TextSecondary,
                 )
             }
             Column(
@@ -241,8 +291,6 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                     onSelect = { index ->
                         if (busy == null && index != route.index) {
                             AppPrefs.setUpdateDownloadRoute(ctx, index)
-                            message = ""
-                            checkRequest++
                         }
                     },
                 )
@@ -351,7 +399,8 @@ internal fun OfficialPluginsSection(connected: Boolean, isZh: Boolean, navContro
                             connected && onPhone && busy == null && supported && !inUse && !plugin.updateBlocked(state, remote),
                             connected && onPhone && busy == null && supported && !inUse && !plugin.removalBlocked(state),
                             { operation(plugin.id, false) }, { confirmRemove = plugin.id },
-                            bundled = bundled, supported = supported,
+                            bundled = bundled, supported = supported, installedBeta = state[plugin.key].beta,
+                            track = track, checking = checking && releases[plugin.id] == null,
                         )
                         if (connected && importLauncher != null && supported && !bundled) {
                             OpalButton(
@@ -494,12 +543,14 @@ private fun PluginStatusPill(text: String, tone: androidx.compose.ui.graphics.Co
 @Composable
 private fun OfficialPluginRow(title: String, version: Long, latest: Long, description: String, note: String,
     isZh: Boolean, canInstall: Boolean, canRemove: Boolean, install: () -> Unit, remove: () -> Unit,
-    bundled: Boolean, supported: Boolean) {
+    bundled: Boolean, supported: Boolean, installedBeta: Boolean, track: UpdateChannel, checking: Boolean) {
     val update = OfficialPluginVersion.hasUpdate(version, latest)
     val statusBadge: Pair<String, androidx.compose.ui.graphics.Color> = when {
         bundled -> (if (isZh) "内置预览" else "Bundled") to OpalPalette.AccentCyan
         version == -2L -> (if (isZh) "需修复" else "Repair") to OpalPalette.AccentDanger
         version == -3L -> (if (isZh) "存储不可用" else "Unavailable") to OpalPalette.AccentAmber
+        installedBeta -> (if (isZh) "测试版 ${OfficialPluginVersion.name(version)}"
+            else "Beta ${OfficialPluginVersion.name(version)}") to OpalPalette.AccentAmber
         version > 0 -> (if (isZh) "已安装 ${OfficialPluginVersion.name(version)}" else "v${OfficialPluginVersion.name(version)}") to OpalPalette.AccentEmerald
         else -> (if (isZh) "未安装" else "Not installed") to OpalPalette.TextMuted
     }
@@ -527,10 +578,20 @@ private fun OfficialPluginRow(title: String, version: Long, latest: Long, descri
         }
         OpalText(text = description, fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         val latestLabel = when {
+            checking -> if (isZh) "正在检查版本…" else "Checking version…"
+            latest == OfficialPluginVersion.INCOMPATIBLE -> if (isZh) "插件接口与当前宿主不兼容" else "Incompatible with this version of OpalDesk"
+            latest == OfficialPluginVersion.UNVERIFIED -> if (isZh) "无法验证渠道或签名，已阻止安装" else "Channel or signature not verified. Installation blocked."
+            latest > 0 && latest == version && installedBeta != (track == UpdateChannel.BETA) ->
+                if (isZh) "切换渠道后需等待更高版本" else "A newer version is required to change channels."
+            installedBeta && track == UpdateChannel.STABLE && latest in 1L until version ->
+                if (isZh) "正式版 ${OfficialPluginVersion.name(latest)} 低于已装测试版，不会降级"
+                else "Stable ${OfficialPluginVersion.name(latest)} is older. Your beta will be kept."
             update -> if (isZh) "可更新至 ${OfficialPluginVersion.name(latest)}" else "Update available · ${OfficialPluginVersion.name(latest)}"
             latest > 0 && version == latest -> if (isZh) "已是最新版本" else "Up to date"
             latest > 0 && latest < version -> if (isZh) "当前版本高于发布版本" else "Installed version is newer"
             latest > 0 -> if (isZh) "最新版本 · ${OfficialPluginVersion.name(latest)}" else "Latest · ${OfficialPluginVersion.name(latest)}"
+            latest == OfficialPluginVersion.NOT_PUBLISHED && track == UpdateChannel.BETA ->
+                if (isZh) "暂无测试版" else "No beta published"
             latest == OfficialPluginVersion.NOT_PUBLISHED -> if (isZh) "尚未发布" else "Not published"
             else -> if (isZh) "暂未确认最新版本" else "Latest version not verified"
         }

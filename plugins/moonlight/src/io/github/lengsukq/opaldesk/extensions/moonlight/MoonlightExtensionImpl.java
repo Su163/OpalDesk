@@ -2,13 +2,9 @@ package io.github.lengsukq.opaldesk.extensions.moonlight;
 
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamRtspNegotiation.Backend;
-import java.security.SecureRandom;
-import java.util.function.LongSupplier;
 
-public final class MoonlightExtensionImpl implements MoonlightExtension.V3 {
-    public int apiVersion() { return 3; }
+public final class MoonlightExtensionImpl implements MoonlightExtension {
+    public int apiVersion() { return 4; }
     @Override public io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings settings() {
         return new io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings(java.util.List.of(
             new io.github.lengsukq.opaldesk.daemon.plugin.sdk.PluginSettings.Option("streaming",
@@ -21,8 +17,10 @@ public final class MoonlightExtensionImpl implements MoonlightExtension.V3 {
                 "恢复插件默认设置", "Reset plugin settings", "保留设备配对信任", "Keep trusted clients")));
     }
     @Override public io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane controlPlane(java.net.Inet4Address address, int prefix,
-            io.github.lengsukq.opaldesk.daemon.security.SelfSignedCertGenerator.ServerIdentity identity, java.io.File pins,
+            java.io.File identityStore, java.io.File pins,
             io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightControlPlane.DesktopBackend desktop) throws Exception {
+        var identity = io.github.lengsukq.opaldesk.daemon.security.SelfSignedCertGenerator.loadOrCreateGameStreamIdentity(
+                identityStore, "OpalDesk", "OpalDeskGameStreamLocal".toCharArray());
         return new ControlPlane(address,prefix,identity,pins,desktop);
     }
     @Override public JavaOpusEncoder createJavaOpus(int bitrate) throws Exception {
@@ -30,20 +28,12 @@ public final class MoonlightExtensionImpl implements MoonlightExtension.V3 {
     }
     @Override public io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession createProjectionSession(String fingerprint,
             io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources resources,android.content.Context context,
-            java.net.Inet4Address bind,java.net.Inet4Address peer,byte[] key,int keyId,int audioBitrate,boolean splitAudio,
-            java.util.function.Supplier<java.util.Collection<Integer>> audioUids,
+            java.net.Inet4Address bind,java.net.Inet4Address peer,byte[] key,int keyId,int audioBitrate,
             io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionCapabilities capabilities,
             java.util.function.Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession> ended){
-        return new GameStreamDesktopSession(fingerprint,resources,context,bind,peer,key,keyId,audioBitrate,splitAudio,audioUids,capabilities,ended);
+        return new GameStreamDesktopSession(fingerprint,resources,context,bind,peer,key,keyId,audioBitrate,capabilities,ended);
     }
     @Override public io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightDiscovery discovery(android.content.Context context, java.net.Inet4Address address) {
         return new LanDiscovery(context,address);
-    }
-    public GameStreamStreamConfig parse(String sdp, GameStreamStreamConfig.Limits limits) {
-        return SdpParser.parse(sdp, limits);
-    }
-    public Session negotiate(String peer, GameStreamStreamConfig.Limits limits, Backend backend,
-                             SecureRandom random, LongSupplier clock) {
-        return new RtspSession(peer, limits, backend, random, clock);
     }
 }

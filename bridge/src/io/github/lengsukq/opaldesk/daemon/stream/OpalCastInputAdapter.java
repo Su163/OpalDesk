@@ -10,10 +10,10 @@ import android.view.MotionEvent;
 import io.github.lengsukq.opaldesk.daemon.util.Cleanup;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
-import io.github.lengsukq.opaldesk.daemon.input.ImmsDumpInspector;
+import io.github.lengsukq.opaldesk.daemon.platform.ImmsDumpInspector;
 import io.github.lengsukq.opaldesk.daemon.input.InputBindingEngine;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
-import io.github.lengsukq.opaldesk.daemon.input.InputContract;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 
@@ -160,11 +160,16 @@ final class OpalCastInputAdapter {
         } else if (!cleanPkg.isEmpty()) {
             // Android IMMS can transiently report imeDisplayId=0 during onShowInputRequested;
             // fall back to matching active standalone or focused/live desktop window package.
+            ActiveRemoteSession match = null;
             for (ActiveRemoteSession s : sessions.values()) {
-                if (s != null && !s.closed && s.standalone && cleanPkg.equals(s.appPackage)) {
-                    server.sendImeRequest(s.sessionId, show, hostType);
-                    return true;
-                }
+                if (s == null || s.closed || !s.standalone || !cleanPkg.equals(s.appPackage)) continue;
+                // The package alone cannot distinguish a primary app from its clone.
+                if (match != null) return false;
+                match = s;
+            }
+            if (match != null) {
+                server.sendImeRequest(match.sessionId, show, hostType);
+                return true;
             }
         }
         int deskSid = desktopSessionIdSupplier.getAsInt();

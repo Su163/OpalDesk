@@ -3,7 +3,7 @@
 插件源码与 OpalDesk 共用一个仓库，但正式模式下独立编译、下载、验证和加载。
 用户不需要安装第二个 APK，也不需要在手机上编译源码。
 
-用户可从主端插件中心安装官方扩展。新分发渠道为主仓库 `plugins/dist/<id>/`，迁移期间旧 Release 仍可作为 404 回退。普通局域网投屏无需安装插件。请使用与主机兼容的签名包；安装和启用为独立操作。
+用户可从主端插件中心安装官方扩展。正式渠道使用主仓库 main 的 `plugins/dist/<id>/`；内测渠道使用 Su163 仓库 plugin-beta 分支的 `plugins/dist-beta/<id>/`。客户端不跨渠道回退。仅正式渠道原本支持旧 Release 的插件在正式清单返回 404 时保留同渠道旧入口，选定签名清单后下载来源不再切换。普通局域网投屏无需安装插件。请使用与主机兼容的签名包；安装和启用为独立操作。
 
 开发者请先阅读 [官方插件注册与开发指南](REGISTRATION.md)，其中包含 SDK 契约、设置项声明、专用面板注册及新增插件 ID 的完整步骤。
 
@@ -125,7 +125,7 @@ bash scripts/build-plugins.sh moonlight --key /path/to/private-release-key.pem
 bash scripts/build-plugins.sh ipv6 --key /path/to/private-release-key.pem
 ```
 
-也可通过环境变量 `OPALDESK_PLUGIN_KEY_FILE` 指定私钥文件路径。脚本使用 Gradle 增量构建，核对固定公钥，比较实际 payload 摘要，内容不变保留原版本和签名；变化时递增版本并重新签名和验证。
+也可通过环境变量 `OPALDESK_PLUGIN_KEY_FILE` 指定私钥文件路径。脚本使用 Gradle 增量构建，核对固定公钥，比较实际 payload 摘要与签名中记录的 Host API；两者均不变时保留原版本和签名，任一变化时递增版本并重新签名和验证。
 
 ### 独立版本管理
 
@@ -140,9 +140,25 @@ bash scripts/build-plugins.sh ipv6 --bump minor
 bash scripts/build-plugins.sh moonlight --bump patch
 ```
 
-版本参数仅支持一次选择一个插件。默认只有实际 payload 改变时自动递增修订版本；显式指定更高版本或 `--bump` 可以对相同内容重新签名。各段最大 999，自动递增时进位；禁止降级、版本耗尽或同版本不同摘要。
+版本参数仅支持一次选择一个插件。payload 或 Host API 改变时默认递增修订版本；显式指定更高版本或 `--bump` 可以对相同内容重新签名。各段最大 999，自动递增时进位；禁止降级、版本耗尽或同版本不同摘要、不同 Host API。
 
-每次构建先验证仓库公开资产及本地已有产物，取其中较高的签名版本为基线；同版本不同摘要则停止。仓库 manifest 返回 404 时才回退旧 Release。离线时可用 `--baseline-dir` 指定相同目录结构的已签名基线，发布前必须重新联网核对最新版本。基线缺失或验签失败则停止。构建成功后将 `plugins/dist` 的包、签名头和生成的 registry.json 一起审核、提交和推送到 main；脚本不会自动提交或推送。不要并行使用旧 Release 流程发布新版，不要并行发布或从过期工作树发布。版本号由已签名包决定，不手工修改 registry.json。
+#### 正式与内测插件渠道
+
+| 渠道 | 本地产物 | 上传位置 | 包头和签名域 |
+| --- | --- | --- | --- |
+| 正式（默认 `--channel stable`） | `plugins/dist/<id>/opaldesk-<id>.oplugin` | `lengsukq/OpalDesk` → `main`，同目录 | `OPL1`，首行 `OpalDeskPlugin/1` |
+| 内测（显式 `--channel beta`） | `plugins/dist-beta/<id>/opaldesk-<id>.oplugin` | `Su163/OpalDesk` → `plugin-beta`，同目录 | `OPB1`，首行 `OpalDeskPlugin/1/beta` |
+
+- App 更新选择内测版后，插件中心顶部才显示「正式版 / 测试版」，首次默认测试版，之后记住用户选择。切回正式 App 更新渠道时仅查询正式目录，保留原安装的测试版标识，不自动降级、卸载或启用。空测试目录、访问失败和版本不兼容均独立提示，不回退正式源。下载和本地导入都须匹配当前插件渠道。
+- 两边使用同一个固定官方公钥和相同 Host API；包头验证同时绑定签名域。重命名、改 magic 或拷贝另一渠道的 .manifest 不会通过。
+- 每个发布目录独立生成 `registry.json`；审核并一起上传包、同名 `.manifest` 和对应目录的 registry。不上传空目录，不复制另一渠道的 registry。内测 raw 示例：`https://raw.githubusercontent.com/Su163/OpalDesk/plugin-beta/plugins/dist-beta/moonlight/opaldesk-moonlight.oplugin`（另有同地址加 `.manifest`）。
+- 设备的插件版本下限跨渠道共享。发布前先核对两个渠道的最新签名版本；假设旧正式 Moonlight 为 1.0.3/API 3，首次内测可发 1.0.4/API 4，晋升正式则用至少 1.0.5/API 4 重新签名。不要用同号跨渠道覆盖；已换内测的设备只能切换到更高版本的正式包。
+- 无密钥的本地检查：`bash scripts/build-plugins.sh moonlight --channel beta --dry-run`。使用已有 Gradle 产物，只检查 DEX/native 结构和本地签名基线、输出候选版本与 SHA-256；不运行 Gradle、不签名、不写分发目录。
+- 内测签名：`bash scripts/build-plugins.sh moonlight --channel beta --key /outside/repo/official-key.pem`；看对应版本用 `--channel beta --status`；导入对应签名目录用 `--channel beta --import-signed /path/to/signed-beta`。验证线上资产可用 `bash scripts/verify-published-plugins.sh --channel beta --helper /path/to/host.apk`（要求 Moonlight 和 IPv6 均已上传）。若先只发布 Moonlight，用 `bash scripts/verify-published-plugins.sh --channel beta --only moonlight --helper /path/to/host.apk` 验证单个包，其他插件同理。
+
+**Moonlight API 4 切换：** `--status` 可验证旧签名并把旧版本标记为历史基线，不代表新宿主能加载它。发布前用正式签名环境运行 `bash scripts/build-plugins.sh moonlight`，核对签名头中的 API 4 和递增的版本，随宿主协调交付包、manifest 与 registry。仅改 registry 不能改变签名头，不可用临时测试包替换正式包。IPv6、CarPlay 与 ICCOA 不需要因 Moonlight 切换而同步升版。
+
+每次构建先验证仓库公开资产及本地已有产物，取其中较高的签名版本为基线；同版本不同摘要则停止。正式和内测均不自动回退；仅既有的显式正式迁移命令 `--migrate --legacy-gh` 可读取历史 Release。离线可用 `--baseline-dir` 和 `--other-baseline-dir` 分别指定当前渠道及另一渠道的已签名基线，发布前必须重新联网核对两个渠道的最新版本。首发没有基线时使用明确初始版本；已有任何分发文件缺少配对文件或验签失败都会停止。构建成功后按上表审核和上传所选渠道的包、签名头和 registry；脚本不会自动提交或推送。不要并行使用旧 Release 流程发布新版，不要并行发布或从过期工作树发布。版本号由已签名包决定，不手工修改 registry.json。
 
 registry.json 是维护者可读的索引，不是信任根；客户端只从固定路径下载并由宿主独立验签。当前仍采用固定可信 ID 和 SDK，不支持任意第三方动态插件。
 
@@ -156,7 +172,7 @@ bash scripts/build-plugins.sh --migrate
 bash scripts/build-plugins.sh --migrate --legacy-gh
 ```
 
-日常查询或构建遇到 Raw 网络问题时，可以使用已登录的 GitHub CLI 访问 main 的固定提交及正式 Release，例如 `bash scripts/build-plugins.sh --status --github-cli` 或 `bash scripts/build-plugins.sh moonlight --github-cli`。不会因为网络错误盲目采用旧版本；仍会独立验签。
+日常查询或构建遇到 Raw 网络问题时，可以使用已登录的 GitHub CLI 访问所选渠道的固定分支提交，例如 `bash scripts/build-plugins.sh --status --github-cli` 或 `bash scripts/build-plugins.sh moonlight --github-cli`。不会因为网络错误盲目采用旧版本；仍会独立验签。
 
 迁移验证现有包的固定公钥签名、摘要、ABI、DEX 隔离与 manifest 一致性，并原样保留版本。`--legacy-gh` 先检查远端 main 是否已经有对应插件目录；如已存在则停止，避免把旧 Release 当成最新版。迁移不自动推送。新内容仍需正式私钥签名。
 

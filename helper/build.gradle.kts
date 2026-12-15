@@ -88,11 +88,13 @@ android {
             java.directories.add("src")
             java.directories.add("../shared/input/src")
             java.directories.add("../shared/network/src")
+            java.directories.add("../shared/network/policy/src")
             java.directories.add("../shared/plugins/src")
             if (!officialPluginBuild) java.directories.add("../plugins/ipv6/helper/src")
             kotlin.directories.clear()
             kotlin.directories.add("src")
             kotlin.directories.add("../shared/feedback/src")
+            kotlin.directories.add("../shared/network/src")
             res.directories.clear()
             res.directories.add("res")
             jniLibs.directories.clear()
@@ -103,6 +105,7 @@ android {
         named("test") {
             java.directories.clear()
             java.directories.add("test")
+            java.directories.add("../shared/network/policy/test")
             // CarPlay protocol candidate and strict pairing adapter: test-only until runtime integration.
             java.directories.add("../plugins/carplay/src")
             if (officialPluginBuild) java.directories.add("../plugins/ipv6/helper/src")
@@ -239,6 +242,10 @@ dependencies {
     testImplementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     // Real JSON implementation for JVM-only mocked DNS provider tests; not shipped in the APK.
     testImplementation("org.json:json:20240303")
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    inputs.file(rootProject.file("shared/opalcast/test-vectors/cast-ports.tsv"))
 }
 
 val generatedOpalAssets = layout.buildDirectory.dir("generated/opaldeskAssets")

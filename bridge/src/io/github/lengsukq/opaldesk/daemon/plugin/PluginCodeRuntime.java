@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.plugin;
 
 import dalvik.system.InMemoryDexClassLoader;
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightExtension;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.Ipv6Extension;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.OfficialPluginExtension;

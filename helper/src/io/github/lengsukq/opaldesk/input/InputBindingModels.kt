@@ -35,7 +35,7 @@ enum class InputBindingAction(
 
 /**
  * Immutable rule model for unified keyboard & mouse input interception/remapping.
- * Matches `io.github.lengsukq.opaldesk.daemon.input.InputBindingRule` JSON schema 1:1.
+ * Matches `io.github.lengsukq.opaldesk.daemon.contract.InputBindingRule` JSON schema 1:1.
  */
 data class InputBindingRule(
     val id: String,

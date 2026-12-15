@@ -10,7 +10,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.os.SystemClock;
 import android.util.Pair;
-
+import io.github.lengsukq.opaldesk.daemon.contract.CastAudioBitrate;
 
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
@@ -37,11 +37,6 @@ import java.util.List;
 public final class AudioStreamCapturer implements AudioCaptureControl {
     public static final int SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
-    public static final int AAC_BITRATE = 256_000;
-    public static int normalizeBitrate(int bitrate) {
-        return bitrate == 128_000 || bitrate == 320_000 ? bitrate : AAC_BITRATE;
-    }
-
     /** Raw PCM mode shares the existing capture policy without starting the AAC encoder. */
     public interface PcmListener {
         /** PCM is 48 kHz stereo signed 16-bit; copy before returning if retaining. */
@@ -112,7 +107,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
     private Thread drainThread;
 
     public AudioStreamCapturer(Context ctx, AudioListener listener) {
-        this(ctx, listener, AAC_BITRATE);
+        this(ctx, listener, CastAudioBitrate.DEFAULT);
     }
 
     public AudioStreamCapturer(Context ctx, AudioListener listener, int bitrate) {
@@ -123,20 +118,20 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
         this.ctx = ctx;
         this.listener = listener;
         this.pcmListener = null;
-        this.requestedBitrate = normalizeBitrate(bitrate);
+        this.requestedBitrate = CastAudioBitrate.normalize(bitrate);
         this.appOnlyAac = appOnlyAac;
     }
 
     /** Projection AAC is permanently app-scoped, including UID changes and retries. */
     public static AudioStreamCapturer forAppOnlyAac(Context ctx, AudioListener listener) {
-        return new AudioStreamCapturer(ctx, java.util.Objects.requireNonNull(listener), AAC_BITRATE, true);
+        return new AudioStreamCapturer(ctx, java.util.Objects.requireNonNull(listener), CastAudioBitrate.DEFAULT, true);
     }
 
     private AudioStreamCapturer(Context ctx, PcmListener pcmListener) {
         this.ctx = ctx;
         this.listener = null;
         this.pcmListener = java.util.Objects.requireNonNull(pcmListener);
-        this.requestedBitrate = AAC_BITRATE;
+        this.requestedBitrate = CastAudioBitrate.DEFAULT;
         this.appOnlyAac = false;
     }
 
@@ -299,9 +294,9 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
                 try {
                     enc = startEncoder(requestedBitrate);
                 } catch (Exception failure) {
-                    if (requestedBitrate == AAC_BITRATE) throw failure;
+                    if (requestedBitrate == CastAudioBitrate.DEFAULT) throw failure;
                     System.err.println("OPALDESK_AUDIO_BITRATE_FALLBACK requested=" + requestedBitrate);
-                    enc = startEncoder(AAC_BITRATE);
+                    enc = startEncoder(CastAudioBitrate.DEFAULT);
                 }
             }
 

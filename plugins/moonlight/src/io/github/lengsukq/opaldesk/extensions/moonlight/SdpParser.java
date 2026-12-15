@@ -2,10 +2,9 @@ package io.github.lengsukq.opaldesk.extensions.moonlight;
 
 import java.util.HashMap;
 import java.util.Map;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig;
-import io.github.lengsukq.opaldesk.daemon.stream.gamestream.GameStreamStreamConfig.Limits;
+import io.github.lengsukq.opaldesk.extensions.moonlight.GameStreamStreamConfig.Limits;
 
-final class SdpParser {
+public final class SdpParser {
     public static GameStreamStreamConfig parse(String sdp, Limits limits) {
         if (sdp == null || sdp.length() > 16 * 1024 || sdp.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("Invalid SDP");

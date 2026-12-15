@@ -15,19 +15,29 @@ import java.util.function.Predicate;
  * {@link RemoteStreamServer#MAX_COMPANION_SESSIONS} companion sessions.
  */
 final class RemoteSessionRegistry {
-    static final class RegistrationOutcome {
-        final boolean capacityExceeded;
-        final ClientSession replacedSession;
-        final boolean projectionBusy;
+    enum Admission {
+        ACCEPTED(""),
+        PROJECTION_BUSY("Another projection is in use"),
+        CONNECTING("Session is already connecting"),
+        SUPERSEDED("A newer session already owns this slot"),
+        USB_BUSY("USB receiver unavailable"),
+        COMPANION_FULL("Maximum " + RemoteStreamServer.MAX_COMPANION_SESSIONS + " companion sessions active"),
+        STANDALONE_FULL("Maximum " + RemoteStreamServer.MAX_STANDALONE_SESSIONS + " standalone app sessions active");
 
-        RegistrationOutcome(boolean capacityExceeded, ClientSession replacedSession) {
-            this(capacityExceeded, replacedSession, false);
+        final String message;
+
+        Admission(String message) {
+            this.message = message;
         }
+    }
 
-        RegistrationOutcome(boolean capacityExceeded, ClientSession replacedSession, boolean projectionBusy) {
-            this.capacityExceeded = capacityExceeded;
+    static final class RegistrationOutcome {
+        final Admission admission;
+        final ClientSession replacedSession;
+
+        RegistrationOutcome(Admission admission, ClientSession replacedSession) {
+            this.admission = admission;
             this.replacedSession = replacedSession;
-            this.projectionBusy = projectionBusy;
         }
     }
 
@@ -41,6 +51,8 @@ final class RemoteSessionRegistry {
     // disconnect cleanup and any asynchronous display construction have both returned.
     private final java.util.Set<Integer> cleanupPending = new java.util.HashSet<>();
     private final java.util.Set<Integer> setupPending = new java.util.HashSet<>();
+    // Reserve a logical slot during AUTH_RESULT without publishing a half-open session.
+    private final LinkedHashMap<ClientSession, RegistrationOutcome> reservations = new LinkedHashMap<>();
     private long projectionGeneration;
     private long projectionLease;
 
@@ -52,6 +64,9 @@ final class RemoteSessionRegistry {
                     || !standaloneSessions.isEmpty() || !companionSessions.isEmpty()
                     || !cleanupPending.isEmpty() || !setupPending.isEmpty()
                     || projectionGeneration == Long.MAX_VALUE) return 0;
+            for (ClientSession pending : reservations.keySet()) {
+                if (!isCatalog(pending)) return 0;
+            }
             return projectionLease = ++projectionGeneration;
         }
     }
@@ -221,113 +236,118 @@ final class RemoteSessionRegistry {
         return "";
     }
 
-    boolean hasCapacityForSession(OpalCastProtocol.HelloMsg hello, String clientId) {
-        if (hello.isAppCatalog()) return true;
+    Admission preflight(ClientSession current) {
         synchronized (sessionLock) {
-            if (projectionLease != 0) return false;
-        }
-        if (hello.isCompanion()) {
-            synchronized (sessionLock) {
-                if (clientId != null && !clientId.isEmpty()) {
-                    for (ClientSession existing : companionSessions.values()) {
-                        if (existing != null && !existing.isClosed() && clientId.equals(existing.clientId)) {
-                            return true;
-                        }
-                    }
-                }
-                return companionSessions.size() < RemoteStreamServer.MAX_COMPANION_SESSIONS;
-            }
-        }
-        if (!hello.isStandaloneApp()) return true;
-        synchronized (sessionLock) {
-            for (ClientSession existing : standaloneSessions.values()) {
-                if (existing != null && !existing.isClosed() && hello.appPackage.equals(existing.appPackage)) {
-                    return true;
-                }
-            }
-            return standaloneSessions.size() < RemoteStreamServer.MAX_STANDALONE_SESSIONS;
+            return evaluateLocked(current).admission;
         }
     }
 
-    RegistrationOutcome registerSession(ClientSession current, OpalCastProtocol.HelloMsg hello, String clientId) {
-        boolean isStandalone = hello.isStandaloneApp();
-        boolean isCatalog = hello.isAppCatalog();
-        boolean isCompanion = hello.isCompanion();
-        ClientSession replaced = null;
-        boolean capacityExceeded = false;
+    private static boolean isCatalog(ClientSession session) {
+        return OpalCastProtocol.SESSION_ROLE_APP_CATALOG.equalsIgnoreCase(session.sessionRole);
+    }
 
-        synchronized (sessionLock) {
-            // Catalog subscribers never run desktop setup or global teardown.
-            if (isCatalog) {
-                allSessions.put(current.sessionId, current);
-                return new RegistrationOutcome(false, null);
+    private boolean sameSlot(LinkedHashMap<Integer, ClientSession> group, ClientSession a, ClientSession b) {
+        if (group == null) return true;
+        if (group == standaloneSessions) return a.appKey.equals(b.appKey);
+        return a.clientId != null && !a.clientId.isEmpty() && a.clientId.equals(b.clientId);
+    }
+
+    private static boolean isReverseUsb(ClientSession session) {
+        return session.sinkType == DisplaySink.SINK_REMOTE_USB && !session.isAdbLocalSocket;
+    }
+
+    private static RegistrationOutcome replacing(ClientSession current, ClientSession previous) {
+        // IDs precede UDP setup and AUTH_RESULT, so slow handshakes may arrive out of order.
+        if (previous != null && current.sessionId <= previous.sessionId) {
+            return new RegistrationOutcome(Admission.SUPERSEDED, null);
+        }
+        return new RegistrationOutcome(Admission.ACCEPTED, previous);
+    }
+
+    private RegistrationOutcome evaluateLocked(ClientSession current) {
+        if (isCatalog(current)) return new RegistrationOutcome(Admission.ACCEPTED, null);
+        if (projectionLease != 0) return new RegistrationOutcome(Admission.PROJECTION_BUSY, null);
+        LinkedHashMap<Integer, ClientSession> group = groupFor(current);
+        boolean usbReverse = group == null && isReverseUsb(current);
+        if (usbReverse && hasActiveSession()) return new RegistrationOutcome(Admission.USB_BUSY, null);
+        int occupied = group == null ? 0 : group.size();
+        for (var entry : reservations.entrySet()) {
+            ClientSession pending = entry.getKey();
+            if (isCatalog(pending)) continue;
+            var pendingGroup = groupFor(pending);
+            // Reserve reverse USB startup in either arrival order, not just when USB is last.
+            if ((usbReverse && pendingGroup != companionSessions)
+                    || (pendingGroup == null && isReverseUsb(pending) && group != companionSessions)) {
+                return new RegistrationOutcome(Admission.USB_BUSY, null);
             }
-            if (projectionLease != 0) return new RegistrationOutcome(true, null, true);
-            if (isCompanion) {
-                if (clientId != null && !clientId.isEmpty()) {
-                    for (ClientSession existing : companionSessions.values()) {
-                        if (existing != null && clientId.equals(existing.clientId)) {
-                            replaced = existing;
-                            break;
-                        }
-                    }
-                }
-                if (replaced != null) {
-                    companionSessions.remove(replaced.sessionId);
-                } else if (companionSessions.size() >= RemoteStreamServer.MAX_COMPANION_SESSIONS) {
-                    capacityExceeded = true;
-                }
-                if (!capacityExceeded) {
-                    companionSessions.put(current.sessionId, current);
-                    allSessions.put(current.sessionId, current);
-                }
-            } else if (isStandalone) {
-                for (ClientSession existing : standaloneSessions.values()) {
-                    if (existing != null && hello.appPackage.equals(existing.appPackage)) {
-                        replaced = existing;
-                        break;
-                    }
-                }
-                if (replaced != null) {
-                    standaloneSessions.remove(replaced.sessionId);
-                } else if (standaloneSessions.size() >= RemoteStreamServer.MAX_STANDALONE_SESSIONS) {
-                    capacityExceeded = true;
-                }
-                if (!capacityExceeded) {
-                    standaloneSessions.put(current.sessionId, current);
-                    allSessions.put(current.sessionId, current);
-                }
-            } else {
-                // A newly arriving automatic USB reverse connection must not replace
-                // an already active desktop cast, even if it raced the hello check.
-                if (current.sinkType == io.github.lengsukq.opaldesk.daemon.sink.DisplaySink.SINK_REMOTE_USB
-                        && !current.isAdbLocalSocket && desktopSession != null && !desktopSession.isClosed()) {
-                    capacityExceeded = true;
-                } else {
-                    replaced = desktopSession;
+            if (pendingGroup != group) continue;
+            if (sameSlot(group, current, pending)) return new RegistrationOutcome(Admission.CONNECTING, null);
+            // A reconnect consumes its predecessor's slot even if that transport exits mid-write.
+            ClientSession previous = entry.getValue().replacedSession;
+            if (previous == null || !group.containsKey(previous.sessionId)) occupied++;
+        }
+        if (group == null) return replacing(current, desktopSession);
+        for (ClientSession existing : group.values()) {
+            if (sameSlot(group, current, existing)) return replacing(current, existing);
+        }
+        if (group == companionSessions) {
+            return new RegistrationOutcome(occupied >= RemoteStreamServer.MAX_COMPANION_SESSIONS
+                    ? Admission.COMPANION_FULL : Admission.ACCEPTED, null);
+        }
+        return new RegistrationOutcome(occupied >= RemoteStreamServer.MAX_STANDALONE_SESSIONS
+                ? Admission.STANDALONE_FULL : Admission.ACCEPTED, null);
+    }
+
+    RegistrationOutcome reserveSession(ClientSession current) {
+        synchronized (sessionLock) {
+            RegistrationOutcome result = evaluateLocked(current);
+            if (result.admission == Admission.ACCEPTED) reservations.put(current, result);
+            return result;
+        }
+    }
+
+    boolean commitSession(ClientSession current) {
+        synchronized (sessionLock) {
+            RegistrationOutcome result = reservations.remove(current);
+            if (result == null || current.isClosed()) return false;
+            if (!isCatalog(current)) {
+                LinkedHashMap<Integer, ClientSession> group = groupFor(current);
+                if (group == null) {
                     desktopSession = current;
-                    allSessions.put(current.sessionId, current);
+                } else {
+                    ClientSession previous = result.replacedSession;
+                    if (previous != null) group.remove(previous.sessionId, previous);
+                    group.put(current.sessionId, current);
                 }
+                cleanupPending.add(current.sessionId);
             }
-            if (!capacityExceeded) cleanupPending.add(current.sessionId);
+            allSessions.put(current.sessionId, current);
+            return true;
         }
-        return new RegistrationOutcome(capacityExceeded, replaced);
     }
 
-    void unregisterSession(ClientSession current, boolean isCompanion, boolean isStandalone, boolean isCatalog) {
+    void cancelReservation(ClientSession current) {
+        synchronized (sessionLock) { reservations.remove(current); }
+    }
+
+    RegistrationOutcome registerSession(ClientSession current) {
+        RegistrationOutcome result = reserveSession(current);
+        if (result.admission == Admission.ACCEPTED) commitSession(current);
+        return result;
+    }
+
+    private LinkedHashMap<Integer, ClientSession> groupFor(ClientSession current) {
+        if (OpalCastProtocol.SESSION_ROLE_COMPANION.equalsIgnoreCase(current.sessionRole)) return companionSessions;
+        if (OpalCastProtocol.SESSION_ROLE_STANDALONE_APP.equalsIgnoreCase(current.sessionRole)) return standaloneSessions;
+        return null;
+    }
+
+    void unregisterSession(ClientSession current) {
         synchronized (sessionLock) {
             allSessions.remove(current.sessionId, current);
-            if (isCompanion) {
-                if (companionSessions.get(current.sessionId) == current) {
-                    companionSessions.remove(current.sessionId);
-                }
-            } else if (isStandalone) {
-                if (standaloneSessions.get(current.sessionId) == current) {
-                    standaloneSessions.remove(current.sessionId);
-                }
-            } else if (!isCatalog && desktopSession == current) {
-                desktopSession = null;
-            }
+            LinkedHashMap<Integer, ClientSession> group = groupFor(current);
+            if (group != null) group.remove(current.sessionId, current);
+            if (desktopSession == current) desktopSession = null;
         }
     }
 
@@ -338,8 +358,16 @@ final class RemoteSessionRegistry {
         }
     }
 
+    private List<ClientSession> transports() {
+        synchronized (sessionLock) {
+            List<ClientSession> result = new ArrayList<>(allSessions.values());
+            result.addAll(reservations.keySet());
+            return result;
+        }
+    }
+
     void disconnectAll(String reason) {
-        List<ClientSession> toClose = new ArrayList<>(allSessions.values());
+        List<ClientSession> toClose = transports();
         for (ClientSession s : toClose) {
             if (s != null) s.close(reason);
         }
@@ -347,7 +375,7 @@ final class RemoteSessionRegistry {
 
     void disconnectMatching(Predicate<ClientSession> pred, String reason) {
         List<ClientSession> toClose = new ArrayList<>();
-        for (ClientSession s : allSessions.values()) {
+        for (ClientSession s : transports()) {
             if (s != null && pred.test(s)) {
                 toClose.add(s);
             }

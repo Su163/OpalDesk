@@ -2,6 +2,8 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources.VideoProfile;
 import io.github.lengsukq.opaldesk.daemon.sink.EncoderInventory;
+import io.github.lengsukq.opaldesk.extensions.moonlight.GameStreamStreamConfig.Limits;
+import io.github.lengsukq.opaldesk.extensions.moonlight.SdpParser;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -10,11 +12,10 @@ public class ProjectionInventoryTest {
         var caps = new ProjectionEncoderCapabilities((mime,w,h,fps,kbps) ->
                 mime.equals(EncoderInventory.AVC) && ((w==1920 && h==1080 && fps<=120)
                         || (w==3840 && h==2160 && fps<=30)) && kbps<=40000);
-        var legacy = new GameStreamEncoderCapabilities(caps);
         assertTrue(caps.available());
-        assertEquals(3840, legacy.displayLimits().maxWidth);
-        assertEquals(30, legacy.displayLimits().maxFps);
-        assertEquals(120, legacy.limits().maxFps);
+        assertEquals(3840, caps.maxWidth());
+        assertEquals(30, caps.fpsAtMaxSize());
+        assertEquals(120, caps.maxFps());
         assertTrue(caps.supports(new VideoProfile(1920,1080,120,30000,VideoProfile.H264)));
         assertFalse(caps.supports(new VideoProfile(3840,2160,120,30000,VideoProfile.H264)));
         assertFalse(caps.supports(new VideoProfile(1920,1080,60,41000,VideoProfile.H264)));
@@ -26,21 +27,20 @@ public class ProjectionInventoryTest {
                 mime.equals(EncoderInventory.AVC) && ((w == 1280 && h == 720 && fps <= 30)
                         || (w == 960 && h == 540 && fps <= 60)
                         || (w == 854 && h == 480 && fps <= 100)));
-        var adapter = new GameStreamEncoderCapabilities(hardware);
-        assertEquals(30, adapter.displayLimits().maxFps);
-        var plugin = new io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl();
+        var limits = Limits.negotiation(hardware.maxBitrateKbps(), hardware.hevc());
+        assertEquals(30, hardware.fpsAtMaxSize());
         String request = "a=x-nv-video[0].clientViewportWd:960\r\n"
                 + "a=x-nv-video[0].clientViewportHt:540\r\n"
                 + "a=x-nv-video[0].maxFPS:60\r\n"
                 + "a=x-nv-video[0].packetSize:1392\r\n"
                 + "a=x-nv-vqos[0].bw.maximumBitrateKbps:15000\r\n"
                 + "a=x-ss-general.encryptionEnabled:7\r\n";
-        assertTrue(adapter.supports(plugin.parse(request, adapter.limits())));
+        assertTrue(hardware.supports(SdpParser.parse(request, limits).profile()));
         String custom = request.replace(":960", ":854").replace(":540", ":480").replace(":60", ":100");
-        assertTrue(adapter.supports(plugin.parse(custom, adapter.limits())));
-        assertFalse(adapter.supports(plugin.parse(request.replace(":60", ":90"), adapter.limits())));
+        assertTrue(hardware.supports(SdpParser.parse(custom, limits).profile()));
+        assertFalse(hardware.supports(SdpParser.parse(request.replace(":60", ":90"), limits).profile()));
         assertThrows(IllegalArgumentException.class,
-                () -> plugin.parse(request.replace(":60", ":121"), adapter.limits()));
+                () -> SdpParser.parse(request.replace(":60", ":121"), limits));
     }
 
     @Test public void noInvented1080p60OrImplicitCodecFallback() {

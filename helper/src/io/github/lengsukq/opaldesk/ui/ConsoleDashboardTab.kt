@@ -147,10 +147,9 @@ fun ConsoleDashboardTab(
             }
         }
         wifiBusy = true
-        BridgeClient.setWifiStreamEnabledAsync(enable, DEFAULT_OPAL_CAST_PORT, BridgeProtocol.TlsBindScope.ALL) {
+        BridgeClient.setWifiStreamEnabledAsync(enable, bindScope = BridgeProtocol.TlsBindScope.ALL) {
             wifiBusy = false
             val latest = BridgeClient.remoteStatusFlow.value
-            OpalPeerDiscovery.syncAdvertise(ctx, latest.isLanShareActive, latest.wifiPort, latest.certFingerprint)
             if (latest.wifiEnabled) castModeTab = 1
         }
     }
@@ -229,7 +228,7 @@ fun ConsoleDashboardTab(
                     title = stringResource(R.string.dash_tile_wireless_share),
                     subtitle = when {
                         peerRole.isReceiving -> stringResource(R.string.dash_tile_receiving_sub)
-                        sharingOn -> if (remote.lanIp.isNotEmpty()) "${remote.lanIp}:${if (remote.wifiPort > 0) remote.wifiPort else DEFAULT_OPAL_CAST_PORT}" else stringResource(R.string.dash_tile_share_on_sub)
+                        sharingOn -> remote.lanEndpoint.ifEmpty { stringResource(R.string.dash_tile_share_on_sub) }
                         usbOnlyOn -> stringResource(R.string.dash_tile_usb_only_sub)
                         else -> stringResource(R.string.dash_tile_share_idle_sub)
                     },

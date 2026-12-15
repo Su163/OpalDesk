@@ -85,7 +85,7 @@ public final class GameStreamControlApi {
                         + tag("PairStatus", paired ? "1" : "0")
                         + tag("currentgame", desktop != null && desktop.active() ? "1" : "0")
                         + tag("state", desktop != null && desktop.active() ? "SUNSHINE_SERVER_BUSY" : "SUNSHINE_SERVER_FREE")
-                        + tag("ServerCodecModeSupport", Integer.toString(desktop == null ? 1 : desktop.codecSupport()))
+                        + tag("ServerCodecModeSupport", Integer.toString(desktop != null && desktop.hevc() ? 0x101 : 1))
                         + tag("MaxLumaPixelsHEVC", Integer.toString(desktop == null ? 0 : desktop.hevcPixels())));
             }
             if ("/pair".equals(path)) {

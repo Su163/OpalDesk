@@ -9,7 +9,7 @@ import java.util.Locale
  * USB Tethering (RNDIS / CDC-NCM) screen casting.
  */
 object UsbTetherGatewayPolicy {
-    const val DEFAULT_CAST_PORT = 19878
+    const val DEFAULT_CAST_PORT = io.github.lengsukq.opaldesk.net.CastPort.DEFAULT
     const val BETA_DISCLAIMER = "Beta 测试功能：受各系统 USB 网卡驱动与机型策略差异影响，不保证所有设备均可正常使用。"
 
     data class UsbTetherCandidate(

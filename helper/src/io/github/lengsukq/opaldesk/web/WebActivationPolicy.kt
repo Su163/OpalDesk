@@ -13,7 +13,7 @@ import java.util.Locale
  */
 object WebActivationPolicy {
     const val DEFAULT_ACTIVATION_PORT = 19879
-    const val DEFAULT_CAST_PORT = 19878
+    const val DEFAULT_CAST_PORT = io.github.lengsukq.opaldesk.net.CastPort.DEFAULT
     const val AUTO_EXPIRE_MS = 5L * 60L * 1000L // 5 minutes
     const val MAX_FAILED_AUTH_ATTEMPTS = 5
     const val DEFAULT_WEB_CAST_URL = "https://lengsukq.github.io/OpalDesk/cast/"

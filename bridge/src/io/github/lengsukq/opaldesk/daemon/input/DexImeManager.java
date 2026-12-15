@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
 import io.github.lengsukq.opaldesk.daemon.util.AtomicFiles;
 

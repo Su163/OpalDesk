@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -8,7 +9,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.view.Display;
 
-import io.github.lengsukq.opaldesk.daemon.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.lang.reflect.Method;
@@ -170,7 +171,7 @@ final class AndroidActivityLauncher {
         }
         Bundle opts = TaskApiAdapter.makeFullscreenLaunchOptions(displayId).toBundle();
         boolean ok = startActivityAsShellWithAmFallback(
-                intent, opts, displayId, removedStale, UserProfileAppPolicy.PRIMARY_USER_ID);
+                intent, opts, displayId, removedStale, AppIdentity.PRIMARY_USER_ID);
         if (ok) {
             if (TaskLaunchPolicy.shouldMoveExternalDesktopDisplayToTopOnLaunch(includeExternalExtras)) {
                 services.focusDisplay(displayId);

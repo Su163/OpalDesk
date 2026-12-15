@@ -66,7 +66,7 @@ internal fun buildWorkspaceConsoleSpotlightState(
         windowCount = scene.windows.size,
         remoteConnected = remote.connected,
         lanShareActive = remote.isLanShareActive,
-        lanEndpoint = if (remote.lanIp.isNotEmpty()) "${remote.lanIp}:${if (remote.wifiPort > 0) remote.wifiPort else 19878}" else "",
+        lanEndpoint = remote.lanEndpoint,
         extDisplaySummary = extDisplay?.let { "${it.name} · ${it.width}×${it.height} @ ${it.refreshRateHz}Hz" }.orEmpty(),
         themeModeLabel = when (themeMode) {
             AppPrefs.THEME_DARK -> ctx.getString(R.string.common_dark)

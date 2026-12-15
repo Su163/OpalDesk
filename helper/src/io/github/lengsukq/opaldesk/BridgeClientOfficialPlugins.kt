@@ -17,7 +17,7 @@ internal data class OfficialPluginState(private val entries: Map<Id, OfficialPlu
 }
 
 // An older running daemon ignores the request marker until reactivation.
-private fun Parcel.readPluginState(): OfficialPluginState {
+private fun Parcel.readPluginState(requireChannels: Boolean): OfficialPluginState? {
     if (dataAvail() < 4) return OfficialPluginState()
     val first = readInt()
     if (first == OfficialPluginStatus.FORMAT) {
@@ -27,6 +27,8 @@ private fun Parcel.readPluginState(): OfficialPluginState {
             if (dataAvail() == 0) OfficialPluginState(statuses) else OfficialPluginState()
         } catch (_: java.io.IOException) { OfficialPluginState() }
     }
+    // A pre-channel daemon answers an unfamiliar request with its legacy shape.
+    if (requireChannels && first in 0..1) return null
     if (first !in 0..1 || dataAvail() !in setOf(32, 44)) return OfficialPluginState()
     val moonVersion = readLong()
     val restart = readInt() != 0
@@ -47,9 +49,11 @@ private fun Parcel.readPluginState(): OfficialPluginState {
 
 internal fun BridgeClient.officialPluginState(): OfficialPluginState {
     val svc = getService() ?: return OfficialPluginState()
-    return transact(svc, BridgeProtocol.Tx.OFFICIAL_PLUGIN_STATE, false, {
+    fun query(channels: Boolean) = transact(svc, BridgeProtocol.Tx.OFFICIAL_PLUGIN_STATE, false, {
         it.writeInt(OfficialPluginStatus.FORMAT)
-    }) { it.readPluginState() } ?: OfficialPluginState()
+        if (channels) it.writeInt(OfficialPluginStatus.CHANNEL_CAPABILITY)
+    }) { it.readPluginState(channels) }
+    return query(true) ?: query(false) ?: OfficialPluginState()
 }
 
 internal data class PluginSettingChoice(val value: String, val zh: String, val en: String)

@@ -63,7 +63,7 @@ public final class CastBenchmark {
             }
         });
         long start = checksum;
-        measure("pooled_frame", () -> listener.onVideoFrame(frame, 2048, 0, checksum, release));
+        measure("pooled_frame", () -> listener.onVideoFrame(frame, 2048, false, false, checksum, release));
         if (checksum - start != 701L * BATCH) throw new AssertionError("release count");
         WindowBenchmark.run(CastBenchmark::measure, new java.io.File(args[0]));
     }

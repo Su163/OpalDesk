@@ -8,21 +8,17 @@ import android.content.Context;
 import java.net.Inet4Address;
 import java.security.SecureRandom;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /** One authenticated launch owns every media resource until cleanup finishes. */
-final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backend, io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession.V3 {
+final class GameStreamDesktopSession implements RtspSession.Backend, io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession {
     final String fingerprint;
     private final ProjectionResources desktop;
     private final Context context;
     private final Inet4Address bind, peer;
     private final byte[] key;
     private final int keyId, audioBitrate;
-    private final boolean splitAudio;
-    private final Supplier<Collection<Integer>> audioUids;
     private final ProjectionCapabilities capabilities;
     private final Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession> ended;
     private final AtomicBoolean closing = new AtomicBoolean();
@@ -36,7 +32,7 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
     private GameStreamDesktopInput input;
     private GameStreamControlPump control;
     private GameStreamNetworkFeedback feedback;
-    private ProjectionResources.PcmCapture capture;
+    private ProjectionResources.RoutedPcmCapture capture;
     private volatile boolean playing;
     private long startedAtNs;
     private long lastAudioDiagnosticNs;
@@ -45,11 +41,11 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
 
     GameStreamDesktopSession(String fingerprint, ProjectionResources desktop, Context context,
             Inet4Address bind, Inet4Address peer, byte[] key, int keyId, int audioBitrate,
-            boolean splitAudio, Supplier<Collection<Integer>> audioUids, ProjectionCapabilities capabilities,
+            ProjectionCapabilities capabilities,
             Consumer<io.github.lengsukq.opaldesk.daemon.plugin.sdk.MoonlightSession> ended) {
         this.fingerprint=fingerprint; this.desktop=desktop; this.context=context;
         this.bind=bind; this.peer=peer; this.key=key.clone(); this.keyId=keyId;
-        this.audioBitrate=audioBitrate; this.splitAudio=splitAudio; this.audioUids=audioUids; this.capabilities=capabilities; this.ended=ended;
+        this.audioBitrate=audioBitrate; this.capabilities=capabilities; this.ended=ended;
     }
 
     @Override public String fingerprint() { return fingerprint; }
@@ -60,8 +56,8 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
         var negotiation=new RtspSession(peer.getHostAddress(),
                 GameStreamStreamConfig.Limits.negotiation(capabilities.maxBitrateKbps(), capabilities.hevc()),
                 this, new SecureRandom(), () -> System.nanoTime() / 1_000_000L);
-        audioChannel=new GameStreamUdpChannel(bind,48000,peer,negotiation.pingPayload(GameStreamRtspNegotiation.Track.AUDIO));
-        videoChannel=new GameStreamUdpChannel(bind,47998,peer,negotiation.pingPayload(GameStreamRtspNegotiation.Track.VIDEO));
+        audioChannel=new GameStreamUdpChannel(bind,48000,peer,negotiation.pingPayload(RtspSession.Track.AUDIO));
+        videoChannel=new GameStreamUdpChannel(bind,47998,peer,negotiation.pingPayload(RtspSession.Track.VIDEO));
         videoChannel.preferVideo();
         controlTransport=new GameStreamEnetTransport(bind,47999,peer,Long.parseUnsignedLong(negotiation.connectData()));
         rtsp=new GameStreamRtspTransport(bind,48010,peer,negotiation);
@@ -69,7 +65,7 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
         return "rtsp://"+bind.getHostAddress()+":"+rtsp.port();
     }
 
-    @Override public synchronized int port(GameStreamRtspNegotiation.Track track) {
+    @Override public synchronized int port(RtspSession.Track track) {
         if(closing.get())return -1;
         switch(track){
             case AUDIO:return audioChannel==null?-1:audioChannel.port();
@@ -80,13 +76,13 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
     }
 
     @Override public synchronized boolean prepare(GameStreamStreamConfig config) throws Exception {
-        if(closing.get()||video!=null||config==null||!capabilities.supports(new ProjectionResources.VideoProfile(config.width,config.height,config.fps,config.bitrateKbps,config.codec))
+        if(closing.get()||video!=null||config==null||!capabilities.supports(config.profile())
                 ||(config.encryptionFlags&7)!=7||!config.encryptedAudio)return false;
         video=new GameStreamVideoSender(videoChannel,new GameStreamVideoPacketizer(config.packetSize,20,config.minFecPackets),
                 desktop::requestIdr,this::fail,new GameStreamVideoCipher(key));
         video.setOversizeRecovery(desktop::reduceBitrate);
         video.setPacingFps(config.fps);
-        if(!desktop.prepare(new ProjectionResources.VideoProfile(config.width,config.height,config.fps,config.bitrateKbps,config.codec),video)||closing.get())return false;
+        if(!desktop.prepare(config.profile(),video)||closing.get())return false;
         input=new GameStreamDesktopInput(desktop);
         control=new GameStreamControlPump(controlTransport,key,input,desktop::requestIdr,this::fail);
         feedback=new GameStreamNetworkFeedback(()->System.nanoTime()/1_000_000L,new GameStreamNetworkFeedback.Adjustment(){
@@ -95,7 +91,12 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
         });
         control.setNetworkFeedback(feedback);
         audio=new GameStreamAudioSender(audioChannel,key,keyId,config.audioPacketMs,audioBitrate,()->{},this::fail);
-        capture=desktop.createPcmCapture(audio);
+        var pcm = desktop.createPcmCapture(audio);
+        if (!(pcm instanceof ProjectionResources.RoutedPcmCapture)) {
+            if (pcm != null) pcm.stop();
+            throw new IllegalStateException("Moonlight requires host-managed audio routing");
+        }
+        capture = (ProjectionResources.RoutedPcmCapture) pcm;
         Arrays.fill(key,(byte)0);
         return true;
     }
@@ -103,7 +104,7 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
     @Override public synchronized boolean play() {
         if(closing.get()||playing||video==null||capture==null||!desktop.isReady())return false;
         wifiLatency.acquire(context);
-        if(!startPcm())
+        if(!capture.startGranted())
             System.err.println("OPALDESK_GAMESTREAM_AUDIO_SILENCE");
         if(closing.get())return false;
         audio.start();video.start();control.start();
@@ -119,7 +120,7 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
     private synchronized void retryCapture(){
         if(closing.get()||!playing||capture==null)return;
         if(!capture.isActive()) {
-            try { startPcm(); }
+            try { capture.startGranted(); }
             catch(RuntimeException ignored){}
         }
         // Reuse the existing maintenance thread; no extra work on PCM capture,
@@ -181,18 +182,8 @@ final class GameStreamDesktopSession implements GameStreamRtspNegotiation.Backen
         return closing.get() ? null : desktop.geometry();
     }
 
-    private boolean startPcm() {
-        if (capture instanceof ProjectionResources.RoutedPcmCapture)
-            return ((ProjectionResources.RoutedPcmCapture) capture).startGranted();
-        return capture.start(splitAudio, splitAudio ? audioUids.get() : null);
-    }
-
-    @Override public synchronized void syncAudioUids() {
-        // New hosts revalidate scope directly even when a protocol is suspended.
-        if (!closing.get() && playing && splitAudio && capture != null
-                && !(capture instanceof ProjectionResources.RoutedPcmCapture))
-            capture.updateTargetUids(audioUids.get());
-    }
+    // ProjectionSessions refreshes the host-owned audio scope before notifying the plugin.
+    @Override public void syncAudioUids() {}
 
     private void fail(String reason){
         // Never clean up the encoder or recorder from their own callbacks.

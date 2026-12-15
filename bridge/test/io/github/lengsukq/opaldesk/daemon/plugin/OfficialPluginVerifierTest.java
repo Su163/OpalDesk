@@ -28,28 +28,20 @@ public class OfficialPluginVerifierTest {
         assertThrows(GeneralSecurityException.class,()->verifyManifest(candidate,sign(candidate,key),key.getPublic(),Id.MOONLIGHT,"arm64-v8a",1));
     }
 
-    @Test public void projectionApiIsScopedToMoonlightAndSigned() throws Exception {
-        KeyPair key=key();
-        Manifest upgraded=record(Id.MOONLIGHT,3,PROJECTION_API,"arm64-v8a");
-        verifyManifest(upgraded,sign(upgraded,key),key.getPublic(),Id.MOONLIGHT,"arm64-v8a",1);
-        Manifest wrong=record(Id.IPV6,3,PROJECTION_API,"any");
-        assertThrows(GeneralSecurityException.class,()->verifyManifest(wrong,sign(wrong,key),key.getPublic(),Id.IPV6,"arm64-v8a",1));
-        Manifest legacy=record(Id.MOONLIGHT,3,HOST_API,"arm64-v8a");
-        assertThrows(GeneralSecurityException.class,()->verifyManifest(legacy,sign(upgraded,key),key.getPublic(),Id.MOONLIGHT,"arm64-v8a",1));
-    }
-
-    @Test public void narrowSdkNeedsNewSignedHostApiAndPreservesOldMoonlight() throws Exception {
+    @Test public void narrowSdkNeedsNewSignedHostApiAndRejectsOldMoonlight() throws Exception {
         var plugin = new io.github.lengsukq.opaldesk.extensions.moonlight.MoonlightExtensionImpl();
-        org.junit.Assert.assertEquals(3, plugin.apiVersion());
+        org.junit.Assert.assertEquals(4, plugin.apiVersion());
         org.junit.Assert.assertEquals(Id.MOONLIGHT.hostApi, plugin.apiVersion());
         org.junit.Assert.assertTrue(plugin.apiVersion() > PROJECTION_API);
         KeyPair keys = key();
         var current = record(Id.MOONLIGHT, 4, plugin.apiVersion(), "arm64-v8a");
         verifyManifest(current, sign(current, keys), keys.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1);
-        var older = record(Id.MOONLIGHT, 4, PROJECTION_API, "arm64-v8a");
-        verifyManifest(older, sign(older, keys), keys.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1);
-        assertThrows(GeneralSecurityException.class, () ->
-                verifyManifest(older, sign(current, keys), keys.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1));
+        for (int api = 1; api < 4; api++) {
+            var older = record(Id.MOONLIGHT, 4, api, "arm64-v8a");
+            assertThrows(GeneralSecurityException.class, () ->
+                    verifyManifest(older, sign(older, keys), keys.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1));
+            org.junit.Assert.assertFalse(Id.MOONLIGHT.matchesEntryApi(4, api));
+        }
         org.junit.Assert.assertFalse(supportsApi(Id.IPV6, plugin.apiVersion()));
         org.junit.Assert.assertTrue(supportsApi(Id.CARPLAY, 3));
         org.junit.Assert.assertFalse(supportsApi(Id.CARPLAY, 4));
@@ -72,25 +64,33 @@ public class OfficialPluginVerifierTest {
 
     @Test public void acceptsAuthenticCompatibleArtifact() throws Exception {
         KeyPair key = key();
-        Manifest record = record(Id.MOONLIGHT, 2, HOST_API, "arm64-v8a");
+        Manifest record = record(Id.MOONLIGHT, 2, Id.MOONLIGHT.hostApi, "arm64-v8a");
         verifyManifest(record, sign(record, key), key.getPublic(), Id.MOONLIGHT, "arm64-v8a", 2);
         verifyArtifact(record, new ByteArrayInputStream(CONTENT));
     }
 
     @Test public void rejectsWrongSignerAndModifiedManifest() throws Exception {
         KeyPair key = key();
-        Manifest record = record(Id.MOONLIGHT, 2, HOST_API, "arm64-v8a");
+        Manifest record = record(Id.MOONLIGHT, 2, Id.MOONLIGHT.hostApi, "arm64-v8a");
         byte[] sig = sign(record, key);
+        Manifest beta = new Manifest(record.id, record.version, record.hostApi, record.abi,
+                record.size, record.sha256, true);
+        String stableCanonical = new String(record.signedBytes(), java.nio.charset.StandardCharsets.US_ASCII);
+        String betaCanonical = new String(beta.signedBytes(), java.nio.charset.StandardCharsets.US_ASCII);
+        org.junit.Assert.assertEquals(stableCanonical.replace("OpalDeskPlugin/1\n", "OpalDeskPlugin/1/beta\n"),
+                betaCanonical);
+        assertThrows(GeneralSecurityException.class, () -> verifyManifest(
+                beta, sig, key.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1));
         assertThrows(GeneralSecurityException.class, () -> verifyManifest(
                 record, sig, key().getPublic(), Id.MOONLIGHT, "arm64-v8a", 1));
         assertThrows(GeneralSecurityException.class, () -> verifyManifest(
-                record(Id.MOONLIGHT, 3, HOST_API, "arm64-v8a"),
+                record(Id.MOONLIGHT, 3, Id.MOONLIGHT.hostApi, "arm64-v8a"),
                 sig, key.getPublic(), Id.MOONLIGHT, "arm64-v8a", 1));
     }
 
     @Test public void rejectsWrongIdentityApiAbiAndDowngrade() throws Exception {
         KeyPair key = key();
-        Manifest record = record(Id.MOONLIGHT, 2, HOST_API, "arm64-v8a");
+        Manifest record = record(Id.MOONLIGHT, 2, Id.MOONLIGHT.hostApi, "arm64-v8a");
         byte[] sig = sign(record, key);
         assertThrows(GeneralSecurityException.class, () -> verifyManifest(
                 record, sig, key.getPublic(), Id.IPV6, "arm64-v8a", 1));

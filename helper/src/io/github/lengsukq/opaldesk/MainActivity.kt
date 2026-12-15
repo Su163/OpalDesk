@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,10 +91,9 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         localNetworkPermGranted = granted || OpalPeerDiscovery.hasLocalNetworkPermission(this)
-        if (localNetworkPermGranted) {
-            val r = BridgeClient.remoteStatusFlow.value
-            OpalPeerDiscovery.syncAdvertise(this, r.isLanShareActive, r.wifiPort, r.certFingerprint)
-            OpalPeerDiscovery.startBrowsing(this, r.lanIp)
+        BridgeClient.reconcileAdvertisement()
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            OpalPeerDiscovery.startBrowsing(this, BridgeClient.remoteStatusFlow.value.lanIp)
         }
     }
     private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -133,10 +133,14 @@ class MainActivity : ComponentActivity() {
                 val isDark = OpalPalette.isDark
                 val pluginDaemonStatus by BridgeClient.statusFlow.collectAsState()
                 val autoCheckPlugins by AppPrefs.autoCheckUpdateFlow.collectAsState()
-                LaunchedEffect(pluginDaemonStatus.connected, autoCheckPlugins) {
+                val pluginDirectory by remember {
+                    io.github.lengsukq.opaldesk.plugins.PluginChannels.observe(applicationContext)
+                }.collectAsState()
+                val pluginSession = pluginDirectory.session
+                LaunchedEffect(pluginDaemonStatus.connected, autoCheckPlugins, pluginSession) {
                     if (!pluginDaemonStatus.connected || !autoCheckPlugins) return@LaunchedEffect
                     kotlinx.coroutines.delay(1500)
-                    val updates = io.github.lengsukq.opaldesk.plugins.OfficialPluginUpdateChecker.automaticReminder(applicationContext)
+                    val updates = io.github.lengsukq.opaldesk.plugins.OfficialPluginUpdateChecker.automaticReminder(applicationContext, pluginSession)
                     if (updates.isNotEmpty()) {
                         val zh = resources.configuration.locales[0].language == "zh"
                         val detail = updates.joinToString(" · ")
@@ -224,9 +228,7 @@ class MainActivity : ComponentActivity() {
         io.github.lengsukq.opaldesk.notifications.OpalCallControlBridge.syncEnabledState(this)
         io.github.lengsukq.opaldesk.cast.BleNearbyService.syncEnabledState(this)
         localNetworkPermGranted = OpalPeerDiscovery.hasLocalNetworkPermission(this)
-        if (localNetworkPermGranted) {
-            OpalPeerDiscovery.startBrowsing(this, BridgeClient.remoteStatusFlow.value.lanIp)
-        }
+        OpalPeerDiscovery.startBrowsing(this, BridgeClient.remoteStatusFlow.value.lanIp)
         if (AppPrefs.isUsbTetherCastEnabled(this)) {
             io.github.lengsukq.opaldesk.cast.UsbTetherPeerDetector.start(this)
         } else {
@@ -240,12 +242,6 @@ class MainActivity : ComponentActivity() {
             val pending = BridgeClient.refreshPendingPairing()
             BridgeService.updatePairingNotification(this, pending)
             OpalPeerCastMutex.syncDaemonSendingState(r.blocksPeerReceiving, if (r.moonlightEnabled || r.moonlightActive) "Moonlight" else r.peerName)
-            val hasLocalNet = OpalPeerDiscovery.hasLocalNetworkPermission(this)
-            runOnUiThread { localNetworkPermGranted = hasLocalNet }
-            if (hasLocalNet) {
-                OpalPeerDiscovery.syncAdvertise(this, r.isLanShareActive, r.wifiPort, r.certFingerprint)
-                OpalPeerDiscovery.startBrowsing(this, r.lanIp)
-            }
         }, "OpalConsoleRefresh").start()
     }
 

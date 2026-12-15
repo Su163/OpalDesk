@@ -1,6 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 import io.github.lengsukq.opaldesk.daemon.util.AtomicFiles;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 

@@ -3,6 +3,8 @@ package io.github.lengsukq.opaldesk.plugins
 /** Independent signed plugin versions; do not compare version names lexically. */
 internal object OfficialPluginVersion {
     const val UNKNOWN = -1L
+    const val INCOMPATIBLE = -2L
+    const val UNVERIFIED = -3L
     const val NOT_PUBLISHED = 0L
     const val MAX_CODE = 999999999L
 

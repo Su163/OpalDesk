@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ComponentName;
@@ -15,8 +17,7 @@ import android.view.Display;
 import android.view.InputEvent;
 import android.view.MotionEvent;
 
-import io.github.lengsukq.opaldesk.daemon.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.input.ImmsDumpInspector;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.io.File;
 import java.lang.reflect.Field;
@@ -346,13 +347,13 @@ public final class AndroidServices {
     // ---- Activity launch & provider delegates ----
 
     public boolean startActivityAsShell(Intent intent, Bundle options) {
-        return startActivityAsShellForUser(intent, options, UserProfileAppPolicy.PRIMARY_USER_ID);
+        return startActivityAsShellForUser(intent, options, AppIdentity.PRIMARY_USER_ID);
     }
     public boolean startActivityAsShellForUser(Intent intent, Bundle options, int userId) {
         return activityLauncher.startActivityAsShellForUser(intent, options, userId);
     }
     public boolean startActivityAsShellWithAmFallback(Intent intent, Bundle options, int displayId, boolean clearTask) {
-        return startActivityAsShellWithAmFallback(intent, options, displayId, clearTask, UserProfileAppPolicy.PRIMARY_USER_ID);
+        return startActivityAsShellWithAmFallback(intent, options, displayId, clearTask, AppIdentity.PRIMARY_USER_ID);
     }
     public boolean startActivityAsShellWithAmFallback(Intent intent, Bundle options, int displayId, boolean clearTask, int userId) {
         return activityLauncher.startActivityAsShellWithAmFallback(intent, options, displayId, clearTask, userId);

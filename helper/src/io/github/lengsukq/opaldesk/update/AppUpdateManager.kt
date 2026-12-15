@@ -66,7 +66,7 @@ object AppUpdateManager {
     private val activeDownload = AtomicReference<UpdateDownloadCancellation?>(null)
     private val startupCheckScheduled = AtomicBoolean(false)
 
-    private const val CHANNEL_KEY = "app_update_channel"
+    internal const val CHANNEL_KEY = "app_update_channel"
 
     fun getUpdateChannel(ctx: Context): AppUpdateLogic.UpdateChannel {
         val prefs = AppPrefs.sharedPrefs(ctx)

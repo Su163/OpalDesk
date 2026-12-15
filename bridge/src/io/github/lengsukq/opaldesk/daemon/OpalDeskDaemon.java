@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -161,7 +162,7 @@ public final class OpalDeskDaemon implements Runnable {
                 return services != null && services.setShowImeWithHardKeyboard(value);
             }
         });
-        this.displayDriver.setInputRouter(this.inputRouter);
+        this.displayDriver.setInputLifecycle(this.inputRouter);
         this.vdPool = new VirtualDisplayPool(
                 displayDriver,
                 config.getMaxActiveDisplays(),

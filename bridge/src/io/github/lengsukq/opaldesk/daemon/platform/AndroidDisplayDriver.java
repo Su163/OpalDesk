@@ -1,5 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
+import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
+import io.github.lengsukq.opaldesk.daemon.compositor.ParkedTaskState;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.display.VirtualDisplay;
@@ -9,10 +12,9 @@ import android.os.SystemClock;
 import android.view.Display;
 import android.view.Surface;
 
-import io.github.lengsukq.opaldesk.daemon.DaemonConfig.PackagePolicy;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig.PackagePolicy;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
-import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
 
 import java.io.File;
@@ -69,7 +71,7 @@ public final class AndroidDisplayDriver
     private final AppOrientationCompatHelper orientationCompat;
     final Map<Integer, Boolean> trustedByDisplayId = new ConcurrentHashMap<>();
     private volatile int desiredWindowImePolicy = DisplayContract.DISPLAY_IME_POLICY_FALLBACK_DISPLAY;
-    volatile PerDisplayInputRouter inputRouter;
+    volatile DisplayInputLifecycle inputLifecycle;
     private volatile Runnable allSurfacesDetachedListener;
     private volatile VirtualDisplayProvider customVirtualDisplayProvider;
 
@@ -93,8 +95,8 @@ public final class AndroidDisplayDriver
         return orientationCompat.reconcileActivePackages(Build.VERSION.SDK_INT, activePackages);
     }
 
-    public void setInputRouter(PerDisplayInputRouter inputRouter) {
-        this.inputRouter = inputRouter;
+    public void setInputLifecycle(DisplayInputLifecycle inputLifecycle) {
+        this.inputLifecycle = inputLifecycle;
     }
 
     public void setAllSurfacesDetachedListener(Runnable listener) {
@@ -323,7 +325,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public String resolveAppLabel(String pkg) {
-        return resolveAppLabel(pkg, UserProfileAppPolicy.PRIMARY_USER_ID);
+        return resolveAppLabel(pkg, AppIdentity.PRIMARY_USER_ID);
     }
 
     @Override
@@ -358,7 +360,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public int launchOrMoveFullscreenApp(String pkg, String cls, int displayId, int existingTaskId) {
-        return launchOrMoveFullscreenApp(pkg, cls, UserProfileAppPolicy.PRIMARY_USER_ID, displayId, existingTaskId);
+        return launchOrMoveFullscreenApp(pkg, cls, AppIdentity.PRIMARY_USER_ID, displayId, existingTaskId);
     }
 
     @Override
@@ -475,7 +477,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public int relaunchFreshFullscreenApp(String pkg, String cls, int displayId) {
-        return relaunchFreshFullscreenApp(pkg, cls, UserProfileAppPolicy.PRIMARY_USER_ID, displayId);
+        return relaunchFreshFullscreenApp(pkg, cls, AppIdentity.PRIMARY_USER_ID, displayId);
     }
 
     @Override
@@ -512,7 +514,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public int launchExplicitActivityOnDisplay(String pkg, String cls, int displayId) {
-        return launchExplicitActivityOnDisplay(pkg, cls, UserProfileAppPolicy.PRIMARY_USER_ID, displayId);
+        return launchExplicitActivityOnDisplay(pkg, cls, AppIdentity.PRIMARY_USER_ID, displayId);
     }
 
     @Override
@@ -594,7 +596,7 @@ public final class AndroidDisplayDriver
     }
 
     @Override public ParkedTaskState inspectParkedTask(int taskId, int displayId) {
-        return ParkedTaskState.inspect(taskApi.getTasks(), taskId, displayId);
+        return ParkedTaskInspector.inspect(taskApi.getTasks(), taskId, displayId);
     }
 
     /** Negative means the OEM task service did not expose a trustworthy current location. */
@@ -710,7 +712,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public void forceStopPackage(String pkg) {
-        forceStopPackage(pkg, UserProfileAppPolicy.PRIMARY_USER_ID);
+        forceStopPackage(pkg, AppIdentity.PRIMARY_USER_ID);
     }
 
     @Override
@@ -744,7 +746,7 @@ public final class AndroidDisplayDriver
     public void onDisplayReleased(int displayId) {
         // Retry any task-scoped inset removal that failed before the virtual display was released.
         taskLocalStatusInset.retryFailedDetach(displayId);
-        PerDisplayInputRouter router = inputRouter;
+        DisplayInputLifecycle router = inputLifecycle;
         if (router != null && displayId > 0) {
             router.releaseDisplayResources(displayId);
         }

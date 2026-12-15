@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.sink.VideoFrameBufferPool;
+
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 
 import org.junit.Test;
