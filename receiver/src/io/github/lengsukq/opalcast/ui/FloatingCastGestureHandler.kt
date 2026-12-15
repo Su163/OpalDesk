@@ -16,51 +16,6 @@ import kotlin.math.roundToInt
  */
 internal object FloatingCastGestureHandler {
     @SuppressLint("ClickableViewAccessibility")
-    fun installDragMoveListener(
-        handle: View,
-        getLayoutParams: () -> WindowManager.LayoutParams?,
-        getRootView: () -> View?,
-        getDisplayMetrics: () -> DisplayMetrics,
-        onPositionChanged: (Int, Int) -> Unit,
-        onUpdateLayout: (View, WindowManager.LayoutParams) -> Unit,
-    ) {
-        var downRawX = 0f
-        var downRawY = 0f
-        var startX = 0
-        var startY = 0
-        handle.setOnTouchListener { _, ev ->
-            val lp = getLayoutParams() ?: return@setOnTouchListener false
-            val rv = getRootView() ?: return@setOnTouchListener false
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = ev.rawX
-                    downRawY = ev.rawY
-                    startX = lp.x
-                    startY = lp.y
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dm = getDisplayMetrics()
-                    val clamped = FloatingGeometry.clampDragPosition(
-                        startX + (ev.rawX - downRawX).roundToInt(),
-                        startY + (ev.rawY - downRawY).roundToInt(),
-                        lp.width,
-                        dm.widthPixels,
-                        dm.heightPixels,
-                        dm.density,
-                    )
-                    lp.x = clamped.x
-                    lp.y = clamped.y
-                    onPositionChanged(lp.x, lp.y)
-                    onUpdateLayout(rv, lp)
-                    true
-                }
-                else -> false
-            }
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
     fun installResizeListener(
         grip: View,
         getLayoutParams: () -> WindowManager.LayoutParams?,
@@ -71,7 +26,7 @@ internal object FloatingCastGestureHandler {
         getChromeHeightPx: () -> Int,
         onSizeChanged: (Int, Int) -> Unit,
         onUpdateLayout: (View, WindowManager.LayoutParams) -> Unit,
-        onCommitRemoteResize: () -> Unit,
+        onResizeFinished: () -> Unit,
     ) {
         var downRawX = 0f
         var downRawY = 0f
@@ -118,7 +73,7 @@ internal object FloatingCastGestureHandler {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (!isMirrorMode()) onCommitRemoteResize()
+                    onResizeFinished()
                     true
                 }
                 else -> false

@@ -7,21 +7,6 @@ import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.cast.PeerFloatingAppService.Companion.TAG
 
 @SuppressLint("ClickableViewAccessibility")
-internal fun PeerFloatingAppService.installDragMoveListener(handle: View) {
-    installFloatingDragMoveListener(
-        ctx = this,
-        handle = handle,
-        getLayoutParams = { layoutParams },
-        getRootView = { rootView },
-        onPositionChanged = { x, y ->
-            savedX = x
-            savedY = y
-        },
-        onUpdateLayout = ::safeUpdateViewLayout,
-    )
-}
-
-@SuppressLint("ClickableViewAccessibility")
 internal fun PeerFloatingAppService.installResizeListener(grip: View) {
     installFloatingResizeListener(
         ctx = this,
@@ -36,7 +21,10 @@ internal fun PeerFloatingAppService.installResizeListener(grip: View) {
             expandedH = h
         },
         onUpdateLayout = ::safeUpdateViewLayout,
-        onCommitResize = ::commitRemoteResize,
+        onResizeFinished = {
+            floatingDock?.onNormalGeometryChanged()
+            if (!isMirrorMode) commitRemoteResize()
+        },
     )
 }
 
@@ -73,6 +61,7 @@ internal fun PeerFloatingAppService.snapWindowToMirrorAspect(videoW: Int, videoH
         },
         onUpdateLayout = ::safeUpdateViewLayout,
     )
+    floatingDock?.onNormalGeometryChanged()
 }
 
 internal fun PeerFloatingAppService.expandMirrorToFullscreen() {
@@ -118,6 +107,7 @@ internal fun PeerFloatingAppService.toggleOrientation() {
         },
         onUpdateLayout = ::safeUpdateViewLayout,
     )
+    floatingDock?.onNormalGeometryChanged()
     commitRemoteResize()
 }
 

@@ -20,6 +20,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +31,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.lengsukq.opalcast.R
+import io.github.lengsukq.opaldesk.window.CastContentPointer
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.net.OpalCastClient
 import kotlin.math.max
@@ -156,6 +158,8 @@ internal data class FloatingWindowCallbacks(
     val onSendImeText: () -> Unit,
     val onReconnect: () -> Unit,
     val getClient: () -> OpalCastClient?,
+    val allowInput: () -> Boolean,
+    val contentPointer: CastContentPointer,
     val surfaceListener: TextureView.SurfaceTextureListener,
 )
 
@@ -560,13 +564,14 @@ internal object FloatingCastChromeHelper {
             isOpaque = true
             surfaceTextureListener = callbacks.surfaceListener
             setOnTouchListener { v, ev ->
-                val c = callbacks.getClient() ?: return@setOnTouchListener true
+                val c = callbacks.getClient()
+                if (!callbacks.contentPointer.forwards(ev.actionMasked, c != null && callbacks.allowInput()) || c == null) return@setOnTouchListener true
                 if (c.isMouseMotion(ev)) c.sendMouseEvent(ev, v.width, v.height)
                 else c.sendTouchEvent(ev, v.width, v.height)
                 true
             }
             setOnGenericMotionListener { v, ev ->
-                callbacks.getClient()?.handleGenericMouseMotion(ev, v.width, v.height) ?: false
+                if (!callbacks.allowInput()) true else callbacks.getClient()?.handleGenericMouseMotion(ev, v.width, v.height) ?: false
             }
         }
         body.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -610,4 +615,32 @@ internal object FloatingCastChromeHelper {
             imeInputBar = imeBar, imeEditText = edit,
         )
     }
+}
+
+internal fun floatingCastSurfaceListener(
+    client: () -> OpalCastClient?,
+    attach: (Surface) -> Unit,
+    detach: () -> Unit,
+    onFrame: () -> Unit,
+): TextureView.SurfaceTextureListener = object : TextureView.SurfaceTextureListener {
+    private fun sizeBuffer(st: SurfaceTexture, width: Int, height: Int) {
+        if (width >= 2 && height >= 2) runCatching { st.setDefaultBufferSize(width, height) }
+    }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+        val peer = client()
+        sizeBuffer(st, peer?.remoteWidth ?: width, peer?.remoteHeight ?: height)
+        attach(Surface(st))
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+        client()?.let { sizeBuffer(st, it.remoteWidth, it.remoteHeight) }
+    }
+
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+        detach()
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = onFrame()
 }

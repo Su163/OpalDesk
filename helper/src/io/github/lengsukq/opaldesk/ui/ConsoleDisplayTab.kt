@@ -141,6 +141,9 @@ fun ConsoleDisplaySettingsTab(
         MacGlassSectionCard(contentPadding = PaddingValues(15.dp)) {
             CastBlackoutModeSetting()
         }
+        MacGlassSectionCard(contentPadding = PaddingValues(15.dp)) {
+            CastEdgeDockSetting()
+        }
 
         // 1. Expanded by default: Appearance Style (Light / Follow System / Dark)
         MacGlassSectionCard(

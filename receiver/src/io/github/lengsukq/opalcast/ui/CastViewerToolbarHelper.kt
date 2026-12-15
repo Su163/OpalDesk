@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -15,13 +14,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
 import io.github.lengsukq.opalcast.R
-import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.net.OpalCastClient
 import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
+import io.github.lengsukq.opaldesk.window.castDockViewBounds
 
 internal data class CastViewerChromeViews(
-    val collapsedHandle: TextView,
+    val collapsedHandle: CastDockHandle,
     val expandedToolbar: LinearLayout,
+    val containsPointer: (Float, Float) -> Boolean,
     val panel: ScrollView,
     val performanceBtn: CastControlChip,
     val updateImeLabel: (String) -> Unit,
@@ -81,17 +81,9 @@ internal object CastViewerToolbarHelper {
         val pal = OpalCastTheme.resolve(activity)
         val dp = { v: Int -> OpalCastTheme.dp(activity, v) }
 
-        val collapsedHandle = CastControlChip(activity, pal, true).apply {
-            setAction(activity.getString(R.string.viewer_toolbar_handle), CastToolbarGlyph.EXPAND)
-            minWidth = dp(56)
-            background = OpalCastTheme.floatingBarSurface(activity, pal, 99)
+        val collapsedHandle = CastDockHandle(activity, pal).apply {
             elevation = dp(5).toFloat()
             visibility = View.GONE
-            isFocusable = true
-            setOnFocusChangeListener { _, focused ->
-                background = if (focused) OpalCastTheme.roundedDrawable(activity, pal.bgCard, 99, pal.accent, 2f)
-                    else OpalCastTheme.floatingBarSurface(activity, pal, 99)
-            }
             setOnClickListener { callbacks.onExpandToolbar() }
         }
 
@@ -180,7 +172,13 @@ internal object CastViewerToolbarHelper {
             isFocusable = false
             addView(barInner)
         }
-        val expandedToolbar = LinearLayout(activity).apply {
+        val expandedToolbar = object : LinearLayout(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = if (rootFrame.width > 0) castDockViewBounds(rootFrame).width else MeasureSpec.getSize(widthMeasureSpec)
+                val width = minOf(available, MeasureSpec.getSize(widthMeasureSpec))
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
@@ -284,6 +282,17 @@ internal object CastViewerToolbarHelper {
         val floatMirrorBtn = tool(apps, R.string.viewer_chip_float_window, CastToolbarGlyph.FLOAT, action = callbacks.onPopOutMirror)
         heading(if (zh) "设备控制" else "Device controls")
         val blackoutBtn = tool(pair(), R.string.viewer_chip_screen_off, CastToolbarGlyph.POWER, pal.amber, callbacks.onToggleBlackout)
+        heading(if (zh) "工具栏位置" else "Toolbar position")
+        val dock = CastViewerDock(rootFrame, expandedToolbar, collapsedHandle, dragGrip, callbacks.onScheduleAutoCollapse)
+        val dockControls = pair()
+        lateinit var edgeToggle: CastControlChip
+        edgeToggle = tool(dockControls, if (dock.enabled) R.string.cast_edge_on else R.string.cast_edge_off, CastToolbarGlyph.GRIP) {
+            dock.toggle()
+            edgeToggle.setAction(activity.getString(if (dock.enabled) R.string.cast_edge_on else R.string.cast_edge_off), CastToolbarGlyph.GRIP)
+            edgeToggle.isSelected = dock.enabled
+        }
+        edgeToggle.isSelected = dock.enabled
+        tool(dockControls, R.string.cast_edge_reset, CastToolbarGlyph.REFRESH, action = { dock.reset() })
 
         // Keep the full action name available to accessibility even on icon-only phone layouts.
         fun adapt(width: Int) {
@@ -293,7 +302,10 @@ internal object CastViewerToolbarHelper {
             home.visibility = if (compact) View.GONE else View.VISIBLE
             modeBtn.visibility = home.visibility
             compactActions.visibility = if (compact) View.VISIBLE else View.GONE
-            panel.layoutParams = panel.layoutParams.apply { this.width = minOf(dp(344), (width - dp(24)).coerceAtLeast(1)) }
+            val targetPanelWidth = minOf(dp(344), (castDockViewBounds(rootFrame).width - dp(8)).coerceAtLeast(1))
+            if (panel.layoutParams.width != targetPanelWidth) {
+                panel.layoutParams = panel.layoutParams.apply { this.width = targetPanelWidth }
+            }
         }
         rootFrame.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) adapt(right - left)
@@ -343,58 +355,6 @@ internal object CastViewerToolbarHelper {
             if (selected != null) bitratePickerBar.scrollTo(
                 (selected.left - (bitratePickerBar.width - selected.width) / 2).coerceAtLeast(0), 0,
             )
-        }
-
-        var relativeX = .5f
-        var relativeY = 0f
-        var safeTop = dp(14)
-        fun applyPosition() {
-            fun place(view: View) {
-                if (view.width <= 0 || view.height <= 0) return
-                val travelX = (rootFrame.width - view.width - dp(16)).coerceAtLeast(0)
-                val travelY = (rootFrame.height - view.height - safeTop - dp(8)).coerceAtLeast(0)
-                view.translationX = dp(8) + travelX * relativeX - view.left
-                view.translationY = safeTop + travelY * relativeY - view.top
-            }
-            place(expandedToolbar)
-            place(collapsedHandle)
-        }
-        listOf(rootFrame, expandedToolbar, collapsedHandle, bitratePickerBar).forEach { view ->
-            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyPosition() }
-        }
-        var lastX = 0f
-        var lastY = 0f
-        var pointerId = -1
-        dragGrip.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    pointerId = event.getPointerId(0)
-                    lastX = event.rawX
-                    lastY = event.rawY
-                    view.parent.requestDisallowInterceptTouchEvent(true)
-                    callbacks.onScheduleAutoCollapse(60_000L)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (event.getPointerId(0) == pointerId) {
-                        val travelX = rootFrame.width - expandedToolbar.width - dp(16)
-                        val travelY = rootFrame.height - expandedToolbar.height - safeTop - dp(8)
-                        if (travelX > 0) relativeX = (relativeX + (event.rawX - lastX) / travelX).coerceIn(0f, 1f)
-                        if (travelY > 0) relativeY = (relativeY + (event.rawY - lastY) / travelY).coerceIn(0f, 1f)
-                        lastX = event.rawX; lastY = event.rawY
-                        applyPosition()
-                        callbacks.onScheduleAutoCollapse(60_000L)
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> {
-                    pointerId = -1
-                    view.parent.requestDisallowInterceptTouchEvent(false)
-                    callbacks.onScheduleAutoCollapse(5_000L)
-                    true
-                }
-                else -> true
-            }
         }
 
         val composingPill = TextView(activity).apply {
@@ -471,27 +431,18 @@ internal object CastViewerToolbarHelper {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
 
-        AndroidApiCompat.observeTopCutoutInset(rootFrame) { cutoutTop ->
-            val topMargin = maxOf(dp(14), cutoutTop + dp(8))
-            safeTop = topMargin
-            (collapsedHandle.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                if (lp.topMargin != topMargin) {
-                    lp.topMargin = topMargin
-                    collapsedHandle.layoutParams = lp
-                }
+        rootFrame.setOnApplyWindowInsetsListener { _, insets ->
+            rootFrame.post {
+                adapt(rootFrame.width)
+                dock.reflow()
             }
-            (expandedToolbar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                if (lp.topMargin != topMargin) {
-                    lp.topMargin = topMargin
-                    expandedToolbar.layoutParams = lp
-                }
-            }
-            applyPosition()
+            insets
         }
 
         return CastViewerChromeViews(
             collapsedHandle = collapsedHandle,
             expandedToolbar = expandedToolbar,
+            containsPointer = { x, y -> dock.containsPointer(x, y) },
             resetSecondaryControls = ::resetSecondaryControls,
             statusLabel = statusLabel,
             modeBtn = modeBtn,
@@ -546,6 +497,7 @@ internal object CastViewerToolbarHelper {
         chrome.blackoutBtn.setAction(activity.getString(if (remoteBlackout) R.string.viewer_chip_screen_on else R.string.viewer_chip_screen_off), CastToolbarGlyph.POWER)
         chrome.updateImeLabel(activity.getString(if (imeVis) R.string.viewer_chip_hide_keyboard else R.string.viewer_chip_keyboard))
         chrome.imeBtn.isSelected = imeVis
+        chrome.collapsedHandle.showMediaActive(micEnabled || cameraEnabled)
         chrome.micBtn.isSelected = micEnabled
         chrome.camBtn.isSelected = cameraEnabled
         chrome.blackoutBtn.isSelected = remoteBlackout

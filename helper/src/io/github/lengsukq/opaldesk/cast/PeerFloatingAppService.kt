@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
@@ -25,6 +26,8 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.window.CastContentPointer
+import io.github.lengsukq.opaldesk.window.FloatingCastDock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -131,7 +134,8 @@ class PeerFloatingAppService : Service() {
     internal var rootView: View? = null
     internal var layoutParams: WindowManager.LayoutParams? = null
     private var bubbleView: View? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
+    internal var floatingDock: FloatingCastDock? = null
+    private val contentPointer = CastContentPointer()
 
     private var textureView: TextureView? = null
     private var activeSurface: Surface? = null
@@ -251,6 +255,7 @@ class PeerFloatingAppService : Service() {
             BridgeClient.setWifiStreamEnabledAsync(false)
         }
 
+        floatingDock?.resetForSession()
         val modeChanged = (attachedMirrorMode != null && attachedMirrorMode != nextIsMirror)
         host = nextHost
         port = nextPort
@@ -280,6 +285,11 @@ class PeerFloatingAppService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        floatingDock?.onDisplayChanged()
+    }
+
     override fun onDestroy() {
         tearDownSessionOnly()
         removeAllOverlayViews()
@@ -291,6 +301,7 @@ class PeerFloatingAppService : Service() {
 
     internal fun tearDownSessionOnly() {
         if (isImeBarVisible) hideImeBar()
+        contentPointer.reset()
         client?.stop()
         client = null
         wifiLowLatencyLock?.release()
@@ -338,20 +349,17 @@ class PeerFloatingAppService : Service() {
                     val safeW = width.coerceAtLeast(2)
                     val safeH = height.coerceAtLeast(2)
                     try { textureView?.surfaceTexture?.setDefaultBufferSize(safeW, safeH) } catch (_: Throwable) {}
+                    floatingDock?.updateVideoSize(safeW, safeH)
                     if (isMirrorMode) {
                         mirrorVideoW = safeW
                         mirrorVideoH = safeH
-                        if (safeW != lastSnappedMirrorW || safeH != lastSnappedMirrorH) {
-                            lastSnappedMirrorW = safeW
-                            lastSnappedMirrorH = safeH
-                            snapWindowToMirrorAspect(safeW, safeH)
-                        }
+                        reconcileMirrorFrameIfExpanded()
                     }
                     statusDotView?.background = circleDrawable(0xFF28C840.toInt())
                     overlayBanner?.visibility = View.GONE
                 },
                 onRemoteImeRequest = { show, _ ->
-                    if (show && !isCollapsed) {
+                    if (show && !isCollapsed && floatingDock?.compact != true && floatingDock?.moving != true) {
                         val physKbd = hasConnectedPhysicalKeyboard(this)
                         val elapsedTouch = if (lastTouchDownUptimeMs > 0L) {
                             (android.os.SystemClock.uptimeMillis() - lastTouchDownUptimeMs).coerceAtLeast(0L)
@@ -423,7 +431,8 @@ class PeerFloatingAppService : Service() {
             onDispatchOverlayKey = ::handleFloatingOverlayKeyEvent,
         )
         container.setOnGenericMotionListener { v, ev ->
-            client?.handleGenericMouseMotion(ev, v.width, v.height) == true
+            floatingDock?.let { it.compact || it.moving } == true ||
+                client?.handleGenericMouseMotion(ev, v.width, v.height) == true
         }
 
         // ---- Authentic macOS Liquid Frosted Glass Title Bar (40dp) ----
@@ -460,7 +469,6 @@ class PeerFloatingAppService : Service() {
             refreshBlackoutPillAppearance()
             refreshImeButtonAppearance()
         }
-        installDragMoveListener(headerRefs.headerView)
         container.addView(headerRefs.headerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
 
         // Hairline macOS titlebar separator
@@ -489,6 +497,8 @@ class PeerFloatingAppService : Service() {
             bannerBg = theme.bannerBg,
             titleInk = theme.titleInk,
             getClient = { client },
+            allowInput = { floatingDock?.let { !it.compact && !it.moving } ?: true },
+            contentPointer = contentPointer,
             onPointerDown = { isMouse ->
                 if (isMouse) {
                     lastInputModality = io.github.lengsukq.opaldesk.ime.InputModality.MOUSE
@@ -563,6 +573,16 @@ class PeerFloatingAppService : Service() {
             rootView = container
             layoutParams = lp
             attachedMirrorMode = isMirrorMode
+            floatingDock = FloatingCastDock(
+                container, bodyRefs.textureView, headerRefs.headerView, resizeGrip,
+                scope = if (isMirrorMode) "mirror_overlay" else "app_overlay",
+                restoreLabel = getString(R.string.cast_edge_restore_window),
+                windowManager = { wm }, params = { layoutParams }, update = ::safeUpdateViewLayout,
+                canStartDrag = { !contentPointer.forwarding },
+                onBeforeDock = { if (isImeBarVisible) hideImeBar() },
+                onNormalPosition = { savedX = it.x; savedY = it.y },
+                onRestored = ::reconcileMirrorFrameIfExpanded,
+            ).also { it.onDisplayChanged() }
             OpalLogStore.i(
                 TAG,
                 "Attached overlay ${expandedW}x${expandedH} at ($savedX,$savedY) " +
@@ -574,6 +594,14 @@ class PeerFloatingAppService : Service() {
             Toast.makeText(this, "无法创建悬浮窗：${t.message}", Toast.LENGTH_SHORT).show()
             stopSelf()
         }
+    }
+
+    private fun reconcileMirrorFrameIfExpanded() {
+        if (!isMirrorMode || floatingDock?.let { it.compact || it.moving } == true) return
+        if (mirrorVideoW == lastSnappedMirrorW && mirrorVideoH == lastSnappedMirrorH) return
+        lastSnappedMirrorW = mirrorVideoW
+        lastSnappedMirrorH = mirrorVideoH
+        snapWindowToMirrorAspect(mirrorVideoW, mirrorVideoH)
     }
 
     private fun showImeBar(showSoftKeyboard: Boolean = true) {
@@ -688,7 +716,6 @@ class PeerFloatingAppService : Service() {
         try {
             windowManager.addView(pill, bLp)
             bubbleView = pill
-            bubbleParams = bLp
         } catch (_: Throwable) {
             expandFromBubble()
         }
@@ -700,7 +727,6 @@ class PeerFloatingAppService : Service() {
             try { wm?.removeView(b) } catch (_: Throwable) {}
         }
         bubbleView = null
-        bubbleParams = null
         rootView?.visibility = View.VISIBLE
         client?.requestKeyFrame()
     }
@@ -713,6 +739,9 @@ class PeerFloatingAppService : Service() {
     }
 
     private fun removeAllOverlayViews() {
+        floatingDock?.release()
+        floatingDock = null
+        isCollapsed = false
         bubbleView?.let { v ->
             try { wm?.removeView(v) } catch (_: Throwable) {}
         }
@@ -721,6 +750,7 @@ class PeerFloatingAppService : Service() {
             try { wm?.removeView(v) } catch (_: Throwable) {}
         }
         rootView = null
+        layoutParams = null
         activeSurface?.release()
         activeSurface = null
     }

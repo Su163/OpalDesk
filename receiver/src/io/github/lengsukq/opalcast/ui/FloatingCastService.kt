@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -23,6 +23,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.net.CastPort
+import io.github.lengsukq.opaldesk.window.CastContentPointer
+import io.github.lengsukq.opaldesk.window.FloatingCastDock
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.net.OpalCastClient
@@ -160,7 +162,8 @@ class FloatingCastService : Service() {
     private var rootView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var bubbleView: View? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var floatingDock: FloatingCastDock? = null
+    private val contentPointer = CastContentPointer()
 
     private var textureView: TextureView? = null
     private var activeSurface: Surface? = null
@@ -258,6 +261,7 @@ class FloatingCastService : Service() {
             return START_NOT_STICKY
         }
 
+        floatingDock?.resetForSession()
         val modeChanged = (attachedMirrorMode != null && attachedMirrorMode != nextIsMirror)
         host = nextHost
         port = nextPort
@@ -286,6 +290,11 @@ class FloatingCastService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        floatingDock?.onDisplayChanged()
+    }
+
     override fun onDestroy() {
         tearDownSessionOnly()
         removeAllOverlayViews()
@@ -295,6 +304,7 @@ class FloatingCastService : Service() {
     }
 
     private fun tearDownSessionOnly() {
+        contentPointer.reset()
         client?.stop()
         client = null
         wifiLowLatencyLock?.release()
@@ -384,14 +394,11 @@ class FloatingCastService : Service() {
                         val safeW = width.coerceAtLeast(2)
                         val safeH = height.coerceAtLeast(2)
                         try { textureView?.surfaceTexture?.setDefaultBufferSize(safeW, safeH) } catch (_: Throwable) {}
+                        floatingDock?.updateVideoSize(safeW, safeH)
                         if (isMirrorMode) {
                             mirrorVideoW = safeW
                             mirrorVideoH = safeH
-                            if (safeW != lastSnappedMirrorW || safeH != lastSnappedMirrorH) {
-                                lastSnappedMirrorW = safeW
-                                lastSnappedMirrorH = safeH
-                                snapWindowToMirrorAspect(safeW, safeH)
-                            }
+                            reconcileMirrorFrameIfExpanded()
                         }
                         statusDotView?.background = FloatingCastChromeHelper.circleDrawable(0xFF14B8A6.toInt())
                         overlayBanner?.visibility = View.GONE
@@ -400,7 +407,8 @@ class FloatingCastService : Service() {
 
                 override fun onRemoteImeRequest(show: Boolean, inputType: Int) {
                     mainHandler.post {
-                        if (show && !isCollapsed) showImeBar() else if (!show && isImeBarVisible) hideImeBar()
+                        if (show && !isCollapsed && floatingDock?.let { it.compact || it.moving } != true) showImeBar()
+                        else if (!show && isImeBarVisible) hideImeBar()
                     }
                 }
 
@@ -460,35 +468,16 @@ class FloatingCastService : Service() {
         savedX = initialPos.x
         savedY = initialPos.y
 
-        val surfaceListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                val rw = client?.remoteWidth ?: width
-                val rh = client?.remoteHeight ?: height
-                if (rw >= 2 && rh >= 2) try { st.setDefaultBufferSize(rw, rh) } catch (_: Throwable) {}
+        val surfaceListener = floatingCastSurfaceListener(
+            client = { client },
+            attach = { surface ->
                 activeSurface?.release()
-                val surf = Surface(st)
-                activeSurface = surf
-                client?.attachSurface(surf)
-            }
-
-            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                val rw = client?.remoteWidth ?: return
-                val rh = client?.remoteHeight ?: return
-                if (rw >= 2 && rh >= 2) try { st.setDefaultBufferSize(rw, rh) } catch (_: Throwable) {}
-            }
-
-            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                client?.attachSurface(null)
-                activeSurface?.release()
-                activeSurface = null
-                return true
-            }
-
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                if (overlayBanner?.visibility == View.VISIBLE) overlayBanner?.visibility = View.GONE
-            }
-        }
-
+                activeSurface = surface
+                client?.attachSurface(surface)
+            },
+            detach = { client?.attachSurface(null); activeSurface?.release(); activeSurface = null },
+            onFrame = { if (overlayBanner?.visibility == View.VISIBLE) overlayBanner?.visibility = View.GONE },
+        )
         val views = FloatingCastChromeHelper.buildFloatingWindowHierarchy(
             ctx = this,
             isMirrorMode = isMirrorMode,
@@ -513,6 +502,7 @@ class FloatingCastService : Service() {
                     connectRemoteSession()
                 },
                 getClient = { client },
+                allowInput = { floatingDock?.let { !it.compact && !it.moving } ?: true }, contentPointer = contentPointer,
                 surfaceListener = surfaceListener,
             ),
         )
@@ -531,14 +521,6 @@ class FloatingCastService : Service() {
         refreshBlackoutAppearance()
         refreshImeButtonAppearance()
 
-        FloatingCastGestureHandler.installDragMoveListener(
-            handle = views.header,
-            getLayoutParams = { layoutParams },
-            getRootView = { rootView },
-            getDisplayMetrics = { resources.displayMetrics },
-            onPositionChanged = { x, y -> savedX = x; savedY = y },
-            onUpdateLayout = ::safeUpdateViewLayout,
-        )
         FloatingCastGestureHandler.installResizeListener(
             grip = views.resizeGrip,
             getLayoutParams = { layoutParams },
@@ -549,7 +531,7 @@ class FloatingCastService : Service() {
             getChromeHeightPx = ::floatingChromeHeightPx,
             onSizeChanged = { w, h -> expandedW = w; expandedH = h },
             onUpdateLayout = ::safeUpdateViewLayout,
-            onCommitRemoteResize = ::commitRemoteResize,
+            onResizeFinished = { floatingDock?.onNormalGeometryChanged(); if (!isMirrorMode) commitRemoteResize() },
         )
         val container = views.container
 
@@ -563,7 +545,7 @@ class FloatingCastService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = savedX
             y = savedY
         }
@@ -573,6 +555,14 @@ class FloatingCastService : Service() {
             rootView = container
             layoutParams = lp
             attachedMirrorMode = isMirrorMode
+            floatingDock = FloatingCastDock(
+                container, views.textureView, views.header, views.resizeGrip,
+                scope = if (isMirrorMode) "mirror_overlay" else "app_overlay",
+                restoreLabel = getString(R.string.cast_edge_restore_window), windowManager = { wm },
+                params = { layoutParams }, update = ::safeUpdateViewLayout,
+                canStartDrag = { !contentPointer.forwarding }, onBeforeDock = { if (isImeBarVisible) hideImeBar() },
+                onNormalPosition = { savedX = it.x; savedY = it.y }, onRestored = ::reconcileMirrorFrameIfExpanded,
+            ).also { it.onDisplayChanged() }
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to attach overlay", t)
             Toast.makeText(this, getString(R.string.float_create_failed_fmt, t.message ?: t.javaClass.simpleName), Toast.LENGTH_SHORT).show()
@@ -585,6 +575,13 @@ class FloatingCastService : Service() {
         val topChrome = dp(40) + max(1, dp(1))
         val bottomChrome = if (isMirrorMode) dp(40) + max(1, dp(1)) else 0
         return topChrome + bottomChrome + strokePx * 2
+    }
+
+    private fun reconcileMirrorFrameIfExpanded() {
+        if (!isMirrorMode || floatingDock?.let { it.compact || it.moving } == true) return
+        if (mirrorVideoW == lastSnappedMirrorW && mirrorVideoH == lastSnappedMirrorH) return
+        lastSnappedMirrorW = mirrorVideoW; lastSnappedMirrorH = mirrorVideoH
+        snapWindowToMirrorAspect(mirrorVideoW, mirrorVideoH)
     }
 
     private fun snapWindowToMirrorAspect(videoW: Int, videoH: Int) {
@@ -606,6 +603,7 @@ class FloatingCastService : Service() {
         savedX = lp.x
         savedY = lp.y
         safeUpdateViewLayout(rv, lp)
+        floatingDock?.onNormalGeometryChanged()
     }
 
     private fun expandMirrorToFullscreen() {
@@ -650,6 +648,7 @@ class FloatingCastService : Service() {
         savedX = lp.x
         savedY = lp.y
         safeUpdateViewLayout(rv, lp)
+        floatingDock?.onNormalGeometryChanged()
         commitRemoteResize()
     }
 
@@ -750,7 +749,6 @@ class FloatingCastService : Service() {
         try {
             windowManager.addView(pill, bLp)
             bubbleView = pill
-            bubbleParams = bLp
         } catch (_: Throwable) {
             expandFromBubble()
         }
@@ -761,7 +759,6 @@ class FloatingCastService : Service() {
             try { wm?.removeView(b) } catch (_: Throwable) {}
         }
         bubbleView = null
-        bubbleParams = null
         isCollapsed = false
         rootView?.visibility = View.VISIBLE
         client?.requestKeyFrame()
@@ -775,12 +772,14 @@ class FloatingCastService : Service() {
     }
 
     private fun removeAllOverlayViews() {
+        floatingDock?.release()
+        floatingDock = null
+        isCollapsed = false
         rootView?.let { v -> try { wm?.removeView(v) } catch (_: Throwable) {} }
         rootView = null
         layoutParams = null
         bubbleView?.let { v -> try { wm?.removeView(v) } catch (_: Throwable) {} }
         bubbleView = null
-        bubbleParams = null
         activeSurface?.release()
         activeSurface = null
         textureView = null

@@ -146,6 +146,7 @@ android {
             kotlin.directories.add("src")
             kotlin.directories.add("../shared/feedback/src")
             kotlin.directories.add("../shared/network/src")
+            kotlin.directories.add("../shared/window/src")
             res.directories.clear()
             res.directories.add("res")
             assets.directories.clear()

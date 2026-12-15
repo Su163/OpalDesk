@@ -637,7 +637,7 @@ class CastViewerActivity : Activity() {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (panelOpen()) return true
+        if (panelOpen() || (::chrome.isInitialized && chrome.containsPointer(event.x, event.y))) return true
         val c = client
         if (connected && c != null && c.isMouseMotion(event) &&
             (AndroidApiCompat.isMouseButtonPress(event) || AndroidApiCompat.isMouseButtonRelease(event))

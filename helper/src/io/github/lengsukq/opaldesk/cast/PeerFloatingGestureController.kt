@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.window.CastContentPointer
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -174,6 +175,8 @@ internal fun buildFloatingContentBody(
     bannerBg: Int,
     titleInk: Int,
     getClient: () -> OpalCastPeerClient?,
+    allowInput: () -> Boolean,
+    contentPointer: CastContentPointer,
     onPointerDown: (isMouse: Boolean) -> Unit = {},
     onSurfaceReady: (Surface) -> Unit,
     onSurfaceDestroyed: () -> Unit,
@@ -217,7 +220,8 @@ internal fun buildFloatingContentBody(
             }
         }
         setOnTouchListener { v, ev ->
-            val c = getClient() ?: return@setOnTouchListener true
+            val c = getClient()
+            if (!contentPointer.forwards(ev.actionMasked, c != null && allowInput()) || c == null) return@setOnTouchListener true
             val isMouse = c.isMouseMotion(ev)
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
                 onPointerDown(isMouse)
@@ -227,6 +231,7 @@ internal fun buildFloatingContentBody(
             true
         }
         setOnGenericMotionListener { v, ev ->
+            if (!allowInput()) return@setOnGenericMotionListener true
             val c = getClient() ?: return@setOnGenericMotionListener false
             c.handleGenericMouseMotion(ev, v.width, v.height)
         }
@@ -275,51 +280,6 @@ internal fun buildFloatingContentBody(
 }
 
 @SuppressLint("ClickableViewAccessibility")
-internal fun installFloatingDragMoveListener(
-    ctx: Context,
-    handle: View,
-    getLayoutParams: () -> WindowManager.LayoutParams?,
-    getRootView: () -> View?,
-    onPositionChanged: (x: Int, y: Int) -> Unit,
-    onUpdateLayout: (View, WindowManager.LayoutParams) -> Unit,
-) {
-    var downRawX = 0f
-    var downRawY = 0f
-    var startX = 0
-    var startY = 0
-    handle.setOnTouchListener { _, ev ->
-        val lp = getLayoutParams() ?: return@setOnTouchListener false
-        val rv = getRootView() ?: return@setOnTouchListener false
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downRawX = ev.rawX
-                downRawY = ev.rawY
-                startX = lp.x
-                startY = lp.y
-                true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val dm = ctx.resources.displayMetrics
-                val clamped = FloatingOverlayGeometry.clampDragPosition(
-                    targetX = startX + (ev.rawX - downRawX).roundToInt(),
-                    targetY = startY + (ev.rawY - downRawY).roundToInt(),
-                    windowW = lp.width,
-                    screenW = dm.widthPixels,
-                    screenH = dm.heightPixels,
-                    density = dm.density,
-                )
-                lp.x = clamped.x
-                lp.y = clamped.y
-                onPositionChanged(lp.x, lp.y)
-                onUpdateLayout(rv, lp)
-                true
-            }
-            else -> false
-        }
-    }
-}
-
-@SuppressLint("ClickableViewAccessibility")
 internal fun installFloatingResizeListener(
     ctx: Context,
     grip: View,
@@ -330,7 +290,7 @@ internal fun installFloatingResizeListener(
     getChromeHeightPx: () -> Int,
     onSizeChanged: (w: Int, h: Int) -> Unit,
     onUpdateLayout: (View, WindowManager.LayoutParams) -> Unit,
-    onCommitResize: () -> Unit,
+    onResizeFinished: () -> Unit,
 ) {
     var downRawX = 0f
     var downRawY = 0f
@@ -377,9 +337,7 @@ internal fun installFloatingResizeListener(
                 true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!isMirrorMode()) {
-                    onCommitResize()
-                }
+                onResizeFinished()
                 true
             }
             else -> false

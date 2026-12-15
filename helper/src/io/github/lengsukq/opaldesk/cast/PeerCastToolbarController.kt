@@ -7,19 +7,9 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import io.github.lengsukq.opaldesk.compositor.FullscreenPillPosition
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,18 +22,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +56,7 @@ import io.github.lengsukq.opaldesk.ui.OpalTopPillChip
 import io.github.lengsukq.opaldesk.ui.OpalTopPillDivider
 import io.github.lengsukq.opaldesk.ui.OpalTopPillIconButton
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
+import io.github.lengsukq.opaldesk.window.CastDockPreferences
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -72,6 +68,7 @@ internal fun PeerCastViewerContent(
     videoW: Int,
     videoH: Int,
     toolbarExpanded: Boolean,
+    toolbarHit: PeerToolbarHit,
     isMirrorMode: Boolean,
     remoteBlackout: Boolean,
     remoteFullscreenTitle: String,
@@ -110,8 +107,10 @@ internal fun PeerCastViewerContent(
 ) {
     val ratio = (videoW.toFloat() / videoH.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 3.0f)
     var bitrateMenuOpen by remember { mutableStateOf(false) }
-    var relativeX by remember { mutableFloatStateOf(.5f) }
-    var relativeY by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+    val preferences = remember(context) { CastDockPreferences(context) }
+    val focus = LocalFocusManager.current
+    DisposableEffect(toolbarExpanded) { onDispose { toolbarHit.clear() } }
     var expandedSize by remember { mutableStateOf(IntSize.Zero) }
     var collapsedSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -121,12 +120,12 @@ internal fun PeerCastViewerContent(
             .background(Color(0xFF06080D)),
         contentAlignment = Alignment.Center,
     ) {
-        val viewportWidth = constraints.maxWidth
-        val viewportHeight = constraints.maxHeight
-        fun position(child: IntSize) = IntOffset(
-            FullscreenPillPosition.offset(relativeX, viewportWidth, child.width),
-            FullscreenPillPosition.offset(relativeY, viewportHeight, child.height),
-        )
+        val wide = constraints.maxWidth > constraints.maxHeight
+        val bounds = peerToolbarBounds(constraints.maxWidth, constraints.maxHeight)
+        val dock = remember(preferences, wide) { PeerToolbarDock(preferences, "viewer", wide) }
+        val safeWidth = with(LocalDensity.current) { bounds.width.toDp() }
+        val expandedPosition = peerToolbarPosition(dock, bounds, expandedSize)
+        val collapsedPosition = peerToolbarPosition(dock, bounds, collapsedSize)
         val containerRatio = (maxWidth.value / maxHeight.value.coerceAtLeast(1f)).coerceAtLeast(0.1f)
         val fitHeightFirst = containerRatio > ratio
 
@@ -164,6 +163,7 @@ internal fun PeerCastViewerContent(
                         },
                     )
                     setOnTouchListener { v, ev ->
+                        if (ev.actionMasked == MotionEvent.ACTION_DOWN && toolbarHit.focused) focus.clearFocus()
                         onDispatchTouch(ev, v.width, v.height)
                         true
                     }
@@ -238,10 +238,11 @@ internal fun PeerCastViewerContent(
         if (toolbarExpanded) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { position(expandedSize) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { expandedPosition() }
+                    .widthIn(max = safeWidth)
                     .onSizeChanged { expandedSize = it }
-                    .padding(top = 8.dp, start = 12.dp, end = 12.dp),
+                    .let(toolbarHit::bind),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -258,25 +259,10 @@ internal fun PeerCastViewerContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val gripLabel = stringResource(R.string.taskbar_fs_drag)
-                    val gripColor = OpalPalette.TextSecondary
-                    Canvas(Modifier.size(26.dp, 30.dp)
-                        .semantics { contentDescription = gripLabel }
-                        .pointerInput(viewportWidth, viewportHeight, expandedSize) {
-                            detectDragGestures(
-                                onDragStart = { onToolbarDrag(true) },
-                                onDragEnd = { onToolbarDrag(false) },
-                                onDragCancel = { onToolbarDrag(false) },
-                            ) { change, amount ->
-                                change.consume()
-                                relativeX = FullscreenPillPosition.move(relativeX, amount.x, viewportWidth, expandedSize.width)
-                                relativeY = FullscreenPillPosition.move(relativeY, amount.y, viewportHeight, expandedSize.height)
-                            }
-                        }) {
-                        for (column in 0..1) for (row in 0..2) {
-                            drawCircle(gripColor, 1.5.dp.toPx(), Offset(size.width / 2 + (column - .5f) * 5.dp.toPx(), size.height / 2 + (row - 1) * 5.dp.toPx()))
-                        }
-                    }
+                    PeerToolbarGrip(
+                        Modifier.peerToolbarDrag(dock, bounds, expandedSize, expandedPosition, onToolbarDrag),
+                        accent = dock.preview != null,
+                    )
                     OpalTopPillIconButton(glyph = ChromeGlyph.BACK,
                         contentDescription = stringResource(R.string.taskbar_fs_back), onClick = onRemoteBack)
                     OpalTopPillIconButton(
@@ -337,6 +323,12 @@ internal fun PeerCastViewerContent(
                         activeColor = OpalPalette.AccentAmber,
                         onClick = onToggleBlackout,
                     )
+                    PeerToolbarMediaActions(micEnabled, cameraEnabled, cameraFacing, onToggleMic, onToggleCamera, onFlipCamera)
+                    OpalTopPillChip(
+                        label = stringResource(if (dock.enabled) R.string.cast_edge_on else R.string.cast_edge_off),
+                        active = dock.enabled, onClick = { dock.toggleSnap() },
+                    )
+                    OpalTopPillChip(label = stringResource(R.string.cast_edge_reset), onClick = { dock.reset() })
                     OpalTopPillDivider()
                     OpalTopPillIconButton(
                         glyph = ChromeGlyph.CHEVRON_UP,
@@ -386,74 +378,81 @@ internal fun PeerCastViewerContent(
         } else {
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { position(collapsedSize) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { collapsedPosition() }
+                    .widthIn(max = safeWidth)
                     .onSizeChanged { collapsedSize = it }
-                    .padding(top = 3.dp)
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount > 6f) onToggleToolbar()
-                        }
-                    }
-                    .liquidGlassSurface(
-                        shape = CircleShape,
-                        fill = OpalPalette.LiquidDockFill,
-                        rim = OpalPalette.LiquidGlassRim,
-                        elevation = 12.dp,
-                    )
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                    .let(toolbarHit::bind),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (micEnabled) {
-                    OpalTopPillIconButton(
-                        glyph = ChromeGlyph.MIC,
-                        contentDescription = stringResource(R.string.peercast_mute_mic),
-                        active = true,
-                        activeColor = OpalPalette.AccentEmerald,
-                        onClick = onToggleMic,
-                    )
-                }
-                if (cameraEnabled) {
-                    OpalTopPillIconButton(
-                        glyph = ChromeGlyph.CAMERA,
-                        contentDescription = stringResource(R.string.peercast_stop_cam),
-                        active = true,
-                        activeColor = OpalPalette.AccentEmerald,
-                        onClick = onToggleCamera,
-                    )
-                    OpalTopPillChip(
-                        label = stringResource(if (cameraFacing == "back") R.string.peercast_cam_back else R.string.peercast_cam_front),
-                        glyph = ChromeGlyph.CAMERA_FLIP,
-                        tint = OpalPalette.AccentCyan,
-                        active = true,
-                        activeColor = OpalPalette.AccentCyan,
-                        onClick = onFlipCamera,
-                    )
-                }
-                if (remoteFullscreenTitle.isNotEmpty() && !isMirrorMode) {
-                    OpalTopPillIconButton(
-                        glyph = ChromeGlyph.EXIT_FULLSCREEN,
-                        contentDescription = stringResource(R.string.taskbar_fs_exit_app),
-                        active = true,
-                        activeColor = OpalPalette.AccentBlue,
-                        onClick = onExitRemoteFullscreen,
-                    )
-                }
-                OpalTopPillIconButton(
-                    glyph = ChromeGlyph.KEYBOARD,
-                    contentDescription = stringResource(if (imeVisible) R.string.trackpad_hide_ime else R.string.taskbar_cc_ime),
-                    active = imeVisible,
-                    activeColor = OpalPalette.AccentBlue,
-                    onClick = onToggleIme,
-                )
-                OpalTopPillIconButton(
-                    glyph = ChromeGlyph.CHEVRON_DOWN,
-                    contentDescription = stringResource(R.string.peercast_expand_controls),
-                    tint = OpalPalette.TextSecondary,
+                PeerCollapsedToolbarGrip(
+                    edge = dock.anchor.edge, highlight = dock.preview != null,
+                    mic = micEnabled, camera = cameraEnabled,
+                    modifier = Modifier.peerToolbarDrag(dock, bounds, collapsedSize, collapsedPosition, onToolbarDrag),
                     onClick = onToggleToolbar,
                 )
+                if (dock.anchor.edge == null) {
+                    Row(
+                        Modifier.liquidGlassSurface(CircleShape, OpalPalette.LiquidDockFill, OpalPalette.LiquidGlassRim, elevation = 10.dp)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        PeerToolbarMediaActions(micEnabled, cameraEnabled, cameraFacing, onToggleMic, onToggleCamera, onFlipCamera)
+                        if (remoteFullscreenTitle.isNotEmpty() && !isMirrorMode) {
+                            OpalTopPillIconButton(
+                                glyph = ChromeGlyph.EXIT_FULLSCREEN,
+                                contentDescription = stringResource(R.string.taskbar_fs_exit_app),
+                                active = true,
+                                activeColor = OpalPalette.AccentBlue,
+                                onClick = onExitRemoteFullscreen,
+                            )
+                        }
+                        OpalTopPillIconButton(
+                            glyph = ChromeGlyph.KEYBOARD,
+                            contentDescription = stringResource(if (imeVisible) R.string.trackpad_hide_ime else R.string.taskbar_cc_ime),
+                            active = imeVisible,
+                            activeColor = OpalPalette.AccentBlue,
+                            onClick = onToggleIme,
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PeerToolbarMediaActions(
+    micEnabled: Boolean, cameraEnabled: Boolean, cameraFacing: String,
+    onToggleMic: () -> Unit, onToggleCamera: () -> Unit, onFlipCamera: () -> Unit,
+) {
+    if (micEnabled) {
+        OpalTopPillIconButton(
+            glyph = ChromeGlyph.MIC,
+            contentDescription = stringResource(R.string.peercast_mute_mic),
+            active = true,
+            activeColor = OpalPalette.AccentEmerald,
+            onClick = onToggleMic,
+        )
+    }
+    if (cameraEnabled) {
+        OpalTopPillIconButton(
+            glyph = ChromeGlyph.CAMERA,
+            contentDescription = stringResource(R.string.peercast_stop_cam),
+            active = true,
+            activeColor = OpalPalette.AccentEmerald,
+            onClick = onToggleCamera,
+        )
+        OpalTopPillChip(
+            label = stringResource(if (cameraFacing == "back") R.string.peercast_cam_back else R.string.peercast_cam_front),
+            glyph = ChromeGlyph.CAMERA_FLIP,
+            tint = OpalPalette.AccentCyan,
+            active = true,
+            activeColor = OpalPalette.AccentCyan,
+            onClick = onFlipCamera,
+        )
     }
 }
