@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -100,11 +99,11 @@ internal fun MultitaskIcon(pkg: String, userId: Int, profile: String, size: Dp) 
 }
 
 @Composable
-internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = 44.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).semantics { contentDescription = label }.clickable(onClick = onClick),
-        contentAlignment = Alignment.Center) {
+internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = MultitaskToolbar.TILE_DP.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(OpalShapes.control).semantics { contentDescription = label }
+        .desktopMotionClick(onClick = onClick), contentAlignment = Alignment.Center) {
         OpalGlyphIcon(glyph, tint = if (glyph == ChromeGlyph.CLOSE) OpalPalette.AccentDanger else OpalPalette.TextPrimary,
-            size = if (size <= 40.dp) 15.dp else 18.dp)
+            size = MultitaskToolbar.GLYPH_DP.dp)
     }
 }
 

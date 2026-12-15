@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.protocol.WindowTilingLayout
@@ -55,6 +56,8 @@ enum class ChromeGlyph {
     NOTIFICATIONS,
     FILE_SHELF,
     TRASH,
+    RENAME,
+    SETTINGS,
 }
 
 @Composable
@@ -134,7 +137,42 @@ fun OpalGlyphIcon(
                 drawRoundRect(tint, Offset(w * 0.55f, h * 0.14f), Size(w * 0.37f, h * 0.32f), CornerRadius(1.6.dp.toPx()), Stroke(sw * 0.9f))
                 drawRoundRect(tint, Offset(w * 0.20f, h * 0.56f), Size(w * 0.60f, h * 0.30f), CornerRadius(1.6.dp.toPx()), Stroke(sw * 0.9f))
             }
-            ChromeGlyph.CONSOLE, ChromeGlyph.CONTROL_CENTER -> {
+            ChromeGlyph.CONTROL_CENTER -> {
+                // One control-center mark for the Dock, tray, Stage and Multitask.
+                val stroke = (w * .075f).coerceIn(1.dp.toPx(), 2.4.dp.toPx())
+                val radius = w * .09f
+                repeat(3) { row ->
+                    val y = h * (.22f + row * .28f)
+                    val x = w * if (row == 1) .65f else .35f
+                    drawLine(tint, Offset(w * .12f, y), Offset(x - radius, y), stroke, StrokeCap.Round)
+                    drawLine(tint, Offset(x + radius, y), Offset(w * .88f, y), stroke, StrokeCap.Round)
+                    drawCircle(tint, radius, Offset(x, y), style = Stroke(stroke))
+                }
+            }
+            ChromeGlyph.SETTINGS -> {
+                val line = (w * .075f).coerceIn(1.dp.toPx(), 2.4.dp.toPx())
+                drawCircle(tint, w * .32f, center, style = Stroke(line))
+                drawCircle(tint, w * .12f, center, style = Stroke(line))
+                repeat(8) { tooth ->
+                    rotate(45f * tooth) {
+                        drawLine(tint, Offset(center.x, h * .18f), Offset(center.x, h * .09f),
+                            line * 1.38f, StrokeCap.Round)
+                    }
+                }
+            }
+            ChromeGlyph.RENAME -> {
+                val pen = Path().apply {
+                    moveTo(.14f * w, .86f * h)
+                    lineTo(.20f * w, .64f * h)
+                    lineTo(.71f * w, .13f * h)
+                    lineTo(.87f * w, .29f * h)
+                    lineTo(.36f * w, .80f * h)
+                    close()
+                }
+                drawPath(pen, tint, style = Stroke(sw, join = StrokeJoin.Round))
+                drawLine(tint, Offset(.59f * w, .25f * h), Offset(.75f * w, .41f * h), sw)
+            }
+            ChromeGlyph.CONSOLE -> {
                 drawLine(tint, Offset(w * 0.12f, h * 0.30f), Offset(w * 0.88f, h * 0.30f), sw, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.12f, h * 0.70f), Offset(w * 0.88f, h * 0.70f), sw, StrokeCap.Round)
                 drawCircle(tint, radius = w * 0.13f, center = Offset(w * 0.34f, h * 0.30f))

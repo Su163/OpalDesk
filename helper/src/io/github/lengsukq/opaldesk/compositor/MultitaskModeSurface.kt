@@ -2,17 +2,19 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -31,9 +33,53 @@ import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import io.github.lengsukq.opaldesk.ui.*
 
+/** Keep a full app target visible. In a very narrow split pane, scroll the whole
+ * strip instead of crushing the last tool or leaving a zero-width app scroller. */
+internal data class MultitaskToolbar(
+    val twoRows: Boolean, val presetOnTop: Boolean, val extraControls: Boolean,
+    val scrollControls: Boolean, val scrollAll: Boolean,
+) {
+    companion object {
+        const val TILE_DP = 44
+        const val CONTROL_DP = 40
+        const val GLYPH_DP = 20
+        const val ICON_DP = 26
+        const val PAGE_DP = 56
+        private const val BOTH_EDGES_DP = 8
+
+        fun resolve(width: Float, height: Float, hasWindow: Boolean, paged: Boolean): MultitaskToolbar {
+            val rows = height >= 80f
+            val preset = rows && width >= 290f
+            val extra = !rows && hasWindow && width >= 520f
+            val top = 2 + (if (hasWindow) 4 else 0) + (if (preset) 1 else 0)
+            val bottom = 1 + (if (!rows) 2 else 0) + (if (!preset) 1 else 0) + (if (extra) 2 else 0)
+            val needed = BOTH_EDGES_DP * 2 + (bottom + 1) * TILE_DP + (if (paged) PAGE_DP else 0)
+            return MultitaskToolbar(rows, preset, extra, rows && width < BOTH_EDGES_DP + top * CONTROL_DP,
+                width < needed)
+        }
+    }
+}
+
 @Composable
 private fun Modifier.multitaskSlot(r: WindowRect) = with(LocalDensity.current) {
     offset { IntOffset(r.left, r.top) }.size(r.width.toDp(), r.height.toDp())
+}
+
+/** Both running and pinned apps share the same hit area and transient state treatment.
+ * The app gesture owner below is intentionally not wrapped in another clickable. */
+@Composable
+private fun Modifier.multitaskTile(active: Boolean = false): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var focused by remember { mutableStateOf(false) }
+    val fill = when {
+        active -> OpalPalette.ChipActiveFill
+        hovered || focused -> OpalPalette.ChipFill
+        else -> Color.Transparent
+    }
+    return size(MultitaskToolbar.TILE_DP.dp).clip(OpalShapes.control)
+        .pointerHoverIcon(PointerIcon.Hand).hoverable(interaction)
+        .onFocusChanged { focused = it.isFocused }.background(fill)
 }
 
 /** Replaces the Dock only while this mode is selected. Keep shortcuts reachable even with zero apps. */
@@ -47,7 +93,8 @@ internal fun MultitaskModeSurface(
     val height = with(LocalDensity.current) { layout.toolbar.height.toDp() }
     val bodyHeight = with(LocalDensity.current) { (layout.canvasBottom - layout.toolbar.bottom).toDp() }
     val availablePresets = MultitaskLayoutPolicy.availablePresets(width.value, bodyHeight.value)
-    val twoRows = height >= 80.dp
+    val toolbar = MultitaskToolbar.resolve(width.value, height.value, layout.primary != null, layout.pages > 1)
+    val twoRows = toolbar.twoRows
     fun togglePicker() {
         val open = !ui.multitask.pickerOpen
         ui.dismissAllPopovers()
@@ -81,36 +128,38 @@ internal fun MultitaskModeSurface(
         Column(Modifier.multitaskSlot(layout.toolbar)
             .background(OpalPalette.WindowCanvasBg)) {
             if (twoRows) {
-                Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp),
+                Row(Modifier.fillMaxWidth().height(MultitaskToolbar.CONTROL_DP.dp)
+                    .then(if (toolbar.scrollControls) Modifier.desktopHorizontalScroll(rememberScrollState(), mapWheelToRow = true) else Modifier)
+                    .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    MultitaskButton(ChromeGlyph.HOME_DESKTOP, stringResource(R.string.workspace_switch_to_desktop), 40.dp) {
+                    MultitaskButton(ChromeGlyph.HOME_DESKTOP, stringResource(R.string.workspace_switch_to_desktop), MultitaskToolbar.CONTROL_DP.dp) {
                         ui.multitaskRequested = false
                     }
                     if (width >= 360.dp) OpalText("DeX", fontSize = 12.sp, color = OpalPalette.TextSecondary)
-                    Spacer(Modifier.weight(1f))
+                    if (!toolbar.scrollControls) Spacer(Modifier.weight(1f))
                     if (width >= 460.dp) {
                         OpalText(tray.clockText, fontSize = 12.sp, color = OpalPalette.TextSecondary)
                         if (tray.batteryPct >= 0) OpalText("  ${tray.batteryPct}%", fontSize = 12.sp, color = OpalPalette.TextSecondary)
                     }
                     if (width >= 600.dp) {
-                        Row(Modifier.height(40.dp).clip(OpalShapes.compact).clickable { togglePicker() }
+                        Row(Modifier.height(MultitaskToolbar.CONTROL_DP.dp).clip(OpalShapes.control).desktopMotionClick { togglePicker() }
                             .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             MultitaskPresetDiagram(layout.preset, false)
                             OpalText(stringResource(R.string.multitask_layouts), fontSize = 12.sp)
                         }
-                    } else if (width >= 290.dp) {
-                        MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts), 40.dp) {
+                    } else if (toolbar.presetOnTop) {
+                        MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts), MultitaskToolbar.CONTROL_DP.dp) {
                             togglePicker()
                         }
                     }
                     if (layout.primary != null) {
-                        MultitaskButton(ChromeGlyph.BACK, stringResource(R.string.window_header_back), 40.dp) { command(BridgeProtocol.WinAction.SEND_BACK) }
-                        MultitaskButton(ChromeGlyph.MINIMIZE, stringResource(R.string.multitask_minimize), 40.dp) { command(BridgeProtocol.WinAction.MINIMIZE) }
-                        MultitaskButton(ChromeGlyph.MAXIMIZE, stringResource(R.string.stage_true_fullscreen), 40.dp) { command(BridgeProtocol.WinAction.TOGGLE_FULLSCREEN) }
-                        MultitaskButton(ChromeGlyph.CLOSE, stringResource(R.string.taskbar_ctx_close_win), 40.dp) { command(BridgeProtocol.WinAction.CLOSE) }
+                        MultitaskButton(ChromeGlyph.BACK, stringResource(R.string.window_header_back), MultitaskToolbar.CONTROL_DP.dp) { command(BridgeProtocol.WinAction.SEND_BACK) }
+                        MultitaskButton(ChromeGlyph.MINIMIZE, stringResource(R.string.multitask_minimize), MultitaskToolbar.CONTROL_DP.dp) { command(BridgeProtocol.WinAction.MINIMIZE) }
+                        MultitaskButton(ChromeGlyph.MAXIMIZE, stringResource(R.string.stage_true_fullscreen), MultitaskToolbar.CONTROL_DP.dp) { command(BridgeProtocol.WinAction.TOGGLE_FULLSCREEN) }
+                        MultitaskButton(ChromeGlyph.CLOSE, stringResource(R.string.taskbar_ctx_close_win), MultitaskToolbar.CONTROL_DP.dp) { command(BridgeProtocol.WinAction.CLOSE) }
                     }
-                    MultitaskButton(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.taskbar_cc_title), 40.dp) {
+                    MultitaskButton(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.taskbar_cc_title), MultitaskToolbar.CONTROL_DP.dp) {
                         ui.dismissAllPopovers()
                         ui.controlCenterAnchor = PopoverAnchorSource.TOP_BAR
                         ui.controlCenterInitialTab = 0
@@ -118,24 +167,27 @@ internal fun MultitaskModeSurface(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp),
+            Row(Modifier.fillMaxWidth().weight(1f)
+                .then(if (toolbar.scrollAll) Modifier.desktopHorizontalScroll(rememberScrollState(), mapWheelToRow = true) else Modifier)
+                .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (!twoRows) MultitaskButton(ChromeGlyph.HOME_DESKTOP, stringResource(R.string.workspace_switch_to_desktop)) {
                     ui.multitaskRequested = false
                 }
                 MultitaskButton(ChromeGlyph.APPS_GRID, stringResource(R.string.taskbar_hidden_dock_apps)) { ui.toggleAppPicker() }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+            val strip = if (toolbar.scrollAll) Modifier else Modifier.weight(1f)
+                .desktopHorizontalScroll(rememberScrollState(), mapWheelToRow = true)
+            Row(strip.padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 // Stable launch order here, independent of rail swaps. Minimized windows remain restorable.
                 for (window in scene.windows.sortedBy { it.windowId }) key(window.windowId) {
                     val active = layout.primary == window.windowId
                     val name = rememberWindowAppTitle(window, appLabels[window.appKey])
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp))
+                    Box(Modifier.multitaskTile(active)
                         .multitaskAppActions(ui, launcher, name, window = window)
-                        .background(if (active) OpalPalette.ChipActiveFill else Color.Transparent)
                         .semantics { contentDescription = name; selected = active },
                         contentAlignment = Alignment.Center) {
-                        MultitaskIcon(window.pkg, window.userId, window.profileType, 26.dp)
+                        MultitaskIcon(window.pkg, window.userId, window.profileType, MultitaskToolbar.ICON_DP.dp)
                         if (!window.isMinimized) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp)
                             .size(if (active) 13.dp else 4.dp, 3.dp).clip(OpalShapes.capsule)
                             .background(if (active) OpalPalette.AccentBlue else if (layout.isMain(window.windowId)) OpalPalette.AccentBlue.copy(alpha = .5f) else OpalPalette.TextSecondary))
@@ -143,29 +195,29 @@ internal fun MultitaskModeSurface(
                 }
                 if (favorites.isNotEmpty() && byId.isNotEmpty()) OpalTopPillDivider()
                 for (app in favorites) key(app.appKey) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+                    Box(Modifier.multitaskTile()
                         .multitaskAppActions(ui, launcher, app.label, app = app)
                         .semantics { contentDescription = app.label },
                         contentAlignment = Alignment.Center) {
-                        MultitaskIcon(app.pkg, app.userId, app.profileType, 26.dp)
+                        MultitaskIcon(app.pkg, app.userId, app.profileType, MultitaskToolbar.ICON_DP.dp)
                     }
                 }
             }
             if (layout.pages > 1) {
                 val page = stringResource(R.string.multitask_page, layout.page + 1, layout.pages)
-                Box(Modifier.size(56.dp, 44.dp).clip(OpalShapes.compact).background(OpalPalette.ChipActiveFill)
+                Box(Modifier.size(MultitaskToolbar.PAGE_DP.dp, MultitaskToolbar.TILE_DP.dp).clip(OpalShapes.control).background(OpalPalette.ChipActiveFill)
                     .semantics { contentDescription = page }
-                    .clickable { ui.multitask.page = (layout.page + 1) % layout.pages }, contentAlignment = Alignment.Center) {
+                    .desktopMotionClick { ui.multitask.page = (layout.page + 1) % layout.pages }, contentAlignment = Alignment.Center) {
                     OpalText("${layout.page + 1}/${layout.pages} ›", color = OpalPalette.AccentBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (!twoRows || width < 290.dp) {
+            if (!toolbar.presetOnTop) {
                 MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts)) {
                     togglePicker()
                 }
             }
             if (!twoRows) {
-                if (layout.primary != null && width >= 520.dp) {
+                if (toolbar.extraControls) {
                     MultitaskButton(ChromeGlyph.BACK, stringResource(R.string.window_header_back)) { command(BridgeProtocol.WinAction.SEND_BACK) }
                     MultitaskButton(ChromeGlyph.CLOSE, stringResource(R.string.taskbar_ctx_close_win)) { command(BridgeProtocol.WinAction.CLOSE) }
                 }
@@ -182,7 +234,7 @@ internal fun MultitaskModeSurface(
             Box(Modifier.multitaskSlot(layout.main).background(
                 if (ui.multitask.drag?.target == 0) OpalPalette.AccentBlue.copy(alpha = .14f) else Color.Transparent), contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 350.dp).liquidGlassSurface(OpalShapes.panel)
-                    .clickable { ui.toggleAppPicker() }.padding(20.dp),
+                    .desktopMotionClick { ui.toggleAppPicker() }.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OpalGlyphIcon(ChromeGlyph.APPS_GRID, OpalPalette.AccentBlue, 28.dp)
                     OpalText(stringResource(R.string.multitask_open), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)

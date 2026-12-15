@@ -678,7 +678,7 @@ private fun HiddenDockQuickPill(
         )
         OpalTopPillDivider()
         OpalTopPillIconButton(
-            glyph = ChromeGlyph.CONSOLE,
+            glyph = ChromeGlyph.SETTINGS,
             contentDescription = stringResource(R.string.taskbar_cc_dex_settings),
             onClick = onOpenSettings,
         )

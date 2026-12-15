@@ -74,7 +74,7 @@ fun WorkstationBrandMenuPopover(
     ) {
         BrandMenuItem(
             title = stringResource(R.string.topbar_menu_dex_settings),
-            glyph = ChromeGlyph.CONTROL_CENTER,
+            glyph = ChromeGlyph.SETTINGS,
             accent = OpalPalette.AccentBlue,
             onClick = onOpenDexSettings,
         )
