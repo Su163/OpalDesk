@@ -15,5 +15,11 @@ enum class WorkspaceLaunchMode {
         fun resolve(explicit: WorkspaceLaunchMode?, slotDefault: WorkspaceLaunchMode,
             forceStageRestore: Boolean): WorkspaceLaunchMode =
             explicit ?: if (forceStageRestore) STAGE else slotDefault
+
+        /** Applying profile settings to an existing renderer is not another desktop launch. */
+        fun forRenderer(explicit: WorkspaceLaunchMode?, slotDefault: WorkspaceLaunchMode,
+            current: WorkspaceLaunchMode?, forceStageRestore: Boolean): WorkspaceLaunchMode =
+            if (explicit != null || forceStageRestore) resolve(explicit, slotDefault, forceStageRestore)
+            else current ?: slotDefault
     }
 }

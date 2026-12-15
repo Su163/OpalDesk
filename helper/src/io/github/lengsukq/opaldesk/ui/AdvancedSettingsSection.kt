@@ -59,8 +59,10 @@ fun ConsoleSlotsAndLayoutContent(
 
     var editingProfileName by remember(activeSlot.id, activeSlot.name) { mutableStateOf(activeSlot.name) }
     var showRenameRow by remember(activeSlot.id) { mutableStateOf(false) }
+    val modeLock = observeDesktopStartupModeLock()
     var showStartupModePicker by remember(activeSlot.id) { mutableStateOf(false) }
-    if (showStartupModePicker) {
+    LaunchedEffect(modeLock.locked) { if (modeLock.locked) showStartupModePicker = false }
+    if (showStartupModePicker && !modeLock.locked) {
         HostWorkspaceModePicker(activeSlot, onDismiss = { showStartupModePicker = false }, onEnter = { mode ->
             if (mode != activeSlot.startupMode) ProfileConfigStore.persistSlotStartupMode(ctx, activeSlot.id, mode)
             showStartupModePicker = false
@@ -172,12 +174,13 @@ fun ConsoleSlotsAndLayoutContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OpalText(stringResource(R.string.host_mode_default_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            OpalText(stringResource(R.string.host_mode_default_hint), fontSize = 11.5.sp, color = OpalPalette.TextSecondary)
+            OpalText(if (modeLock.locked) desktopStartupModeLockHint(modeLock) else stringResource(R.string.host_mode_default_hint),
+                fontSize = 11.5.sp, color = OpalPalette.TextSecondary)
             HostSessionAction(
                 label = stringResource(R.string.host_mode_slot_summary, activeSlot.id + 1, activeSlot.name,
                     hostWorkspaceModeLabel(activeSlot.startupMode)),
                 onClick = { showStartupModePicker = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(), enabled = !modeLock.locked,
             )
         }
         OpalSwitchRow(

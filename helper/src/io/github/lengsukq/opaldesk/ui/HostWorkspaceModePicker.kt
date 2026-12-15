@@ -62,7 +62,8 @@ internal enum class HostWorkspaceEntry(
 /** Mode selection only. Launching a workspace is a separate, explicit target action. */
 @Composable
 internal fun HostWorkspaceModeSelector(
-    selectedMode: WorkspaceLaunchMode, onSelect: (WorkspaceLaunchMode) -> Unit, modifier: Modifier = Modifier,
+    selectedMode: WorkspaceLaunchMode?, onSelect: (WorkspaceLaunchMode) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     BoxWithConstraints(modifier) {
         val entries = HostWorkspaceEntry.entries
@@ -90,14 +91,19 @@ internal fun HostWorkspaceModeSelector(
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(shape).then(film)
                         .semantics { contentDescription = title }
-                        .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(entry.mode) })
+                        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(entry.mode) })
                         .heightIn(min = 72.dp).padding(horizontal = inset, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OpalGlyphIcon(entry.launchGlyph, tint = if (selected) accent else OpalPalette.TextSecondary, size = 24.dp)
+                    OpalGlyphIcon(entry.launchGlyph, tint = when {
+                        selected -> accent
+                        enabled -> OpalPalette.TextSecondary
+                        else -> OpalPalette.TextMuted
+                    }, size = 24.dp)
                     OpalText(if (fits) title else stringResource(entry.shortTitle),
                         Modifier.clearAndSetSemantics {}, fontSize = labelStyle.fontSize,
+                        color = if (enabled || selected) OpalPalette.TextPrimary else OpalPalette.TextMuted,
                         fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, textAlign = TextAlign.Center)
                 }
             }

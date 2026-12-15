@@ -87,6 +87,14 @@ internal fun OpalCompositorWorkspace(
     val spotlightTogglePulse by WorkstationKeyDispatcher.spotlightTogglePulseFlow.collectAsState()
 
     val ui = remember { WorkspaceUiState(WorkstationKeyDispatcher.spotlightTogglePulseFlow.value) }
+    val currentMode = ui.workMode.takeIf { ui.workspaceModeResolved }
+    LaunchedEffect(renderGrant, currentMode) {
+        if (renderGrant != null && currentMode != null) {
+            io.github.lengsukq.opaldesk.DesktopSessionCoordinator.reportWorkspaceMode(
+                renderGrant, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.valueOf(currentMode.name),
+            )
+        }
+    }
     DisposableEffect(ui, ui.workMode) {
         if (ui.workMode != WorkspaceMode.DESKTOP) WorkspaceStageInputRouter.attach(ui)
         onDispose { WorkspaceStageInputRouter.detach(ui) }

@@ -317,16 +317,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         try {
-            startActivity(
-                Intent(this, DesktopActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
-                    if (fromHome) {
-                        putExtra(DesktopActivity.EXTRA_KEEP_RUNNING_WORKSPACE_MODE, true)
-                        homeModeForNextLaunch()?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
-                    }
-                },
-            )
+            val launch = Intent(this, DesktopActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
+                if (fromHome) homeModeForNextLaunch()?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
+            }
+            if (!DesktopSessionCoordinator.startLocalActivity(this, launch)) {
+                Toast.makeText(this, R.string.toast_desktop_session_busy, Toast.LENGTH_SHORT).show()
+            }
         } catch (e: SecurityException) {
             OpalLogStore.w("DesktopLaunch", "System denied local desktop launch", e)
             Toast.makeText(this, R.string.toast_desktop_launch_denied, Toast.LENGTH_SHORT).show()

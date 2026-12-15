@@ -142,18 +142,19 @@ internal fun HostSessionAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val shape = OpalShapes.capsule
     val fill = OpalPalette.ChipFill
     Box(
         modifier = modifier.clip(shape).background(fill).border(.8.dp, OpalPalette.BorderSubtle, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         OpalText(
             text = label,
-            color = if (destructive) OpalPalette.AccentDanger else OpalPalette.TextPrimary,
+            color = if (!enabled) OpalPalette.TextMuted else if (destructive) OpalPalette.AccentDanger else OpalPalette.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,

@@ -86,6 +86,7 @@ fun ConsoleDashboardTab(
     val extSession by ExternalTrackpadBridge.sessionFlow.collectAsState()
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
     val homeModes by homeWorkspaceLaunchModes.bySlot.collectAsState()
+    val modeLock = observeDesktopStartupModeLock()
     val localTarget = remember { ProfileConfigStore.resolveDisplayTarget(isExternalMonitor = false, remoteConnected = false) }
     val startupSlot = if (profileState.autoMatchTargetSlot)
         profileState.slots.firstOrNull { it.id == ProfileConfigStore.resolveSlotIdForTarget(localTarget, profileState) }
@@ -162,13 +163,12 @@ fun ConsoleDashboardTab(
         HostSessionHero(
             stage = stage, status = status, remote = remote, extDisplay = extDisplay,
             localEntryAllowed = localEntryAllowed, defaultMode = startupSlot.startupMode,
-            selectedMode = homeModes[profileState.activeSlotId],
+            selectedMode = homeModes[profileState.activeSlotId], modeLock = modeLock,
             wireless = extSession.isWirelessDisplay, displaySummary = activeExtSummary,
             windowCount = scene.windows.size, nav = navController, onActivation = onOpenActivation,
             onEnter = onEnterLocalDesktop,
             onSelectMode = { mode ->
-                onChooseWorkspaceMode()
-                homeWorkspaceLaunchModes.choose(profileState.activeSlotId, mode)
+                if (homeWorkspaceLaunchModes.choose(profileState.activeSlotId, mode)) onChooseWorkspaceMode()
             },
             onRemoteTrackpad = onOpenRemoteTrackpad,
             onPhysicalTrackpad = { onOpenExternalOrTrackpad(activeExtDisplayId) },

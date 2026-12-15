@@ -42,7 +42,11 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
 
     internal var consumedLaunchRequest by mutableStateOf<Long?>(null)
 
+    internal var workspaceModeResolved by mutableStateOf(false)
+        private set
+
     internal fun switchWorkspace(next: WorkspaceMode) {
+        workspaceModeResolved = true
         if (next == workMode) return
         memory.changingMode()
         if (multitaskRequested) multitask.leaveMode()

@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeService
+import io.github.lengsukq.opaldesk.DesktopSessionPhase
+import io.github.lengsukq.opaldesk.DesktopStartupModeLock
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
@@ -38,13 +40,18 @@ import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 internal fun HostSessionHero(
     stage: HostSessionStage, status: DaemonStatus, remote: RemoteStreamStatus,
     localEntryAllowed: Boolean, defaultMode: WorkspaceLaunchMode, selectedMode: WorkspaceLaunchMode?,
+    modeLock: DesktopStartupModeLock,
     extDisplay: BridgeService.ExternalDisplayInfo?, wireless: Boolean, displaySummary: String,
     windowCount: Int, nav: ConsoleNavigationController?, onActivation: () -> Unit,
     onEnter: () -> Unit, onSelectMode: (WorkspaceLaunchMode?) -> Unit, onRemoteTrackpad: () -> Unit,
     onPhysicalTrackpad: () -> Unit, onProject: () -> Unit, onDisconnect: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val canChooseMode = hostCanChooseWorkspaceMode(stage, localEntryAllowed)
+    val homeLaunchAvailable = hostCanChooseWorkspaceMode(stage, localEntryAllowed)
+    val showMode = homeLaunchAvailable || modeLock.locked || stage == HostSessionStage.REMOTE_APP && status.engineReady
+    val canOpenLocal = homeLaunchAvailable &&
+        (modeLock.phase == DesktopSessionPhase.IDLE || modeLock.phase == DesktopSessionPhase.ACTIVE)
+    val shownMode = if (modeLock.locked) modeLock.liveMode else selectedMode ?: defaultMode
     val external = stage == HostSessionStage.EXTERNAL
     val casting = stage == HostSessionStage.REMOTE_DESKTOP || stage == HostSessionStage.REMOTE_APP
     val local = stage == HostSessionStage.READY || stage == HostSessionStage.REACTIVATE
@@ -79,7 +86,7 @@ internal fun HostSessionHero(
         }
         else -> buildList {
             if (windowCount > 0) add(stringResource(R.string.dash_hero_window_count, windowCount))
-            add(stringResource(
+            if (!modeLock.locked) add(stringResource(
                 if (selectedMode == null) R.string.host_mode_launch_default else R.string.host_mode_launch_selected,
                 hostWorkspaceModeLabel(selectedMode ?: defaultMode),
             ))
@@ -137,9 +144,9 @@ internal fun HostSessionHero(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fontScale = LocalDensity.current.fontScale
             val actions: @Composable (Modifier) -> Unit = { modifier ->
-                if (canChooseMode) {
-                    HostWorkspaceModeSelector(selectedMode ?: defaultMode, onSelectMode,
-                        Modifier.width(hostWorkspaceRowWidth(maxWidth.value, fontScale).dp))
+                if (homeLaunchAvailable) {
+                    HostWorkspaceModeSelector(shownMode, onSelectMode,
+                        Modifier.width(hostWorkspaceRowWidth(maxWidth.value, fontScale).dp), enabled = !modeLock.locked)
                 } else if (primaryLabel != null) {
                     HostSessionLauncher(primaryLabel, glyph, launch, modifier)
                 }
@@ -156,6 +163,18 @@ internal fun HostSessionHero(
                     actions(Modifier.fillMaxWidth())
                 }
             }
+        }
+        if (showMode && !homeLaunchAvailable) {
+            Spacer(Modifier.height(10.dp))
+            HostWorkspaceModeSelector(shownMode, onSelectMode, Modifier.fillMaxWidth(), enabled = !modeLock.locked)
+        }
+        if (showMode && modeLock.locked) {
+            modeLock.liveMode?.let {
+                OpalText(stringResource(R.string.host_mode_launch_running, hostWorkspaceModeLabel(it)),
+                    modifier = Modifier.padding(top = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            OpalText(desktopStartupModeLockHint(modeLock),
+                modifier = Modifier.padding(top = 5.dp), color = OpalPalette.TextSecondary, fontSize = 11.5.sp)
         }
         if (casting || external) {
             Spacer(Modifier.height(8.dp))
@@ -181,9 +200,9 @@ internal fun HostSessionHero(
             }
         }
         if (local) {
-            if (canChooseMode) {
+            if (canOpenLocal) {
                 Spacer(Modifier.height(10.dp))
-                if (extDisplay != null) {
+                if (extDisplay != null && !modeLock.locked) {
                     HostQuickActionPair(
                         Modifier.fillMaxWidth(),
                         first = { HostSessionLauncher(stringResource(R.string.host_launch_local_desktop), ChromeGlyph.HOME_DESKTOP, onEnter, it) },
@@ -197,7 +216,7 @@ internal fun HostSessionHero(
                 } else {
                     HostSessionLauncher(stringResource(R.string.host_launch_local_desktop), ChromeGlyph.HOME_DESKTOP, onEnter, Modifier.fillMaxWidth())
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                if (!modeLock.locked) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OpalText(stringResource(if (selectedMode == null) R.string.host_mode_target_default else R.string.host_mode_target_override),
                         Modifier.weight(1f), color = OpalPalette.TextSecondary, fontSize = 11.5.sp)
@@ -205,7 +224,7 @@ internal fun HostSessionHero(
                         OpalTopPillChip(stringResource(R.string.host_mode_clear_selection), onClick = { onSelectMode(null) })
                     }
                 }
-            } else if (!localEntryAllowed) {
+            } else if (!localEntryAllowed && !modeLock.locked) {
                 Spacer(Modifier.height(8.dp))
                 OpalText(stringResource(R.string.toast_desktop_session_busy), color = OpalPalette.TextSecondary, fontSize = 12.sp)
             }

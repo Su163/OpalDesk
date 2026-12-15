@@ -47,10 +47,9 @@ internal fun WorkspaceMemoryCoordinator(ui: WorkspaceUiState, profile: ProfileSt
         val now = ProfileConfigStore.stateFlow.value
         val ticket = launch?.takeIf { it.sequence != ui.consumedLaunchRequest }?.claim()
         val manualStage = now.stageRestoreRequested || now.pendingStageTemplate != null
-        val newRevision = ui.stage.slotRevision != owner.revision
-        val desired = if (ticket != null || newRevision || manualStage)
-            WorkspaceLaunchMode.resolve(ticket?.mode, now.workingConfig.startupMode, manualStage)
-        else memory.mode
+        val currentMode = memory.mode.takeIf { ui.workspaceModeResolved }
+            ?: DesktopSessionCoordinator.workspaceModeFor(owner.grant)
+        val desired = WorkspaceLaunchMode.forRenderer(ticket?.mode, now.workingConfig.startupMode, currentMode, manualStage)
         val manual = if (manualStage && desired == WorkspaceLaunchMode.STAGE)
             WorkspaceSnapshot(desired, stage = now.pendingStageTemplate ?: now.activeSavedSlot.stageWorkspace).checked() else null
         val allowAuto = ticket?.allowAutomatic == true && owner.local &&

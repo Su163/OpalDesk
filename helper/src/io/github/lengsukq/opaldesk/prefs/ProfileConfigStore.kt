@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.prefs
 
+import io.github.lengsukq.opaldesk.desktopStartupModeLockNow
 import android.content.Context
 import io.github.lengsukq.opaldesk.external.CustomResolutionPolicy
 import io.github.lengsukq.opaldesk.external.CustomResolutionSpec
@@ -278,6 +279,7 @@ object ProfileConfigStore {
         return synchronized(lock) {
             val cur = _stateFlow.value
             val target = cur.slots.firstOrNull { it.id == slotId } ?: return@synchronized cur.workingConfig
+            if (desktopStartupModeLockNow().locked) return@synchronized target
             val updated = target.copy(startupMode = mode)
             val working = if (slotId == cur.activeSlotId) cur.workingConfig.copy(startupMode = mode) else cur.workingConfig
             persistSlotsLocked(ctx, cur.copy(slots = cur.slots.map { if (it.id == slotId) updated else it }, workingConfig = working))

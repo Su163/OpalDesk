@@ -11,6 +11,8 @@ import io.github.lengsukq.opaldesk.compositor.completeWindowSurfaceRelease
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
+import io.github.lengsukq.opaldesk.external.ExternalAutoLaunchState
+import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.external.ExternalDesktopSession
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,12 +41,62 @@ internal object DesktopSessionCoordinator {
     val leaseMode = _leaseMode.asStateFlow()
     private val _phase = MutableStateFlow(DesktopSessionPhase.IDLE)
     val phase = _phase.asStateFlow()
+    private val starts = DesktopPendingStarts()
+    val pendingStarts = starts.pending
+    private val _liveWorkspaceMode = MutableStateFlow<WorkspaceLaunchMode?>(null)
+    val liveWorkspaceMode = _liveWorkspaceMode.asStateFlow()
+    private const val EXTRA_LAUNCH_START = "opaldesk_local_start"
+    private const val START_TIMEOUT_MS = 8_000L
     private var renderer: Any? = null
     private var grant: DesktopRenderGrant? = null
     private var afterRelease: (() -> Unit)? = null
     private var localEpoch = 0L
     private data class CommandOrigin(val grant: DesktopRenderGrant?)
     private val commandOrigin = ThreadLocal<CommandOrigin?>()
+
+    private fun reserveStart(target: DesktopStartTarget): Long {
+        val id = starts.begin(target)
+        if (id > 0L) BridgeClient.mainHandler.postDelayed({ starts.finish(target, id) }, START_TIMEOUT_MS)
+        return id
+    }
+
+    /** Lock the selector synchronously before Android delivers the launch Intent. */
+    fun startLocalActivity(ctx: Context, intent: Intent): Boolean {
+        val ticket = synchronized(this) {
+            if (!canEnterLocal() || ExternalAutoLaunchState.tracker.pending.value ||
+                DesktopStartTarget.REMOTE in pendingStarts.value) return false
+            if (_phase.value == DesktopSessionPhase.ACTIVE) 0L else reserveStart(DesktopStartTarget.LOCAL)
+        }
+        if (ticket < 0L) return false
+        if (ticket > 0L) intent.putExtra(EXTRA_LAUNCH_START, ticket)
+        try {
+            ctx.startActivity(intent)
+        } catch (error: RuntimeException) {
+            starts.finish(DesktopStartTarget.LOCAL, ticket)
+            throw error
+        }
+        return true
+    }
+
+    /** Restored task history never replays an old reservation. */
+    @Synchronized fun arriveAtDesktop(target: DesktopStartTarget, freshIntent: Intent?): Long {
+        val ticket = if (target == DesktopStartTarget.LOCAL) freshIntent?.getLongExtra(EXTRA_LAUNCH_START, 0L) ?: 0L
+            else 0L
+        if (ticket > 0L) return if (starts.matches(target, ticket)) ticket else -1L
+        return if (_phase.value == DesktopSessionPhase.IDLE) reserveStart(target) else 0L
+    }
+
+    fun isDesktopStartCurrent(target: DesktopStartTarget, ticket: Long): Boolean =
+        ticket == 0L || starts.matches(target, ticket)
+
+    fun finishDesktopStart(target: DesktopStartTarget, ticket: Long) = starts.finish(target, ticket)
+
+    @Synchronized fun reportWorkspaceMode(owner: DesktopRenderGrant, mode: WorkspaceLaunchMode) {
+        if (isCurrent(owner)) _liveWorkspaceMode.value = mode
+    }
+
+    @Synchronized fun workspaceModeFor(owner: DesktopRenderGrant): WorkspaceLaunchMode? =
+        _liveWorkspaceMode.value.takeIf { isCurrent(owner) }
 
     fun commandContext(value: DesktopRenderGrant?): kotlin.coroutines.CoroutineContext =
         commandOrigin.asContextElement(CommandOrigin(value))
@@ -171,6 +223,7 @@ internal object DesktopSessionCoordinator {
             return false
         }
         renderer = owner
+        _liveWorkspaceMode.value = null
         grant = DesktopRenderGrant(daemon, identity, token, remoteDisplayId)
         _leaseMode.value = mode
         _phase.value = DesktopSessionPhase.ACTIVE
@@ -220,11 +273,13 @@ internal object DesktopSessionCoordinator {
             DesktopSessionPolicy.allows(current(remote), DesktopSessionCapability.LOCAL_DESKTOP)
 
     @Synchronized fun claimLocal(owner: Any): Boolean {
-        return canEnterLocal() && acquire(owner, DesktopSessionMode.LOCAL)
+        return canEnterLocal() && !ExternalAutoLaunchState.tracker.pending.value &&
+            DesktopStartTarget.REMOTE !in pendingStarts.value && acquire(owner, DesktopSessionMode.LOCAL)
     }
 
     @Synchronized fun canProjectPhysical(wireless: Boolean, displayId: Int? = null): Boolean {
-        if (phase.value == DesktopSessionPhase.STOPPING || phase.value == DesktopSessionPhase.RECOVERING) return false
+        if (phase.value == DesktopSessionPhase.STOPPING || phase.value == DesktopSessionPhase.RECOVERING ||
+            pendingStarts.value.isNotEmpty()) return false
         val target = if (wireless) DesktopSessionMode.WIRELESS else DesktopSessionMode.WIRED
         val external = ExternalTrackpadBridge.sessionFlow.value
         if (displayId != null && external.isPhysicalActive && external.displayId != displayId) return false
@@ -247,6 +302,7 @@ internal object DesktopSessionCoordinator {
         localEpoch++
         renderer = null
         grant = null
+        _liveWorkspaceMode.value = null
         _leaseMode.value = DesktopSessionMode.IDLE
         _phase.value = DesktopSessionPhase.IDLE
         OpalLogStore.i("DesktopSession", "Released generation=${old.generation}")

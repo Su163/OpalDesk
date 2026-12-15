@@ -202,9 +202,13 @@ class QuickActionActivity : ComponentActivity() {
                 MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true, openActivation = true),
             )
             status.engineReady && !remoteConnected && DesktopSessionCoordinator.canEnterLocal() -> {
-                startActivityAndFinish(
-                    createDesktopIntent(this, pendingEntry),
-                )
+                val started = runCatching {
+                    DesktopSessionCoordinator.startLocalActivity(this, createDesktopIntent(this, pendingEntry))
+                }.getOrDefault(false)
+                if (started) finishWithNoAnimation() else {
+                    Toast.makeText(this, R.string.toast_desktop_session_busy, Toast.LENGTH_SHORT).show()
+                    startActivityAndFinish(MainActivity.createLaunchIntent(this, bypassAutoEnterDex = true))
+                }
             }
             status.engineReady -> {
                 Toast.makeText(this, R.string.toast_cast_locks_local_desktop, Toast.LENGTH_SHORT).show()
@@ -227,6 +231,10 @@ class QuickActionActivity : ComponentActivity() {
 
     private fun startActivityAndFinish(target: Intent) {
         startActivity(target)
+        finishWithNoAnimation()
+    }
+
+    private fun finishWithNoAnimation() {
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
