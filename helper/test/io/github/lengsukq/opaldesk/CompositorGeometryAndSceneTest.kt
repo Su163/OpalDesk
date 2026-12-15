@@ -331,6 +331,20 @@ class CompositorGeometryAndSceneTest {
     }
 
     @Test
+    fun blockedInputDoesNotRecommendTheSameBackendAgain() {
+        val blocked = DaemonStatus(connected = true, injectStatus = BridgeProtocol.InputBackend.STATUS_BLOCKED)
+        assertTrue(blocked.injectBackendLabel.contains("系统输入"))
+        assertTrue(blocked.injectBackendLabel.contains("UHID 显示关联权限"))
+        assertFalse(blocked.injectBackendLabel.contains("切换至"))
+        val uhidOnly = blocked.copy(inputBackendMode = BridgeProtocol.InputBackend.UHID)
+        assertTrue(uhidOnly.injectBackendLabel.startsWith("UHID 输入受限"))
+        val systemOnly = blocked.copy(inputBackendMode = BridgeProtocol.InputBackend.SYSTEM)
+        assertFalse(systemOnly.injectBackendLabel.contains("UHID"))
+        assertEquals("输入状态未知", blocked.copy(injectStatus = 0).injectBackendLabel)
+        assertEquals("未连接", blocked.copy(connected = false).injectBackendLabel)
+    }
+
+    @Test
     fun surfaceGenerationGatePreventsCrossHolderDetachClobberAndStaleAttach() {
         val gate = io.github.lengsukq.opaldesk.compositor.WindowSurfaceGenerationGate()
 

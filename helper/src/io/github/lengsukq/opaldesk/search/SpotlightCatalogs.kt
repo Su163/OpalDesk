@@ -464,7 +464,7 @@ object ConsoleSearchCatalog {
             id = "section_${ConsoleSectionKeys.ENGINE_LOWLEVEL}",
             category = SpotlightCategory.CONSOLE_SECTION,
             title = "引擎底层：输入路由与虚拟屏配额",
-            subtitle = "切换 IInputManager / Linux /dev/uhid 解决触摸拦截、调节虚拟屏并发数",
+            subtitle = "选择输入方式（自动、系统直通或 UHID），调节虚拟屏并发数",
             badge = liveState.inputBackendSummary,
             keywords = listOf("uhid", "input", "touch", "miui", "hyperos", "xiaomi", "vd", "quota", "pool", "小米", "澎湃", "点不动", "无法点击", "触摸", "输入路由", "虚拟屏", "配额", "休眠", "底层"),
             pinyinInitials = "yqdcsrlyyxnppe,uhid,xm,pp,dbd,cm,xnp,pe",

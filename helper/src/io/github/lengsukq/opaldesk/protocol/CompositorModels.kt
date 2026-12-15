@@ -56,7 +56,10 @@ data class DaemonStatus(
             !connected -> "未连接"
             injectStatus == BridgeProtocol.InputBackend.STATUS_UHID -> "Linux /dev/uhid 内核虚拟外设"
             injectStatus == BridgeProtocol.InputBackend.STATUS_SYSTEM -> "AOSP InputManager 系统直通"
-            else -> "输入受限（建议切换至 UHID）"
+            injectStatus != BridgeProtocol.InputBackend.STATUS_BLOCKED -> "输入状态未知"
+            inputBackendMode == BridgeProtocol.InputBackend.SYSTEM -> "系统输入受限，请检查输入授权"
+            inputBackendMode == BridgeProtocol.InputBackend.UHID -> "UHID 输入受限，请检查设备访问和显示关联权限"
+            else -> "输入受限，请检查系统输入及 UHID 显示关联权限"
         }
 
     val privilegeSummary: String

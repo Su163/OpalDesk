@@ -542,7 +542,7 @@
     <string name="settings_engine_lowlevel_title">引擎底层：输入路由与虚拟屏配额</string>
     <string name="settings_engine_lowlevel_sub">触摸输入回退策略、活跃虚拟屏并发上限与进程控制</string>
     <string name="settings_engine_lowlevel_summary">%1$s · 配额 %2$d</string>
-    <string name="settings_input_hint">默认系统直通；如遇小米 / 澎湃等机型触摸被拦截，可切换至 Linux /dev/uhid 虚拟外设。</string>
+    <string name="settings_input_hint">建议优先使用自动模式。系统输入需要授权，UHID 也需要设备访问和显示关联权限。</string>
     <string name="settings_input_opt_auto">自动回退 (推荐)</string>
     <string name="settings_input_opt_system">IInputManager 注入</string>
     <string name="settings_input_opt_uhid">Linux /dev/uhid</string>

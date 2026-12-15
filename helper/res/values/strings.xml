@@ -542,7 +542,7 @@
     <string name="settings_engine_lowlevel_title">Engine Internals: Input &amp; VirtualDisplay Quota</string>
     <string name="settings_engine_lowlevel_sub">Touch fallback policy, active VirtualDisplay ceiling &amp; process control</string>
     <string name="settings_engine_lowlevel_summary">%1$s · Quota %2$d</string>
-    <string name="settings_input_hint">Defaults to System Injection; switch to Linux /dev/uhid if OEM ROM blocks touch</string>
+    <string name="settings_input_hint">Use Auto first. System input requires permission. UHID also needs device access and display association.</string>
     <string name="settings_input_opt_auto">Auto Fallback</string>
     <string name="settings_input_opt_system">IInputManager</string>
     <string name="settings_input_opt_uhid">Linux /dev/uhid</string>
