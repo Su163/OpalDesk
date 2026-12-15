@@ -170,8 +170,17 @@ class CarPlayConnector : ProjectionConnector {
         receiverLabel = (device.name.orEmpty().filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
             .map { if (it.isWhitespace()) ' ' else it }.joinToString("").take(40).trim().ifBlank { "CarPlay" }) + " · " + id.takeLast(5)
         record = id
+        state(State.JOINING,"RFCOMM")
+        val socket = try {
+            bluetooth(device)
+        } catch (_:TimeoutException) {
+            fail("rfcomm_timeout")
+            return@task
+        } catch (_:Exception) {
+            fail("rfcomm_connect")
+            return@task
+        }
         state(State.AUTHENTICATING,"iAP2",95)
-        val socket = bluetooth(device)
         val trust = AutoAccessoryAuthenticator(fingerprint,remembered,
             if (fingerprint != null) settings["algorithm"] ?: "auto" else "auto",
             approveFirstUse = ::confirmAccessory,
@@ -193,31 +202,35 @@ class CarPlayConnector : ProjectionConnector {
      * Only a secure RFCOMM socket from the selected bonded device may win. */
     private fun bluetooth(device:BluetoothDevice):BluetoothSocket {
         val adapter = context.getSystemService(BluetoothManager::class.java).adapter
-        val result = CompletableFuture<BluetoothSocket>()
+        val race = RfcommRace<BluetoothSocket>()
         val incoming = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("iAP2",
-            UUID.fromString("00000000-deca-fade-deca-deafdecacafe"))) }.getOrNull()
+            UUID.fromString("00000000-deca-fade-deca-deafdecacafe"))) }.onFailure(race::failed).getOrNull()
         val capability = runCatching { own(adapter.listenUsingRfcommWithServiceRecord("CarPlay",
             UUID.fromString("2d8d2466-e14d-451c-88bc-7301abea291a"))) }.getOrNull()
-        val outgoing = own(device.createRfcommSocketToServiceRecord(
-            UUID.fromString("00000000-deca-fade-deca-deafdecacaff")))
+        val outgoing = runCatching { own(device.createRfcommSocketToServiceRecord(
+            UUID.fromString("00000000-deca-fade-deca-deafdecacaff"))) }.onFailure(race::failed).getOrNull()
         if (incoming != null) workers.execute {
             runCatching {
-                while (!closed.get() && !result.isDone) {
-                    val client = incoming.accept(20000)
-                    if (client.remoteDevice == device && result.complete(own(client))) break
+                while (!closed.get() && !race.finished) {
+                    // Closing the server in finally unblocks accept at the shared deadline.
+                    val client = incoming.accept()
+                    if (client.remoteDevice == device) {
+                        race.connected(own(client))
+                        break
+                    }
                     client.close()
                 }
-            }
+            }.onFailure(race::failed)
         }
-        workers.execute {
+        if (outgoing != null) workers.execute {
             runCatching {
                 outgoing.connect()
-                if (!result.complete(outgoing)) outgoing.close()
-            }.onFailure { if (incoming == null) result.completeExceptionally(it) }
+                race.connected(outgoing)
+            }.onFailure(race::failed)
         }
         try {
-            val connected = result.get(22,TimeUnit.SECONDS)
-            if (connected !== outgoing) runCatching { outgoing.close() }
+            val connected = race.await(22,TimeUnit.SECONDS)
+            if (connected !== outgoing) runCatching { outgoing?.close() }
             return connected
         } finally {
             runCatching { incoming?.close() }

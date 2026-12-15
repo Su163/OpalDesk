@@ -253,7 +253,7 @@ class ProjectionConnectionService : Service() {
             if (state == State.FAILED || state == State.CLOSED) finish(state,detail)
             else main.post {
                 if (!closed.get()) {
-                    val stage = detail.takeIf { it in setOf("GATT", "Wi-Fi", "USB", "iAP2", "AirPlay") }.orEmpty()
+                    val stage = detail.takeIf { it in setOf("GATT", "Wi-Fi", "USB", "RFCOMM", "iAP2", "AirPlay") }.orEmpty()
                     OpalLogStore.i("Projection", "${id.value} state=$state stage=$stage")
                     if (state == State.STREAMING) streamed = true
                     val limit = if (id == Id.CARPLAY && state == State.PAIRING && detail.startsWith("trust:")) 160 else 80

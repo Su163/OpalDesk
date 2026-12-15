@@ -28,7 +28,7 @@ internal fun ProjectionPanel(id:Id,version:Long,zh:Boolean) {
     if (!status.active) {
         if (denial) OpalText(text("请允许查找附近设备与连接本地网络。","Allow nearby devices and local network access."))
         if (status.id == id && status.state == State.FAILED) {
-            val reason = when(status.detail) {
+            val reason = projectionLinkFailureMessage(status.detail, zh) ?: when(status.detail) {
                 "bluetooth" -> text("请开启蓝牙并允许附近设备权限。","Enable Bluetooth and allow nearby devices.")
                 "ble_scan", "timeout_SCANNING" -> text("请打开车机互联配对页，确认蓝牙已开启后重新查找。","Open the receiver pairing page, enable Bluetooth and scan again.")
                 "not_carlink" -> text("未找到 Carlink 服务，请确认车机已进入 ICCOA 配对模式。","No Carlink service. Enable ICCOA pairing on the receiver.")
@@ -45,14 +45,12 @@ internal fun ProjectionPanel(id:Id,version:Long,zh:Boolean) {
                 "certificate_algorithm" -> text("车机签名算法暂不支持，或与高级设置不匹配。","Unsupported or mismatched accessory signature profile.")
                 "certificate_peer" -> text("高级设置中的车机蓝牙 MAC 格式无效。","Invalid receiver Bluetooth MAC in advanced settings.")
                 "bond_required" -> text("请先通过系统蓝牙与车机配对。","Pair with the receiver in Bluetooth settings first.")
-                "iap2" -> text("车机认证失败。请检查蓝牙、车机配对模式和可信身份；身份变化时请核实车机后再忘记配对。","Accessory authentication failed. Check Bluetooth, pairing mode and trusted identity; verify the receiver before forgetting a changed identity.")
                 "timeout_PAIRING" -> text("配对或首次信任确认超时，请重新连接。","Pairing or first-use confirmation timed out. Reconnect to try again.")
                 "wired_address" -> text("请在设置中填写 USB 网络上的车机 IP。","Enter the wired receiver address in settings.")
                 "usb_network" -> text("未找到唯一匹配的 USB 网络及车机地址。请确认系统已识别 USB 网络，或在高级设置填写车机 IP。","No unique matching USB network and receiver address. Check the USB network or enter the receiver IP in advanced settings.")
                 "airplay" -> text("AirPlay 连接失败，请检查端口、配对码和已保存的身份。","Check the AirPlay port, pairing code and saved identity.")
                 "plugin_api" -> text("插件版本不匹配，请导入当前批次的插件。","Import the matching plugin version.")
                 "saved_pair" -> text("已保存的身份不可用，请在车机列表中忘记配对后重试。","Forget the receiver and pair again.")
-                "authentication" -> text("配对失败，请检查车机验证码。","Pairing failed. Check the code on the head unit.")
                 "peer_closed" -> text("车机已结束投屏。","The receiver ended projection.")
                 "desktop_closed" -> text("桌面已断开，请检查引擎和其他投屏会话。","Desktop disconnected. Check the engine and active sessions.")
                 else -> text("连接未完成","Connection ended") + " · " + status.detail

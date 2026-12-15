@@ -37,7 +37,9 @@ internal fun authenticate(link: CarlinkLink, auth:IccoaAuth, bind:(IccoaControl.
         output.write(IccoaControl.frame(3,1,1,auth.request(),1))
         output.flush()
         val response = IccoaControl.read(socket.getInputStream())
-        require(response.category == 3 && response.format == 1)
+        if (response.category != 3 || response.format != 1) {
+            throw IccoaHandshakeException(IccoaHandshakeException.Reason.RESPONSE_LANE)
+        }
         val cipher = auth.accept(response.body)
         bind(cipher)
         output.write(IccoaControl.frame(3,3,0,auth.confirm(cipher,link.local),2))

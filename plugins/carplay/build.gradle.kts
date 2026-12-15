@@ -21,7 +21,9 @@ val androidJar = listOf("android-37.2", "android-37").map { file("$sdk/platforms
 val r8Jar = file("$sdk/build-tools/37.0.0/lib/d8.jar")
 val hostJar = rootProject.project(":bridge").layout.buildDirectory.file("plugins/host/plugin-host-classpath.jar")
 val labRuntime by configurations.creating
+sourceSets.named("test") { kotlin.setSrcDirs(listOf("test")) }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     compileOnly(files(hostJar).builtBy(":bridge:pluginHostClasspath"))
     compileOnly(files(androidJar))
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
