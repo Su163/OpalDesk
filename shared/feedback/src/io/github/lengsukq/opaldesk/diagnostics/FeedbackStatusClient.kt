@@ -82,7 +82,9 @@ object FeedbackStatusClient {
                 code in 200..299 -> {
                     val parsed = FeedbackStatusParser.parseBatchStatusJson(body)
                     if (parsed != null) {
-                        FeedbackBatchSyncResult.Success(parsed.items, parsed.generatedAt)
+                        FeedbackBatchSyncResult.Success(
+                            parsed.items.filterKeys { it in normalizedIds }, parsed.generatedAt,
+                        )
                     } else {
                         FeedbackBatchSyncResult.Failure("状态服务返回格式异常", code)
                     }

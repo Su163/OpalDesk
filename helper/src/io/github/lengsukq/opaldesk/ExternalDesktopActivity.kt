@@ -108,6 +108,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     internal var displayManager: DisplayManager? = null
     internal var presentation: ExternalMonitorPresentation? = null
     private var desktopSessionAdmitted = false
+    private val desktopExit = ExternalDesktopExit()
     private var ownsPhysicalSession = false
     internal var afterDesktopRelease: (() -> Unit)? = null
     private var physicalLaunchToken = 0L
@@ -159,7 +160,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             presentationTrackpadState.setManualVisibility(false)
             ExternalTrackpadBridge.setPhoneTrackpadVisible(false, presentationTrackpadCloser)
             presentation?.hideCursor()
-            if (DesktopSessionCoordinator.ownsCurrentDaemon(this)) syncExternalMouseRouting(this, targetDisplayId)
+            resyncPresentationInput()
             openConsoleOnPrimaryDisplay(this)
         }
     }
@@ -599,6 +600,7 @@ class ExternalDesktopActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (isFinishing || desktopExit.closed) return
         setIntent(intent)
         if (!desktopSessionAdmitted || intent.getBooleanExtra(EXTRA_RESUME_LOCAL_FALLBACK, false)) return
         val remoteGrant = DesktopSessionCoordinator.renderGrant(this)?.remoteDisplayId ?: -1
@@ -641,7 +643,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     private fun resumeDesktop() {
-        if (!desktopSessionAdmitted || isFinishing) return
+        if (!desktopSessionAdmitted || isFinishing || desktopExit.closed) return
         if (runningInPresentationMode) {
             val showTrackpad = presentationTrackpadState.syncForEntryOrResume(
                 AppPrefs.isAutoShowPhoneTrackpadEnabled(this),
@@ -665,6 +667,12 @@ class ExternalDesktopActivity : ComponentActivity() {
         }, "OpalExtDesktopSync").start()
     }
 
+    private fun resyncPresentationInput() {
+        if (presentation != null && desktopExit.canRoute(isFinishing, DesktopSessionCoordinator.ownsCurrentDaemon(this))) {
+            syncExternalMouseRouting(this, targetDisplayId)
+        }
+    }
+
     override fun onPause() {
         if (!desktopSessionAdmitted) {
             super.onPause()
@@ -674,7 +682,7 @@ class ExternalDesktopActivity : ComponentActivity() {
         if (runningInPresentationMode) {
             ExternalTrackpadBridge.setPhoneTrackpadVisible(false, presentationTrackpadCloser)
             presentation?.hideCursor()
-            syncExternalMouseRouting(this, targetDisplayId)
+            resyncPresentationInput()
         }
         super.onPause()
     }
@@ -724,11 +732,6 @@ class ExternalDesktopActivity : ComponentActivity() {
         dismissPresentation()
         ExternalTrackpadBridge.clearSessionIfOwner(this)
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_dismiss", physicalLaunchDisplay)
-        if (DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
-            BridgeClient.setDexImeSessionActive("external_desktop", false)
-            syncExternalDesktopAudioRoute(this, entering = false)
-            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.setHostScreenPowerAsync(true)
-        }
         super.onDestroy()
         DesktopSessionCoordinator.release(this, afterDesktopRelease)
         afterDesktopRelease = null
@@ -750,22 +753,16 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     internal fun dismissPresentation() {
-        val ownsDaemon = DesktopSessionCoordinator.ownsCurrentDaemon(this)
-        if (ownsDaemon) {
-            BridgeClient.releaseExternalMouseRoutingAsync()
-            syncExternalDesktopAudioRoute(this, entering = false)
-        }
         val p = presentation
         presentation = null
-        if (p != null) {
-            if (ownsDaemon) BridgeClient.setDexImeSessionActive("external_desktop", false)
-            try {
-                p.dismiss()
-            } catch (_: Throwable) {
-            }
+        desktopExit.releaseOnce(DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
+            BridgeClient.releaseExternalMouseRoutingAsync()
+            syncExternalDesktopAudioRoute(this, entering = false)
+            BridgeClient.setDexImeSessionActive("external_desktop", false)
+            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.restoreHostScreenAsync()
         }
-        if (ownsDaemon && BridgeClient.statusFlow.value.hostScreenOff) {
-            BridgeClient.setHostScreenPowerAsync(true)
+        runCatching { p?.dismiss() }.onFailure {
+            OpalLogStore.w(TAG, "Presentation dismiss failed: ${it.javaClass.simpleName}")
         }
     }
 }

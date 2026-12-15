@@ -60,6 +60,8 @@
     <string name="feedback_expand_all">Show All %1$d Reports</string>
     <string name="feedback_kind_feature">Feature</string>
     <string name="feedback_kind_bug">Issue</string>
+    <string name="feedback_unread_banner">Unread feedback replies: %1$d · View</string>
+    <string name="feedback_unread_open">Open unread reply</string>
     <string name="feedback_dev_reply">Maintainer Reply: %1$s</string>
     <string name="feedback_check_update_ver">Update to v%1$s</string>
     <string name="feedback_included_feature">Included in your current version (v%1$s)</string>

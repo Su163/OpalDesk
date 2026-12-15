@@ -140,6 +140,9 @@ test('desktop bridge forwards standalone pin, reload, and feedback Tauri command
   assert.equal(calls[2].cmd, 'submit_feedback_report');
   assert.equal(calls[2].args.kind, 'feature');
   assert.equal(calls[2].args.includeLogs, false);
+  const receipt = { eventId: fb.eventId, replyId: '90', replyNote: 'Thanks' };
+  await bridge.markFeedbackReplyRead({ ...receipt, summary: 'Not part of a read receipt' });
+  assert.deepEqual(calls[3], { cmd: 'mark_feedback_reply_read', args: receipt });
 });
 
 test('normalizeCastPrefs validates codec, fps, bitrate, cursor, and ADB path; bridge updates native prefs', async () => {

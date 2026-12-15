@@ -263,6 +263,48 @@ struct DiagnosticsAndPopoutHistoryTests {
         #expect(FeedbackStatusParser.evaluateVersionRelation(currentAppVersion: "1.0.18", record: merged[0]) == .fixedInNewerVersion)
     }
 
+    @Test("Feedback unread survives restart, ignores lookups and guards a newer reply")
+    func feedbackInboxDelivery() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = FeedbackHistoryStore(storageURL: url)
+        let eventId = "abcdef01000000000000000000000001"
+        let local = store.recordSubmitted(eventId: eventId, shortCode: "ABCDEF01", problemDescription: "Report", reportedVersion: "1.0.42")
+        var remote = FeedbackRemoteItem(eventId: eventId, shortCode: "ABCDEF01", status: .open, replyNote: "Done", replyId: "67")
+        #expect(store.upsertLookedUpRecord(remote) == local)
+        let first = try #require(store.mergeRemoteStatuses([eventId: remote]).first)
+        #expect(first.replyUnread)
+        let restored = FeedbackHistoryStore(storageURL: url)
+        #expect(restored.snapshot().first?.replyUnread == true)
+        #expect(restored.markReplyRead(first).first?.replyUnread == false)
+        #expect(restored.mergeRemoteStatuses([eventId: remote]).first?.replyUnread == false)
+        remote.replyId = "68"
+        #expect(restored.mergeRemoteStatuses([eventId: remote]).first?.replyUnread == true)
+        #expect(restored.markReplyRead(first).first?.replyUnread == true)
+        remote.canNotify = false
+        #expect(restored.mergeRemoteStatuses([eventId: remote]).first?.replyUnread == false)
+        remote.eventId = "abcdef01000000000000000000000002"
+        remote.replyNote = "Other"
+        #expect(restored.mergeRemoteStatuses([eventId: remote]).first?.replyNote == "Done")
+    }
+
+    @Test("Upgrades do not re-alert; terminal feedback has a bounded grace period")
+    func feedbackGracePeriod() throws {
+        let eventId = "abcdef01000000000000000000000001"
+        let legacy = #"{"eventId":"abcdef01000000000000000000000001","shortCode":"ABCDEF01","summary":"Report"}"#
+        let record = try JSONDecoder().decode(FeedbackRecord.self, from: Data(legacy.utf8))
+        var item = FeedbackRemoteItem(eventId: eventId, shortCode: "ABCDEF01", status: .ignored, replyNote: "Thanks")
+        let first = FeedbackHistoryLogic.mergeRemoteStatuses(existing: [record], remoteItems: [eventId: item], checkedAtMs: 100)[0]
+        #expect(!first.replyUnread)
+        #expect(!first.due(at: 200))
+        let next = 100 + FeedbackHistoryLogic.closedIntervalMs
+        #expect(first.due(at: next))
+        item.replyNote = "Updated"
+        let second = FeedbackHistoryLogic.mergeRemoteStatuses(existing: [first], remoteItems: [eventId: item], checkedAtMs: next)[0]
+        #expect(second.replyUnread)
+        #expect(!second.watching(at: 101 + FeedbackHistoryLogic.closedWindowMs))
+    }
+
     @Test("PopoutHistoryStore remembers launch counts, pin preference, and caps at 16 entries")
     func popoutHistoryPersistenceAndPinMemory() {
         let tempURL = FileManager.default.temporaryDirectory

@@ -276,7 +276,7 @@ class OpalCastWebApp extends CastAppEvents {
     this.input.attach();
     if (this.desktop.enabled) await this.initDesktopMode();
     restoreSavedCastPrefsUi(this);
-    await Promise.all([this.diagnostics.initialize(), this.standalone.initialize(), this.companion.initialize()]);
+    await Promise.all([this.diagnostics.initialize(!this.isStandaloneSession), this.standalone.initialize(), this.companion.initialize()]);
     if (!this.isStandaloneSession) {
       this.renderRecentDevices();
     }

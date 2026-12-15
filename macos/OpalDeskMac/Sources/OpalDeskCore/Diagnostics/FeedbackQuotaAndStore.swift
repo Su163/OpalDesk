@@ -295,6 +295,19 @@ public final class FeedbackHistoryStore: Sendable {
     }
 
     @discardableResult
+    public func markReplyRead(_ displayed: FeedbackRecord) -> [FeedbackRecord] {
+        mutateAndPersist { current in
+            current.map { record in
+                guard record.owned, record.eventId == displayed.eventId, record.replyId == displayed.replyId,
+                      record.replyNote == displayed.replyNote else { return record }
+                var read = record
+                read.replyUnread = false
+                return read
+            }
+        }
+    }
+
+    @discardableResult
     public func removeRecord(eventId: String) -> [FeedbackRecord] {
         mutateAndPersist { current in
             current.filter { $0.eventId != eventId }

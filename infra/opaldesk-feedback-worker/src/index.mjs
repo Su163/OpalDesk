@@ -117,7 +117,9 @@ async function fetchIssueWithStatus(cfg, issueId, requestIssueCache, fetchImpl, 
         sentryGetJson(cfg, `/issues/${encodeURIComponent(issueId)}/comments/`, fetchImpl),
       ]);
       if (!issueRes.ok || !issueRes.data) return null;
-      const comments = commentsRes.ok && Array.isArray(commentsRes.data) ? commentsRes.data : [];
+      // Never cache a terminal status without its replies after a transient comments failure.
+      if (!commentsRes.ok || !Array.isArray(commentsRes.data)) return null;
+      const comments = commentsRes.data;
       const needsReleaseTimeline = issueRes.data.status === "resolved" &&
         !issueRes.data.statusDetails?.inRelease &&
         Boolean(issueRes.data.statusDetails?.inCommit);
@@ -223,6 +225,8 @@ async function handleBatchStatus(requestUrl, env, fetchImpl, bypassTtlCache = fa
       status: mapped.status,
       fixedVersion: mapped.fixedVersion,
       replyNote: mapped.replyNote,
+      replyId: mapped.replyId,
+      canNotify: mapped.canNotify,
       summary: mapped.summary,
       reportedVersion,
       updatedAt: mapped.updatedAt,

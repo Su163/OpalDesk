@@ -1,10 +1,13 @@
 package io.github.lengsukq.opaldesk.diagnostics
 
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic
+import io.github.lengsukq.opaldesk.update.JsonLite
+import io.github.lengsukq.opaldesk.update.SemanticVersions
 import java.net.URI
 import java.util.Locale
 
 
+
+internal enum class ReplyDelivery { POSTED, IN_APP_ONLY, RETRY }
 
 enum class FeedbackResolutionStatus(val wireValue: String, val label: String) {
     OPEN("open", "排查中"),
@@ -45,7 +48,21 @@ data class FeedbackRecord(
     val remoteUpdatedAt: String = "",
     val fromCodeLookup: Boolean = false,
     val kind: FeedbackKind = FeedbackKind.BUG,
-)
+    val replyId: String = "",
+    val replyUnread: Boolean = false,
+    val alertPending: Boolean = false,
+    val replyTracked: Boolean = true,
+    val closedAtMs: Long = 0L,
+) {
+    val owned: Boolean get() = !fromCodeLookup && !summary.startsWith("通过反馈码 #") &&
+        FeedbackHistoryLogic.normalizeEventId(eventId).isNotEmpty()
+
+    fun watching(now: Long): Boolean = owned && (!status.isTerminal ||
+        (closedAtMs > 0 && now - closedAtMs in 0..FeedbackHistoryLogic.CLOSED_WINDOW_MS))
+
+    fun due(now: Long): Boolean = watching(now) && (!status.isTerminal ||
+        now - lastCheckedAtMs >= FeedbackHistoryLogic.CLOSED_INTERVAL_MS)
+}
 
 data class FeedbackRemoteItem(
     val eventId: String = "",
@@ -57,6 +74,8 @@ data class FeedbackRemoteItem(
     val reportedVersion: String = "",
     val updatedAt: String = "",
     val kind: FeedbackKind = FeedbackKind.BUG,
+    val replyId: String = "",
+    val canNotify: Boolean = true,
 )
 
 data class FeedbackBatchStatusPayload(
@@ -73,7 +92,7 @@ data class FeedbackLookupPayload(
 
 /**
  * Pure JVM-testable parser and version comparator for feedback resolution tracking.
- * Reuses [AppUpdateLogic.JsonLite] and [AppUpdateLogic.compareVersions] as single sources of truth.
+ * Reuses [JsonLite] and [SemanticVersions.compareVersions] as single sources of truth.
  */
 object FeedbackStatusParser {
     private val SEMVER_REGEX = Regex("""^\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$""")
@@ -86,7 +105,7 @@ object FeedbackStatusParser {
             candidate = candidate.substring(atIdx + 1)
         }
         candidate = candidate.substringBefore('+').trim()
-        candidate = AppUpdateLogic.normalizeVersion(candidate)
+        candidate = SemanticVersions.normalizeVersion(candidate)
         return if (SEMVER_REGEX.matches(candidate)) candidate else ""
     }
 
@@ -105,7 +124,7 @@ object FeedbackStatusParser {
         if (fixed.isEmpty()) return FeedbackVersionRelation.FIXED_VERSION_UNKNOWN
         val current = extractSemverFromSentryRelease(currentAppVersion)
         if (current.isEmpty()) return FeedbackVersionRelation.FIXED_VERSION_UNKNOWN
-        return if (AppUpdateLogic.isNewerVersion(current, fixed)) {
+        return if (SemanticVersions.isNewerVersion(current, fixed)) {
             FeedbackVersionRelation.FIXED_IN_NEWER_VERSION
         } else {
             FeedbackVersionRelation.FIXED_IN_CURRENT_OR_OLDER
@@ -113,7 +132,7 @@ object FeedbackStatusParser {
     }
 
     fun parseBatchStatusJson(json: String): FeedbackBatchStatusPayload? {
-        val root = AppUpdateLogic.JsonLite.parse(json) as? Map<*, *> ?: return null
+        val root = JsonLite.parse(json) as? Map<*, *> ?: return null
         val schema = (root["schema"] as? Number)?.toInt() ?: return null
         val generatedAt = (root["generatedAt"] as? String).orEmpty()
         val rawItems = root["items"] as? Map<*, *> ?: emptyMap<Any, Any>()
@@ -129,7 +148,7 @@ object FeedbackStatusParser {
     }
 
     fun parseLookupJson(json: String): FeedbackLookupPayload? {
-        val root = AppUpdateLogic.JsonLite.parse(json) as? Map<*, *> ?: return null
+        val root = JsonLite.parse(json) as? Map<*, *> ?: return null
         val schema = (root["schema"] as? Number)?.toInt() ?: return null
         val found = root["found"] == true
         val itemMap = root["item"] as? Map<*, *>
@@ -150,6 +169,11 @@ object FeedbackStatusParser {
             append("\"status\":").append(SentryEnvelopeTransport.jsonString(rec.status.wireValue)).append(',')
             append("\"fixedVersion\":").append(SentryEnvelopeTransport.jsonString(rec.fixedVersion)).append(',')
             append("\"replyNote\":").append(SentryEnvelopeTransport.jsonString(rec.replyNote)).append(',')
+            append("\"replyId\":").append(SentryEnvelopeTransport.jsonString(rec.replyId)).append(',')
+            append("\"replyUnread\":").append(rec.replyUnread).append(',')
+            append("\"alertPending\":").append(rec.alertPending).append(',')
+            append("\"replyTracked\":").append(rec.replyTracked).append(',')
+            append("\"closedAtMs\":").append(rec.closedAtMs).append(',')
             append("\"lastCheckedAtMs\":").append(rec.lastCheckedAtMs).append(',')
             append("\"remoteUpdatedAt\":").append(SentryEnvelopeTransport.jsonString(rec.remoteUpdatedAt)).append(',')
             append("\"fromCodeLookup\":").append(rec.fromCodeLookup).append(',')
@@ -161,7 +185,7 @@ object FeedbackStatusParser {
 
     fun parseRecordsJson(json: String): List<FeedbackRecord> {
         if (json.isBlank()) return emptyList()
-        val root = AppUpdateLogic.JsonLite.parse(json) as? Map<*, *> ?: return emptyList()
+        val root = JsonLite.parse(json) as? Map<*, *> ?: return emptyList()
         val rawList = root["records"] as? List<*> ?: return emptyList()
         val parsed = ArrayList<FeedbackRecord>(rawList.size)
         for (entry in rawList) {
@@ -181,6 +205,13 @@ object FeedbackStatusParser {
                     status = FeedbackResolutionStatus.fromWireValue(obj["status"] as? String),
                     fixedVersion = extractSemverFromSentryRelease(obj["fixedVersion"] as? String),
                     replyNote = (obj["replyNote"] as? String).orEmpty(),
+                    replyId = (obj["replyId"] as? String).orEmpty(),
+                    replyUnread = obj["replyUnread"] == true,
+                    alertPending = obj["alertPending"] == true,
+                    // Legacy records establish a silent baseline on the first successful owner sync.
+                    replyTracked = obj["replyTracked"] == true,
+                    closedAtMs = (obj["closedAtMs"] as? Number)?.toLong()
+                        ?: (obj["lastCheckedAtMs"] as? Number)?.toLong() ?: 0L,
                     lastCheckedAtMs = (obj["lastCheckedAtMs"] as? Number)?.toLong() ?: 0L,
                     remoteUpdatedAt = (obj["remoteUpdatedAt"] as? String).orEmpty(),
                     fromCodeLookup = obj["fromCodeLookup"] == true,
@@ -206,6 +237,8 @@ object FeedbackStatusParser {
             status = FeedbackResolutionStatus.fromWireValue(obj["status"] as? String),
             fixedVersion = extractSemverFromSentryRelease(obj["fixedVersion"] as? String),
             replyNote = (obj["replyNote"] as? String).orEmpty().trim().take(240),
+            replyId = (obj["replyId"] as? String).orEmpty().trim().take(96),
+            canNotify = obj["canNotify"] != false,
             summary = (obj["summary"] as? String).orEmpty().trim().take(120),
             reportedVersion = extractSemverFromSentryRelease(obj["reportedVersion"] as? String),
             updatedAt = (obj["updatedAt"] as? String).orEmpty().trim(),
@@ -218,6 +251,8 @@ object FeedbackStatusParser {
  * Pure JVM-testable history list merge, deduplication, throttling, and endpoint resolution rules.
  */
 object FeedbackHistoryLogic {
+    const val CLOSED_INTERVAL_MS = 6L * 60 * 60 * 1000
+    const val CLOSED_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
     const val MAX_STORED_RECORDS = 50
     const val MAX_BATCH_QUERY_IDS = 20
     const val AUTO_REFRESH_INTERVAL_MS = 10L * 60L * 1000L
@@ -238,7 +273,7 @@ object FeedbackHistoryLogic {
         rawDescription: String,
         kind: FeedbackKind = FeedbackKind.BUG,
     ): String {
-        val clean = DiagnosticSanitizer.sanitizeText(rawDescription)
+        val clean = FeedbackTextSanitizer.sanitizeText(rawDescription)
             .lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
@@ -265,13 +300,13 @@ object FeedbackHistoryLogic {
             eventId = key,
             shortCode = normCode,
             summary = summarizeProblemDescription(problemDescription, kind),
-            reportedVersion = AppUpdateLogic.normalizeVersion(reportedVersion),
+            reportedVersion = SemanticVersions.normalizeVersion(reportedVersion),
             createdAtMs = createdAtMs,
             status = FeedbackResolutionStatus.OPEN,
             kind = kind,
         )
         val filtered = existing.filterNot {
-            it.eventId == key || (normCode.isNotEmpty() && it.shortCode.equals(normCode, ignoreCase = true))
+            it.eventId == key || (!it.owned && normCode.isNotEmpty() && it.shortCode.equals(normCode, ignoreCase = true))
         }
         return normalizeList(listOf(newRecord) + filtered)
     }
@@ -283,7 +318,7 @@ object FeedbackHistoryLogic {
         current: FeedbackRecord,
         remote: FeedbackRemoteItem,
         checkedAtMs: Long,
-        markAsCodeLookup: Boolean = current.fromCodeLookup || isPlaceholderSummary(current.summary),
+        markAsCodeLookup: Boolean = !current.owned,
     ): FeedbackRecord {
         val nextSummary = if (isPlaceholderSummary(current.summary) && remote.summary.isNotBlank()) {
             remote.summary
@@ -293,12 +328,27 @@ object FeedbackHistoryLogic {
         val nextReportedVersion = current.reportedVersion.ifBlank { remote.reportedVersion }
         // Preserve locally recorded FEATURE kind even if an older Worker omits `kind` (defaulting to BUG).
         val nextKind = if (remote.kind != FeedbackKind.BUG) remote.kind else current.kind
+        // Only a full-ID response verified against this installation can set unread.
+        // A first server ID for an already known note is migration, not another reply.
+        val eligible = current.owned && current.replyTracked && !markAsCodeLookup && remote.canNotify
+        val hasNote = remote.replyNote.isNotBlank()
+        val changed = hasNote && (current.replyNote != remote.replyNote ||
+            (remote.replyId.isNotEmpty() && current.replyId.isNotEmpty() && remote.replyId != current.replyId))
         return current.copy(
             summary = nextSummary,
             reportedVersion = nextReportedVersion,
             status = remote.status,
             fixedVersion = remote.fixedVersion,
-            replyNote = remote.replyNote,
+            replyNote = remote.replyNote.ifBlank { current.replyNote },
+            replyId = remote.replyId.takeIf { hasNote && it.isNotEmpty() } ?: current.replyId,
+            replyUnread = eligible && (changed || current.replyUnread),
+            alertPending = eligible && (changed || current.alertPending),
+            replyTracked = current.owned && !markAsCodeLookup,
+            closedAtMs = when {
+                !remote.status.isTerminal -> 0L
+                current.status.isTerminal -> current.closedAtMs
+                else -> checkedAtMs
+            },
             lastCheckedAtMs = checkedAtMs,
             remoteUpdatedAt = remote.updatedAt,
             fromCodeLookup = markAsCodeLookup,
@@ -313,10 +363,9 @@ object FeedbackHistoryLogic {
     ): List<FeedbackRecord> {
         if (existing.isEmpty()) return emptyList()
         val updated = existing.map { rec ->
-            val remote = remoteItems[rec.eventId]
-                ?: remoteItems.values.firstOrNull {
-                    rec.shortCode.isNotEmpty() && it.shortCode.equals(rec.shortCode, ignoreCase = true)
-                }
+            val remote = remoteItems[rec.eventId]?.takeIf {
+                rec.owned && it.eventId == rec.eventId && it.shortCode.equals(rec.shortCode, ignoreCase = true)
+            }
             if (remote == null) rec else mergeRecordWithRemote(rec, remote, checkedAtMs)
         }
         return normalizeList(updated)
@@ -337,12 +386,13 @@ object FeedbackHistoryLogic {
         }
         if (matchIndex >= 0) {
             val current = existing[matchIndex]
+            if (current.owned) return existing
             val resolvedId = normId.ifEmpty { current.eventId }
             val merged = mergeRecordWithRemote(
                 current = current.copy(eventId = resolvedId),
                 remote = remoteItem,
                 checkedAtMs = checkedAtMs,
-                markAsCodeLookup = current.fromCodeLookup,
+                markAsCodeLookup = true,
             )
             val mutable = existing.toMutableList()
             mutable[matchIndex] = merged
@@ -368,21 +418,41 @@ object FeedbackHistoryLogic {
 
     fun selectEventIdsForBatchQuery(records: List<FeedbackRecord>): List<String> =
         records.asSequence()
+            .filter { it.owned }
             .map { normalizeEventId(it.eventId) }
             .filter { it.isNotEmpty() }
             .distinct()
             .take(MAX_BATCH_QUERY_IDS)
             .toList()
 
+    // A denial is a user preference, not a transport failure. Never replay a backlog on grant.
+    internal fun deliverPending(
+        records: List<FeedbackRecord>,
+        post: (FeedbackRecord) -> ReplyDelivery,
+    ): List<FeedbackRecord> = records.map { record ->
+        if (record.owned && record.replyUnread && record.alertPending && post(record) != ReplyDelivery.RETRY) {
+            record.copy(alertPending = false)
+        } else record
+    }
+
+    fun markReplyRead(records: List<FeedbackRecord>, displayed: FeedbackRecord): List<FeedbackRecord> =
+        records.map { rec ->
+            if (rec.owned && rec.eventId == displayed.eventId && rec.replyNote == displayed.replyNote &&
+                rec.replyId == displayed.replyId) rec.copy(replyUnread = false, alertPending = false) else rec
+        }
+
+    fun pending(records: List<FeedbackRecord>, now: Long = System.currentTimeMillis()): List<FeedbackRecord> =
+        records.filter { it.due(now) }.sortedBy { it.lastCheckedAtMs }
+
     fun shouldAutoRefresh(
         records: List<FeedbackRecord>,
         nowMs: Long,
         intervalMs: Long = AUTO_REFRESH_INTERVAL_MS,
     ): Boolean {
-        val hasQueryTargets = records.any { normalizeEventId(it.eventId).isNotEmpty() && !it.status.isTerminal }
+        val hasQueryTargets = pending(records, nowMs).isNotEmpty()
         if (!hasQueryTargets) return false
         val latestCheck = records.maxOfOrNull { it.lastCheckedAtMs } ?: 0L
-        return latestCheck <= 0L || (nowMs - latestCheck) >= intervalMs
+        return latestCheck <= 0L || latestCheck > nowMs || (nowMs - latestCheck) >= intervalMs
     }
 
     fun normalizeList(records: List<FeedbackRecord>): List<FeedbackRecord> {

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use models::{is_terminal_status, select_event_ids_for_batch_query, should_auto_refresh};
+use models::{select_event_ids_for_batch_query, should_auto_refresh};
 use store::{
     load_history_disk, load_quota_disk, local_date_string, merge_remote_statuses,
     persist_history_disk, persist_quota_disk, record_confirmed_upload, upsert_looked_up_record,
@@ -37,6 +37,7 @@ pub struct FeedbackManager {
     history_path: PathBuf,
     http: reqwest::Client,
     state: Mutex<MutableFeedbackState>,
+    sync_lock: tokio::sync::Mutex<()>,
 }
 
 impl FeedbackManager {
@@ -67,6 +68,7 @@ impl FeedbackManager {
             quota_path,
             history_path,
             http,
+            sync_lock: tokio::sync::Mutex::new(()),
             state: Mutex::new(MutableFeedbackState {
                 quota,
                 records,
@@ -109,6 +111,17 @@ impl FeedbackManager {
             records: guard.records.clone(),
             last_sync_at_ms: guard.last_sync_at_ms,
         }
+    }
+
+    pub fn mark_reply_read(&self, id: &str, reply_id: &str, note: &str) -> Vec<FeedbackRecord> {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(record) = guard.records.iter_mut().find(|r| {
+            r.owned() && r.event_id == id && r.reply_id == reply_id && r.reply_note == note && r.reply_unread
+        }) {
+            record.reply_unread = false;
+            persist_history_disk(&self.history_path, &guard.records);
+        }
+        guard.records.clone()
     }
 
     pub fn remove_record(&self, event_id: &str) -> Vec<FeedbackRecord> {
@@ -300,6 +313,7 @@ impl FeedbackManager {
     }
 
     pub async fn refresh_statuses(&self, force: bool, log_store: &LogStore) -> FeedbackRefreshOutcome {
+        let _sync = self.sync_lock.lock().await;
         let base_url = self.config.resolved_status_base_url();
         let (records, prev_sync) = {
             let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -328,11 +342,11 @@ impl FeedbackManager {
             };
         }
 
-        let is_lookup = |r: &FeedbackRecord| r.from_code_lookup || r.summary.starts_with("通过反馈码 #");
-        let event_ids = select_event_ids_for_batch_query(&records, is_lookup);
+        let event_ids = select_event_ids_for_batch_query(&records, |r| !force && !r.due(now_ms));
+        let mut lookup_updates = Vec::new();
         let lookup_records: Vec<FeedbackRecord> = records
             .iter()
-            .filter(|r| is_lookup(r) && (!is_terminal_status(&r.status) || force))
+            .filter(|r| force && !r.owned())
             .take(5)
             .cloned()
             .collect();
@@ -351,12 +365,13 @@ impl FeedbackManager {
         let mut merged: HashMap<String, FeedbackRemoteItem> = HashMap::new();
         let mut last_err: Option<String> = None;
 
-        if !event_ids.is_empty() {
-            match fetch_batch_statuses(&self.http, &self.installation_id, &base_url, &event_ids).await {
-                Ok(items) => merged.extend(items),
+        for batch in event_ids.chunks(MAX_BATCH_QUERY_IDS) {
+            match fetch_batch_statuses(&self.http, &self.installation_id, &base_url, batch).await {
+                Ok(items) => merged.extend(items.into_iter().filter(|(id, _)| batch.contains(id))),
                 Err(reason) => {
                     log_store.warn("FeedbackSync", &format!("Batch status sync failed: {reason}"));
                     last_err = Some(reason);
+                    break;
                 }
             }
         }
@@ -364,9 +379,7 @@ impl FeedbackManager {
         for rec in &lookup_records {
             match lookup_remote_by_code(&self.http, &base_url, &rec.short_code).await {
                 Ok(Some(item)) => {
-                    let key = normalize_event_id(&item.event_id);
-                    let map_key = if key.is_empty() { rec.event_id.clone() } else { key };
-                    merged.insert(map_key, item);
+                    lookup_updates.push((rec.event_id.clone(), item));
                 }
                 Ok(None) => {}
                 Err(reason) => {
@@ -381,10 +394,16 @@ impl FeedbackManager {
             }
         }
 
-        if !merged.is_empty() {
+        if !merged.is_empty() || !lookup_updates.is_empty() {
             let checked_at = logs::now_unix_ms();
-            let updated_count = merged.len();
+            let mut updated_count = merged.len();
             let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            for (key, item) in lookup_updates {
+                if guard.records.iter().any(|r| !r.owned() && r.event_id == key) {
+                    upsert_looked_up_record(&mut guard, &self.history_path, item, checked_at);
+                    updated_count += 1;
+                }
+            }
             let next_records = merge_remote_statuses(&mut guard, &self.history_path, &merged, checked_at);
             return FeedbackRefreshOutcome {
                 success: true,
@@ -562,6 +581,42 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("[Feature Request] "));
+    }
+
+    #[test]
+    fn feedback_notifications_are_installation_bound_and_restart_safe() {
+        let dir = std::env::temp_dir().join(format!("opaldesk-reply-test-{}", logs::now_unix_ms()));
+        let mgr = FeedbackManager::new(&dir, "win-example-01".to_string());
+        let id = "abcdef0123456789abcdef0123456789";
+        mgr.record_confirmed_upload_and_history(id, "ABCDEF01", "Report", "bug");
+        let response = r#"{"schema":1,"items":{"abcdef0123456789abcdef0123456789":{
+            "shortCode":"ABCDEF01","status":"resolved","replyNote":"Thanks","replyId":"44"
+        }}}"#;
+        let mut items = transport::parse_batch_status_json(response).unwrap();
+        {
+            let mut guard = mgr.state.lock().unwrap();
+            upsert_looked_up_record(&mut guard, &mgr.history_path, items[id].clone(), 1);
+            assert!(guard.records[0].reply_note.is_empty());
+            merge_remote_statuses(&mut guard, &mgr.history_path, &items, 100);
+            assert!(guard.records[0].reply_unread);
+            assert!(!guard.records[0].due(120));
+            assert!(guard.records[0].due(100 + 6 * 60 * 60 * 1000));
+            assert!(!guard.records[0].due(100 + 8 * 24 * 60 * 60 * 1000));
+        }
+        let reopened = FeedbackManager::new(&dir, "win-example-01".to_string());
+        assert!(reopened.state_snapshot().records[0].reply_unread);
+        assert!(reopened.mark_reply_read(id, "43", "Thanks")[0].reply_unread);
+        assert!(!reopened.mark_reply_read(id, "44", "Thanks")[0].reply_unread);
+        let mut guard = reopened.state.lock().unwrap();
+        merge_remote_statuses(&mut guard, &reopened.history_path, &items, 150);
+        assert!(!guard.records[0].reply_unread);
+        items.get_mut(id).unwrap().reply_id = "45".to_string();
+        merge_remote_statuses(&mut guard, &reopened.history_path, &items, 200);
+        assert!(guard.records[0].reply_unread);
+        items.get_mut(id).unwrap().can_notify = Some(false);
+        merge_remote_statuses(&mut guard, &reopened.history_path, &items, 210);
+        assert!(!guard.records[0].reply_unread);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

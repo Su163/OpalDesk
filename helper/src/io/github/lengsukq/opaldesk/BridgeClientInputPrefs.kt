@@ -58,15 +58,20 @@ internal fun BridgeClient.setMouseTargetAsyncImpl(
                     if (!persist) d.writeInt(0)
                 },
             ) { r ->
-                r.readInt()
-                if (r.dataAvail() >= 4) r.readInt() else 0
-            } ?: 0
+                val accepted = r.readInt() == 1
+                if (accepted && r.dataAvail() >= 4) r.readInt() else null
+            }
         } else {
-            0
+            null
         }
-        refreshStatus()
-        refreshDexImeState()
-        if (onDone != null) mainHandler.post { onDone(bound) }
+        val status = refreshStatus()
+        val ime = refreshDexImeState()
+        if (externalDisplayId > android.view.Display.DEFAULT_DISPLAY) {
+            OpalLogStore.i("InputFocus", "external_route display=$externalDisplayId mode=$targetMode " +
+                "activeBinder=${svc != null} bound=${bound ?: "unknown"} physKbd=${ime.physicalKeyboardDetected} " +
+                "connectedMice=${status.connectedMouseCount} routedDisplay=${status.mouseRoutedDisplayId}")
+        }
+        if (onDone != null) mainHandler.post { onDone(bound ?: 0) }
     }
 }
 

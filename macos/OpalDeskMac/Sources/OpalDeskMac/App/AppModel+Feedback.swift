@@ -216,6 +216,7 @@ extension AppModel {
                 reportedVersion: appVersionString,
                 kind: kind
             )
+            startFeedbackChecksIfNeeded()
             if includeLogs {
                 OpalLogStore.shared.clear()
                 logEntries = []
@@ -242,6 +243,24 @@ extension AppModel {
         }
     }
 
+    private var hasFeedbackToWatch: Bool {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        return feedbackRecords.contains { $0.watching(at: now) }
+    }
+
+    func startFeedbackChecksIfNeeded() {
+        guard feedbackPollingTask == nil, isFeedbackStatusSyncConfigured,
+              hasFeedbackToWatch else { return }
+        feedbackPollingTask = Task { @MainActor [weak self] in
+            defer { self?.feedbackPollingTask = nil }
+            while !Task.isCancelled, self?.hasFeedbackToWatch == true {
+                _ = await self?.refreshFeedbackStatuses()
+                guard self?.hasFeedbackToWatch == true else { return }
+                do { try await Task.sleep(for: .seconds(30 * 60)) } catch { return }
+            }
+        }
+    }
+
     public func refreshFeedbackStatuses(force: Bool = false) async -> MacFeedbackRefreshOutcome {
         let baseUrl = feedbackConfig.resolvedStatusBaseUrl
         guard !baseUrl.isEmpty else {
@@ -250,15 +269,15 @@ extension AppModel {
 
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let records = feedbackHistoryStore.snapshot()
-        if !force && !FeedbackHistoryLogic.shouldAutoRefresh(records: records, nowMs: nowMs) {
+        if feedbackRefreshActive || (!force && !FeedbackHistoryLogic.shouldAutoRefresh(records: records, nowMs: nowMs)) {
             return MacFeedbackRefreshOutcome(success: true, updatedCount: 0, skippedByThrottle: true, message: "")
         }
 
-        let isLookupRecord: (FeedbackRecord) -> Bool = { rec in
-            rec.fromCodeLookup || rec.summary.hasPrefix("通过反馈码 #")
-        }
-        let eventIds = FeedbackHistoryLogic.selectEventIdsForBatchQuery(records.filter { !isLookupRecord($0) })
-        let lookupRecords = records.filter { isLookupRecord($0) && (!$0.status.isTerminal || force) }.prefix(5)
+        feedbackRefreshActive = true
+        defer { feedbackRefreshActive = false }
+        let eventIds = records.filter { force ? $0.owned : $0.due(at: nowMs) }.map(\.eventId)
+        let lookupRecords = records.filter { force && !$0.owned }.prefix(5)
+        var lookupCount = 0
         if eventIds.isEmpty && lookupRecords.isEmpty {
             return MacFeedbackRefreshOutcome(success: true, updatedCount: 0, skippedByThrottle: false, message: "")
         }
@@ -266,15 +285,17 @@ extension AppModel {
         var mergedUpdates: [String: FeedbackRemoteItem] = [:]
         var lastError: String?
 
-        if !eventIds.isEmpty {
+        let limit = FeedbackHistoryLogic.maxBatchQueryIds
+        for start in stride(from: 0, to: eventIds.count, by: limit) {
+            let batch = Array(eventIds.dropFirst(start).prefix(limit))
             let res = await FeedbackStatusClient.fetchBatchStatuses(
                 baseUrl: baseUrl,
                 installationId: feedbackRateLimiter.installationId(),
-                eventIds: eventIds
+                eventIds: batch
             )
             switch res {
             case let .success(items, _):
-                for (k, v) in items { mergedUpdates[k] = v }
+                for (k, v) in items where batch.contains(k) { mergedUpdates[k] = v }
             case let .failure(reason, _):
                 OpalDeskLog.warn("feedback", "Batch feedback status sync failed: \(reason)")
                 lastError = reason
@@ -285,8 +306,9 @@ extension AppModel {
             let res = await FeedbackStatusClient.lookupByShortCode(baseUrl: baseUrl, rawCode: rec.shortCode)
             switch res {
             case .found(let item):
-                let key = FeedbackHistoryLogic.normalizeEventId(item.eventId)
-                mergedUpdates[key.isEmpty ? rec.eventId : key] = item
+                guard feedbackRecords.contains(where: { $0.eventId == rec.eventId && !$0.owned }) else { continue }
+                feedbackRecords = feedbackHistoryStore.upsertLookedUpRecord(item)
+                lookupCount += 1
             case .notFound:
                 break
             case let .failure(reason, _):
@@ -295,11 +317,11 @@ extension AppModel {
             }
         }
 
-        if !mergedUpdates.isEmpty {
+        if !mergedUpdates.isEmpty || lookupCount > 0 {
             let checkedAt = Int64(Date().timeIntervalSince1970 * 1000)
             feedbackRecords = feedbackHistoryStore.mergeRemoteStatuses(mergedUpdates, checkedAtMs: checkedAt)
             lastFeedbackSyncAtMs = checkedAt
-            return MacFeedbackRefreshOutcome(success: true, updatedCount: mergedUpdates.count, skippedByThrottle: false, message: "")
+            return MacFeedbackRefreshOutcome(success: true, updatedCount: mergedUpdates.count + lookupCount, skippedByThrottle: false, message: "")
         }
         if let lastError {
             return MacFeedbackRefreshOutcome(success: false, updatedCount: 0, skippedByThrottle: false, message: lastError)

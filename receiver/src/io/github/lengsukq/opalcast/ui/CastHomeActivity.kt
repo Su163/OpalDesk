@@ -198,6 +198,7 @@ class CastHomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        io.github.lengsukq.opaldesk.diagnostics.FeedbackInbox.refresh()
         launchingViewer = false
         val pal = OpalCastTheme.resolve(this)
         AndroidApiCompat.applyHomeEdgeToEdge(this, pal.isDark, pal.bgCanvas)

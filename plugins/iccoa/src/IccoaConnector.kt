@@ -78,9 +78,9 @@ class IccoaConnector : ProjectionConnector {
     private fun guarded(stage:String, work:()->Unit) {
         if (closed.get()) return
         try { work() }
-        catch (error:IccoaHandshakeException) {
-            fail(if (remembered != null) "saved_pair" else stage)
-        } catch (_:Exception) { fail(stage) }
+        catch (error:Exception) {
+            fail(if (stage == "authentication") wirelessAuthFailure(error, remembered != null) else stage)
+        }
     }
     private fun task(stage:String, work:()->Unit) = guarded(stage) {
         workers.execute { guarded(stage,work) }

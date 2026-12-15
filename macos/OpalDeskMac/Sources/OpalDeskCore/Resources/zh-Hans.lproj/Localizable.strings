@@ -538,6 +538,8 @@
 "feedback.copied_code_fmt" = "已复制反馈码 #%@";
 "feedback.kind.feature" = "需求";
 "feedback.kind.bug" = "问题";
+"feedback.unread_fmt" = "反馈有新回复（%d） · 查看详情";
+"feedback.mark_read" = "标为已读";
 "feedback.reply_fmt" = "开发者回复：%@";
 "feedback.refresh.updated_fmt" = "已同步 %d 条反馈最新进度";
 "feedback.refresh.no_change" = "暂未查询到状态变更";

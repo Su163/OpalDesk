@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use super::models::{
-    merge_single_record, normalize_event_id, normalize_record_list, normalize_short_code,
+    is_terminal_status, merge_single_record, normalize_event_id, normalize_record_list, normalize_short_code,
     summarize_problem_description, FeedbackQuotaSnapshot, FeedbackRecord, FeedbackRemoteItem,
     MAX_DAILY_REPORTS,
 };
@@ -73,6 +73,11 @@ pub(super) fn load_history_disk(path: &Path) -> Vec<FeedbackRecord> {
         .and_then(|raw| serde_json::from_str::<FeedbackHistoryDisk>(&raw).ok())
         .map(|d| d.records)
         .unwrap_or_default();
+    for rec in &mut records {
+        if !rec.reply_tracked && is_terminal_status(&rec.status) && rec.closed_at_ms == 0 {
+            rec.closed_at_ms = rec.last_checked_at_ms;
+        }
+    }
     normalize_record_list(&mut records);
     records
 }
@@ -134,6 +139,10 @@ pub(super) fn record_confirmed_upload(
         status: "open".to_string(),
         fixed_version: String::new(),
         reply_note: String::new(),
+        reply_id: String::new(),
+        reply_unread: false,
+        reply_tracked: true,
+        closed_at_ms: 0,
         last_checked_at_ms: 0,
         remote_updated_at: String::new(),
         from_code_lookup: false,
@@ -141,7 +150,7 @@ pub(super) fn record_confirmed_upload(
     };
     state.records.retain(|r| {
         r.event_id != key
-            && (norm_code.is_empty() || !r.short_code.eq_ignore_ascii_case(&norm_code))
+            && (r.owned() || norm_code.is_empty() || !r.short_code.eq_ignore_ascii_case(&norm_code))
     });
     state.records.insert(0, rec);
     normalize_record_list(&mut state.records);
@@ -157,13 +166,10 @@ pub(super) fn merge_remote_statuses(
     checked_at_ms: u64,
 ) -> Vec<FeedbackRecord> {
     for rec in &mut state.records {
-        let remote = remote_items.get(&rec.event_id).or_else(|| {
-            remote_items.values().find(|it| {
-                !rec.short_code.is_empty() && it.short_code.eq_ignore_ascii_case(&rec.short_code)
-            })
-        });
-        if let Some(rem) = remote {
-            merge_single_record(rec, rem, checked_at_ms, rec.from_code_lookup);
+        if let Some(remote) = remote_items.get(&rec.event_id) {
+            if rec.owned() && remote.event_id == rec.event_id && remote.short_code == rec.short_code {
+                merge_single_record(rec, remote, checked_at_ms, false);
+            }
         }
     }
     normalize_record_list(&mut state.records);
@@ -185,11 +191,13 @@ pub(super) fn upsert_looked_up_record(
         (!norm_id.is_empty() && r.event_id == norm_id)
             || (!norm_code.is_empty() && r.short_code.eq_ignore_ascii_case(&norm_code))
     }) {
+        if existing.owned() {
+            return state.records.clone();
+        }
         if !norm_id.is_empty() {
             existing.event_id = norm_id;
         }
-        let keep_flag = existing.from_code_lookup;
-        merge_single_record(existing, &remote, checked_at_ms, keep_flag);
+        merge_single_record(existing, &remote, checked_at_ms, true);
     } else {
         let summary = if remote.summary.trim().is_empty() {
             format!("通过反馈码 #{norm_code} 找回的记录")
@@ -211,6 +219,10 @@ pub(super) fn upsert_looked_up_record(
                 status: remote.status,
                 fixed_version: remote.fixed_version,
                 reply_note: remote.reply_note,
+                reply_id: String::new(),
+                reply_unread: false,
+                reply_tracked: false,
+                closed_at_ms: 0,
                 last_checked_at_ms: checked_at_ms,
                 remote_updated_at: remote.updated_at,
                 from_code_lookup: true,

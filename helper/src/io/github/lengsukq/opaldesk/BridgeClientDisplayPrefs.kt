@@ -135,16 +135,29 @@ internal fun hostPowerMessage(
 internal fun BridgeClient.requestHostPowerFeedback(screenOn: Boolean, onFeedback: (Int) -> Unit) =
     setHostScreenPowerAsyncImpl(screenOn, null, onFeedback)
 
+internal fun BridgeClient.restoreHostScreenAsync() =
+    setHostScreenPowerAsyncImpl(screenOn = true, onDone = null, automaticRestore = true)
+
+// A blackout may still be queued at disposal. Only skip a restore when we have actually
+// observed the transition from off to on, never on stale/unknown state or explicit input.
+internal fun redundantHostRestore(automatic: Boolean, wasOff: Boolean, now: DaemonStatus): Boolean =
+    automatic && wasOff && now.connected && !now.restartRequired && !now.hostScreenOff
+
 internal fun BridgeClient.setHostScreenPowerAsyncImpl(
     screenOn: Boolean, onDone: ((Boolean) -> Unit)?, onFeedback: ((Int) -> Unit)? = null,
+    automaticRestore: Boolean = false,
 ) {
     val requestedBinder = currentBinderFast()
     val originGrant = DesktopSessionCoordinator.commandGrant()
+    val wasOff = _statusFlow.value.hostScreenOff
     desktopControlExec.execute {
         // Wake is a Display 0 recovery operation, not owned by a renderer lease.
         // Keep daemon identity checks; only blackout requests require the originating session.
         val svc = requestedBinder?.takeIf { currentBinderFast() === it &&
             (screenOn || DesktopSessionCoordinator.isControlOriginCurrent(originGrant)) }
+        if (screenOn && svc != null && redundantHostRestore(automaticRestore, wasOff, _statusFlow.value)) {
+            return@execute
+        }
         val start = android.os.SystemClock.elapsedRealtime()
         OpalLogStore.i("ScreenPower", "request on=$screenOn daemon=${svc != null} previouslyOff=${_statusFlow.value.hostScreenOff} cast=${_remoteStatusFlow.value.connected}")
         val pseudoRequested = !screenOn && ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout

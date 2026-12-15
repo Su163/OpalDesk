@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        io.github.lengsukq.opaldesk.diagnostics.FeedbackInbox.refresh()
         if (!UnsupportedPlatformGuard.isSupported(Build.VERSION.SDK_INT)) return
         BridgeClient.requestBinder(this)
         io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.refreshAccessState(this)

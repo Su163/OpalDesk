@@ -75,6 +75,21 @@ public struct FeedbackRecord: Codable, Sendable, Equatable, Identifiable {
     public var status: FeedbackResolutionStatus
     public var fixedVersion: String
     public var replyNote: String
+    public var replyId = ""
+    public var replyUnread = false
+    public var replyTracked = true
+    public var closedAtMs: Int64 = 0
+    public func watching(at now: Int64) -> Bool {
+        owned && (!status.isTerminal || (closedAtMs > 0 && now >= closedAtMs &&
+            now - closedAtMs <= FeedbackHistoryLogic.closedWindowMs))
+    }
+    public func due(at now: Int64) -> Bool {
+        watching(at: now) && (!status.isTerminal || now - lastCheckedAtMs >= FeedbackHistoryLogic.closedIntervalMs)
+    }
+    public var owned: Bool {
+        !fromCodeLookup && !summary.hasPrefix("通过反馈码 #") &&
+            !FeedbackHistoryLogic.normalizeEventId(eventId).isEmpty
+    }
     public var lastCheckedAtMs: Int64
     public var remoteUpdatedAt: String
     public var fromCodeLookup: Bool
@@ -113,7 +128,7 @@ public struct FeedbackRecord: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case eventId, shortCode, summary, reportedVersion, createdAtMs
         case status, fixedVersion, replyNote, lastCheckedAtMs, remoteUpdatedAt
-        case fromCodeLookup, kind
+        case fromCodeLookup, kind, replyId, replyUnread, replyTracked, closedAtMs
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,7 +145,11 @@ public struct FeedbackRecord: Codable, Sendable, Equatable, Identifiable {
         self.status = FeedbackResolutionStatus.fromWireValue(try c.decodeIfPresent(String.self, forKey: .status))
         self.fixedVersion = FeedbackStatusParser.extractSemver(try c.decodeIfPresent(String.self, forKey: .fixedVersion))
         self.replyNote = try c.decodeIfPresent(String.self, forKey: .replyNote) ?? ""
+        self.replyId = try c.decodeIfPresent(String.self, forKey: .replyId) ?? ""
+        self.replyUnread = try c.decodeIfPresent(Bool.self, forKey: .replyUnread) ?? false
         self.lastCheckedAtMs = try c.decodeIfPresent(Int64.self, forKey: .lastCheckedAtMs) ?? 0
+        self.replyTracked = try c.decodeIfPresent(Bool.self, forKey: .replyTracked) ?? false
+        self.closedAtMs = try c.decodeIfPresent(Int64.self, forKey: .closedAtMs) ?? self.lastCheckedAtMs
         self.remoteUpdatedAt = try c.decodeIfPresent(String.self, forKey: .remoteUpdatedAt) ?? ""
         self.fromCodeLookup = try c.decodeIfPresent(Bool.self, forKey: .fromCodeLookup) ?? false
         self.kind = FeedbackKind.fromWireValue(try c.decodeIfPresent(String.self, forKey: .kind))
@@ -143,6 +162,8 @@ public struct FeedbackRemoteItem: Sendable, Equatable {
     public var status: FeedbackResolutionStatus
     public var fixedVersion: String
     public var replyNote: String
+    public var replyId: String
+    public var canNotify: Bool
     public var summary: String
     public var reportedVersion: String
     public var updatedAt: String
@@ -154,6 +175,8 @@ public struct FeedbackRemoteItem: Sendable, Equatable {
         status: FeedbackResolutionStatus,
         fixedVersion: String = "",
         replyNote: String = "",
+        replyId: String = "",
+        canNotify: Bool = true,
         summary: String = "",
         reportedVersion: String = "",
         updatedAt: String = "",
@@ -164,6 +187,8 @@ public struct FeedbackRemoteItem: Sendable, Equatable {
         self.status = status
         self.fixedVersion = fixedVersion
         self.replyNote = replyNote
+        self.replyId = replyId
+        self.canNotify = canNotify
         self.summary = summary
         self.reportedVersion = reportedVersion
         self.updatedAt = updatedAt
@@ -285,6 +310,8 @@ public enum FeedbackStatusParser {
             status: FeedbackResolutionStatus.fromWireValue(obj["status"] as? String),
             fixedVersion: extractSemver(obj["fixedVersion"] as? String),
             replyNote: String(((obj["replyNote"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(240)),
+            replyId: String(((obj["replyId"] as? String) ?? "").prefix(96)),
+            canNotify: (obj["canNotify"] as? Bool) ?? true,
             summary: String(((obj["summary"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)),
             reportedVersion: extractSemver(obj["reportedVersion"] as? String),
             updatedAt: ((obj["updatedAt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
@@ -303,6 +330,8 @@ public enum FeedbackStatusParser {
 
 /// Pure history merging, throttling, and URL normalization logic aligned with Android `FeedbackHistoryLogic`.
 public enum FeedbackHistoryLogic {
+    public static let closedIntervalMs: Int64 = 6 * 60 * 60 * 1000
+    public static let closedWindowMs: Int64 = 7 * 24 * 60 * 60 * 1000
     public static let maxStoredRecords: Int = 50
     public static let maxBatchQueryIds: Int = 20
     public static let autoRefreshIntervalMs: Int64 = 10 * 60 * 1000
@@ -370,7 +399,7 @@ public enum FeedbackHistoryLogic {
             kind: kind
         )
         let filtered = existing.filter {
-            $0.eventId != key && (normCode.isEmpty || $0.shortCode.caseInsensitiveCompare(normCode) != .orderedSame)
+            $0.eventId != key && ($0.owned || normCode.isEmpty || $0.shortCode.caseInsensitiveCompare(normCode) != .orderedSame)
         }
         return normalizeList([record] + filtered)
     }
@@ -382,10 +411,8 @@ public enum FeedbackHistoryLogic {
     ) -> [FeedbackRecord] {
         guard !existing.isEmpty else { return [] }
         let updated = existing.map { rec -> FeedbackRecord in
-            let remote = remoteItems[rec.eventId] ?? remoteItems.values.first {
-                !rec.shortCode.isEmpty && $0.shortCode.caseInsensitiveCompare(rec.shortCode) == .orderedSame
-            }
-            guard let remote else { return rec }
+            guard rec.owned, let remote = remoteItems[rec.eventId], remote.eventId == rec.eventId,
+                  remote.shortCode == rec.shortCode else { return rec }
             return mergeRecordWithRemote(rec, remote: remote, checkedAtMs: checkedAtMs)
         }
         return normalizeList(updated)
@@ -406,12 +433,13 @@ public enum FeedbackHistoryLogic {
         }) {
             var mutable = existing
             var current = existing[idx]
+            guard !current.owned else { return existing }
             if !normId.isEmpty { current.eventId = normId }
             mutable[idx] = mergeRecordWithRemote(
                 current,
                 remote: remoteItem,
                 checkedAtMs: checkedAtMs,
-                markAsCodeLookup: current.fromCodeLookup
+                markAsCodeLookup: true
             )
             return normalizeList(mutable)
         }
@@ -437,6 +465,7 @@ public enum FeedbackHistoryLogic {
         var seen = Set<String>()
         var out: [String] = []
         for rec in records {
+            guard rec.owned else { continue }
             let norm = normalizeEventId(rec.eventId)
             guard !norm.isEmpty, seen.insert(norm).inserted else { continue }
             out.append(norm)
@@ -450,10 +479,10 @@ public enum FeedbackHistoryLogic {
         nowMs: Int64,
         intervalMs: Int64 = autoRefreshIntervalMs
     ) -> Bool {
-        let hasTargets = records.contains { !normalizeEventId($0.eventId).isEmpty && !$0.status.isTerminal }
+        let hasTargets = records.contains { $0.due(at: nowMs) }
         guard hasTargets else { return false }
         let latest = records.map(\.lastCheckedAtMs).max() ?? 0
-        return latest <= 0 || (nowMs - latest) >= intervalMs
+        return latest <= 0 || nowMs < latest || (nowMs - latest) >= intervalMs
     }
 
     public static func normalizeList(_ records: [FeedbackRecord]) -> [FeedbackRecord] {
@@ -498,10 +527,20 @@ public enum FeedbackHistoryLogic {
         copy.reportedVersion = nextReported
         copy.status = remote.status
         copy.fixedVersion = remote.fixedVersion
-        copy.replyNote = remote.replyNote
+        let changed = !remote.replyNote.isEmpty && (
+            current.replyNote != remote.replyNote ||
+            (!current.replyId.isEmpty && !remote.replyId.isEmpty && current.replyId != remote.replyId)
+        )
+        if !remote.replyNote.isEmpty {
+            copy.replyNote = remote.replyNote
+            if !remote.replyId.isEmpty { copy.replyId = remote.replyId }
+        }
+        copy.replyTracked = current.owned && markAsCodeLookup != true
+        copy.replyUnread = current.replyTracked && copy.replyTracked && remote.canNotify && (changed || current.replyUnread)
+        copy.closedAtMs = !remote.status.isTerminal ? 0 : (current.status.isTerminal ? current.closedAtMs : checkedAtMs)
         copy.lastCheckedAtMs = checkedAtMs
         copy.remoteUpdatedAt = remote.updatedAt
-        copy.fromCodeLookup = markAsCodeLookup ?? (current.fromCodeLookup || isPlaceholderSummary(current.summary))
+        copy.fromCodeLookup = markAsCodeLookup ?? !current.owned
         copy.kind = nextKind
         return copy
     }

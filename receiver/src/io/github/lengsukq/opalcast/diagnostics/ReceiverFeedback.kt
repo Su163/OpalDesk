@@ -4,13 +4,13 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackInbox
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackHistoryLogic
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackUsageScene
 import org.json.JSONArray
-import org.json.JSONObject
-import java.net.URI
-import java.net.URL
-import java.net.HttpURLConnection
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackLookupSyncResult
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackStatusClient
 import io.github.lengsukq.opalcast.BuildConfig
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackQuotaStorage
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackRateLimiter
@@ -95,6 +95,14 @@ internal object ReceiverFeedback {
         })
     }
 
+    private val endpoint = FeedbackHistoryLogic.resolveStatusBaseUrl(
+        BuildConfig.FEEDBACK_STATUS_URL, BuildConfig.SENTRY_TUNNEL_URL,
+    )
+
+    fun init(app: Context) {
+        FeedbackInbox.init(app, endpoint) { limiter(app).installationId() }
+    }
+
     fun configured() = SentryEnvelopeTransport.parseDsn(BuildConfig.SENTRY_DSN) != null
     fun remaining(context: Context) = limiter(context).currentQuota().remaining
     fun lastCode(context: Context) = prefs(context).getString("last_code", "").orEmpty()
@@ -118,22 +126,10 @@ internal object ReceiverFeedback {
 
     fun lookup(rawCode: String, onComplete: (FeedbackStatus?) -> Unit) {
         executor.execute {
-            val result = runCatching {
-                val code = ReceiverDiagnosticLogs.normalizeCode(rawCode) ?: return@runCatching null
-                val uri = URI(BuildConfig.SENTRY_TUNNEL_URL)
-                if (uri.scheme != "https" || uri.host.isNullOrBlank()) return@runCatching null
-                val origin = URI("https", null, uri.host, uri.port, null, null, null)
-                val conn = URL("$origin/v1/feedback/lookup?code=$code").openConnection() as HttpURLConnection
-                try {
-                    conn.connectTimeout = 10000
-                    conn.readTimeout = 12000
-                    conn.instanceFollowRedirects = false
-                    if (conn.responseCode != 200) return@runCatching null
-                    val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val item = obj.optJSONObject("item") ?: return@runCatching null
-                    FeedbackStatus(item.optString("status"), item.optString("fixedVersion"), item.optString("replyNote"))
-                } finally { conn.disconnect() }
-            }.getOrNull()
+            val response = FeedbackStatusClient.lookupByShortCode(endpoint, rawCode)
+            val result = (response as? FeedbackLookupSyncResult.Found)?.item?.let {
+                FeedbackStatus(it.status.wireValue, it.fixedVersion, it.replyNote)
+            }
             main.post { onComplete(result) }
         }
     }
@@ -185,6 +181,9 @@ internal object ReceiverFeedback {
                 SentryEnvelopeTransport.sendEnvelope(BuildConfig.SENTRY_DSN, BuildConfig.SENTRY_TUNNEL_URL, payload).also {
                     if (it is ManualUploadResult.Success) {
                         quota.recordConfirmedUpload()
+                        FeedbackInbox.recordSubmitted(
+                            it.eventId, it.shortCode, description, BuildConfig.VERSION_NAME, kind,
+                        )
                         val history = (listOf(it.shortCode) + history(ctx)).distinct().take(50)
                         prefs(ctx).edit().putString("history", JSONArray(history).toString()).putString("last_code", it.shortCode)
                             .putString("reporter", name.trim().take(64)).apply()

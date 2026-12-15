@@ -244,6 +244,8 @@ test("worker routes verify ownership, lookup fallback, and envelope proxy", asyn
   assert.equal(statusJson.items[ownedEvent].status, FeedbackStatus.FIXED_IN_VERSION);
   assert.equal(statusJson.items[ownedEvent].fixedVersion, "1.0.16");
   assert.equal(statusJson.items[ownedEvent].replyNote, "已在 v1.0.16 修复");
+  assert.equal(statusJson.items[ownedEvent].replyId, String(Date.parse("2026-11-26T05:10:00Z")));
+  assert.equal(statusJson.items[ownedEvent].canNotify, true);
 
   const lookupResp = await worker.fetch(
     new Request("https://feedback.example.invalid/v1/feedback/lookup?code=11111111"),
@@ -253,6 +255,8 @@ test("worker routes verify ownership, lookup fallback, and envelope proxy", asyn
   const lookupJson = await lookupResp.json();
   assert.equal(lookupJson.found, true);
   assert.equal(lookupJson.item.shortCode, "11111111");
+  assert.equal(lookupJson.item.replyId, undefined);
+  assert.equal(lookupJson.item.canNotify, undefined);
   assert.equal(lookupJson.item.fixedVersion, "1.0.16");
 
   const envelopeBody = JSON.stringify({
@@ -342,4 +346,44 @@ test("feature requests map kind=feature, strip [Feature Request] prefix, and pro
   const lookupJson = await lookupResp.json();
   assert.equal(lookupJson.item.kind, FeedbackKind.FEATURE);
   assert.equal(lookupJson.item.status, FeedbackStatus.FIXED_PENDING_RELEASE);
+});
+
+test("only the newest public reply identifies an alert; grouped reports cannot be targeted", () => {
+  const comments = [
+    { id: "68", dateCreated: "2026-11-26T12:00:00Z", text: "not for display" },
+    { id: "67", dateCreated: "2026-11-26T11:00:00Z", text: "[reply] Thank you" },
+    { id: "66", dateCreated: "2026-11-26T10:00:00Z", text: "[reply] Thank you" },
+  ];
+  const item = mapSentryIssueToStatus({ count: "1", status: "resolved" }, comments);
+  assert.equal(item.replyId, "67");
+  assert.equal(item.replyNote, "Thank you");
+  assert.equal(item.canNotify, true);
+  assert.equal(parseMaintainerComments([comments[0]]).replyId, "");
+  for (const issue of [{ userCount: 2 }, { count: "3" }]) {
+    const grouped = mapSentryIssueToStatus(issue, comments);
+    assert.equal(grouped.canNotify, false);
+    assert.equal(grouped.replyId, "");
+    assert.equal(grouped.replyNote, "");
+  }
+});
+
+test("a temporary comments failure does not cache a terminal status or lose a later reply", async () => {
+  const event = "12345678abcdefab12345678abcdefab";
+  const env = { SENTRY_AUTH_TOKEN: "test-token", SENTRY_API_BASE: "https://us.sentry.io/api/0",
+    SENTRY_ORG: "example-org", SENTRY_PROJECT: "example-app" };
+  let attempt = 0;
+  const worker = createWorkerHandler({ fetchImpl: async url => {
+    if (url.endsWith("/comments/")) {
+      if (attempt++ === 0) return new Response("", { status: 503 });
+      return Response.json([{ id: "905", text: "[reply] Please test" }]);
+    }
+    if (url.endsWith("/issues/7871/")) return Response.json({ id: "7871", status: "resolved", count: 1 });
+    return Response.json({ eventID: event, groupID: "7871", tags: [
+      { key: "report_source", value: "manual_user_report" },
+      { key: "installation_id", value: "inst-abc-123" },
+    ] });
+  } });
+  const request = new Request("https://feedback.example.invalid/v1/feedback/status?installation_id=inst-abc-123&event_ids=" + event);
+  assert.equal((await (await worker.fetch(request, env)).json()).items[event], undefined);
+  assert.equal((await (await worker.fetch(request, env)).json()).items[event].replyId, "905");
 });

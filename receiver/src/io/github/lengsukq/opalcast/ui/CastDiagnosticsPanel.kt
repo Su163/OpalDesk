@@ -17,6 +17,9 @@ import android.widget.Toast
 import io.github.lengsukq.opalcast.BuildConfig
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.diagnostics.ReceiverFeedback
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackInbox
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackRecord
+import io.github.lengsukq.opaldesk.diagnostics.FeedbackReplyDetailActivity
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 
 /** Receiver diagnostics use the same grouped console hierarchy as the host, without host-only engine metrics. */
@@ -60,10 +63,11 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
     val historyList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val code = input(tr("输入 8 位反馈码", "Enter 8-character feedback code"))
     val status = label("")
+    var localRecords = emptyList<FeedbackRecord>()
     fun lookup(value: String) {
         status.text = tr("查询中…", "Checking…")
-        ReceiverFeedback.lookup(value) { item ->
-            if (activity.isDestroyed || activity.isFinishing) return@lookup
+        fun display(item: ReceiverFeedback.FeedbackStatus?) {
+            if (activity.isDestroyed || activity.isFinishing) return
             status.text = if (item == null) tr("未找到记录或查询失败", "Not found or unavailable") else {
                 val state = when (item.status) {
                     "open" -> tr("排查中", "Investigating")
@@ -76,6 +80,17 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
                 listOf("#$value", state, item.fixedVersion, item.reply).filter { it.isNotBlank() }.joinToString("\n")
             }
         }
+        val local = localRecords.firstOrNull { it.owned && it.shortCode.equals(value.removePrefix("#"), true) }
+        if (local == null) {
+            ReceiverFeedback.lookup(value, ::display)
+        } else {
+            FeedbackInbox.refresh(force = true) { result ->
+                val fresh = localRecords.firstOrNull { it.eventId == local.eventId }
+                display(fresh?.takeIf { result.success && it.lastCheckedAtMs > local.lastCheckedAtMs }?.let {
+                    ReceiverFeedback.FeedbackStatus(it.status.wireValue, it.fixedVersion, it.replyNote)
+                })
+            }
+        }
     }
     fun refreshHistory() {
         quota.text = activity.getString(R.string.feedback_quota, ReceiverFeedback.remaining(activity))
@@ -85,6 +100,13 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
         records.forEach { record ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
             row.addView(label("#$record", 13f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val local = localRecords.firstOrNull { it.owned && it.shortCode == record && it.replyNote.isNotBlank() }
+            if (local != null) {
+                val title = if (local.replyUnread) tr("新回复", "New reply") else tr("回复", "Reply")
+                row.addView(action(title, primary = local.replyUnread) {
+                    activity.startActivity(FeedbackReplyDetailActivity.intent(activity, local))
+                })
+            }
             row.addView(action(tr("查询", "Check")) { lookup(record) })
             row.addView(action(tr("复制", "Copy")) { copy(record) })
             historyList.addView(row)
@@ -95,6 +117,18 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
         action(activity.getString(R.string.feedback_feature)) { showReceiverFeedback(activity, FeedbackKind.FEATURE, ::refreshHistory) },
     ))
     appendCard(overview)
+    history.observeFeedback { records ->
+        localRecords = records
+        refreshHistory()
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
+            android.Manifest.permission.POST_NOTIFICATIONS,
+        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) {
+        history.addView(action(tr("开启回复通知", "Enable reply notifications")) {
+            activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4120)
+        })
+    }
     history.addView(historyList)
     history.addView(code)
     history.addView(action(tr("查询反馈", "Find feedback")) { lookup(code.text.toString().trim()) })
@@ -144,4 +178,39 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
     render()
     appendCard(live)
     return root
+}
+
+private fun View.observeFeedback(observer: (List<FeedbackRecord>) -> Unit) {
+    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        private var stop: (() -> Unit)? = null
+
+        override fun onViewAttachedToWindow(view: View) {
+            stop = FeedbackInbox.observe(observer)
+        }
+
+        override fun onViewDetachedFromWindow(view: View) {
+            stop?.invoke()
+            stop = null
+        }
+    })
+}
+
+internal fun buildFeedbackUnreadBanner(activity: Activity, pal: OpalCastPalette): TextView {
+    val zh = activity.resources.configuration.locale.language == "zh"
+    return TextView(activity).apply {
+        val pad = OpalCastTheme.dp(activity, 14)
+        setPadding(pad, pad, pad, pad)
+        setTextColor(pal.accent)
+        background = OpalCastTheme.roundedDrawable(activity, pal.accentSoft, 16, pal.border, 0.8f)
+        visibility = View.GONE
+        observeFeedback { records ->
+            val unread = records.filter { it.owned && it.replyUnread }
+            val next = unread.firstOrNull()
+            visibility = if (next == null) View.GONE else View.VISIBLE
+            if (next != null) {
+                text = if (zh) "反馈有新回复（${unread.size}） · 查看详情" else "Unread feedback replies: ${unread.size} · View"
+                setOnClickListener { activity.startActivity(FeedbackReplyDetailActivity.intent(activity, next)) }
+            }
+        }
+    }
 }

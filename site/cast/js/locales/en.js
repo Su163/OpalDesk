@@ -543,6 +543,8 @@ export default Object.freeze({
   'diag.codeCopiedToast': 'Copied feedback code #{code}',
   'diag.removeLocalTitle': 'Remove from local list',
   'diag.reportedVersion': 'v{version}',
+  'diag.unreadCount': 'New replies ({count})',
+  'diag.unreadReply': 'View reply',
   'diag.devReplyPrefix': 'Developer reply: {note}',
   'diag.modalTitle': 'Report Issue / Feature Request',
   'diag.modalQuotaRemaining': '{remaining}/{max} left today',

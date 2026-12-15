@@ -191,6 +191,16 @@ pub async fn lookup_feedback_by_code(
 }
 
 #[tauri::command]
+pub fn mark_feedback_reply_read(
+    state: tauri::State<'_, DesktopState>,
+    event_id: String,
+    reply_id: String,
+    reply_note: String,
+) -> Vec<FeedbackRecord> {
+    state.feedback_manager.mark_reply_read(&event_id, &reply_id, &reply_note)
+}
+
+#[tauri::command]
 pub fn remove_feedback_record(
     state: tauri::State<'_, DesktopState>,
     event_id: String,

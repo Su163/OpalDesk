@@ -88,11 +88,12 @@ function commentTimestampMs(comment) {
 
 export function parseMaintainerComments(comments) {
   if (!Array.isArray(comments) || comments.length === 0) {
-    return { fixedVersion: "", replyNote: "" };
+    return { fixedVersion: "", replyNote: "", replyId: "" };
   }
   const ordered = [...comments].sort((a, b) => commentTimestampMs(b) - commentTimestampMs(a));
   let fixedVersion = "";
   let replyNote = "";
+  let replyId = "";
 
   for (const comment of ordered) {
     const body = typeof comment?.text === "string"
@@ -114,6 +115,10 @@ export function parseMaintainerComments(comments) {
           const sanitized = sanitizeReplyText(replyMatch[1]);
           if (sanitized) {
             replyNote = sanitized;
+            // Stable for the same public comment; a later internal note is not another reply.
+            const id = String(comment.id ?? "");
+            const created = commentTimestampMs(comment);
+            replyId = /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : (created ? String(created) : "");
             break;
           }
         }
@@ -123,7 +128,7 @@ export function parseMaintainerComments(comments) {
     if (fixedVersion && replyNote) break;
   }
 
-  return { fixedVersion, replyNote };
+  return { fixedVersion, replyNote, replyId };
 }
 
 export function extractTagMap(eventObj) {
@@ -233,6 +238,14 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
     ? issue.statusDetails
     : {};
   const commentMeta = parseMaintainerComments(comments);
+  // Comments belong to an issue, not an event. Older clients sometimes grouped
+  // reports. Keep status visible, but never target an ambiguous issue with an alert.
+  const canNotify = !(Number(issue?.count) > 1 || Number(issue?.userCount) > 1);
+  const reply = {
+    canNotify,
+    replyId: canNotify ? commentMeta.replyId : "",
+    replyNote: canNotify ? commentMeta.replyNote : "",
+  };
   const updatedAt = String(issue?.lastSeen || statusDetails?.resolvedAt || "");
   const kind = extractFeedbackKind(issue);
   const summary = extractPublicIssueSummary(issue, kind);
@@ -242,7 +255,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
       kind,
       status: FeedbackStatus.IGNORED,
       fixedVersion: "",
-      replyNote: commentMeta.replyNote,
+      ...reply,
       summary,
       updatedAt,
     };
@@ -256,7 +269,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
         kind,
         status: FeedbackStatus.FIXED_IN_VERSION,
         fixedVersion: releaseVersion,
-        replyNote: commentMeta.replyNote,
+        ...reply,
         summary,
         updatedAt,
       };
@@ -267,7 +280,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
         kind,
         status: commitResolution.status,
         fixedVersion: commitResolution.fixedVersion,
-        replyNote: commentMeta.replyNote,
+        ...reply,
         summary,
         updatedAt,
       };
@@ -277,7 +290,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
         kind,
         status: FeedbackStatus.FIXED_PENDING_RELEASE,
         fixedVersion: "",
-        replyNote: commentMeta.replyNote,
+        ...reply,
         summary,
         updatedAt,
       };
@@ -286,7 +299,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
       kind,
       status: FeedbackStatus.RESOLVED_OTHER,
       fixedVersion: "",
-      replyNote: commentMeta.replyNote,
+      ...reply,
       summary,
       updatedAt,
     };
@@ -296,7 +309,7 @@ export function mapSentryIssueToStatus(issue, comments = [], projectReleases = [
     kind,
     status: FeedbackStatus.OPEN,
     fixedVersion: "",
-    replyNote: commentMeta.replyNote,
+    ...reply,
     summary,
     updatedAt,
   };

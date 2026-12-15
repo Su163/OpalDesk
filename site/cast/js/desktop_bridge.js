@@ -367,6 +367,10 @@ export class OpalDesktopBridge {
     return this.invoke('lookup_feedback_by_code', { code: String(code || '') });
   }
 
+  async markFeedbackReplyRead({ eventId, replyId = '', replyNote }) {
+    return this.invoke('mark_feedback_reply_read', { eventId, replyId, replyNote });
+  }
+
   async removeFeedbackRecord(eventId) {
     return this.invoke('remove_feedback_record', { eventId: String(eventId || '') });
   }
