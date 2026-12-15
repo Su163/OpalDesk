@@ -8,6 +8,20 @@ import static org.junit.Assert.assertTrue;
 
 public class VirtualDisplayStatusBarInsetTest {
     @Test
+    public void missingShellApplicationDuringSettingsLookupAllowsTaskLocalFallbackOnlyForThatFailure() {
+        String prefix = "Unable to find app for caller android.app.IApplicationThread$Stub$Proxy@abcd "
+                + "(pid=1234) when getting content provider ";
+        assertTrue(DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(
+                new SecurityException(prefix + "settings")));
+        assertFalse(DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(
+                new SecurityException(prefix + "other")));
+        assertFalse(DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(
+                new SecurityException("Permission denied when getting content provider settings")));
+        assertFalse(DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(
+                new IllegalArgumentException(prefix + "settings")));
+    }
+
+    @Test
     public void disablesInsetAttachmentForUnknownPidAndAndroid14ShellSecurityException() {
         assertTrue(DisplayGeometryUtil.shouldDisableStatusBarInsetOnError(
                 new IllegalStateException("Unknown pid=2840 uid=2000")));

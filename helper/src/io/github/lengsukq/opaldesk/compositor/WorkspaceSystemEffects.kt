@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.restoreHostScreenAsync
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadPolicy
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -186,7 +187,7 @@ internal fun WorkspaceAutoBlackoutEffect(
     DisposableEffect(Unit) {
         onDispose {
             if (triggeredAutoBlackout) {
-                BridgeClient.setHostScreenPowerAsync(true)
+                BridgeClient.restoreHostScreenAsync()
             }
         }
     }

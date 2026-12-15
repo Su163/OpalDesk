@@ -529,7 +529,11 @@ public final class DisplayGeometryUtil {
         if (msg == null) return false;
         return (t instanceof IllegalStateException && (msg.contains("Unknown pid")
                 || msg.contains("ApplicationSharedMemory not initialized")))
-                || (t instanceof SecurityException && msg.contains("Failed to find PID"));
+                || (t instanceof SecurityException && (msg.contains("Failed to find PID")
+                // Some systems reject the shell's application thread when View reads Settings.
+                // Use the existing trusted-task fallback, not a different caller identity.
+                || (msg.startsWith("Unable to find app for caller ")
+                    && msg.contains("(pid=") && msg.endsWith("when getting content provider settings"))));
     }
 
     public static int clampBitrateKbps(int bitrateKbps, int minKbps, int maxKbps) {
