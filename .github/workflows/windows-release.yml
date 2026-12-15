@@ -1,25 +1,21 @@
-name: Build & Publish Windows Release
-
+name: Verify OpalCast Windows beta (build only)
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Target GitHub Release tag to attach Windows installers to (leave empty for current versionName)'
-        required: false
-        default: ''
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-publish-windows:
-    name: Build & Upload Windows Client to Release
+  verify-windows:
+    if: github.repository == 'Su163/OpalDesk' && github.ref == 'refs/heads/beta/verify-windows-1.0.42-r2'
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build, Test & Package OpalCast Windows Installers
         id: package_windows
@@ -31,8 +27,7 @@ jobs:
         run: |
           VER="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' helper/build.gradle.kts | head -n 1)"
           VER="${VER:-0.0.1}"
-          TAG="${{ inputs.release_tag }}"
-          TAG="${TAG:-v${VER}}"
+          TAG="v${VER}-r2"
 
           if ! command -v cargo >/dev/null 2>&1; then
             rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
@@ -79,17 +74,11 @@ jobs:
           echo "WIN_PORTABLE_PATH=build/out/$PORTABLE_NAME" >> "$GITHUB_ENV"
           ls -lh build/out
 
-      - name: Upload Windows Installers to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: Check platform packages without publishing
         shell: bash
         run: |
-          if gh release view "$TARGET_TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TARGET_TAG" "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH" --clobber --repo "$REPO"
-          else
-            gh release create "$TARGET_TAG" "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH" \
-              --repo "$REPO" \
-              --title "OpalCast Windows ${TARGET_TAG}" \
-              --generate-notes
-          fi
+          for file in "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH"; do
+            test -s "$file"
+            sha256sum "$file"
+          done
+          python -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); bad = z.testzip(); sys.exit("Invalid portable ZIP" if not z.namelist() or bad is not None else 0)' "$WIN_PORTABLE_PATH"
