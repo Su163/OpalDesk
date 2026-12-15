@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,14 +42,17 @@ internal fun MultitaskModeSurface(
     ui: WorkspaceUiState, scene: CompositorScene, layout: MultitaskLayout, tray: SystemTrayInfo,
     pinned: List<String>, appLabels: Map<String, String>, modifier: Modifier,
 ) {
-    val ctx = LocalContext.current
-    val scope = rememberDesktopCommandScope()
+    val launcher = rememberMultitaskLauncher(ui)
     val width = with(LocalDensity.current) { layout.toolbar.width.toDp() }
     val height = with(LocalDensity.current) { layout.toolbar.height.toDp() }
-    val bodyHeight = with(LocalDensity.current) { (layout.main.bottom - layout.toolbar.bottom).toDp() }
+    val bodyHeight = with(LocalDensity.current) { (layout.canvasBottom - layout.toolbar.bottom).toDp() }
     val availablePresets = MultitaskLayoutPolicy.availablePresets(width.value, bodyHeight.value)
     val twoRows = height >= 80.dp
-    var layoutPicker by remember { mutableStateOf(false) }
+    fun togglePicker() {
+        val open = !ui.multitask.pickerOpen
+        ui.dismissAllPopovers()
+        ui.multitask.pickerOpen = open
+    }
     val presetLabels = mapOf(
         MultitaskPreset.AUTO to R.string.multitask_layout_auto,
         MultitaskPreset.LEFT to R.string.multitask_layout_left,
@@ -84,22 +86,22 @@ internal fun MultitaskModeSurface(
                     MultitaskButton(ChromeGlyph.HOME_DESKTOP, stringResource(R.string.workspace_switch_to_desktop), 40.dp) {
                         ui.multitaskRequested = false
                     }
-                    if (width >= 310.dp) OpalText("DeX", fontSize = 12.sp, color = OpalPalette.TextSecondary)
+                    if (width >= 360.dp) OpalText("DeX", fontSize = 12.sp, color = OpalPalette.TextSecondary)
                     Spacer(Modifier.weight(1f))
                     if (width >= 460.dp) {
                         OpalText(tray.clockText, fontSize = 12.sp, color = OpalPalette.TextSecondary)
                         if (tray.batteryPct >= 0) OpalText("  ${tray.batteryPct}%", fontSize = 12.sp, color = OpalPalette.TextSecondary)
                     }
                     if (width >= 600.dp) {
-                        Row(Modifier.height(40.dp).clip(OpalShapes.compact).clickable { layoutPicker = !layoutPicker }
+                        Row(Modifier.height(40.dp).clip(OpalShapes.compact).clickable { togglePicker() }
                             .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             MultitaskPresetDiagram(layout.preset, false)
                             OpalText(stringResource(R.string.multitask_layouts), fontSize = 12.sp)
                         }
-                    } else if (width >= 350.dp) {
+                    } else if (width >= 290.dp) {
                         MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts), 40.dp) {
-                            layoutPicker = !layoutPicker
+                            togglePicker()
                         }
                     }
                     if (layout.primary != null) {
@@ -129,14 +131,10 @@ internal fun MultitaskModeSurface(
                     val active = layout.primary == window.windowId
                     val name = rememberWindowAppTitle(window, appLabels[window.appKey])
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp))
-                        .then(if (window.windowId in layout.slots && layout.slots.size > 1) rememberMultitaskSource(ui, layout, window.windowId, toolbar = true) else Modifier)
+                        .multitaskAppActions(ui, launcher, name, window = window)
                         .background(if (active) OpalPalette.ChipActiveFill else Color.Transparent)
-                        .semantics { contentDescription = name; selected = active }
-                        .clickable(enabled = !ui.multitask.launchInProgress) {
-                            ui.dismissAllPopovers()
-                            ui.dexSettingsFocused = false
-                            WorkspaceWindowActions.focus(ui, window)
-                        }, contentAlignment = Alignment.Center) {
+                        .semantics { contentDescription = name; selected = active },
+                        contentAlignment = Alignment.Center) {
                         MultitaskIcon(window.pkg, window.userId, window.profileType, 26.dp)
                         if (!window.isMinimized) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp)
                             .size(if (active) 13.dp else 4.dp, 3.dp).clip(OpalShapes.capsule)
@@ -146,12 +144,9 @@ internal fun MultitaskModeSurface(
                 if (favorites.isNotEmpty() && byId.isNotEmpty()) OpalTopPillDivider()
                 for (app in favorites) key(app.appKey) {
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
-                        .then(rememberMultitaskLauncherSource(ui, layout, app, scope))
-                        .semantics { contentDescription = app.label }
-                        .clickable(enabled = !ui.multitask.launchInProgress) {
-                            ui.dexSettingsFocused = false
-                            launchOrToggleDockAppAction(ctx, scope, ui, scene, app.pkg, app.activityClass, app.userId)
-                        }, contentAlignment = Alignment.Center) {
+                        .multitaskAppActions(ui, launcher, app.label, app = app)
+                        .semantics { contentDescription = app.label },
+                        contentAlignment = Alignment.Center) {
                         MultitaskIcon(app.pkg, app.userId, app.profileType, 26.dp)
                     }
                 }
@@ -164,10 +159,12 @@ internal fun MultitaskModeSurface(
                     OpalText("${layout.page + 1}/${layout.pages} ›", color = OpalPalette.AccentBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (!twoRows) {
-                if (width >= 350.dp) MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts)) {
-                    layoutPicker = !layoutPicker
+            if (!twoRows || width < 290.dp) {
+                MultitaskButton(ChromeGlyph.STAGE_MANAGER, stringResource(R.string.multitask_layouts)) {
+                    togglePicker()
                 }
+            }
+            if (!twoRows) {
                 if (layout.primary != null && width >= 520.dp) {
                     MultitaskButton(ChromeGlyph.BACK, stringResource(R.string.window_header_back)) { command(BridgeProtocol.WinAction.SEND_BACK) }
                     MultitaskButton(ChromeGlyph.CLOSE, stringResource(R.string.taskbar_ctx_close_win)) { command(BridgeProtocol.WinAction.CLOSE) }
@@ -194,41 +191,8 @@ internal fun MultitaskModeSurface(
                 }
             }
         }
-        if (layoutPicker) {
-            Box(Modifier.fillMaxSize().clickable { layoutPicker = false })
-            Column(Modifier.align(Alignment.TopEnd).padding(top = height, end = 8.dp)
-                .width(220.dp).heightIn(max = bodyHeight).liquidGlassSurface(OpalShapes.panel).verticalScroll(rememberScrollState()).padding(8.dp)) {
-                OpalText(stringResource(R.string.multitask_layouts), Modifier.padding(8.dp), fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold)
-                val current = ui.multitask.preset ?: io.github.lengsukq.opaldesk.prefs.AppPrefs.sharedPrefs(ctx)
-                    ?.getString("multitask_layout_preset", null)?.let { n -> MultitaskPreset.entries.firstOrNull { it.name == n } }
-                    ?: MultitaskPreset.AUTO
-                for ((preset, resource) in presetLabels) {
-                    if (preset !in availablePresets) continue
-                    Row(Modifier.fillMaxWidth().height(44.dp).clip(OpalShapes.compact)
-                        .background(if (current == preset) OpalPalette.ChipActiveFill else Color.Transparent)
-                        .semantics { selected = current == preset }
-                        .clickable {
-                            ui.multitask.preset = preset
-                            ui.multitask.page = 0
-                            io.github.lengsukq.opaldesk.prefs.AppPrefs.sharedPrefs(ctx)?.edit()
-                                ?.putString("multitask_layout_preset", preset.name)?.apply()
-                            layoutPicker = false
-                        }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MultitaskPresetDiagram(preset, current == preset)
-                        Spacer(Modifier.width(10.dp))
-                        OpalText(stringResource(resource), fontSize = 13.sp,
-                            color = if (current == preset) OpalPalette.AccentBlue else OpalPalette.TextPrimary)
-                    }
-                }
-                if (MultitaskPreset.GRID6 in availablePresets) {
-                    OpalText(stringResource(R.string.multitask_layout_quota_hint), Modifier.padding(8.dp),
-                        fontSize = 11.sp, color = OpalPalette.TextSecondary)
-                }
-                val slot by io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.collectAsState()
-                WorkspaceMemoryButton(slot.activeSavedSlot, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.MULTITASK,
-                    modifier = Modifier.fillMaxWidth(), compact = true)
-            }
+        if (ui.multitask.pickerOpen) {
+            MultitaskPresetPicker(ui, layout, presetLabels, availablePresets) { ui.multitask.pickerOpen = false }
         }
         // A one-window canvas has no permanent rail. Reveal the exact future rail only
         // while a new shortcut is dragged; the main app stays mounted underneath.
@@ -248,11 +212,12 @@ internal fun MultitaskModeSurface(
 
 /** Reuse DeX's layout-preview component, backed by the independent topology rather than a snap command. */
 @Composable
-private fun MultitaskPresetDiagram(preset: MultitaskPreset, selected: Boolean) {
+internal fun MultitaskPresetDiagram(preset: MultitaskPreset, selected: Boolean) {
     val panes = remember(preset) {
         val count = when (preset) {
             MultitaskPreset.GRID4, MultitaskPreset.GRID4_RIGHT -> 5
             MultitaskPreset.GRID6, MultitaskPreset.GRID6_RIGHT -> 7
+            MultitaskPreset.TWIN, MultitaskPreset.TWIN_LEFT -> 12
             else -> 4
         }
         val sample = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, (1..count).toList(), 0, preset)!!

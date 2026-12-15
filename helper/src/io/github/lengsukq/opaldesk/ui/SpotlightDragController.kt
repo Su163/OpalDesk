@@ -2,12 +2,18 @@ package io.github.lengsukq.opaldesk.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import android.view.KeyEvent as NativeKey
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
@@ -17,7 +23,10 @@ internal enum class BuiltinDesktopShortcut(val placementKey: String) {
 
 internal data class SpotlightDragItem(val appKey: String, val title: String, val icon: ImageBitmap?, val start: Offset, val position: Offset, val builtin: BuiltinDesktopShortcut? = null)
 @Stable
-internal class SpotlightDragController {
+internal class SpotlightDragController(val holdForContext: Boolean = false) {
+    var onStart: (SpotlightDragItem) -> Unit = {}
+    var onMove: (Offset) -> Unit = {}
+    var onCancel: () -> Unit = {}
     var item by mutableStateOf<SpotlightDragItem?>(null)
         private set
     var settling by mutableStateOf(false)
@@ -27,15 +36,26 @@ internal class SpotlightDragController {
     val isTransferActive: Boolean get() = item?.let { it.builtin == null } ?: (settling && !settlingBuiltin)
     fun start(key: String, title: String, icon: ImageBitmap?, position: Offset, builtin: BuiltinDesktopShortcut? = null) {
         if (settling) return
-        item = SpotlightDragItem(key, title, icon, position, position, builtin)
+        if (item != null) return
+        val first = SpotlightDragItem(key, title, icon, position, position, builtin)
+        item = first
+        onStart(first)
     }
-    fun move(position: Offset) { item = item?.copy(position = position) }
+    fun move(position: Offset) {
+        val active = item ?: return
+        item = active.copy(position = position)
+        onMove(position)
+    }
     fun end(position: Offset) {
         val value = item?.copy(position = position)
         item = null
         if (value != null) onDrop(value)
     }
-    fun cancel() { item = null }
+    fun cancel() {
+        if (item == null) return
+        item = null
+        onCancel()
+    }
 }
 internal val LocalSpotlightDrag = staticCompositionLocalOf<SpotlightDragController?> { null }
 internal val LocalDockShortcutDrag = staticCompositionLocalOf<SpotlightDragController?> { null }
@@ -62,7 +82,24 @@ internal fun Modifier.spotlightDragGesture(key: String, title: String, icon: Ima
     val latestTap by rememberUpdatedState(onTap)
     val latestSecondaryTap by rememberUpdatedState(onSecondaryTap)
     val latestTitle by rememberUpdatedState(title)
-    return this.onGloballyPositioned { origin.value = it.positionInRoot() }.pointerInput(key, controller, immediateDrag, builtin) {
+    val keys = if (!controller.holdForContext) Modifier else Modifier
+        .semantics {
+            onClick { latestTap(); true }
+            onLongClick { latestSecondaryTap?.invoke(origin.value); true }
+        }
+        .onPreviewKeyEvent {
+            val keyEvent = it.nativeKeyEvent
+            val menuKey = keyEvent.keyCode == NativeKey.KEYCODE_MENU ||
+                keyEvent.keyCode == NativeKey.KEYCODE_F10 && keyEvent.isShiftPressed
+            val tapKey = keyEvent.keyCode == NativeKey.KEYCODE_ENTER ||
+                keyEvent.keyCode == NativeKey.KEYCODE_SPACE || keyEvent.keyCode == NativeKey.KEYCODE_DPAD_CENTER
+            if (keyEvent.action == NativeKey.ACTION_UP) {
+                if (menuKey) latestSecondaryTap?.invoke(origin.value)
+                else if (tapKey) latestTap()
+            }
+            menuKey || tapKey
+        }.focusable()
+    return this.then(keys).onGloballyPositioned { origin.value = it.positionInRoot() }.pointerInput(key, controller, immediateDrag, builtin) {
         awaitEachGesture {
             // Claim the press in Main before ancestor panel/background tap detectors can
             // also claim it and consume the eventual release. This is essential for
@@ -108,6 +145,27 @@ internal fun Modifier.spotlightDragGesture(key: String, title: String, icon: Ima
             else if (decision == null || decision == ShortcutPressDecision.DRAG) {
                 val held = currentEvent.changes.firstOrNull { it.id == down.id && it.pressed } ?: return@awaitEachGesture
                 held.consume()
+                // A stationary hold opens a placement menu on release. Crossing slop first
+                // lifts the item instead: the drawer doesn't blink out and back for a long press.
+                if (decision == null && controller.holdForContext && latestSecondaryTap != null) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                        val heldDecision = ShortcutPressPolicy.classify(
+                            change.pressed, change.isConsumed, (change.position - first).getDistance(),
+                            viewConfiguration.touchSlop, true, event.changes.any { it.id != down.id && it.pressed },
+                        )
+                        if (heldDecision == ShortcutPressDecision.CANCEL) return@awaitEachGesture
+                        last = change.position
+                        change.consume()
+                        if (heldDecision == ShortcutPressDecision.TAP) {
+                            latestSecondaryTap?.invoke(origin.value + last)
+                            return@awaitEachGesture
+                        }
+                        if (heldDecision == ShortcutPressDecision.DRAG) break
+                    }
+                }
+                if (controller.item != null) return@awaitEachGesture
                 controller.start(key, latestTitle, latestIcon, origin.value + first, builtin)
                 controller.move(origin.value + last)
                 try {

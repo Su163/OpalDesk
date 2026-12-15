@@ -45,6 +45,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     internal fun switchWorkspace(next: WorkspaceMode) {
         if (next == workMode) return
         memory.changingMode()
+        if (multitaskRequested) multitask.leaveMode()
         dismissAllPopovers()
         exposeMotion.clear()
         desktopDropGrid = null
@@ -236,7 +237,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     }
 
     fun localOverlayNeedsFocus(hasPendingPairing: Boolean): Boolean =
-        multitask.drag != null || stage.menuGroupId != null || stage.splitAssist != null || showSpotlight ||
+        multitask.pickerOpen || multitask.drag != null || stage.menuGroupId != null || stage.splitAssist != null || showSpotlight ||
             showAppDrawer ||
             showExposeOverview ||
             showWorkstationMenu ||
@@ -261,7 +262,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
             hasPendingPairing
 
     fun hasAnyOpenOverlay(ignoreAppDrawer: Boolean = false): Boolean =
-        showSpotlight ||
+        multitask.pickerOpen || showSpotlight ||
             (showAppDrawer && !ignoreAppDrawer) ||
             showExposeOverview ||
             showWorkstationMenu ||
@@ -289,6 +290,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
         // Esc dismisses one layer. An independent settings window stays open behind popovers.
         when {
             multitask.drag != null -> multitask.drag = null
+            multitask.pickerOpen -> multitask.pickerBack?.invoke() ?: run { multitask.pickerOpen = false }
             savingOnExit && showExitSlotModal -> return true
             stage.menuGroupId != null -> stage.menuGroupId = null
             stage.splitAssist != null -> stage.splitAssist = null
@@ -324,6 +326,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     }
 
     fun dismissAllPopovers() {
+        multitask.pickerOpen = false
         multitask.drag = null
         stage.menuGroupId = null
         showSpotlight = false

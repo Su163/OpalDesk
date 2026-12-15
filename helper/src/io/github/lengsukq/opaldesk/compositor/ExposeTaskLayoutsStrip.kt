@@ -393,7 +393,8 @@ internal fun WorkspaceLayoutDiagram(snapshot: io.github.lengsukq.opaldesk.prefs.
             snapshot.mode == io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.MULTITASK -> {
                 val preset = MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO
                 val ids = (1..snapshot.order.size.coerceAtLeast(1)).toList()
-                val layout = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, ids, snapshot.page, preset)
+                val layout = MultitaskLayoutPolicy.plan(1000, 800, 1f, 0f, ids, snapshot.page, preset,
+                    custom = io.github.lengsukq.opaldesk.prefs.MultitaskGrid.fromKey(snapshot.preset))
                 layout?.slots?.map { (id, frame) ->
                     SavedLayoutWindow("", leftRatio = frame.left / 1000f, topRatio = frame.top / 800f,
                         rightRatio = frame.right / 1000f, bottomRatio = frame.bottom / 800f,

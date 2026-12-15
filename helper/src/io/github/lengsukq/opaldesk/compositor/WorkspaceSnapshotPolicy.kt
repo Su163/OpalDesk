@@ -81,7 +81,7 @@ internal object WorkspaceSnapshotPolicy {
         val rest = dormant.filter { it.geometryMemoryKey !in keys.values && !launchable(it) }
         return WorkspaceSnapshot(mode, windows = windows + rest,
             focusKey = scene.focusedWindow?.let(::key), order = order,
-            preset = if (multi) (preset ?: MultitaskPreset.AUTO).name else null,
+            preset = if (multi) layout?.custom?.key() ?: (preset ?: MultitaskPreset.AUTO).name else null,
             page = layout?.page ?: 0, pageAnchor = anchor, savedAtMs = 0).checked()
     }
 

@@ -60,8 +60,8 @@ internal fun Modifier.stageRailGlass(lowMemory: Boolean): Modifier {
 
 @Composable
 internal fun StagePreviewTile(
-    group: StageTaskGroup, label: String, members: List<CompositorWindow>, previews: Map<Int, Bitmap>,
-    highlighted: Boolean, dragging: Boolean, modifier: Modifier,
+    rail: StageRailPlan, group: StageTaskGroup, label: String, members: List<CompositorWindow>, previews: Map<Int, Bitmap>,
+    highlighted: Boolean, dragging: Boolean, modifier: Modifier, previewModifier: Modifier,
 ) {
     val motion = LocalDesktopChromeAppearance.current
     val interactions = remember { MutableInteractionSource() }
@@ -73,7 +73,7 @@ internal fun StagePreviewTile(
         DesktopMotionStyle.PANEL_EXIT.spec(motion), label = "stageTileOpacity")
     val accent = OpalPalette.AccentBlue
     val ink = OpalPalette.TextPrimary
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(9.dp)
     val primary = members.firstOrNull()
     val deferred = group.deferred.firstOrNull()
     val icon = when {
@@ -81,53 +81,72 @@ internal fun StagePreviewTile(
         deferred != null -> rememberCatalogAppIcon(deferred.pkg, deferred.userId)
         else -> null
     }
-    Column(modifier.hoverable(interactions).graphicsLayer {
+    val shown = members.take(3)
+    // Only read existing snapshots. The sampler in StageTaskRail remains the sole producer.
+    val shots = shown.map { window ->
+        previews[window.windowId]?.takeUnless { it.isRecycled }
+            ?: LiveWindowPreviewRegistry.getCachedPreview(window.windowId)
+    }
+    val ratios = shown.mapIndexed { index, window ->
+        val shot = shots[index]
+        when {
+            shot != null -> shot.width.toFloat() / shot.height
+            window.isLive && window.contentHeight > 0 -> window.contentWidth.toFloat() / window.contentHeight
+            else -> 1f
+        }
+    }
+    val layout = remember(rail, ratios) { StageRailTileLayout.resolve(rail, ratios) }
+    val tint = when {
+        highlighted -> accent.copy(alpha = .22f)
+        over -> ink.copy(alpha = .09f)
+        else -> Color.Transparent
+    }
+    Column(modifier.size(layout.widthDp.dp, layout.heightDp.dp).hoverable(interactions).graphicsLayer {
         alpha = opacity
         scaleX = 1f + .025f * lift
         scaleY = scaleX
         translationY = -1.dp.toPx() * lift
-    }.clip(shape).background(when {
-        highlighted -> accent.copy(alpha = .22f)
-        over -> ink.copy(alpha = .09f)
-        else -> Color.Transparent
-    }).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val canvas = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp))
-            .background(ink.copy(alpha = .075f))
-        if (primary == null) {
-            Box(canvas, contentAlignment = Alignment.Center) {
-                if (icon != null) DesktopStyledAppIcon(icon, null, Modifier.size(27.dp))
-                else OpalGlyphIcon(ChromeGlyph.STAGE_MANAGER, size = 22.dp)
-            }
-        } else {
-            // Use the real aspect ratio. Side-by-side companions remain visible instead of
-            // stacking multiple almost identical, obscured screenshots and borders.
-            Row(canvas, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                val extra = members.drop(1).take(2)
-                StageThumbnail(primary, previews, Modifier.weight(if (extra.size == 2) 1.65f else 1f).fillMaxHeight())
-                if (extra.isNotEmpty()) {
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        extra.forEach { StageThumbnail(it, previews, Modifier.weight(1f).fillMaxWidth()) }
+    }.background(tint, shape).then(if (highlighted) Modifier.border(1.dp, accent, shape) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        // No fixed-width gray frame behind a portrait image. Only the visible art starts a drag.
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            if (primary == null || (shown.size == 1 && shots.first() == null)) {
+                Box(previewModifier.size(minOf(layout.heightDp - layout.captionDp, 36f).dp), contentAlignment = Alignment.Center) {
+                    if (icon != null) DesktopStyledAppIcon(icon, null, Modifier.size(28.dp),
+                        preserveProfileBadge = primary?.isSecondaryProfile == true)
+                    else OpalGlyphIcon(ChromeGlyph.STAGE_MANAGER, size = 23.dp)
+                }
+            } else {
+                Row(previewModifier.size(layout.previewWidthDp.dp, layout.previewHeightDp.dp),
+                    horizontalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
+                    StageThumbnail(primary, shots.first(), Modifier.weight(layout.primaryWeight).fillMaxHeight())
+                    if (shown.size > 1) {
+                        Column(Modifier.weight(layout.stackWeight).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
+                            layout.stackHeights.forEachIndexed { index, weight ->
+                                StageThumbnail(shown[index + 1], shots[index + 1], Modifier.weight(weight).fillMaxWidth())
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (icon != null) DesktopStyledAppIcon(icon, null, Modifier.size(16.dp),
-                preserveProfileBadge = primary?.isSecondaryProfile == true)
-            else OpalGlyphIcon(ChromeGlyph.STAGE_MANAGER, size = 15.dp, tint = ink)
-            OpalText(label, Modifier.weight(1f), color = ink, fontWeight = FontWeight.Medium,
-                fontSize = 11.sp, maxLines = 1, lineHeight = 14.sp)
-            if (highlighted) Box(Modifier.size(5.dp).background(accent, RoundedCornerShape(50)))
+        // This entire strip, including icons and unused space, remains a native scroll target.
+        Row(Modifier.fillMaxWidth().height(layout.captionDp.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)) {
+            if (icon != null && shots.firstOrNull() != null && (label.length <= 2 || layout.widthDp >= 66f)) {
+                DesktopStyledAppIcon(icon, null, Modifier.size(14.dp), preserveProfileBadge = primary?.isSecondaryProfile == true)
+            }
+            OpalText(label, Modifier.weight(1f, fill = false), color = if (highlighted) accent else ink,
+                fontWeight = FontWeight.Medium, fontSize = 11.sp, maxLines = 1, lineHeight = 14.sp)
         }
     }
 }
 
 @Composable
-private fun StageThumbnail(win: CompositorWindow, previews: Map<Int, Bitmap>, modifier: Modifier) {
-    val bitmap = previews[win.windowId]?.takeUnless { it.isRecycled }
-        ?: LiveWindowPreviewRegistry.getCachedPreview(win.windowId)
-    if (bitmap != null) {
+private fun StageThumbnail(win: CompositorWindow, bitmap: Bitmap?, modifier: Modifier) {
+    if (bitmap != null && !bitmap.isRecycled) {
         Image(bitmap.asImageBitmap(), null, modifier, contentScale = ContentScale.Fit)
     } else {
         val app = rememberCatalogAppIcon(win.pkg, win.userId, win.profileType)

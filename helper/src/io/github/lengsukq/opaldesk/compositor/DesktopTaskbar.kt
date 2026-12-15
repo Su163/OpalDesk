@@ -673,6 +673,7 @@ fun DexAppDrawerPopover(
     stageAddMode: Boolean = false,
     stageDragEnabled: Boolean = false,
     stageNewGroupMode: Boolean = false,
+    multitaskMode: Boolean = false,
 ) {
     val launchCounts by AppPrefs.appLaunchCountsFlow.collectAsState()
 
@@ -704,7 +705,12 @@ fun DexAppDrawerPopover(
                 ?: InstalledAppEntry(item.pkg, item.activityClass, item.label, item.userId, item.profileType)
             onLaunch(entry)
         },
-        headerContent = if (stageAddMode || stageDragEnabled) ({
+        headerContent = if (multitaskMode) ({
+            val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
+            OpalText(if (zh) "轻点在主区打开 · 长按选位置 · 拖到主区或预览栏"
+                else "Tap to focus · Hold to choose a pane · Drag to place",
+                fontSize = 12.sp, color = OpalPalette.TextSecondary)
+        }) else if (stageAddMode || stageDragEnabled) ({
             if (stageAddMode) OpalText(stringResource(if (stageNewGroupMode) R.string.stage_new_group_title else R.string.stage_add_app_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             OpalText(stringResource(if (stageNewGroupMode) R.string.stage_new_group_hint else if (stageDragEnabled) R.string.stage_catalog_drag_hint else R.string.stage_add_app_hint),
                 fontSize = 12.sp, color = OpalPalette.TextSecondary)

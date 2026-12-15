@@ -102,6 +102,7 @@ data class WorkspaceProfileConfig(
     val stageWorkspace: SavedStageWorkspace? = null,
     val displayPreferences: SlotDisplayPreferences = SlotDisplayPreferences(),
     val startupMode: WorkspaceLaunchMode = WorkspaceLaunchMode.DESKTOP,
+    val multitaskLayouts: MultitaskLayoutBook = MultitaskLayoutBook(),
 ) {
     val isLocalOnlySlot: Boolean
         get() = id == 0
@@ -132,6 +133,19 @@ data class ProfileStoreState(
 ) {
     val activeSavedSlot: WorkspaceProfileConfig
         get() = slots.firstOrNull { it.id == activeSlotId } ?: slots.first()
+
+    internal fun withMultitaskLayouts(
+        slotId: Int,
+        expected: MultitaskLayoutBook,
+        next: MultitaskLayoutBook,
+    ): ProfileStoreState? {
+        if (slotId != activeSlotId || slotId != workingConfig.id || workingConfig.multitaskLayouts != expected ||
+            slots.none { it.id == slotId }) return null
+        return copy(
+            slots = slots.map { if (it.id == slotId) it.copy(multitaskLayouts = next) else it },
+            workingConfig = workingConfig.copy(multitaskLayouts = next),
+        )
+    }
 }
 
 /**
@@ -268,6 +282,21 @@ object ProfileConfigStore {
             val working = if (slotId == cur.activeSlotId) cur.workingConfig.copy(startupMode = mode) else cur.workingConfig
             persistSlotsLocked(ctx, cur.copy(slots = cur.slots.map { if (it.id == slotId) updated else it }, workingConfig = working))
             updated
+        }
+    }
+
+    /** Save just the active slot's layout book, rejecting editors opened on an old slot or book. */
+    fun updateMultitaskLayouts(
+        ctx: Context,
+        slotId: Int,
+        expected: MultitaskLayoutBook,
+        next: MultitaskLayoutBook,
+    ): Boolean {
+        hydrate(ctx)
+        return synchronized(lock) {
+            val updated = _stateFlow.value.withMultitaskLayouts(slotId, expected, next) ?: return@synchronized false
+            persistSlotsLocked(ctx, updated)
+            true
         }
     }
 

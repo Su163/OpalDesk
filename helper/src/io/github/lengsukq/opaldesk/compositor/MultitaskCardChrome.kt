@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,7 +65,7 @@ internal fun MultitaskCardChrome(
     // The live primary app owns every pixel. Its drag handle is the selected app icon in
     // the toolbar; the side tiles are whole-surface touch targets, never miniature DeX windows.
     if (!secondary) {
-        if (layout.preset.isTwin) Box(Modifier.fillMaxSize()) {
+        if (layout.hasMultipleMains) Box(Modifier.fillMaxSize()) {
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (window.focused) 1.dp else .5.dp)
                 .background(if (window.focused) OpalPalette.AccentBlue.copy(alpha = .65f) else OpalPalette.DividerColor))
         }
@@ -83,13 +82,8 @@ internal fun MultitaskCardChrome(
             }
         }.clickable(onClickLabel = label) { command(BridgeProtocol.WinAction.FOCUS) }) {
         // A hairline is a boundary, not a margin. Avoid covering the application with header controls.
-        if (layout.horizontalRail) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
-        } else {
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
-        }
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(0.5.dp).background(OpalPalette.DividerColor))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(OpalPalette.DividerColor))
         if (hovered || drag?.source == id) Box(Modifier.fillMaxSize()
             .background(if (hovered) OpalPalette.AccentBlue.copy(alpha = .16f) else Color.Black.copy(alpha = .12f))
             .border(2.dp, OpalPalette.AccentBlue))
@@ -115,11 +109,11 @@ internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = 44.dp
 }
 
 @Composable
-internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayout, source: Int, toolbar: Boolean = false): Modifier {
+internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayout, source: Int): Modifier {
     val geometry = LocalWindowVisualGeometry.current
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val state = ui.multitask
-    return Modifier.onGloballyPositioned { coordinates = it }.pointerInput(layout, source, toolbar) {
+    return Modifier.onGloballyPositioned { coordinates = it }.pointerInput(layout, source) {
         fun canvas(point: Offset): Offset? = coordinates?.takeIf { it.isAttached }?.let {
             it.localToRoot(point) - (geometry?.canvasOrigin ?: Offset.Zero)
         }
@@ -129,9 +123,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             if (!commit || !ui.multitaskRequested) return
             val latest = BridgeClient.sceneFlow.value
             if (latest.visibleWindows.any { it.isFullscreen } ||
-                (if (layout.preset.isTwin)
-                    MultitaskLayoutPolicy.reconcileTwin(state.order, latest, state.lastMainFocus)
-                else MultitaskLayoutPolicy.reconcile(state.order, latest)) != layout.order) return
+                state.order != layout.order || layout.reconcile(latest, state.lastMainFocus) != layout.order) return
             when (val result = drag.release()) {
                 is MultitaskDrop.Reorder -> state.order = result.order
                 is MultitaskDrop.Activate -> latest.visibleWindows.firstOrNull { it.windowId == result.id }?.let {
@@ -156,10 +148,7 @@ internal fun rememberMultitaskSource(ui: WorkspaceUiState, layout: MultitaskLayo
             }
         }
         try {
-            if (toolbar) detectDragGesturesAfterLongPress(
-                onDragStart = ::start, onDragCancel = { finish(false) }, onDragEnd = { finish(true) }
-            ) { change, _ -> move(change) }
-            else detectDragGestures(
+            detectDragGestures(
                 onDragStart = ::start, onDragCancel = { finish(false) }, onDragEnd = { finish(true) }
             ) { change, _ -> move(change) }
         } finally { finish(false) }

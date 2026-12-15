@@ -49,7 +49,8 @@ internal suspend fun WorkspaceMemorySession.replayMissing(
 private fun WorkspaceMemorySession.multiPlan(snapshot: WorkspaceSnapshot, owner: WorkspaceBinding,
     density: Float, ids: List<Int>, page: Int, focus: Int? = null) =
     MultitaskLayoutPolicy.plan(owner.width, owner.height, density, ui.windowTopInsetDp, ids, page,
-        MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO, focus)
+        MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO, focus,
+        custom = MultitaskGrid.fromKey(snapshot.preset))
 
 private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, owner: WorkspaceBinding,
     density: Float, scene: CompositorScene, warm: Boolean) {
@@ -62,7 +63,7 @@ private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, own
     }
     val plan = multiPlan(snapshot, owner, density, ids, page, focus) ?: return
     state.order = ids
-    state.preset = MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO
+    state.applyPreset(plan.custom?.key() ?: snapshot.preset?.takeIf(MultitaskLayoutBook::isBuiltin) ?: MultitaskPreset.AUTO.name)
     state.page = plan.page
     state.lastMainFocus = plan.primary
     // Preserve both primaries even when the last-created task in the daemon is a rail app.

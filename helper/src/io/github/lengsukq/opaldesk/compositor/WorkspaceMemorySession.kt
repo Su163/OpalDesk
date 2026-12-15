@@ -72,7 +72,10 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
         if (slot != null && slot != next) {
             ui.multitask.order = emptyList()
             ui.multitask.page = 0
-            ui.multitask.preset = null
+            ui.multitask.overrideKey = null
+            ui.multitask.leaveMode()
+            ui.multitask.lastMainFocus = null
+            ui.multitask.pickerOpen = false
             ui.multitask.restoredMain = null
             ui.stage.deferredPermit = null
             closing.clear()

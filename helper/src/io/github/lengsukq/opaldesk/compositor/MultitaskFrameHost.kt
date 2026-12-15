@@ -6,6 +6,8 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
+import io.github.lengsukq.opaldesk.prefs.MultitaskGrid
+import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -52,10 +54,10 @@ internal class MultitaskDrag(val layout: MultitaskLayout, val source: Int, priva
         val p = returnProgress.coerceIn(0f, 1f)
         val end = src?.let { Offset(it.left + it.width * .5f, it.top + it.height * .5f) } ?: start
         val x = point.x.coerceIn(width / 2f, maxOf(width / 2f, layout.toolbar.right - width / 2f))
-        val y = (point.y - lift).coerceIn(height / 2f, maxOf(height / 2f, layout.main.bottom - height / 2f))
+        val y = (point.y - lift).coerceIn(height / 2f, maxOf(height / 2f, layout.canvasBottom - height / 2f))
         val offset = Offset(x, y) * (1f - p) + end * p - Offset(width / 2f, height / 2f)
         return Offset(offset.x.coerceIn(0f, maxOf(0f, layout.toolbar.right - width)),
-            offset.y.coerceIn(0f, maxOf(0f, layout.main.bottom - height)))
+            offset.y.coerceIn(0f, maxOf(0f, layout.canvasBottom - height)))
     }
 }
 
@@ -97,13 +99,33 @@ internal data class MultitaskOriginal(val fit: MultitaskFit, val frame: WindowRe
 internal class MultitaskState {
     var order by mutableStateOf(emptyList<Int>())
     var page by mutableIntStateOf(0)
-    var preset by mutableStateOf<MultitaskPreset?>(null)
-    var requestedPreset by mutableStateOf(MultitaskPreset.AUTO)
+    var overrideKey by mutableStateOf<String?>(null)
+    var requestedKey by mutableStateOf(MultitaskPreset.AUTO.name)
+    val requestedPreset get() = MultitaskPreset.entries.firstOrNull { it.name == requestedKey } ?: MultitaskPreset.AUTO
+    var pickerOpen by mutableStateOf(false)
+    var pickerBack: (() -> Unit)? = null
+
+    fun applyPreset(key: String) {
+        overrideKey = key
+        requestedKey = key
+        page = 0
+        drag = null
+        pendingMainTarget = null
+    }
     var currentLayout by mutableStateOf<MultitaskLayout?>(null)
     var restoredMain by mutableStateOf<Int?>(null)
     var drag by mutableStateOf<MultitaskDrag?>(null)
     var originals by mutableStateOf<Map<Int, MultitaskOriginal>>(emptyMap())
     var busy by mutableStateOf(false)
+    var modeGeneration = 0L
+        private set
+    fun leaveMode() {
+        modeGeneration++
+        launchInProgress = false
+        launchHoldPrimary = null
+        pendingMainTarget = null
+        drag = null
+    }
     var launchInProgress by mutableStateOf(false)
     var launchHoldPrimary by mutableStateOf<Int?>(null)
     var lastMainFocus by mutableStateOf<Int?>(null)
@@ -131,38 +153,42 @@ internal fun rememberMultitaskLayout(
 ): MultitaskLayout? {
     val state = ui.multitask
     val ctx = LocalContext.current
-    val savedPreset = remember(ctx) {
-        val name = io.github.lengsukq.opaldesk.prefs.AppPrefs.sharedPrefs(ctx)?.getString("multitask_layout_preset", null)
-        MultitaskPreset.entries.firstOrNull { it.name == name } ?: MultitaskPreset.AUTO
-    }
-    val preset = state.preset ?: savedPreset
     val marked = scene.windows.firstOrNull { it.multitaskFrame == true }
     if (!ui.multitaskRequested && !state.ownsFrame && marked == null) return null
+    val profile by ProfileConfigStore.stateFlow.collectAsState()
+    val legacy = remember(ctx) {
+        io.github.lengsukq.opaldesk.prefs.AppPrefs.sharedPrefs(ctx)?.getString("multitask_layout_preset", null)
+    }
+    val book = profile.workingConfig.multitaskLayouts
+    val requestedKey = state.overrideKey ?: remember(book, legacy) { book.selectedKey(legacy) }
+    val preset = MultitaskPreset.entries.firstOrNull { it.name == requestedKey } ?: MultitaskPreset.AUTO
+    val grid = remember(requestedKey) { MultitaskGrid.fromKey(requestedKey) }
     val grant = LocalDesktopRenderGrant.current
     // During a direct Stage → Multitask switch let Stage finish unparking its own windows first.
     val ready = ui.multitaskRequested && connected && !fullscreen && !ui.stage.busy &&
         ui.stage.groups == null && ui.stage.managedWindows.isEmpty() && scene.windows.none { it.stageParked }
-    val twin = ready && MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp,
-        state.order, state.page, preset)?.preset?.isTwin == true
+    val capacity = remember(canvasW, canvasH, density, topInsetDp, preset, grid) {
+        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp,
+            emptyList(), 0, preset, custom = grid)?.mainCapacity ?: 1
+    }
     val requested = state.pendingMainTarget
     val held = state.launchHoldPrimary ?: state.restoredMain
     val focus = held ?: scene.focusedWindow?.windowId
-    val order = if (ready) remember(scene.windows, state.order, held, twin, state.lastMainFocus, requested) {
-        if (twin) MultitaskLayoutPolicy.reconcileTwin(state.order, scene, state.lastMainFocus, held, requested)
-        else MultitaskLayoutPolicy.reconcile(state.order, scene, held)
+    val order = if (ready) remember(scene.windows, state.order, held, capacity, state.lastMainFocus, requested) {
+        MultitaskLayoutPolicy.reconcilePanes(state.order, scene, capacity, state.lastMainFocus, held, requested)
     } else emptyList()
-    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus) {
-        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus)
+    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid) {
+        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid)
     } else null
     SideEffect {
-        state.requestedPreset = preset
+        state.requestedKey = requestedKey
         state.currentLayout = layout
         if (layout != null && !ui.memory.busy) {
             state.order = layout.order
             state.page = layout.page
             state.lastMainFocus = layout.primary
         }
-        if (!twin || requested?.id == scene.focusedWindow?.windowId) state.pendingMainTarget = null
+        if (capacity <= 1 || requested?.id == scene.focusedWindow?.windowId) state.pendingMainTarget = null
         if (state.drag?.layout != layout) state.drag = null
     }
     LaunchedEffect(requested) {
@@ -185,15 +211,25 @@ internal fun multitaskFitTargets(
     scene: CompositorScene, layout: MultitaskLayout?, generation: Long,
 ): List<MultitaskFit> {
     if (layout == null || layout.main.width < 260 || layout.main.height < 260) return emptyList()
-    // Bound proactive buffer growth: seven 1080p-class displays are reasonable, but do
-    // not inflate every background display to a 4K external monitor's full main area.
+    // Layout capacity is independent of native display quota. Never wake a suspended task or
+    // prewarm past the current count; protect the focused pane when the budget is reduced.
+    val quota = minOf(scene.maxVdCount, scene.softVdBudget).coerceAtLeast(1)
     val allowPrewarm = !scene.resourceProtected && scene.memoryPressure < 2 &&
-        layout.main.width.toLong() * layout.main.height * layout.slots.size <= 14_000_000L
-    return scene.visibleWindows.asSequence()
+        layout.main.width.toLong() * layout.main.height * minOf(layout.slots.size, quota) <= 14_000_000L
+    val live = scene.visibleWindows.asSequence()
         .filter { it.windowId in layout.slots && it.multitaskFrame != null && !it.stageFrame && it.isLive &&
             !it.renderResolutionPinned && !it.isFullscreen && (allowPrewarm || layout.isMain(it.windowId)) }
-        .map { MultitaskFit(it.windowId, it.appKey, layout.main, generation) }
-        .sortedBy { it.id }.toList()
+        .associateBy { it.windowId }
+    return layout.slots.keys.sortedBy { if (it == layout.primary) 0 else if (layout.isMain(it)) 1 else 2 }
+        .asSequence().mapNotNull(live::get).take(quota).map { window ->
+            // An incomplete final row can have a wider last pane. Single-pixel remainders do not
+            // merit a new VirtualDisplay size when the task later moves to an adjacent cell.
+            val cell = layout.slots.getValue(window.windowId)
+            val area = if (layout.isMain(window.windowId) &&
+                (kotlin.math.abs(cell.width - layout.main.width) > 1 ||
+                    kotlin.math.abs(cell.height - layout.main.height) > 1)) cell else layout.main
+            MultitaskFit(window.windowId, window.appKey, area, generation)
+        }.sortedBy { it.id }.toList()
 }
 
 @Composable
