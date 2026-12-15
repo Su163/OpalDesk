@@ -186,6 +186,14 @@ struct CastEdgeDockPresentationTests {
         #expect(abs(window.frame.midX - inside.x) <= 1)
     }
 
+    @Test("Optional internal build labels do not change the stable version")
+    func desktopBuildLabel() {
+        #expect(FeedbackBuildConfig.labeledVersion("1.0.42", batch: "r7") == "1.0.42-r7")
+        #expect(FeedbackBuildConfig.labeledVersion("1.0.42", batch: nil) == "1.0.42")
+        #expect(FeedbackBuildConfig.labeledVersion("1.0.42", batch: "r0") == "1.0.42")
+        #expect(FeedbackBuildConfig.labeledVersion("1.0.42", batch: "../r7") == "1.0.42")
+    }
+
     @Test("Native preview strings are available in both app languages")
     func stringsAreBundled() {
         let key = "cast.edge.preview_enter"

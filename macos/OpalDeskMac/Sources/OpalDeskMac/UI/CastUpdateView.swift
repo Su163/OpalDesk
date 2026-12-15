@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import OpalDeskCore
 import SwiftUI
 
 private struct CastMacRelease: Sendable {
@@ -157,6 +158,12 @@ struct CastUpdateView: View {
     private var current: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
     }
+    private var versionLabel: String {
+        FeedbackBuildConfig.labeledVersion(
+            current,
+            batch: Bundle.main.object(forInfoDictionaryKey: "OpalDeskBuildBatch") as? String
+        )
+    }
     private func t(_ zh: String, _ en: String) -> String {
         locale.identifier.hasPrefix("zh") ? zh : en
     }
@@ -175,7 +182,7 @@ struct CastUpdateView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: OpalSpacing.sm) {
                             Text("OpalCast").font(.headline)
-                            StatusBadgeView(text: "v\(current)", color: OpalFluidPalette.brandBlue)
+                            StatusBadgeView(text: "v\(versionLabel)", color: OpalFluidPalette.brandBlue)
                         }
                         if !status.isEmpty {
                             Text(status)

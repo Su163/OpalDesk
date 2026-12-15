@@ -188,6 +188,12 @@ public struct FeedbackBuildConfig: Sendable, Equatable {
 
     public var isStatusSyncConfigured: Bool { !resolvedStatusBaseUrl.isEmpty }
 
+    /// Identifies beta builds in the UI and issue reports without changing stable update comparisons.
+    public static func labeledVersion(_ version: String, batch: String?) -> String {
+        guard let batch, batch.range(of: #"^r[1-9][0-9]{0,3}$"#, options: .regularExpression) != nil else { return version }
+        return "\(version)-\(batch)"
+    }
+
     public static func current(
         bundle: Bundle = .main,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -214,7 +220,10 @@ public struct FeedbackBuildConfig: Sendable, Equatable {
             sentryDsn: dsn,
             sentryTunnelUrl: tunnel,
             feedbackStatusUrl: status,
-            appVersion: version.isEmpty ? "1.0.33" : version
+            appVersion: labeledVersion(
+                version.isEmpty ? "1.0.33" : version,
+                batch: bundle.object(forInfoDictionaryKey: "OpalDeskBuildBatch") as? String
+            )
         )
     }
 }

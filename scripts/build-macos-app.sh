@@ -36,6 +36,7 @@ Options:
 Environment overrides:
   OPALDESK_MAC_SIGN_IDENTITY  Code-signing identity (defaults to ad-hoc "-")
   OPALDESK_MAC_VERSION        Bundle version override (defaults to helper/build.gradle.kts versionName)
+  OPALDESK_MAC_BUILD_BATCH    Optional internal revision, e.g. r7; leaves the base bundle version unchanged
 EOF
 }
 
@@ -85,6 +86,15 @@ if [[ -z "$VERSION" && -f "$REPO_ROOT/helper/build.gradle.kts" ]]; then
     VERSION="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$REPO_ROOT/helper/build.gradle.kts" | head -n 1 || true)"
 fi
 VERSION="${VERSION:-0.0.1}"
+BUILD_BATCH="${OPALDESK_MAC_BUILD_BATCH:-}"
+BUILD_BATCH_XML=""
+if [[ -n "$BUILD_BATCH" ]]; then
+    if [[ ! "$BUILD_BATCH" =~ ^r[1-9][0-9]{0,3}$ ]]; then
+        echo "ERROR: Invalid beta build batch; expected r<N>." >&2
+        exit 1
+    fi
+    BUILD_BATCH_XML=$'    <key>OpalDeskBuildBatch</key>\n    <string>'"$BUILD_BATCH"$'</string>'
+fi
 
 echo "==> Packaging ${APP_NAME}.app (v${VERSION})"
 
@@ -189,6 +199,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${VERSION}</string>
+${BUILD_BATCH_XML}
 ${ICON_KEY_XML}
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
