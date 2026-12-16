@@ -294,7 +294,8 @@ object BridgeProtocol {
         const val CLOSE = 4
         const val SEND_BACK = 5
         const val WAKE = 6
-        // Actions 7, 8, 9 and 13 are retired.
+        // Actions 7, 8 and 9 are retired.
+        const val CLOSE_VERIFIED = 14
         const val RELOAD_APP = 10
         const val TOGGLE_FULLSCREEN = 11
         const val TOGGLE_ORIENTATION = 12

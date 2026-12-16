@@ -12,6 +12,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorSceneParser
+import io.github.lengsukq.opaldesk.protocol.VerifiedWindowCloseTarget
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 
 @Volatile private var airMouseQueueUsed = false
@@ -216,10 +217,11 @@ internal fun BridgeClient.resizeWindowDisplayOnewayImpl(windowId: Int, contentW:
 internal fun BridgeClient.sendWindowActionAsyncImpl(
     windowId: Int, action: Int,
     grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(),
+    verifiedClose: VerifiedWindowCloseTarget? = null,
     stillTargets: (CompositorScene) -> Boolean = { true },
 ) {
     if (grant == null || !DesktopSessionCoordinator.isCurrent(grant) || !stillTargets(sceneFlow.value)) return
-    fun submit() = stillTargets(sceneFlow.value) && performWindowActionSync(windowId, action, grant)
+    fun submit() = stillTargets(sceneFlow.value) && performWindowActionSync(windowId, action, grant, verifiedClose = verifiedClose)
     val onMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
     if (onMain && action == BridgeProtocol.WinAction.CLOSE) {
         if (io.github.lengsukq.opaldesk.compositor.WindowCloseMotion.begin(setOf(windowId)) { onFailure ->
@@ -240,7 +242,10 @@ internal fun BridgeClient.sendWindowActionAsyncImpl(
 
 /** Blocking IPC for ordered workspace transactions; callers must dispatch off the UI thread. */
 internal fun BridgeClient.performWindowActionSync(windowId: Int, action: Int,
-    grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(), idle: IdleMaintenance? = null): Boolean {
+    grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(), idle: IdleMaintenance? = null,
+    verifiedClose: VerifiedWindowCloseTarget? = null,
+): Boolean {
+    if (verifiedClose != null && (action != BridgeProtocol.WinAction.CLOSE || grant == null)) return false
     val svc = grant?.takeIf { DesktopSessionCoordinator.isCurrent(it) }?.daemon ?: idle?.service() ?: return false
     return transact(
         svc,
@@ -249,7 +254,12 @@ internal fun BridgeClient.performWindowActionSync(windowId: Int, action: Int,
         writeArgs = { d ->
             d.writeDesktopGrant(grant)
             d.writeInt(windowId)
-            d.writeInt(action)
+            d.writeInt(if (verifiedClose == null) action else BridgeProtocol.WinAction.CLOSE_VERIFIED)
+            verifiedClose?.let { target ->
+                d.writeInt(target.displayId)
+                d.writeInt(target.taskId)
+                d.writeString(target.uniqueId)
+            }
         },
     ) { it.readInt() != 0 } ?: false
 }

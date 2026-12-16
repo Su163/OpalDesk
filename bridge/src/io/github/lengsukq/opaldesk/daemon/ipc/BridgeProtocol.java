@@ -300,6 +300,7 @@ public final class BridgeProtocol {
     public static final int WIN_ACTION_MINIMIZE = WindowContract.WIN_ACTION_MINIMIZE;
     public static final int WIN_ACTION_TOGGLE_MAXIMIZE = WindowContract.WIN_ACTION_TOGGLE_MAXIMIZE;
     public static final int WIN_ACTION_CLOSE = WindowContract.WIN_ACTION_CLOSE;
+    public static final int WIN_ACTION_CLOSE_VERIFIED = WindowContract.WIN_ACTION_CLOSE_VERIFIED;
     public static final int WIN_ACTION_SEND_BACK = WindowContract.WIN_ACTION_SEND_BACK;
     public static final int WIN_ACTION_WAKE = WindowContract.WIN_ACTION_WAKE;
     // Actions 7, 8, 9 and 13 are retired; do not reuse them.

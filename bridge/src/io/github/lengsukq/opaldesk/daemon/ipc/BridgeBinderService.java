@@ -410,6 +410,17 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_WINDOW_ACTION: {
                 int winId = data.readInt();
                 int action = data.readInt();
+                if (action == BridgeProtocol.WIN_ACTION_CLOSE_VERIFIED) {
+                    if (windowGrantGeneration == 0L || data.dataAvail() < 12) return false;
+                    int expectedDisplay = data.readInt();
+                    int expectedTask = data.readInt();
+                    String expectedUnique = data.readString();
+                    if (data.dataAvail() != 0) return false;
+                    boolean closed = compositor.closeVerifiedWindow(winId, expectedDisplay, expectedTask, expectedUnique);
+                    if (closed) inputRouter.releaseAllHeldKeys();
+                    if (reply != null) reply.writeInt(closed ? 1 : 0);
+                    return true;
+                }
                 WindowSession ws = compositor.getWindowSnapshot(winId);
                 if (action == BridgeProtocol.WIN_ACTION_SEND_BACK) {
                     boolean ok = inputRouter.sendBackToWindow(ws);

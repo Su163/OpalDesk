@@ -487,6 +487,16 @@ public final class CompositorEngine {
         return performWindowActionInternal(windowId, action, optionalPreMinimizeSnapshot, true);
     }
 
+    /** Recheck under the same compositor lock as CLOSE; an animated drop may outlive the task it targeted. */
+    public boolean closeVerifiedWindow(int id, int display, int task, String uniqueDisplay) {
+        if (display <= 0 || task <= 0 || uniqueDisplay == null || uniqueDisplay.isEmpty()) return false;
+        return performWindowActionInternal(id, WindowContract.WIN_ACTION_CLOSE, null, false, null,
+                ws -> ws.isLive() && !ws.stageParked && !ws.multitaskFrame &&
+                        !WindowContract.PRES_FULLSCREEN.equals(ws.presentation) &&
+                        ws.displayId == display && ws.taskId == task && ws.taskConfirmedDisplayId == display &&
+                        uniqueDisplay.equals(ws.vdUniqueId));
+    }
+
     /**
      * Detaches an OpalDesk window session and releases its VirtualDisplay without removing or
      * force-stopping the underlying Android task, used when the task has migrated back to host
