@@ -288,21 +288,31 @@ private fun MultitaskFrameEffect(
     val latestLayout by rememberUpdatedState(layout)
     val latestActive by rememberUpdatedState(active)
     val saved = state.originals
-    val targets = if (grant == null) emptyList() else multitaskFitTargets(scene, layout, grant.generation)
-    val failed = remember { mutableMapOf<Int, MultitaskFitAttempt>() }
-    val liveOriginals = saved.filterValues { entry ->
-        scene.windows.any { entry.fit.ownedBy(it, grant?.generation) }
+    // UI-only changes (drag, clock, menus) do not change native fit decisions.
+    // Keep the later live checks before dispatch: a resize can race a new scene or renderer.
+    val targets = remember(layout, grant?.generation, scene.windows, scene.maxVdCount,
+        scene.softVdBudget, scene.memoryPressure, scene.resourceProtected) {
+        if (grant == null) emptyList() else multitaskFitTargets(scene, layout, grant.generation)
     }
-    val restore = scene.windows.filter { it.multitaskFrame == true &&
-        (!active || liveOriginals[it.windowId] == null) }.sortedBy { it.windowId }
-    val attempts = targets.mapNotNull { fit ->
-        val w = scene.windows.firstOrNull { fit.matches(it) } ?: return@mapNotNull null
-        if (liveOriginals[fit.id]?.fit?.sameBufferAs(fit) == true && fit.confirmedBy(w)) null
-        else MultitaskFitAttempt(fit, w)
+    val failed = remember { mutableMapOf<Int, MultitaskFitAttempt>() }
+    val liveOriginals = remember(saved, scene.windows, grant?.generation) {
+        saved.filterValues { entry -> scene.windows.any { entry.fit.ownedBy(it, grant?.generation) } }
+    }
+    val restore = remember(scene.windows, active, liveOriginals) {
+        scene.windows.filter { it.multitaskFrame == true && (!active || liveOriginals[it.windowId] == null) }
+            .sortedBy { it.windowId }
+    }
+    val restoreKeys = remember(restore) { restore.map { it.windowId to it.appKey } }
+    val attempts = remember(targets, scene.windows, liveOriginals) {
+        targets.mapNotNull { fit ->
+            val w = scene.windows.firstOrNull { fit.matches(it) } ?: return@mapNotNull null
+            if (liveOriginals[fit.id]?.fit?.sameBufferAs(fit) == true && fit.confirmedBy(w)) null
+            else MultitaskFitAttempt(fit, w)
+        }
     }
     val dragging = state.interacting || state.launchInProgress
     val held = ui.memory.holdFrames(ui, scene, WorkspaceMode.MULTITASK)
-    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restore.map { it.windowId to it.appKey }, attempts, dragging, held) {
+    LaunchedEffect(active, connected, grant, state.busy, liveOriginals, restoreKeys, attempts, dragging, held) {
         if (state.busy || held) return@LaunchedEffect
         if (!connected || grant == null || !DesktopSessionCoordinator.isCurrent(grant)) {
             state.originals = emptyMap()

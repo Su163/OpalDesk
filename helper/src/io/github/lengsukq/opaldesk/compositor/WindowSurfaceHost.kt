@@ -144,20 +144,18 @@ internal fun WindowSurfaceHost(
     val resizeFrameProbe = remember(window.windowId) { LongArray(2) }
     val hoverInputState = remember(window.windowId) { WindowHoverInputState() }
 
-    LaunchedEffect(window.windowId, window.isHibernated, window.snapshotVersion, occludedByFullscreen) {
-        if (window.hasSnapshot) {
-            val bmp = withContext(Dispatchers.IO) {
-                BridgeClient.fetchWindowSnapshotBitmap(window.windowId, window.snapshotVersion)
-            }
-            if (bmp != null && !bmp.isRecycled) {
-                hibernateBitmap = bmp
-            }
-        }
+    LaunchedEffect(window.windowId, window.isHibernated, window.hasSnapshot, window.snapshotVersion, occludedByFullscreen) {
         if (window.isHibernated || occludedByFullscreen) {
             hasRenderedLiveFrame = false
             flushStylusHoverExitIfActive(currentWin, hoverInputState)
             surfaceContainer?.clearResizeBridgeImmediately()
         }
+        // Off-page and fullscreen-covered windows cannot show a snapshot. Re-enter on reveal.
+        if (!window.hasSnapshot || occludedByFullscreen) return@LaunchedEffect
+        val bmp = withContext(Dispatchers.IO) {
+            BridgeClient.fetchWindowSnapshotBitmap(window.windowId, window.snapshotVersion)
+        }
+        if (bmp != null && !bmp.isRecycled) hibernateBitmap = bmp
     }
 
     // Schedule settle/fade-out whenever CompositorWindowNode synchronously armed the native bridge overlay
@@ -369,7 +367,7 @@ internal fun WindowSurfaceHost(
                                     }
                                     val generation = renderGrant?.generation ?: 0L
                                     if (!hasRenderedLiveFrame) {
-                                        LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, generation)
+                                        LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, generation, liveFrameCounter)
                                         val cw = currentWin.contentWidth.coerceAtLeast(240)
                                         val ch = currentWin.contentHeight.coerceAtLeast(200)
                                         tv.forceSyncBufferSize(cw, ch)

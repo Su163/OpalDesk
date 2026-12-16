@@ -154,8 +154,8 @@ fun DexMacTaskbar(
         glassStyle = theme?.glass ?: storedDockCustom.glassStyle)
     val customLayout = layouts[BarKind.DOCK] ?: BarComponentRegistry.default(BarKind.DOCK)
 
-    val taskbarEntries = remember(dockPinnedPkgs, windows, allApps, dockCustom.showRunningApps) {
-        val installedByKey = allApps.associateBy { it.appKey }
+    val installedByKey = remember(allApps) { allApps.associateBy { it.appKey } }
+    val taskbarEntries = remember(dockPinnedPkgs, windows, installedByKey, dockCustom.showRunningApps) {
         val combined = LinkedHashSet<String>()
         dockPinnedPkgs
             .filter { installedByKey.containsKey(it) }

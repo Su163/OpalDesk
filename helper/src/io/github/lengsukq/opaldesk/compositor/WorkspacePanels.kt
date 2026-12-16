@@ -63,10 +63,7 @@ internal fun BoxScope.WorkspaceNotificationsHost(
     val ctx = LocalContext.current
     val scope = rememberDesktopCommandScope()
     val scene by BridgeClient.sceneFlow.collectAsState()
-    val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
     val liveNotificationBanner by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.bannerFlow.collectAsState()
-    val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
-    val notificationConnection by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.connectionStateFlow.collectAsState()
     val doNotDisturb by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.doNotDisturbFlow.collectAsState()
 
     val ncBottomPadDp = if (dockVisible && dockEdgeInsets.bottom > 0f) dockEdgeInsets.bottom + 10f else 16f
@@ -117,6 +114,9 @@ internal fun BoxScope.WorkspaceNotificationsHost(
         exit = ncMotion.exit(),
         modifier = ncAnchorModifier,
     ) {
+        val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
+        val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
+        val notificationConnection by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.connectionStateFlow.collectAsState()
         DesktopNotificationCenterPopover(
             notifications = notifications,
             accessGranted = notifAccessGranted,

@@ -61,6 +61,7 @@ import io.github.lengsukq.opaldesk.widgets.DesktopGridShortcutItem
 import io.github.lengsukq.opaldesk.widgets.DesktopWidgetCallbacks
 import io.github.lengsukq.opaldesk.widgets.DesktopWidgetHostLayer
 import io.github.lengsukq.opaldesk.widgets.DesktopWidgetStore
+import io.github.lengsukq.opaldesk.widgets.DesktopWidgetType
 import io.github.lengsukq.opaldesk.widgets.buildDesktopGridShortcuts
 import io.github.lengsukq.opaldesk.widgets.WidgetAppShortcut
 import io.github.lengsukq.opaldesk.widgets.WidgetMediaSnapshot
@@ -95,10 +96,8 @@ internal fun DesktopModeSurface(
     val desktopPkgs by AppPrefs.desktopShortcutsFlow.collectAsState()
     val showDesktopGuideIcon by AppPrefs.showDesktopGuideIconFlow.collectAsState()
     val showDesktopDexSettingsIcon by AppPrefs.showDesktopDexSettingsIconFlow.collectAsState()
-    val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
-    val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
     val widgetInstances by DesktopWidgetStore.instancesFlow.collectAsState()
-    val mediaSnap by io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.snapshotFlow.collectAsState()
+    val widgetTypes = remember(widgetInstances) { widgetInstances.mapTo(mutableSetOf()) { it.type } }
     val audioMgr = remember(ctx) { ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     var isMuted by remember(audioMgr) {
         mutableStateOf(runCatching { audioMgr?.isStreamMute(AudioManager.STREAM_MUSIC) == true }.getOrDefault(false))
@@ -120,27 +119,7 @@ internal fun DesktopModeSurface(
             )
         }
     }
-    val mediaArtwork = remember(mediaSnap.artworkBase64) {
-        if (mediaSnap.artworkBase64.isBlank()) {
-            null
-        } else {
-            runCatching {
-                val bytes = Base64.decode(mediaSnap.artworkBase64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            }.getOrNull()
-        }
-    }
-    val widgetMediaSnapshot = remember(mediaSnap, mediaArtwork, notifAccessGranted) {
-        WidgetMediaSnapshot(
-            title = mediaSnap.title,
-            artist = mediaSnap.artist,
-            appName = mediaSnap.appLabel,
-            isPlaying = mediaSnap.playing,
-            hasSession = mediaSnap.active,
-            artworkBitmap = mediaArtwork,
-            needsNotificationAccess = !notifAccessGranted && !mediaSnap.active,
-        )
-    }
+    val widgetMediaSnapshot = rememberWidgetMedia(widgetTypes)
     val widgetWorkstationSnapshot = remember(trayInfo, status, remote, scene.visibleWindows.size, isMuted, isExternalMonitor) {
         val connLabel = when {
             remote.connected -> remote.peerName.ifBlank { remote.channelLabel }
@@ -158,18 +137,8 @@ internal fun DesktopModeSurface(
             isMuted = isMuted,
         )
     }
-    val widgetNotifications = remember(notifications) {
-        notifications.take(12).map { item ->
-            WidgetNotificationItem(
-                key = item.key,
-                appName = item.appLabel.ifBlank { item.packageName },
-                title = item.title,
-                text = item.text,
-                timestampMs = item.postTimeMs,
-            )
-        }
-    }
-    val widgetAppShortcuts = remember(ui.allApps) {
+    val widgetNotifications = rememberWidgetNotifications(widgetTypes)
+    val widgetAppShortcuts = if (widgetInstances.isEmpty()) emptyList() else remember(ui.allApps) {
         ui.allApps.distinctBy { it.pkg }.map { entry ->
             // Resolve only visible tiles, even if this list was published before icon prewarming.
             WidgetAppShortcut(entry.pkg, entry.label, entry.userId, entry.profileType)
@@ -347,4 +316,53 @@ internal fun DesktopModeSurface(
                 end = (dockEdgeInsets.right + 10f).dp,
             ),
     )
+}
+
+// A normal desktop starts with no widgets: don't decode album artwork or copy
+// notification text just because the OS or a companion publishes a new snapshot.
+@Composable
+internal fun rememberWidgetMedia(types: Set<DesktopWidgetType>): WidgetMediaSnapshot {
+    if (DesktopWidgetType.MEDIA_PLAYER !in types && DesktopWidgetType.DESKTOP_HUB !in types) {
+        return remember { WidgetMediaSnapshot("", "", "", isPlaying = false, hasSession = false) }
+    }
+    val mediaSnap by io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.snapshotFlow.collectAsState()
+    val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
+    val mediaArtwork = remember(mediaSnap.artworkBase64) {
+        if (mediaSnap.artworkBase64.isBlank()) {
+            null
+        } else {
+            runCatching {
+                val bytes = Base64.decode(mediaSnap.artworkBase64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        }
+    }
+    return remember(mediaSnap, mediaArtwork, notifAccessGranted) {
+        WidgetMediaSnapshot(
+            title = mediaSnap.title,
+            artist = mediaSnap.artist,
+            appName = mediaSnap.appLabel,
+            isPlaying = mediaSnap.playing,
+            hasSession = mediaSnap.active,
+            artworkBitmap = mediaArtwork,
+            needsNotificationAccess = !notifAccessGranted && !mediaSnap.active,
+        )
+    }
+}
+
+@Composable
+internal fun rememberWidgetNotifications(types: Set<DesktopWidgetType>): List<WidgetNotificationItem> {
+    if (DesktopWidgetType.NOTIFICATION_OTP !in types && DesktopWidgetType.DESKTOP_HUB !in types) return emptyList()
+    val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
+    return remember(notifications) {
+        notifications.take(12).map { item ->
+            WidgetNotificationItem(
+                key = item.key,
+                appName = item.appLabel.ifBlank { item.packageName },
+                title = item.title,
+                text = item.text,
+                timestampMs = item.postTimeMs,
+            )
+        }
+    }
 }

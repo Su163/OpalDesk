@@ -453,11 +453,18 @@ data class CompositorScene(
     val reclaimedCount: Long = 0,
     val quotaRecoveryCount: Long = 0,
 ) {
-    val visibleWindows: List<CompositorWindow>
-        get() = windows.filter { !it.isMinimized }.sortedBy { it.zOrder }
+    // One immutable scene is shared by the renderer, input and background readers.
+    // The wire parser already orders windows; copied/replayed scenes need not be ordered.
+    val visibleWindows: List<CompositorWindow> by lazy {
+        val visible = windows.filterNotTo(ArrayList(windows.size)) { it.isMinimized }
+        if ((1 until visible.size).any { visible[it - 1].zOrder > visible[it].zOrder }) {
+            visible.sortBy { it.zOrder }
+        }
+        java.util.Collections.unmodifiableList(visible)
+    }
 
     val focusedWindow: CompositorWindow?
-        get() = visibleWindows.lastOrNull { it.focused } ?: visibleWindows.lastOrNull()
+        get() = visibleWindows.let { ordered -> ordered.lastOrNull { it.focused } ?: ordered.lastOrNull() }
 }
 
 enum class ResizeEdge {

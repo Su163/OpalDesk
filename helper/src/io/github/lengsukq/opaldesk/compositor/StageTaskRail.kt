@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.StagePreviewMode
@@ -81,7 +84,9 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     val state = ui.stage.groups
     val busy = ui.stage.busy
     // The rail belongs to the desktop, not to the popover stack.
-    val inactive = state?.groups.orEmpty().filter { it.id != state?.activeId && it.hasMembers }
+    val inactive = remember(state?.groups, state?.activeId) {
+        state?.groups.orEmpty().filter { it.id != state?.activeId && it.hasMembers }
+    }
     val railVisible = connected && ui.stageRequested && showPanel && state != null
     val railTopInsetDp = rail.safe.top / density.density
     val railBottomInsetDp = (canvasH - rail.safe.bottom) / density.density
@@ -111,47 +116,50 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     // Sample the already-mounted textures rather than allocating a second VD/Surface.
     // Bound readbacks across all groups; stop sampling when the rail is hidden.
     val livePreviews = remember { mutableStateMapOf<Int, android.graphics.Bitmap>() }
-    val previewGroups = inactive.associate { group ->
-        group.id to scene.windows.filter { it.windowId in group.windows }.sortedByDescending { it.zOrder }
+    val previewGroups = remember(inactive, scene.windows) {
+        inactive.associate { group ->
+            group.id to scene.windows.filter { it.windowId in group.windows }.sortedByDescending { it.zOrder }
+        }
     }
-    val previewIds = if (rail.densityStyle == StageRailDensity.ICONS) emptyList() else inactive.flatMap { group ->
-        if (group.previewMode == StagePreviewMode.SNAPSHOT) emptyList() else
-            previewGroups.getValue(group.id).take(if (group.previewMode == StagePreviewMode.PREFER_LIVE) 3 else 1)
-                .filter { it.stageParked && it.isLive }.map { group.id to it.windowId }
+    val previewIds = remember(inactive, previewGroups, rail.densityStyle) {
+        if (rail.densityStyle == StageRailDensity.ICONS) emptyList() else inactive.flatMap { group ->
+            if (group.previewMode == StagePreviewMode.SNAPSHOT) emptyList() else
+                previewGroups.getValue(group.id).take(if (group.previewMode == StagePreviewMode.PREFER_LIVE) 3 else 1)
+                    .filter { it.stageParked && it.isLive }.map { group.id to it.windowId }
+        }
     }
-    val currentMemoryPressure by rememberUpdatedState(scene.memoryPressure)
-    val paused = busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || draggingId != null ||
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val paused = scene.memoryPressure >= 2 ||
+        busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || draggingId != null ||
         ui.stage.catalogDragging || browsingId != null || scroll.isScrollInProgress
-    LaunchedEffect(previewIds, collapsed, paused) {
+    LaunchedEffect(previewIds, collapsed, paused, lifecycle) {
         livePreviews.keys.retainAll(previewIds.map { it.second }.toSet())
         if (collapsed || paused || previewIds.isEmpty()) return@LaunchedEffect
-        var cursor = 0
-        var lastSlowLog = -30_000L
-        while (true) {
-            // Passive readback is asynchronous; keep the existing sampling and
-            // memory-pressure budgets without blocking the UI thread.
-            if (currentMemoryPressure >= 2) {
-                kotlinx.coroutines.delay(600L)
-                continue
-            }
-            val started = android.os.SystemClock.uptimeMillis()
-            run {
-                // Clipped groups have no visible drop rectangle. Do not read their GPU textures.
-                for (step in previewIds.indices) {
-                    val (group, id) = previewIds[cursor % previewIds.size]
-                    cursor = (cursor + 1) % previewIds.size
-                    val bounds = ui.stage.dropTargets[group] ?: continue
-                    if (bounds.isEmpty || !LiveWindowPreviewRegistry.hasRenderedSurface(id)) continue
-                    LiveWindowPreviewRegistry.capturePassivePreview(id, 192)?.let { livePreviews[id] = it }
-                    break
+        // A stopped Activity may stop recomposing before observing a Flow update.
+        // Cancel sampling directly on STOP, independent of the Compose frame clock.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var cursor = 0
+            var lastSlowLog = -30_000L
+            while (true) {
+                val started = android.os.SystemClock.uptimeMillis()
+                run {
+                    // Clipped groups have no visible drop rectangle. Do not read their GPU textures.
+                    for (step in previewIds.indices) {
+                        val (group, id) = previewIds[cursor % previewIds.size]
+                        cursor = (cursor + 1) % previewIds.size
+                        val bounds = ui.stage.dropTargets[group] ?: continue
+                        if (bounds.isEmpty || !LiveWindowPreviewRegistry.hasRenderedSurface(id)) continue
+                        LiveWindowPreviewRegistry.captureStagePreview(id)?.let { livePreviews[id] = it }
+                        break
+                    }
                 }
+                val elapsed = android.os.SystemClock.uptimeMillis() - started
+                if (elapsed >= 32L && started - lastSlowLog >= 30_000L) {
+                    lastSlowLog = started
+                    io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.w("StagePreview", "slow_readback elapsedMs=$elapsed")
+                }
+                kotlinx.coroutines.delay(StagePreviewSamplingPolicy.nextDelayMs(previewIds.size, elapsed))
             }
-            val elapsed = android.os.SystemClock.uptimeMillis() - started
-            if (elapsed >= 32L && started - lastSlowLog >= 30_000L) {
-                lastSlowLog = started
-                io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.w("StagePreview", "slow_readback elapsedMs=$elapsed")
-            }
-            kotlinx.coroutines.delay(StagePreviewSamplingPolicy.nextDelayMs(previewIds.size, elapsed))
         }
     }
     val slide by animateFloatAsState(if (collapsed) 0f else 1f, DesktopMotionStyle.RAIL_REVEAL.spec(appearance), label = "stageRailReveal")
@@ -159,8 +167,9 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     LaunchedEffect(collapsed) {
         if (collapsed) { ui.stage.dropTargets.clear(); ui.stage.railBounds = null; ui.stage.menuGroupId = null }
     }
-    LaunchedEffect(inactive.map { it.id }, state.activeId, ui.stage.slotRevision) {
-        ui.stage.dropTargets.keys.retainAll(inactive.map { it.id }.toSet() + StageTaskGroups.NEW_GROUP_TARGET)
+    val inactiveIds = remember(inactive) { inactive.mapTo(mutableSetOf()) { it.id } }
+    LaunchedEffect(inactiveIds, state.activeId, ui.stage.slotRevision) {
+        ui.stage.dropTargets.keys.retainAll(inactiveIds + StageTaskGroups.NEW_GROUP_TARGET)
         if (state.groups.none { it.id == ui.stage.menuGroupId }) ui.stage.menuGroupId = null
     }
     Box(modifier.fillMaxSize().onGloballyPositioned { originRef.value = it.positionInRoot() }) {
@@ -192,7 +201,12 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val canEdit = canSelect && !busy
                     val canvas = Rect(originRef.value, Size(canvasW.toFloat(), canvasH.toFloat()))
                     val name = members.singleOrNull()?.takeIf { group.deferred.isEmpty() }?.let { app ->
-                        ui.allApps.firstOrNull { it.appKey == app.appKey }?.label ?: app.title.ifBlank { group.name }
+                        val catalog = ui.allApps
+                        val installedName = remember(catalog, app.pkg, app.userId) {
+                            val key = app.appKey
+                            catalog.firstOrNull { it.appKey == key }?.label
+                        }
+                        installedName ?: app.title.ifBlank { group.name }
                     } ?: group.name
                     fun activate() {
                         if (!canSelect) return
@@ -422,7 +436,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
         }
         val dragged = draggingId?.let { id -> state.groups.firstOrNull { it.id == id } }
         if (dragged != null) {
-            val win = scene.windows.filter { it.windowId in dragged.windows }.maxByOrNull { it.zOrder }
+            val win = previewGroups[dragged.id]?.firstOrNull()
             val bmp = win?.let { livePreviews[it.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(it.windowId) }
             val width = 96.dp
             val height = 64.dp

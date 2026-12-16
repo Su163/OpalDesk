@@ -12,6 +12,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -25,12 +26,13 @@ object LiveWindowPreviewRegistry {
     const val RESIZE_BRIDGE_MAX_LONG_EDGE = 768
     private val liveViews = ConcurrentHashMap<Int, WeakReference<TextureView>>()
     private val liveContainers = ConcurrentHashMap<Int, WeakReference<WindowSurfaceContainerView>>()
-    private class RenderedTexture(view: TextureView, val generation: Long) : WeakReference<TextureView>(view)
+    private class RenderedTexture(view: TextureView, val generation: Long, val frames: AtomicLong?) :
+        WeakReference<TextureView>(view)
     private val renderedTextures = ConcurrentHashMap<Int, RenderedTexture>()
     // Main-thread owned: never queue multiple GPU preview readbacks.
     private var previewCopyInFlight = false
     private val previewHandler by lazy { Handler(Looper.getMainLooper()) }
-    private data class CachedPreview(val bitmap: Bitmap, val generation: Long)
+    private data class CachedPreview(val bitmap: Bitmap, val generation: Long, val stamp: StagePreviewStamp? = null)
     private val cachedPreviews = object : LruCache<Int, CachedPreview>(MAX_PREVIEW_CACHE_KB) {
         override fun sizeOf(key: Int, value: CachedPreview): Int = (value.bitmap.allocationByteCount / 1024).coerceAtLeast(1)
     }
@@ -61,8 +63,8 @@ object LiveWindowPreviewRegistry {
         return StageFrameIdentity.active(window)?.let { watch.contains(it, generation, texture) } == true
     }
 
-    private fun cachePreview(windowId: Int, bitmap: Bitmap, generation: Long) {
-        cachedPreviews.put(windowId, CachedPreview(bitmap, generation))
+    private fun cachePreview(windowId: Int, bitmap: Bitmap, generation: Long, stamp: StagePreviewStamp? = null) {
+        cachedPreviews.put(windowId, CachedPreview(bitmap, generation, stamp))
     }
 
     internal fun stageMotionPreview(windowId: Int, generation: Long): Bitmap? =
@@ -100,11 +102,11 @@ object LiveWindowPreviewRegistry {
     /** Updated only after a real buffer arrives, not merely when a Surface is attached. */
     fun markRendered(windowId: Int, view: TextureView) = markRendered(windowId, view, 0L)
 
-    internal fun markRendered(windowId: Int, view: TextureView, generation: Long) {
+    internal fun markRendered(windowId: Int, view: TextureView, generation: Long, frames: AtomicLong? = null) {
         if (liveViews[windowId]?.get() === view) {
             val first = io.github.lengsukq.opaldesk.automation.McpTraceHooks.enabled() &&
                 renderedTextures[windowId]?.get() !== view
-            renderedTextures[windowId] = RenderedTexture(view, generation)
+            renderedTextures[windowId] = RenderedTexture(view, generation, frames)
             if (first) io.github.lengsukq.opaldesk.automation.McpTraceHooks.surface(windowId, "first_frame")
         }
     }
@@ -183,17 +185,33 @@ object LiveWindowPreviewRegistry {
     }
 
     /** Passive previews must never synchronously wait for HWUI on the UI thread. */
-    suspend fun capturePassivePreview(windowId: Int, maxLongEdge: Int = 540): Bitmap? {
+    suspend fun capturePassivePreview(windowId: Int, maxLongEdge: Int = 540): Bitmap? =
+        readPassivePreview(windowId, maxLongEdge, reuseStageFrame = false)
+
+    internal suspend fun captureStagePreview(windowId: Int): Bitmap? =
+        readPassivePreview(windowId, StagePreviewSamplingPolicy.LONG_EDGE_PX, reuseStageFrame = true)
+
+    private suspend fun readPassivePreview(windowId: Int, maxLongEdge: Int, reuseStageFrame: Boolean): Bitmap? {
         check(Looper.myLooper() == Looper.getMainLooper())
         frozenFrame(windowId)?.let { return it }
         val view = liveViews[windowId]?.get() ?: return getCachedPreview(windowId)
         if (previewCopyInFlight || !hasRenderedSurface(windowId) ||
             view.width <= 0 || view.height <= 0) return getCachedPreview(windowId)
         val texture = view.surfaceTexture ?: return getCachedPreview(windowId)
-        val captureGeneration = renderedTextures[windowId]?.generation ?: 0L
+        val mount = renderedTextures[windowId] ?: return getCachedPreview(windowId)
         val scale = (maxLongEdge.toFloat() / maxOf(view.width, view.height)).coerceAtMost(1f)
         val width = (view.width * scale).toInt().coerceAtLeast(1)
         val height = (view.height * scale).toInt().coerceAtLeast(1)
+        // Reuse the surface callback counter, never timestamp a new frame on the UI thread.
+        // Sample before queuing PixelCopy: a frame arriving in flight must stay eligible.
+        val stamp = if (reuseStageFrame) mount.frames?.let { frames ->
+            val number = frames.get()
+            val cached = cachedPreviews.get(windowId)
+            if (cached?.stamp?.matches(mount, number, width, height) == true && !cached.bitmap.isRecycled) {
+                return cached.bitmap
+            }
+            StagePreviewStamp(mount, number, width, height)
+        } else null
         val result = withTimeoutOrNull(500L) {
             suspendCancellableCoroutine<Bitmap?> { continuation ->
                 val surface = try { Surface(texture) } catch (_: RuntimeException) {
@@ -212,10 +230,10 @@ object LiveWindowPreviewRegistry {
                         surface.release()
                         previewCopyInFlight = false
                         val valid = code == PixelCopy.SUCCESS && liveViews[windowId]?.get() === view &&
-                            view.surfaceTexture === texture && renderedTextures[windowId]?.generation == captureGeneration &&
+                            view.surfaceTexture === texture && renderedTextures[windowId] === mount &&
                             hasRenderedSurface(windowId)
                         if (valid && continuation.isActive) {
-                            cachePreview(windowId, bitmap, captureGeneration)
+                            cachePreview(windowId, bitmap, mount.generation, stamp)
                             continuation.resume(bitmap)
                         } else {
                             bitmap.recycle()
