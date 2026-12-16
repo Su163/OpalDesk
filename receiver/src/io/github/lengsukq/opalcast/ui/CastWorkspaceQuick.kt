@@ -7,7 +7,7 @@ import android.app.AlertDialog
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.widget.EditText
@@ -66,10 +66,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         }
         content = layout
         panel = dialog
-        scroll.background = GradientDrawable().apply {
-            setColor(OpalCastTheme.resolve(activity).bgCard)
-            cornerRadius = dp(28).toFloat()
-        }
+        scroll.background = OpalCastTheme.floatingBarSurface(activity, OpalCastTheme.resolve(activity), radiusDp = 28)
         dialog.setContentView(scroll)
         dialog.setOnDismissListener {
             panel = null
@@ -146,7 +143,18 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         val target = content ?: return
         target.removeAllViews()
         target.setPadding(dp(16), dp(12), dp(16), dp(20))
-        target.addView(text(activity.packString(R.string.quick_title), 20f))
+        val palette = OpalCastTheme.resolve(activity)
+        target.addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(activity.packString(R.string.quick_title), 19f).apply {
+                setTextColor(palette.inkPrimary)
+                typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val refresh = OpalCastTheme.buildIconButton(activity, palette, OpalCastTheme.CastIcon.REFRESH,
+                activity.packString(R.string.common_refresh), sizeDp = 48) { request(Operation.SNAPSHOT) }
+            refresh.isEnabled = awaiting == null
+            addView(refresh, dp(48), dp(48))
+        })
         val mode = snapshot?.optString("mode")
         val modeLabel = when (mode) {
             "stage" -> R.string.quick_mode_stage
@@ -157,7 +165,6 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         target.addView(text(listOfNotNull(header, modeLabel, snapshot?.optString("slotLabel"))
             .filter(String::isNotBlank).joinToString(" · "), 13f))
         status?.let { target.addView(text(activity.getString(it), 13f)) }
-        target.addView(action(activity.packString(R.string.common_refresh)) { request(Operation.SNAPSHOT) })
         if (awaiting != null) return
         val state = snapshot ?: return
         if (listOf("windows", "apps", "groups", "layouts").none { (state.optJSONArray(it)?.length() ?: 0) > 0 }) {
@@ -173,11 +180,16 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
     private fun addAppSearch(parent: LinearLayout, state: JSONObject) {
         val rows = state.optJSONArray("apps") ?: return
         if (rows.length() == 0) return
-        parent.addView(text(activity.packString(R.string.quick_apps), 14f))
+        parent.addView(OpalCastTheme.buildSectionTitle(activity, OpalCastTheme.resolve(activity), activity.packString(R.string.quick_apps)))
         val results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         if (rows.length() > QUICK_APP_COUNT) {
             parent.addView(EditText(activity).apply {
+                val palette = OpalCastTheme.resolve(activity)
                 hint = activity.packString(R.string.quick_search)
+                setTextColor(palette.inkPrimary)
+                setHintTextColor(palette.inkSecondary)
+                background = OpalCastTheme.homeSurface(activity, palette, interactive = true)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
                 setSingleLine(true)
                 minHeight = dp(48)
                 addTextChangedListener(object : TextWatcher {
@@ -209,7 +221,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
     private fun addSection(parent: LinearLayout, state: JSONObject, key: String, title: Int, op: Operation) {
         val rows = state.optJSONArray(key) ?: return
         if (rows.length() == 0) return
-        parent.addView(text(activity.getString(title), 14f).apply { setPadding(0, dp(12), 0, 0) })
+        parent.addView(OpalCastTheme.buildSectionTitle(activity, OpalCastTheme.resolve(activity), activity.getString(title)))
         for (index in 0 until minOf(rows.length(), MAX_ROWS)) {
             rows.optJSONObject(index)?.let { addRow(parent, it, op) }
         }
@@ -248,17 +260,13 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         minHeight = dp(48)
         val palette = OpalCastTheme.resolve(activity)
-        val shape = GradientDrawable().apply {
-            setColor(palette.chipBg)
-            cornerRadius = dp(12).toFloat()
-            setStroke(dp(1), palette.border)
-        }
+        val shape = OpalCastTheme.homeSurface(activity, palette, interactive = true)
         background = RippleDrawable(ColorStateList.valueOf(palette.accentSoft), shape, null)
         setTextColor(palette.inkPrimary)
         setPadding(dp(12), dp(6), dp(12), dp(6))
         isEnabled = awaiting == null
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = dp(4) }
+            .apply { topMargin = dp(6) }
         setOnClickListener { click() }
     }
 

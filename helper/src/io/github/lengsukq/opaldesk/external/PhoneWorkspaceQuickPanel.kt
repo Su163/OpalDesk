@@ -34,15 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -58,12 +56,16 @@ import io.github.lengsukq.opaldesk.compositor.WorkspaceQuickRow
 import io.github.lengsukq.opaldesk.compositor.WorkspaceQuickSnapshot
 import io.github.lengsukq.opaldesk.compositor.WorkspaceQuickState
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
-import io.github.lengsukq.opaldesk.ui.OpalButton
+import io.github.lengsukq.opaldesk.ui.HostSurface
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.OpalShapes
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.ui.OpalTextInput
-import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
+import io.github.lengsukq.opaldesk.ui.WorkspaceAction
+import io.github.lengsukq.opaldesk.ui.hostSurface
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
+import io.github.lengsukq.opaldesk.ui.workspaceGlass
 import kotlinx.coroutines.launch
 
 @Composable
@@ -123,11 +125,8 @@ internal fun PhoneWorkspaceQuickSheet(
                 .widthIn(max = if (wide) 450.dp else 520.dp).fillMaxWidth()
                 .heightIn(max = paneHeight)
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                .liquidGlassSurface(
-                    RoundedCornerShape(28.dp),
-                    fill = Brush.verticalGradient(listOf(OpalPalette.BgElevated, OpalPalette.GlassPopover)),
-                    elevation = 16.dp, borderWidth = 1.dp,
-                ).padding(horizontal = 18.dp, vertical = 14.dp),
+                .hostSurface(OpalShapes.panel, HostSurface.SESSION)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QuickHeading(output, snapshot, pending != null || restore != null, onRefresh, onDismiss)
@@ -135,7 +134,8 @@ internal fun PhoneWorkspaceQuickSheet(
                 QuickRestoreConfirmation(restore.label, onCancelRestore, onConfirmRestore)
             } else {
                 if (snapshot != null) OpalTextInput(query, onQuery, stringResource(R.string.workspace_quick_search),
-                    modifier = Modifier.fillMaxWidth())
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    leading = { OpalGlyphIcon(ChromeGlyph.SEARCH, OpalPalette.TextSecondary, 16.dp) })
                 QuickFeedback(pending, issue)
                 if (snapshot != null) QuickContents(snapshot, query, pending == null, onAction)
             }
@@ -147,13 +147,13 @@ internal fun PhoneWorkspaceQuickSheet(
 private fun QuickHeading(output: String, snapshot: WorkspaceQuickSnapshot?, pending: Boolean,
     onRefresh: () -> Unit, onDismiss: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(OpalPalette.ChipActiveFill),
+        Box(Modifier.size(42.dp).workspaceGlass(OpalShapes.compact, selected = true),
             contentAlignment = Alignment.Center) {
             OpalGlyphIcon(ChromeGlyph.APPS_GRID, OpalPalette.AccentBlue, 20.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            OpalText(stringResource(R.string.workspace_quick_title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1)
+            OpalText(stringResource(R.string.workspace_quick_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2)
             val meta = snapshot?.let { listOf(stringResource(it.mode.titleRes()), it.slotLabel).filter(String::isNotBlank) }.orEmpty()
             OpalText((listOf(output) + meta).joinToString("  ·  "), fontSize = 12.sp, maxLines = 2,
                 color = OpalPalette.TextSecondary)
@@ -176,7 +176,7 @@ private fun QuickFeedback(pending: WorkspaceQuickOp?, issue: WorkspaceQuickState
         else -> return
     }
     OpalText(stringResource(message), fontSize = 13.sp, color = OpalPalette.TextSecondary,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OpalPalette.ChipFill).padding(12.dp))
+        modifier = Modifier.fillMaxWidth().workspaceGlass().padding(12.dp))
 }
 
 @Composable
@@ -236,7 +236,7 @@ private fun QuickTitle(res: Int) {
 
 @Composable
 private fun RowScope.QuickAppTile(app: WorkspaceQuickRow, enabled: Boolean, onClick: () -> Unit) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(OpalPalette.ChipFill)
+    Column(Modifier.weight(1f).workspaceGlass()
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(vertical = 9.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -251,7 +251,7 @@ private fun RowScope.QuickAppTile(app: WorkspaceQuickRow, enabled: Boolean, onCl
 private fun QuickListRow(row: WorkspaceQuickRow, glyph: ChromeGlyph, enabled: Boolean,
     onClick: () -> Unit, onMinimize: (() -> Unit)? = null) {
     val diagramInk = OpalPalette.TextSecondary
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(OpalPalette.ChipFill),
+    Row(Modifier.fillMaxWidth().workspaceGlass(selected = row.active),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +295,7 @@ private fun QuickAppIcon(row: WorkspaceQuickRow, fallback: ChromeGlyph) {
 
 @Composable
 private fun QuickIcon(glyph: ChromeGlyph, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(OpalPalette.ChipFill)
+    Box(Modifier.size(48.dp).workspaceGlass(OpalShapes.capsule)
         .semantics { contentDescription = label }.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
         OpalGlyphIcon(glyph, if (enabled) OpalPalette.TextPrimary else OpalPalette.TextMuted, 16.dp)
@@ -310,8 +310,8 @@ private fun QuickRestoreConfirmation(name: String, cancel: () -> Unit, confirm: 
         OpalText(stringResource(R.string.workspace_quick_restore_notice),
             fontSize = 13.sp, color = OpalPalette.TextSecondary)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OpalButton(stringResource(android.R.string.cancel), modifier = Modifier.weight(1f), filled = false, onClick = cancel)
-            OpalButton(stringResource(R.string.workspace_quick_restore), modifier = Modifier.weight(1f), onClick = confirm)
+            WorkspaceAction(stringResource(android.R.string.cancel), cancel, Modifier.weight(1f))
+            WorkspaceAction(stringResource(R.string.workspace_quick_restore), confirm, Modifier.weight(1f), primary = true)
         }
     }
 }

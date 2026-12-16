@@ -1,22 +1,23 @@
 package io.github.lengsukq.opaldesk.ui
 
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
-import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.WorkspaceHomeShortcuts
 import io.github.lengsukq.opaldesk.prefs.*
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -32,11 +33,10 @@ internal fun HomeWorkspaceShelf(slot: Int, launch: (HomeWorkspaceChoice) -> Unit
     val templates = state.templates.filter { it.sourceSlot == slot }.take(HOME_COMBINATION_LIMIT)
     var selected by remember(slot) { mutableStateOf<HomeWorkspaceChoice?>(null) }
     if (last == null && templates.isEmpty()) return
-    Column(Modifier.fillMaxWidth().clip(OpalShapes.panel).background(OpalPalette.ChipFill)
-        .border(.75.dp, OpalPalette.BorderHairline, OpalShapes.panel).padding(12.dp),
+    Column(Modifier.fillMaxWidth().hostSurface(OpalShapes.panel, HostSurface.GROUP).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (last != null) {
-            HomeSnapshotRow(last, stringResource(R.string.wm_continue_last, hostWorkspaceModeLabel(last.mode))) {
+            HomeSnapshotRow(last, stringResource(R.string.wm_continue_last, hostWorkspaceModeLabel(last.mode)), recent = true) {
                 selected = HomeWorkspaceChoice(slot, last.mode, expected = last)
             }
         }
@@ -62,10 +62,17 @@ internal fun HomeWorkspaceShelf(slot: Int, launch: (HomeWorkspaceChoice) -> Unit
 }
 
 @Composable
-private fun HomeSnapshotRow(snapshot: WorkspaceSnapshot, title: String, open: () -> Unit) {
-    MemoryPreview(snapshot, title, Modifier.clip(OpalShapes.control)
-        .background(OpalPalette.ChipFill).clickable(role = Role.Button, onClick = open)
-        .padding(horizontal = 10.dp, vertical = 6.dp))
+private fun HomeSnapshotRow(
+    snapshot: WorkspaceSnapshot, title: String, recent: Boolean = false, open: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().workspaceGlass(selected = recent).clickable(role = Role.Button, onClick = open)
+        .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        MemoryPreview(snapshot, title, Modifier.weight(1f))
+        val degrees = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f
+        Box(Modifier.padding(start = 5.dp).rotate(degrees)) {
+            OpalGlyphIcon(ChromeGlyph.CHEVRON_DOWN, OpalPalette.TextSecondary, 15.dp)
+        }
+    }
 }
 
 @Composable
@@ -95,7 +102,7 @@ internal fun WorkspaceShortcutPrompt(id: String?, dismiss: () -> Unit, launch: (
         Dialog(onDismissRequest = dismiss) {
             WorkspaceDialogCard {
                 Hint(stringResource(if (item == null) R.string.wm_shortcut_missing else R.string.wm_unavailable))
-                MemoryAction(stringResource(R.string.common_cancel), onClick = dismiss)
+                WorkspaceAction(stringResource(R.string.common_cancel), onClick = dismiss)
             }
         }
         return
@@ -114,8 +121,8 @@ private fun RestoreHomeDialog(title: String, snapshot: WorkspaceSnapshot, dismis
             MemoryPreview(snapshot, title)
             Hint(stringResource(R.string.wm_home_restore_hint))
             ActionRow {
-                MemoryAction(stringResource(R.string.common_cancel), onClick = dismiss)
-                MemoryAction(stringResource(R.string.wm_load), onClick = restore)
+                WorkspaceAction(stringResource(R.string.common_cancel), onClick = dismiss)
+                WorkspaceAction(stringResource(R.string.wm_load), onClick = restore, primary = true)
             }
         }
     }

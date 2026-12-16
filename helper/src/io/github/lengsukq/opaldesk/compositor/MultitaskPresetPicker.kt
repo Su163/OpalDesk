@@ -5,13 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
@@ -19,10 +17,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
@@ -101,6 +97,8 @@ internal fun MultitaskPresetPicker(
             contentAlignment = Alignment.Center) {
             val limit = maxHeight
             val largeText = LocalDensity.current.fontScale > 1.3f
+            val compactPreview = limit < 412.dp || largeText
+            val reviewing = selected != null && draft == null && deleting == null
             val columns = if (maxWidth >= 500.dp && !largeText) 2 else 1
             val stackEditActions = maxWidth < 300.dp || largeText
             Column(Modifier.widthIn(max = 548.dp).fillMaxWidth().heightIn(max = limit)
@@ -112,7 +110,8 @@ internal fun MultitaskPresetPicker(
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        OpalText(label("多任务工作区", "Multitask workspace"), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+                        if (!compactPreview) OpalText(label("多任务工作区", "Multitask workspace"),
+                            fontSize = 11.sp, color = OpalPalette.TextSecondary)
                         OpalText(when {
                             deleting != null -> label("删除布局", "Delete layout")
                             draft == null -> label("布局预设", "Layout presets")
@@ -147,9 +146,11 @@ internal fun MultitaskPresetPicker(
                             fontSize = 11.sp, color = OpalPalette.TextSecondary)
                     } else {
                         if (previews.isNotEmpty()) {
-                            OpalText(stringResource(R.string.multitask_preview_recommended), fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold)
-                            OpalText(stringResource(R.string.multitask_preview_recommended_hint),
+                            if (!reviewing || !compactPreview) {
+                                OpalText(stringResource(R.string.multitask_preview_recommended), fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
+                            if (!reviewing) OpalText(stringResource(R.string.multitask_preview_recommended_hint),
                                 fontSize = 12.sp, color = OpalPalette.TextSecondary)
                             for (recommendation in previews) key(recommendation.key) {
                                 MultitaskPresetChoice(nameOf(recommendation.key), candidateKey == recommendation.key,
@@ -158,7 +159,7 @@ internal fun MultitaskPresetPicker(
                                 }
                             }
                         }
-                        PresetAction(label("＋ 新建布局预设", "+ New layout preset"), active = true,
+                        PresetAction(label("＋ 新建布局预设", "+ New layout preset"), active = !reviewing,
                             enabled = book.layouts.size < MultitaskLayoutBook.MAX_LAYOUTS) {
                             draft = LayoutDraft(null, "", MultitaskGrid.fromKey(ui.multitask.requestedKey) ?: MultitaskGrid())
                         }
@@ -208,7 +209,7 @@ internal fun MultitaskPresetPicker(
                         "Not saved. Check for a duplicate name or a slot change."), fontSize = 12.sp, color = OpalPalette.AccentDanger)
                 }
                 if (draft == null && deleting == null && selected != null) {
-                    MultitaskPresetPreviewPanel(nameOf(selected.key), selected, compact = limit < 412.dp || largeText) { apply(selected.key) }
+                    MultitaskPresetPreviewPanel(nameOf(selected.key), selected, compact = compactPreview) { apply(selected.key) }
                 }
             }
         }
@@ -227,7 +228,7 @@ private fun LayoutGridEditor(
     }
     OpalText(label("预设名称", "Preset name"), fontSize = 12.sp, color = OpalPalette.TextSecondary)
     BasicTextField(draft.name, { onChange(draft.copy(name = it.take(20))) },
-        Modifier.fillMaxWidth().clip(OpalShapes.compact).background(OpalPalette.GlassSurface).padding(12.dp),
+        Modifier.fillMaxWidth().workspaceGlass().padding(12.dp),
         singleLine = true, textStyle = TextStyle(color = OpalPalette.TextPrimary, fontSize = 15.sp),
         cursorBrush = SolidColor(OpalPalette.AccentBlue), decorationBox = { input ->
             Box {
@@ -237,7 +238,7 @@ private fun LayoutGridEditor(
             }
         })
     if (planned != null) MultitaskDiagram(planned, Modifier.fillMaxWidth().height(104.dp)
-        .clip(OpalShapes.control).background(OpalPalette.WindowCanvasBg).padding(8.dp),
+        .workspaceGlass(OpalShapes.card).padding(8.dp),
         OpalPalette.AccentBlue, keepAspect = true)
     OpalText(label("此屏幕：主区 ${planned?.mainCapacity ?: 0} 格 · 预览栏 ${planned?.railCapacity ?: 0} 格",
         "On this screen: ${planned?.mainCapacity ?: 0} main · ${planned?.railCapacity ?: 0} preview"),
@@ -287,13 +288,5 @@ private fun GridAxis(name: String, value: Int, other: Int, onChange: (Int) -> Un
 private fun PresetAction(
     text: String, modifier: Modifier = Modifier, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
-    Box(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(OpalShapes.compact)
-        .background(if (active) OpalPalette.ChipActiveFill else OpalPalette.GlassSurface)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center) {
-        val color = if (!enabled) OpalPalette.TextSecondary.copy(alpha = .55f)
-            else if (active) OpalPalette.AccentBlue else OpalPalette.TextPrimary
-        BasicText(text, style = TextStyle(fontSize = 13.sp, color = color),
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    WorkspaceAction(text, onClick, modifier, primary = active, enabled = enabled)
 }

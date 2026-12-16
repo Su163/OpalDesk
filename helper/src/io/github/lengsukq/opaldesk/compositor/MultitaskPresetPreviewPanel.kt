@@ -1,17 +1,12 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,25 +17,24 @@ import io.github.lengsukq.opaldesk.ui.*
 internal fun MultitaskPresetPreviewPanel(
     title: String, preview: MultitaskPresetPreview, compact: Boolean, onApply: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clip(OpalShapes.control)
-        .background(OpalPalette.WindowCanvasBg)
-        .border(0.6.dp, OpalPalette.BorderHairline, OpalShapes.control).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        OpalText(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        MultitaskDiagram(preview.plan, Modifier.fillMaxWidth().height(if (compact) 56.dp else 100.dp), OpalPalette.AccentBlue, keepAspect = true)
-        OpalText(multitaskPreviewSummary(preview), fontSize = 12.sp, color = OpalPalette.TextSecondary)
-        if (preview.isExample || preview.adapted) OpalText(
-            stringResource(if (preview.isExample) R.string.multitask_preview_example else R.string.multitask_preview_adapted),
-            fontSize = 12.sp, color = OpalPalette.TextSecondary,
-        )
-        val accent = OpalPalette.AccentBlue.copy(alpha = 1f)
-        val labelColor = if (accent.luminance() > .179f) Color.Black else Color.White
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(OpalShapes.control).background(accent)
-            .clickable(role = Role.Button, onClick = onApply).padding(horizontal = 12.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center) {
-            OpalText(stringResource(R.string.multitask_preview_apply), color = labelColor,
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    // Keep the draft list and the apply button reachable even with enlarged accessibility text.
+    val thumbnail = if (compact) Modifier.size(52.dp, 48.dp) else Modifier.size(92.dp, 72.dp)
+    Column(Modifier.fillMaxWidth().workspaceGlass(OpalShapes.card, selected = true)
+        .padding(if (compact) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MultitaskDiagram(preview.plan, thumbnail, OpalPalette.AccentBlue, keepAspect = true)
+            val details = if (compact) Modifier.heightIn(max = 78.dp).verticalScroll(rememberScrollState()) else Modifier
+            Column(Modifier.weight(1f).then(details), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                OpalText(title, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold)
+                OpalText(multitaskPreviewSummary(preview), fontSize = 12.sp, color = OpalPalette.TextSecondary)
+                if (preview.isExample || preview.adapted) OpalText(
+                    stringResource(if (preview.isExample) R.string.multitask_preview_example else R.string.multitask_preview_adapted),
+                    fontSize = 12.sp, color = OpalPalette.TextSecondary,
+                )
+            }
         }
+        WorkspaceAction(stringResource(R.string.multitask_preview_apply), onApply, Modifier.fillMaxWidth(), primary = true)
     }
 }
 
