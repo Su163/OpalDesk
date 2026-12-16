@@ -95,7 +95,7 @@ internal object CastViewerToolbarHelper {
 
         val dragGrip = CastControlChip(activity, pal, true).apply {
             setAction(activity.packString(R.string.viewer_drag_toolbar), CastToolbarGlyph.GRIP)
-            minWidth = dp(28)
+            minWidth = dp(48)
             isFocusable = false
             setPadding(dp(3), 0, dp(3), 0)
         }

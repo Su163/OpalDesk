@@ -16,6 +16,22 @@ internal class CastDockPreferences(context: Context) {
         get() = prefs.getBoolean("toolbar_visible", true)
         set(value) { prefs.edit().putBoolean("toolbar_visible", value).apply() }
 
+    var handleStyle: CastHandleStyle
+        get() {
+            val defaults = CastHandleStyle()
+            return CastHandleStyle(
+                prefs.getInt("handle_diameter", defaults.diameterDp),
+                prefs.getInt("handle_idle_fill", defaults.idleFillTransparency),
+                prefs.getInt("handle_idle_rim", defaults.idleRimTransparency),
+            ).bounded()
+        }
+        set(value) {
+            val safe = value.bounded()
+            prefs.edit().putInt("handle_diameter", safe.diameterDp)
+                .putInt("handle_idle_fill", safe.idleFillTransparency)
+                .putInt("handle_idle_rim", safe.idleRimTransparency).apply()
+        }
+
     fun read(scope: String, wide: Boolean): CastDockAnchor? {
         val key = key(scope, wide)
         if (!prefs.contains("$key.x")) return null

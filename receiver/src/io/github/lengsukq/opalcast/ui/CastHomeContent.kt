@@ -589,21 +589,8 @@ internal fun CastHomeActivity.buildContent() {
         topMargin = dp(6)
     })
 
-    val toolbarPrefs = io.github.lengsukq.opaldesk.window.CastDockPreferences(this)
-    val toolbarToggle = android.widget.Switch(this).apply {
-        text = packString(R.string.cast_tools_title)
-        setTextColor(pal.inkPrimary)
-        minHeight = dp(48)
-        isChecked = toolbarPrefs.toolbarVisible
-        setOnCheckedChangeListener { _, shown -> toolbarPrefs.toolbarVisible = shown }
-    }
-    val toolbarHint = TextView(this).apply {
-        text = packString(R.string.cast_tools_hint)
-        setTextColor(pal.inkMuted)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-    }
-    appearanceCard.addView(toolbarToggle, tightCardMargins())
-    appearanceCard.addView(toolbarHint, tightCardMargins())
+    val toolbarSettings = buildCastHandleSettings(this, pal)
+    appearanceCard.addView(toolbarSettings, tightCardMargins())
 
     // 3. Connection & Security Card
     val securitySectionTitle = OpalCastTheme.buildSectionTitle(
@@ -689,7 +676,7 @@ internal fun CastHomeActivity.buildContent() {
         CastSetting.CODEC to listOf(codecStatusText, codecSelector),
         CastSetting.BITRATE to listOf(bitrateLabel, bitrateSelector),
         CastSetting.THEME to listOf(themeLabel, themeSelector),
-        CastSetting.TOOLBAR to listOf(toolbarToggle, toolbarHint),
+        CastSetting.TOOLBAR to listOf(toolbarSettings),
         CastSetting.LANGUAGE to listOf(languageLabel, languageSelector),
         CastSetting.LABS to listOf(labs),
         CastSetting.USB to listOf(usbInLabs),

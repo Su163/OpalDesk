@@ -33,6 +33,7 @@ internal class CastReceiverControlsController(
 ) {
     private val preferences = CastDockPreferences(root.context)
     private var shown = preferences.toolbarVisible
+    private var handleStyle = preferences.handleStyle
     var useImmersiveMode = true
         private set
     private var recovery = false
@@ -68,8 +69,13 @@ internal class CastReceiverControlsController(
             visibility = View.GONE
         }
 
-    private val expireRecovery = Runnable {
-        if (!expanded) {
+    private val expireRecovery = object : Runnable {
+        override fun run() {
+            if (expanded || !recovery) return
+            if (chrome.collapsedHandle.interacting) {
+                handler.postDelayed(this, CAST_TOOLBAR_RECOVERY_MS)
+                return
+            }
             recovery = false
             render()
         }
@@ -96,6 +102,7 @@ internal class CastReceiverControlsController(
 
     fun onStart() {
         shown = preferences.toolbarVisible
+        handleStyle = preferences.handleStyle
         recovery = !shown && stoppedForReturn && isConnected()
         stoppedForReturn = false
         if (!shown) setExpanded(false) else render()
@@ -114,7 +121,7 @@ internal class CastReceiverControlsController(
     fun setExpanded(open: Boolean) {
         expanded = open && (shown || recovery)
         render()
-        dispose()
+        handler.removeCallbacks(expireRecovery)
         if (!expanded && recovery) handler.postDelayed(expireRecovery, CAST_TOOLBAR_RECOVERY_MS)
         onExpansionChanged()
     }
@@ -130,6 +137,7 @@ internal class CastReceiverControlsController(
         }
         chrome.expandedToolbar.visibility = if (visibility == CastToolbarVisibility.EXPANDED) View.VISIBLE else View.GONE
         chrome.collapsedHandle.visibility = if (visibility == CastToolbarVisibility.COLLAPSED) View.VISIBLE else View.GONE
+        chrome.collapsedHandle.applyStyle(handleStyle, shown && visibility == CastToolbarVisibility.COLLAPSED)
         refreshIndicators()
     }
 
@@ -148,5 +156,8 @@ internal class CastReceiverControlsController(
 
     fun exitControlFocused(): Boolean = exitLocalFullscreen.hasFocus() || exitRemoteFullscreen.hasFocus()
 
-    fun dispose() { handler.removeCallbacks(expireRecovery) }
+    fun dispose() {
+        handler.removeCallbacks(expireRecovery)
+        chrome.collapsedHandle.stop()
+    }
 }

@@ -30,6 +30,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import io.github.lengsukq.opaldesk.window.CAST_TOOLBAR_RECOVERY_MS
 import io.github.lengsukq.opaldesk.window.CastDockPreferences
+import io.github.lengsukq.opaldesk.window.CastHandleStyle
 import io.github.lengsukq.opaldesk.window.castToolbarVisibility
 import io.github.lengsukq.opaldesk.ui.OpalTheme
 import io.github.lengsukq.opaldesk.ui.rememberNativeImeHostController
@@ -88,6 +89,7 @@ class PeerCastViewerActivity : ComponentActivity() {
     private val dockPreferences by lazy { CastDockPreferences(this) }
     private var localImmersive by mutableStateOf(true)
     private var toolbarSavedVisible by mutableStateOf(true)
+    private var handleStyle by mutableStateOf(CastHandleStyle())
     private var toolbarRecovery by mutableStateOf(false)
     private var stoppedForReturn = false
     private var toolbarExpanded by mutableStateOf(true)
@@ -282,6 +284,8 @@ class PeerCastViewerActivity : ComponentActivity() {
                         videoH = videoH,
                         toolbarMode = castToolbarVisibility(toolbarSavedVisible, toolbarExpanded, toolbarRecovery),
                         toolbarHit = toolbarHit,
+                        handleStyle = handleStyle,
+                        toolbarRecovery = toolbarRecovery,
                         localImmersive = localImmersive,
                         onExitLocalFullscreen = {
                             localImmersive = false
@@ -682,6 +686,7 @@ class PeerCastViewerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         toolbarSavedVisible = dockPreferences.toolbarVisible
+        handleStyle = dockPreferences.handleStyle
         applyPeerCastImmersiveFullscreen(window, display, immersive = localImmersive)
         if (!toolbarSavedVisible) {
             toolbarExpanded = false

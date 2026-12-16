@@ -4,44 +4,31 @@ import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.snap
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -49,8 +36,6 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.OpalPalette
-import io.github.lengsukq.opaldesk.ui.desktopMotionClick
-import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import io.github.lengsukq.opaldesk.window.CastDockAnchor
 import io.github.lengsukq.opaldesk.window.CastDockBounds
 import io.github.lengsukq.opaldesk.window.CastDockEdge
@@ -211,69 +196,9 @@ internal class PeerToolbarHit {
 internal fun PeerToolbarGrip(modifier: Modifier, accent: Boolean) {
     val label = stringResource(R.string.taskbar_fs_drag)
     val tint = if (accent) OpalPalette.AccentBlue else OpalPalette.TextSecondary
-    Canvas(modifier.size(42.dp, 36.dp).semantics { contentDescription = label }) {
+    Canvas(modifier.size(CastDockGeometry.TARGET_DP.dp).semantics { contentDescription = label }) {
         for (column in 0..1) for (row in 0..2) {
             drawCircle(tint, 1.5.dp.toPx(), Offset(size.width / 2 + (column - .5f) * 5.dp.toPx(), size.height / 2 + (row - 1) * 5.dp.toPx()))
-        }
-    }
-}
-
-@Composable
-internal fun PeerCollapsedToolbarGrip(
-    edge: CastDockEdge?,
-    highlight: Boolean,
-    mic: Boolean,
-    camera: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val label = stringResource(R.string.peercast_expand_controls)
-    val state = if (mic || camera) stringResource(R.string.cast_edge_av_active) else null
-    val side = edge == CastDockEdge.LEFT || edge == CastDockEdge.RIGHT
-    val fill = if (highlight) SolidColor(OpalPalette.AccentBlue.copy(alpha = .25f)) else OpalPalette.LiquidDockFill
-    Box(
-        modifier = modifier.size(CastDockGeometry.TARGET_DP.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-                if (state != null) stateDescription = state
-            }
-            .desktopMotionClick(onClick = onClick),
-        contentAlignment = when (edge) {
-            CastDockEdge.LEFT -> AbsoluteAlignment.CenterLeft
-            CastDockEdge.RIGHT -> AbsoluteAlignment.CenterRight
-            CastDockEdge.TOP -> Alignment.TopCenter
-            CastDockEdge.BOTTOM -> Alignment.BottomCenter
-            null -> Alignment.Center
-        },
-    ) {
-        Box(
-            modifier = Modifier.size(
-                width = if (side) 24.dp else 44.dp,
-                height = if (edge != null && !side) 24.dp else 44.dp,
-            ).liquidGlassSurface(CircleShape, fill, OpalPalette.LiquidGlassRim, elevation = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val ink = OpalPalette.TextPrimary
-            Canvas(Modifier.size(15.dp)) {
-                val angle = when (edge) {
-                    CastDockEdge.LEFT -> -90f
-                    CastDockEdge.RIGHT -> 90f
-                    CastDockEdge.BOTTOM -> 180f
-                    else -> 0f
-                }
-                rotate(angle) {
-                    val p = Offset(size.width * .5f, size.height * .7f)
-                    drawLine(ink, Offset(size.width * .15f, size.height * .35f), p, 2.dp.toPx(), StrokeCap.Round)
-                    drawLine(ink, Offset(size.width * .85f, size.height * .35f), p, 2.dp.toPx(), StrokeCap.Round)
-                }
-            }
-            if (edge != null && (mic || camera)) {
-                Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (mic) Box(Modifier.size(4.dp).background(OpalPalette.AccentEmerald, CircleShape))
-                    if (camera) Box(Modifier.size(4.dp).background(OpalPalette.AccentCyan, CircleShape))
-                }
-            }
         }
     }
 }
