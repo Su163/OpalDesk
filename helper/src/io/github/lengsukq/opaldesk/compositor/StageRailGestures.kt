@@ -38,10 +38,13 @@ internal class StageTilePress(
     val ownsPreview = preview?.contains(down) == true
     private val slop = if (mouse) minOf(touchSlop, mouseSlop) else touchSlop
 
-    fun classify(point: Offset, pressed: Boolean, consumed: Boolean, multiple: Boolean): ShortcutPressDecision {
+    fun classify(point: Offset, pressed: Boolean, consumed: Boolean, multiple: Boolean,
+        held: Boolean = false): ShortcutPressDecision {
         val delta = point - down
         val distance = delta.getDistance()
-        if (edge != null && !mouse && pressed && distance >= slop && distance > 0 && !canClaimTouch(delta, edge)) {
+        // Long press unlocks along-rail reordering, but cannot turn the caption into a drag handle.
+        val reorder = held && ownsPreview
+        if (edge != null && !mouse && pressed && distance >= slop && distance > 0 && !reorder && !canClaimTouch(delta, edge)) {
             // Yield to rail scrolling before Foundation's Main pass; never promote this gesture later.
             return ShortcutPressDecision.CANCEL
         }
@@ -172,11 +175,6 @@ internal fun Modifier.stageTileGesture(
                     }
 
                     val held = canEdit && touch && change.uptimeMillis - down.uptimeMillis >= longPressMs
-                    if (held && !change.pressed && event.type == PointerEventType.Release) {
-                        change.consume()
-                        menu(point)
-                        break
-                    }
 
                     // Turn a preview-origin along-axis touch into scroll, never a group edit.
                     // Caption/background scrolling and hardware wheel events retain native handling.
@@ -190,9 +188,7 @@ internal fun Modifier.stageTileGesture(
                         scroll.dispatchRawDelta(consumedSlop - along(delta))
                         continue
                     }
-                    val decision = if (held && (point - start).getDistance() >= viewConfiguration.touchSlop)
-                        ShortcutPressDecision.DRAG else press.classify(point, change.pressed, false, false)
-                    when (decision) {
+                    when (press.classify(point, change.pressed, false, false, held)) {
                         ShortcutPressDecision.DRAG -> {
                             if (!canEdit) break
                             change.consume()
@@ -201,7 +197,9 @@ internal fun Modifier.stageTileGesture(
                         }
                         ShortcutPressDecision.TAP -> {
                             change.consume()
-                            if (event.type == PointerEventType.Release) tap()
+                            if (event.type == PointerEventType.Release) {
+                                if (held) menu(point) else tap()
+                            }
                             break
                         }
                         ShortcutPressDecision.CANCEL -> break

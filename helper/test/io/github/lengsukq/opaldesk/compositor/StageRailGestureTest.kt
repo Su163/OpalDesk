@@ -26,6 +26,22 @@ class StageRailGestureTest {
         }
     }
 
+    @Test fun holdUnlocksPreviewReorderingButNeverPromotesCaptionOrBlankSpace() {
+        fun held(start: Offset, end: Offset, pressed: Boolean = true, consumed: Boolean = false) =
+            StageTilePress(start, preview, 10f, false, 3f, StageRailPosition.BOTTOM)
+                .classify(end, pressed, consumed, false, held = true)
+
+        val along = Offset(20f, 0f)
+        for (start in listOf(caption, Offset(10f, 50f))) {
+            assertEquals(CANCEL, held(start, start + along))
+            assertEquals(CANCEL, held(start, preview.center))
+            assertEquals(CANCEL, held(start, preview.center, pressed = false))
+            assertEquals(TAP, held(start, start, pressed = false)) // stationary release opens the menu
+        }
+        assertEquals(DRAG, held(preview.center, preview.center + along))
+        assertEquals(CANCEL, held(preview.center, preview.center + along, consumed = true))
+    }
+
     @Test fun previewUsesDeviceSlopAndDoesNotNeedLongPress() {
         val finger = press(preview.center)
         val mouse = press(preview.center, mouse = true)
