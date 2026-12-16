@@ -40,6 +40,15 @@ public class VerifiedWindowCloseTest {
         target.stageParked = true;
         assertFalse(engine.closeVerifiedWindow(id, target.displayId, target.taskId, unique));
         target.stageParked = false;
+        // WM can move the task before the cached compositor scene observes it.
+        runtime.taskDisplayOverride.put(target.taskId, 0);
+        assertFalse(engine.closeVerifiedWindow(id, target.displayId, target.taskId, unique));
+        assertSame(target, engine.getWindowSnapshot(id));
+        assertFalse(runtime.removedTasks.contains(target.taskId));
+        // An unavailable task listing is not evidence of a match either.
+        runtime.taskDisplayOverride.remove(target.taskId);
+        assertFalse(engine.closeVerifiedWindow(id, target.displayId, target.taskId, unique));
+        runtime.taskDisplayOverride.put(target.taskId, target.displayId);
         assertTrue(engine.closeVerifiedWindow(id, target.displayId, target.taskId, unique));
         assertNull(engine.getWindowSnapshot(id));
         assertNotNull(engine.getWindowSnapshot(clone));
