@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
+import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
+import io.github.lengsukq.opaldesk.wallpaper.VideoWallpaperStore
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
 
@@ -43,18 +45,25 @@ import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
 internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
     val wallpaper by AppPrefs.wallpaperPresetFlow.collectAsState()
     val stops = resolveSlotWallpaperSpec(appearance.wallpaper, wallpaper, OpalPalette.isDark).stops
-    val sharedIcons = rememberDockIcons()
+    val sharedIcons = rememberDockIcons(useSlotOverride = false)
     val icons = appearance.barIcons?.let(::BarIconPreferences) ?: sharedIcons
     val frame = RoundedCornerShape(12.dp)
-    val onlinePath = OnlineWallpaperFile.path(LocalContext.current, appearance.onlineWallpaperId)
-    val thumbnail by produceState<ImageBitmap?>(null, onlinePath) {
-        value = onlinePath?.let { withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(it) } }
+    val ctx = LocalContext.current
+    val sharedPath by AppPrefs.customWallpaperPathFlow.collectAsState()
+    val sharedVideo by VideoWallpaperStore.observe(ctx).collectAsState()
+    val wallpaperPath = when (appearance.wallpaper) {
+        null -> (sharedVideo?.poster?.absolutePath ?: sharedPath).ifBlank { null }
+        WorkspaceWallpaper.ONLINE -> OnlineWallpaperFile.path(ctx, appearance.onlineWallpaperId)
+        else -> null
+    }
+    val thumbnail by produceState<ImageBitmap?>(null, wallpaperPath) {
+        value = wallpaperPath?.let { withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(it) } }
     }
     val tint = OpalPalette.TextPrimary
     val glass = OpalPalette.GlassHeaderFocused
     Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(stops))
         .border(1.dp, OpalPalette.BorderSubtle, frame).clearAndSetSemantics { }) {
-        thumbnail?.takeIf { onlinePath != null }?.let {
+        thumbnail?.takeIf { wallpaperPath != null }?.let {
             Image(it, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Row(Modifier.fillMaxWidth().background(glass).padding(horizontal = 9.dp, vertical = 4.dp),
