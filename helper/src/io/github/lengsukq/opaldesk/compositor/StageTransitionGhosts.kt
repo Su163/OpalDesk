@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import kotlinx.coroutines.flow.first
@@ -74,6 +73,8 @@ internal fun StageTransitionGhostLayer(ui: WorkspaceUiState, rail: StageRailPlan
     val appearance = LocalDesktopChromeAppearance.current
     val currentRail by rememberUpdatedState(rail)
     val currentDensity by rememberUpdatedState(density)
+    val headerPx = LocalWorkspaceWindowChrome.current.captionPx(density)
+    val currentHeaderPx by rememberUpdatedState(headerPx)
     val tracks = remember(start.owner) { mutableStateMapOf<StageGhostKey, StageGhostTrack>() }
     val stage = ui.stage
     LaunchedEffect(start.owner, appearance.speed) {
@@ -85,6 +86,7 @@ internal fun StageTransitionGhostLayer(ui: WorkspaceUiState, rail: StageRailPlan
         val travelMs = DesktopMotionStyle.STAGE_SWITCH.duration(appearance) * scale
         var previousNanos = 0L
         var batch: StageGhostTransition? = null
+        var batchHeaderPx = -1
         var lastWindows: List<io.github.lengsukq.opaldesk.protocol.CompositorWindow>? = null
         var windows = lastWindows.orEmpty().associateBy { it.windowId }
         while (true) {
@@ -103,9 +105,10 @@ internal fun StageTransitionGhostLayer(ui: WorkspaceUiState, rail: StageRailPlan
                 stage.clearGhosts(target)
                 continue
             }
-            if (target !== batch) {
+            if (target !== batch || batchHeaderPx != currentHeaderPx) {
                 batch = target
-                retargetGhosts(tracks, target, currentRail, currentDensity)
+                batchHeaderPx = currentHeaderPx
+                retargetGhosts(tracks, target, currentRail, currentDensity, batchHeaderPx)
             }
             val seconds = if (previousNanos == 0L) 0f else (time - previousNanos) / 1_000_000_000f
             previousNanos = time
@@ -131,26 +134,26 @@ internal fun StageTransitionGhostLayer(ui: WorkspaceUiState, rail: StageRailPlan
     }
     Box(modifier.fillMaxSize()) {
         tracks.forEach { (id, track) ->
-            if (!track.window.bitmap.isRecycled) key(id) { GhostImage(track, density) }
+            if (!track.window.bitmap.isRecycled) key(id) { GhostImage(track, density, headerPx) }
         }
     }
 }
 
 private fun retargetGhosts(
-    tracks: MutableMap<StageGhostKey, StageGhostTrack>, target: StageGhostTransition, rail: StageRailPlan, density: Density,
+    tracks: MutableMap<StageGhostKey, StageGhostTrack>, target: StageGhostTransition, rail: StageRailPlan, density: Density, headerPx: Int,
 ) {
     val next = target.windows.mapTo(mutableSetOf()) { it.key }
     tracks.filterKeys { it !in next }.values.forEach(StageGhostTrack::retire)
     for (window in target.windows) {
-        val route = ghostRoute(window, rail, density)
+        val route = ghostRoute(window, rail, density, headerPx)
         val existing = tracks[window.key]
         if (existing != null) existing.retarget(window, route)
         else tracks[window.key] = StageGhostTrack(window, route)
     }
 }
 
-private fun ghostRoute(window: StageWindowGhost, rail: StageRailPlan, density: Density): StageGhostRoute = with(density) {
-    val frame = StageSwitchMotionPolicy.contentRect(window.frame, CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx())
+private fun ghostRoute(window: StageWindowGhost, rail: StageRailPlan, density: Density, headerPx: Int): StageGhostRoute = with(density) {
+    val frame = StageSwitchMotionPolicy.contentRect(window.frame, headerPx)
     val content = StageGhostPose(frame.left.toFloat(), frame.top.toFloat(),
         frame.width.coerceAtLeast(1).toFloat(), frame.height.coerceAtLeast(1).toFloat(), 1f)
     val anchor = window.thumbnail
@@ -173,8 +176,8 @@ private fun ghostRoute(window: StageWindowGhost, rail: StageRailPlan, density: D
 }
 
 @Composable
-private fun GhostImage(track: StageGhostTrack, density: Density) = with(density) {
-    val frame = StageSwitchMotionPolicy.contentRect(track.window.frame, CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx())
+private fun GhostImage(track: StageGhostTrack, density: Density, headerPx: Int) = with(density) {
+    val frame = StageSwitchMotionPolicy.contentRect(track.window.frame, headerPx)
     val width = frame.width.coerceAtLeast(1)
     val height = frame.height.coerceAtLeast(1)
     val bitmap = track.window.bitmap

@@ -489,6 +489,7 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
     appBaseDpi: Int = -1,
     nativeLocalAppDensity: Boolean = false,
     geometryGrant: DesktopRenderGrant? = null,
+    compactHeaderPx: Int = -1,
 ) {
     val executor = if (geometryGrant != null) desktopControlExec else ioExec
     executor.execute {
@@ -515,6 +516,7 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
                     d.writeInt(appBaseDpi)
                     d.writeInt(if (nativeLocalAppDensity) 1 else 0)
                     d.writeDesktopGrant(geometryGrant)
+                    if (compactHeaderPx >= 0) d.writeInt(compactHeaderPx)
                 }
             },
         ) { it.readInt() }

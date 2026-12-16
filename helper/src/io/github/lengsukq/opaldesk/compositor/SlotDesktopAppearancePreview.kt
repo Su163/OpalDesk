@@ -97,15 +97,17 @@ private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
     val rim = OpalPalette.BorderSubtle
     val grip = OpalPalette.TextSecondary
     val shape = RoundedCornerShape(7.dp)
+    val headerFraction = if (minimal) .22f * COMPACT_WINDOW_HEADER_DP /
+        io.github.lengsukq.opaldesk.protocol.CompositorGeometry.HEADER_HEIGHT_DP else .22f
     BoxWithConstraints(modifier.clip(shape).border(1.dp, rim, shape).background(surface)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
             if (minimal) {
-                drawRoundRect(grip, Offset(w * .44f, h * .08f), Size(w * .12f, 2.dp.toPx()), CornerRadius(2.dp.toPx()))
+                drawRoundRect(grip, Offset(w * .44f, h * headerFraction / 2f - 1.dp.toPx()), Size(w * .12f, 2.dp.toPx()), CornerRadius(2.dp.toPx()))
                 drawLine(grip, Offset(w * .93f, h * .90f), Offset(w * .96f, h * .84f), 1.dp.toPx())
             } else {
-                drawRect(header, size = Size(w, h * .22f))
+                drawRect(header, size = Size(w, h * headerFraction))
                 listOf(Color(0xFFFF605C), Color(0xFFFFBD44), Color(0xFF00CA4E)).forEachIndexed { i, color ->
                     drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * .12f))
                 }
@@ -115,7 +117,7 @@ private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
                     CornerRadius(2.dp.toPx()))
             }
         }
-        Row(Modifier.padding(start = 9.dp, end = 8.dp, top = maxHeight * .27f), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.padding(start = 9.dp, end = 8.dp, top = maxHeight * (headerFraction + .05f)), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OpalGlyphIcon(ChromeGlyph.FILE_SHELF, grip, 9.dp)
             OpalText(stringResource(R.string.window_chrome_preview_window), fontSize = 9.sp, color = grip, maxLines = 1)

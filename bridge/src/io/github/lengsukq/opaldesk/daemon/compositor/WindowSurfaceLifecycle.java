@@ -143,9 +143,8 @@ final class WindowSurfaceLifecycle {
                     initialFrame = remembered.toCanvasRect(canvasW, canvasH, canvasDpi, topBarInsetDp);
                 }
             } else {
-                initialFrame = WindowSnapGeometry.computeInitialWindowFrame(
-                        self.sessionsById.size(), canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                        self.config.getDockReservedLeftDp(), self.config.getDockReservedRightDp(), self.config.getDefaultWindowPreset());
+                initialFrame = self.layoutManager.initialWindowFrameLocked(
+                        self.sessionsById.size(), self.config.getDefaultWindowPreset());
             }
         }
 

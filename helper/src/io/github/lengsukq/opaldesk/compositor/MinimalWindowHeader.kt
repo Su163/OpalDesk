@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,20 +41,25 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.R
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.packStringResource
 
-internal const val WINDOW_SETTINGS_HOLD_MS = 3_000L
-internal const val HOLD_FEEDBACK_MS = 500L
+internal const val WINDOW_SETTINGS_HOLD_MS = 1_200L
+internal const val HOLD_FEEDBACK_MS = 200L
 internal const val WINDOW_DOUBLE_TAP_MS = 280L
 private const val GRIP_WIDTH_DP = 48f
-private const val GRIP_TOUCH_WIDTH_DP = 96f
+private const val GRIP_TOUCH_WIDTH_DP = 112f
+
+// Minimum touch target expansion must not take the first rows of the live app.
+internal fun minimalGripContains(point: Offset, size: IntSize): Boolean =
+    point.x >= 0f && point.x < size.width && point.y >= 0f && point.y < size.height
 
 /** Offscreen floaters can still be picked up where their frame remains visible. */
 internal fun minimalGripOffset(frame: WindowRect, left: Int, right: Int, touchWidth: Int): Int {
@@ -118,14 +124,15 @@ internal suspend fun AwaitPointerEventScope.awaitMinimalHeaderPress(
 
 @Composable
 internal fun MinimalWindowHeader(
-    frame: WindowRect, visibleLeft: Int, visibleRight: Int, focused: Boolean, holdFeedback: Boolean,
+    frame: WindowRect, height: Dp, visibleLeft: Int, visibleRight: Int, focused: Boolean, holdFeedback: Boolean,
     title: String, fillLabel: String, onSettings: () -> Unit, onFill: () -> Unit, dragModifier: Modifier,
 ) {
     val density = LocalDensity.current
     val width = with(density) { minOf(GRIP_TOUCH_WIDTH_DP.dp, frame.width.toDp()) }
     val offset = minimalGripOffset(frame, visibleLeft, visibleRight, with(density) { width.roundToPx() })
     val settingsLabel = packStringResource(R.string.window_minimal_settings)
-    val description = packStringResource(R.string.window_minimal_grip_description, title)
+    val gestures = packStringResource(R.string.window_minimal_gestures_v2)
+    val description = packStringResource(R.string.window_minimal_grip_a11y, title, gestures)
     val appearance = LocalDesktopChromeAppearance.current
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -138,9 +145,13 @@ internal fun MinimalWindowHeader(
     }
     val tint = OpalPalette.TextPrimary.copy(alpha = if (hovered || holdFeedback) .80f else if (focused) .62f else .36f)
     val accent = OpalPalette.AccentBlue
-    Box(Modifier.fillMaxWidth().height(CompositorGeometry.HEADER_HEIGHT_DP.dp)) {
+    val rim = OpalPalette.DividerColor
+    Box(Modifier.fillMaxWidth().height(height).drawBehind {
+        val y = size.height - .5f
+        drawLine(rim, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+    }) {
         Box(
-            Modifier.offset { IntOffset(offset, 0) }.width(width).height(CompositorGeometry.HEADER_HEIGHT_DP.dp)
+            Modifier.offset { IntOffset(offset, 0) }.width(width).height(height)
                 .then(dragModifier).hoverable(hover).pointerHoverIcon(PointerIcon.Hand)
                 .onPreviewKeyEvent {
                     val key = it.nativeKeyEvent

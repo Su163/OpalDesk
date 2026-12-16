@@ -214,15 +214,21 @@ public final class WindowSnapGeometry {
     public static IntRect computeInitialWindowFrame(
             int cascadeIndex, int canvasW, int canvasH, int canvasDpi,
             int dockInsetDp, int topBarInsetDp, int leftDockInsetDp, int rightDockInsetDp, int preset) {
+        return computeInitialWindowFrame(cascadeIndex, canvasW, canvasH, canvasDpi, dockInsetDp,
+                topBarInsetDp, leftDockInsetDp, rightDockInsetDp, preset,
+                DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, canvasDpi));
+    }
+
+    public static IntRect computeInitialWindowFrame(
+            int cascadeIndex, int canvasW, int canvasH, int canvasDpi, int dockInsetDp,
+            int topBarInsetDp, int leftDockInsetDp, int rightDockInsetDp, int preset, int headerPx) {
         IntRect work = computeWorkArea(canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
                 leftDockInsetDp, rightDockInsetDp);
         int workW = work.width();
         int workH = work.height();
         boolean portraitCanvas = workH > workW;
 
-        // Default to a phone-shaped application buffer, not a landscape buffer with
-        // a portrait app letterboxed inside it. Account for the desktop title bar.
-        int header = DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, canvasDpi);
+        // Preserve the preset aspect of the app area, not of the title bar plus app.
         int min = DisplayGeometryUtil.MIN_WINDOW_EDGE_PX;
         int maxW = Math.max(min, workW - DisplayGeometryUtil.dpToPx(portraitCanvas ? 12 : 36, canvasDpi));
         int maxH = Math.max(min, workH - DisplayGeometryUtil.dpToPx(portraitCanvas ? 20 : 28, canvasDpi));
@@ -231,8 +237,8 @@ public final class WindowSnapGeometry {
         int targetH = Math.min(maxH, Math.max(min, Math.round(workH * (portraitCanvas ? 0.70f : 0.88f))));
         int widthBudget = mode == PRESET_DESKTOP && !portraitCanvas
                 ? Math.min(maxW, Math.max(min, Math.round(workW * 0.78f))) : maxW;
-        int targetW = Math.min(widthBudget, Math.max(min, Math.round((targetH - header) * aspect)));
-        targetH = Math.min(maxH, Math.max(min, Math.round(targetW / aspect) + header));
+        int targetW = Math.min(widthBudget, Math.max(min, Math.round((targetH - headerPx) * aspect)));
+        targetH = Math.min(maxH, Math.max(min, Math.round(targetW / aspect) + headerPx));
 
         targetW = DisplayGeometryUtil.alignEven(targetW, DisplayGeometryUtil.MIN_WINDOW_EDGE_PX,
                 Math.max(DisplayGeometryUtil.MIN_WINDOW_EDGE_PX, workW));
@@ -316,6 +322,10 @@ public final class WindowSnapGeometry {
 
     public static int[] computeContentBufferSize(IntRect windowFrame, int canvasDpi, boolean fullscreen) {
         int headerPx = fullscreen ? 0 : DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, canvasDpi);
+        return computeContentBufferSize(windowFrame, headerPx);
+    }
+
+    static int[] computeContentBufferSize(IntRect windowFrame, int headerPx) {
         int cw = DisplayGeometryUtil.alignEven(windowFrame.width(), 240, DisplayGeometryUtil.MAX_WINDOW_EDGE_PX);
         int ch = DisplayGeometryUtil.alignEven(Math.max(200, windowFrame.height() - headerPx), 200, DisplayGeometryUtil.MAX_WINDOW_EDGE_PX);
         return new int[]{cw, ch};

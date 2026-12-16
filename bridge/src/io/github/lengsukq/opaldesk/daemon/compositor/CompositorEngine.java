@@ -45,21 +45,34 @@ public final class CompositorEngine {
 
     /** Refit only direction-managed maximized/fullscreen windows when the host canvas rotates. */
     public void refitAppOrientationWindows() {
+        applyWorkspaceGeometry(true, false, 0, -1);
+    }
+
+    /** Publish the accepted caption and its content dimensions in the same scene revision. */
+    public void applyWorkspaceGeometry(boolean refit, boolean densityChanged, long rendererGeneration, int compactHeaderPx) {
         List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>();
         synchronized (lock) {
-            for (WindowSession ws : sessionsById.values()) {
-                if (WindowContract.PRES_FLOATING.equals(ws.presentation) || !layoutManager.canFollowOrientationLocked(ws)) continue;
-                int direction = config.isFollowAppOrientation() && !ws.manualOrientationOverride
-                        && ws.orientationRequest != Integer.MIN_VALUE
-                        ? AppOrientationPolicy.direction(ws.orientationRequest) : AppOrientationPolicy.FREE;
-                layoutManager.applyAppOrientationLocked(ws, direction == AppOrientationPolicy.KEEP ? AppOrientationPolicy.FREE : direction,
-                        System.currentTimeMillis(), pending);
-            }
-            if (pending.isEmpty()) return;
-            stateSeq.incrementAndGet();
+            boolean chromeChanged = layoutManager.updateChromeLocked(rendererGeneration, compactHeaderPx);
+            if (refit) refitWindowOrientationLocked(pending);
+            if (densityChanged || chromeChanged) layoutManager.reapplyWindowDpiScaleLocked(sessionsById.values(), pending);
+            if (pending.isEmpty() && !chromeChanged) return;
+            // A caption ACK alone is not a window mutation. In particular, a cold
+            // workspace replay must not lose its empty-scene lease during first entry.
+            if (!pending.isEmpty()) stateSeq.incrementAndGet();
         }
         flushPendingResizes(pending);
         notifySceneDirty();
+    }
+
+    private void refitWindowOrientationLocked(List<CompositorLayoutManager.PendingDisplayResize> pending) {
+        for (WindowSession ws : sessionsById.values()) {
+            if (WindowContract.PRES_FLOATING.equals(ws.presentation) || !layoutManager.canFollowOrientationLocked(ws)) continue;
+            int direction = config.isFollowAppOrientation() && !ws.manualOrientationOverride
+                    && ws.orientationRequest != Integer.MIN_VALUE
+                    ? AppOrientationPolicy.direction(ws.orientationRequest) : AppOrientationPolicy.FREE;
+            layoutManager.applyAppOrientationLocked(ws, direction == AppOrientationPolicy.KEEP ? AppOrientationPolicy.FREE : direction,
+                    System.currentTimeMillis(), pending);
+        }
     }
 
     /** Platform bridge for launching/moving/removing fullscreen Android tasks on a displayId. */
@@ -411,6 +424,9 @@ public final class CompositorEngine {
 
     private void detachAllClientSurfaces(boolean recoveringHelper) {
         WindowSurfaceLifecycle.detachAllClientSurfaces(this, recoveringHelper);
+        synchronized (lock) {
+            if (layoutManager.resetChromeLocked()) markDirtyAndNotifyLocked();
+        }
     }
 
     public boolean updateWindowFrame(int windowId, int left, int top, int right, int bottom, String presentation) {
@@ -644,7 +660,8 @@ public final class CompositorEngine {
             java.util.function.BooleanSupplier comboSup = this.comboKeyboardOuterSupplier;
             boolean comboKbdOuter = comboSup != null && comboSup.getAsBoolean();
             return CompositorSceneSerializer.toSceneJson(
-                    sessionsById.values(), stateSeq.get(), config, vdPool, comboKbdOuter);
+                    sessionsById.values(), stateSeq.get(), config, vdPool, comboKbdOuter,
+                    layoutManager.chromeRendererGenerationLocked(), layoutManager.compactHeaderPxLocked());
         }
     }
 

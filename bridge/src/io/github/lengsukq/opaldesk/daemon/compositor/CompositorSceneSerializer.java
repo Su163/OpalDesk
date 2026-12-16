@@ -24,7 +24,9 @@ final class CompositorSceneSerializer {
             long seq,
             DaemonConfig config,
             VirtualDisplayPool vdPool,
-            boolean comboKbdOuter) {
+            boolean comboKbdOuter,
+            long chromeRendererGeneration,
+            int compactHeaderPx) {
         List<WindowSession> sorted = new ArrayList<>(sessions);
         sorted.sort(Comparator.comparingInt(w -> w.zOrder));
         SimpleJson.ArrayBuilder arr = new SimpleJson.ArrayBuilder();
@@ -45,6 +47,8 @@ final class CompositorSceneSerializer {
                 .put("reclaimedCount", vdPool.getReclaimedCount())
                 .put("quotaRecoveryCount", vdPool.getQuotaRecoveryCount())
                 .put("comboKbdOuter", comboKbdOuter)
+                .put("chromeRendererGeneration", chromeRendererGeneration)
+                .put("compactHeaderPx", compactHeaderPx)
                 .putRaw("windows", arr.build())
                 .build();
     }

@@ -688,8 +688,9 @@ object BridgeClient {
         appBaseDpi: Int = -1,
         nativeLocalAppDensity: Boolean = false,
         geometryGrant: DesktopRenderGrant? = null,
+        compactHeaderPx: Int = -1,
     ) = updateCompositorConfigAsyncImpl(inputBackendMode, maxVdCount, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-        leftDockInsetDp, rightDockInsetDp, resourceMode, appBaseDpi, nativeLocalAppDensity, geometryGrant)
+        leftDockInsetDp, rightDockInsetDp, resourceMode, appBaseDpi, nativeLocalAppDensity, geometryGrant, compactHeaderPx)
 
     /** Best-effort compatibility with older daemons; bounded, renewable protection lease. */
     fun holdResourceReclaim(durationMs: Int) {

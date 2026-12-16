@@ -278,7 +278,15 @@ public final class DisplayGeometryUtil {
             int customDpiOverride,
             int supersampleMode,
             int responsiveWorkspaceDpi) {
-        int[] raw = computeContentBufferSize(windowFrame, canvasDpi, fullscreen);
+        int headerPx = fullscreen ? 0 : dpToPx(WINDOW_CHROME_HEADER_DP, canvasDpi);
+        return resolveWindowBufferSpecWithHeader(windowFrame, headerPx, dpiScalePct, hostDisplayDpi,
+                customDpiOverride, supersampleMode, responsiveWorkspaceDpi);
+    }
+
+    public static int[] resolveWindowBufferSpecWithHeader(
+            IntRect windowFrame, int headerPx, int dpiScalePct, int hostDisplayDpi,
+            int customDpiOverride, int supersampleMode, int responsiveWorkspaceDpi) {
+        int[] raw = WindowSnapGeometry.computeContentBufferSize(windowFrame, headerPx);
         int rawW = raw[0];
         int rawH = raw[1];
         if (customDpiOverride >= MIN_DPI && customDpiOverride <= MAX_DPI) {

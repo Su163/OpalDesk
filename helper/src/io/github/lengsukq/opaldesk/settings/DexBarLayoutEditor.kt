@@ -116,7 +116,10 @@ internal fun DexBarLayoutEditor(isZh: Boolean) {
                 },
             )
             OpalText(stringResource(R.string.window_chrome_slot_scope), fontSize = 11.sp, color = OpalPalette.TextSecondary)
-            if (style == WindowChromeStyle.MINIMAL) return@DexSettingsGroupCard
+            if (style == WindowChromeStyle.MINIMAL) {
+                OpalText(stringResource(R.string.window_minimal_gestures_v2), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+                return@DexSettingsGroupCard
+            }
         }
         DexSettingsActionRow(
             title = if (isZh) "恢复默认布局" else "Restore default layout",
