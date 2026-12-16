@@ -373,6 +373,7 @@ internal fun OpalCompositorWorkspace(
             modifier = Modifier.fillMaxSize(),
             wallpaperPreset = wallpaperPreset,
             slotWallpaper = slotAppearance.wallpaper,
+            slotOnlineWallpaperId = slotAppearance.onlineWallpaperId,
             suspendBackdrop = hasFullscreenWindow,
             playVideoWallpaper = !wallpaperRemote.connected && scene.memoryPressure < 2 && !hasFullscreenWindow,
         ) {

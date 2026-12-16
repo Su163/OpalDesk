@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,6 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.bar.BarIconPreferences
@@ -24,6 +29,10 @@ import io.github.lengsukq.opaldesk.bar.DockActionIcon
 import io.github.lengsukq.opaldesk.bar.TopActionIcon
 import io.github.lengsukq.opaldesk.bar.rememberDockIcons
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.OnlineWallpaperFile
+import io.github.lengsukq.opaldesk.prefs.WallpaperStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
@@ -37,10 +46,17 @@ internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
     val sharedIcons = rememberDockIcons()
     val icons = appearance.barIcons?.let(::BarIconPreferences) ?: sharedIcons
     val frame = RoundedCornerShape(12.dp)
+    val onlinePath = OnlineWallpaperFile.path(LocalContext.current, appearance.onlineWallpaperId)
+    val thumbnail by produceState<ImageBitmap?>(null, onlinePath) {
+        value = onlinePath?.let { withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(it) } }
+    }
     val tint = OpalPalette.TextPrimary
     val glass = OpalPalette.GlassHeaderFocused
     Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(stops))
         .border(1.dp, OpalPalette.BorderSubtle, frame).clearAndSetSemantics { }) {
+        thumbnail?.takeIf { onlinePath != null }?.let {
+            Image(it, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        }
         Row(Modifier.fillMaxWidth().background(glass).padding(horizontal = 9.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             for (id in listOf("search", "notification", "control")) {

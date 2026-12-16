@@ -36,6 +36,22 @@ class WindowChromeStyleTest {
         assertNull(chosen.withSlotAppearance(0, 7, true) { it.copy(windowChrome = WindowChromeStyle.STANDARD) })
     }
 
+    @Test fun onlineWallpaperStoresOnlyCatalogIdAndRejectsEscapingCache() {
+        val valid = WorkspaceSlotAppearance.fromSaved("MINIMAL", "DUO", "ONLINE", "many-glacier")
+        assertEquals(WorkspaceWallpaper.ONLINE, valid.wallpaper)
+        assertEquals("many-glacier", valid.onlineWallpaperId)
+        val rows = ProfileConfigStore.defaultSlots().let { slots ->
+            slots.map { if (it.id == 0) it.copy(appearance = valid) else it }
+        }
+        val restored = ProfileConfigStore.fromJson(ProfileConfigStore.toJson(ProfileStoreState(slots = rows)))!!
+        assertEquals(valid, restored.workingConfig.appearance)
+        listOf("../escaped", "/tmp/image", "a".repeat(49), "bad.jpg", "Bad").forEach { id ->
+            val rejected = WorkspaceSlotAppearance.fromSaved("MINIMAL", "DUO", "ONLINE", id)
+            assertNull(rejected.wallpaper)
+            assertNull(rejected.onlineWallpaperId)
+        }
+    }
+
     @Test fun staleEntryCannotOverwriteNewSlotAndSkipPersistsClassic() {
         val slots = ProfileConfigStore.defaultSlots()
         val before = ProfileStoreState(1, slots, slots[1], loadRevision = 8)

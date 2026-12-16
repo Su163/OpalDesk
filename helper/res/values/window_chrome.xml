@@ -23,4 +23,6 @@
     <string name="window_chrome_slot_icons_hint">Choose an icon set for this slot, or use the shared settings below.</string>
     <string name="window_chrome_slot_wallpaper_hint">A slot wallpaper does not change your shared wallpaper.</string>
     <string name="window_chrome_shared_wallpaper_title">Shared wallpaper</string>
+    <string name="window_chrome_online_selected">Online wallpaper selected</string>
+    <string name="window_chrome_browse_online">Browse online wallpapers</string>
 </resources>

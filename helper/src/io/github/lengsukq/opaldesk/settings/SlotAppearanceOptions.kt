@@ -18,6 +18,7 @@ import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
+import io.github.lengsukq.opaldesk.ui.OpalButton
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 
 @Composable
@@ -34,6 +35,15 @@ internal fun SlotWallpaperOptions(selected: WorkspaceWallpaper?, enabled: Boolea
         listOf(null to stringResource(R.string.window_chrome_shared_wallpaper),
             WorkspaceWallpaper.GLACIER to stringResource(R.string.window_chrome_glacier),
             WorkspaceWallpaper.SOLID to stringResource(R.string.window_chrome_solid)), onSelect)
+
+@Composable
+internal fun SlotOnlineWallpaperEntry(selected: Boolean, enabled: Boolean = true, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (selected) OpalText(stringResource(R.string.window_chrome_online_selected), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        else Spacer(Modifier.weight(1f))
+        OpalButton(stringResource(R.string.window_chrome_browse_online), onClick = onOpen, compact = true, filled = false, enabled = enabled)
+    }
+}
 
 @Composable
 internal fun SlotWindowOptions(selected: WindowChromeStyle, enabled: Boolean, onSelect: (WindowChromeStyle) -> Unit) =

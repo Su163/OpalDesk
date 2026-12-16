@@ -15,10 +15,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.prefs.OnlineWallpaperFile
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.ProfileStoreState
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
+import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
+import io.github.lengsukq.opaldesk.settings.SlotOnlineWallpaperEntry
+import io.github.lengsukq.opaldesk.wallpaper.OnlineWallpaperPicker
 import io.github.lengsukq.opaldesk.settings.SlotIconOptions
 import io.github.lengsukq.opaldesk.settings.SlotWallpaperOptions
 import io.github.lengsukq.opaldesk.settings.SlotWindowOptions
@@ -68,7 +72,15 @@ internal fun WorkspaceChromeOnboarding(
 internal fun WorkspaceChromeChoice(
     slotName: String, initial: WorkspaceSlotAppearance, saving: Boolean, onChoose: (WorkspaceSlotAppearance) -> Unit,
 ) {
+    val ctx = LocalContext.current
     var selected by remember(slotName, initial) { mutableStateOf(initial) }
+    var showOnline by remember(slotName, initial) { mutableStateOf(false) }
+    if (showOnline) OnlineWallpaperPicker(onDismiss = { showOnline = false }, onPicked = { path ->
+        OnlineWallpaperFile.idFromPath(ctx, path)?.let {
+            selected = selected.copy(wallpaper = WorkspaceWallpaper.ONLINE, onlineWallpaperId = it)
+        }
+        showOnline = false
+    })
     BoxWithConstraints(Modifier.fillMaxSize().background(OpalPalette.ScrimColor)
         .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp), contentAlignment = Alignment.Center) {
         val stackActions = maxWidth < 355.dp
@@ -83,7 +95,8 @@ internal fun WorkspaceChromeChoice(
                 SlotDesktopAppearancePreview(selected)
                 SlotIconOptions(selected.barIcons, !saving) { selected = selected.copy(barIcons = it) }
                 SlotWindowOptions(selected.windowChrome ?: WindowChromeStyle.STANDARD, !saving) { selected = selected.copy(windowChrome = it) }
-                SlotWallpaperOptions(selected.wallpaper, !saving) { selected = selected.copy(wallpaper = it) }
+                SlotWallpaperOptions(selected.wallpaper, !saving) { selected = selected.copy(wallpaper = it, onlineWallpaperId = null) }
+                SlotOnlineWallpaperEntry(selected.wallpaper == WorkspaceWallpaper.ONLINE, !saving) { showOnline = true }
                 val actions: @Composable () -> Unit = {
                     OpalButton(stringResource(R.string.window_chrome_skip), onClick = { onChoose(initial) },
                         filled = false, enabled = !saving)
