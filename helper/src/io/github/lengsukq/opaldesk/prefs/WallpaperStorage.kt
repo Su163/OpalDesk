@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lengsukq.opaldesk.wallpaper.OnlineWallpaperStore
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -79,7 +80,8 @@ object WallpaperStorage {
         val file = File(path)
         if (!file.isFile) return null
         return try {
-            val bmp = BitmapFactory.decodeFile(path) ?: return null
+            val bmp = OnlineWallpaperStore.decodeDesktop(file, MAX_EDGE_PX)
+                ?: BitmapFactory.decodeFile(path) ?: return null
             val img = bmp.asImageBitmap()
             cachedPath = path
             cachedImage = img
