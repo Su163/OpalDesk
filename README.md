@@ -16,15 +16,15 @@ OpalDesk 是面向 Android 手机、平板和外接屏的桌面工作站。它�
 
 [最新正式版](https://github.com/lengsukq/OpalDesk/releases/latest) · [内测发布频道](https://github.com/Su163/OpalDesk/releases)（建议主机与控制端使用同一版本并重新激活引擎）。
 
-## 两种工作模式，一套窗口引擎
+## 三种工作模式，一套窗口引擎
 
-| 普通桌面 | 台前调度（预览功能） |
-| --- | --- |
-| 自由窗口、桌面图标、小组件与 Dock | 独立任务组、专注工作区与自动隐藏 Dock |
-| 自由拖动、缩放与窗口布局 | 拖拽吸附、智能分屏、组内布局记忆 |
-| 个性化桌面与快捷方式 | 侧边任务组切换、应用中心添加并打开应用 |
+| 模式 | 适用场景 | 主要操作 |
+| --- | --- | --- |
+| DeX 桌面 | 自由摆放窗口和桌面项目 | 拖动、缩放，用 Dock、小组件和快捷方式启动应用 |
+| 台前调度 | 按任务组切换工作区 | 在预览栏切换分组，拖动吸附、组内分屏，按需要收起 Dock |
+| 多任务 | 同时查看多个应用 | 选择网格或双主屏布局，调分隔线、拖动交换窗口 |
 
-通过控制中心、设置或 Dock 切换模式。台前调度拥有独立状态和布局策略，复用底层窗口引擎；当前仍需进一步真机验证，任务组布局记忆不等同于跨重启恢复。
+启动前在主端选模式，再点「本机开启」或连接投屏、外接屏。运行中的桌面不会被首页选择强制切换。可按槽位和模式记忆工作区；恢复布局不等于恢复应用的未保存内容，实际运行状态受系统和引擎生命周期影响。
 
 ## 平台与组件
 
@@ -66,7 +66,8 @@ OpalDesk 是面向 Android 手机、平板和外接屏的桌面工作站。它�
 
 ### 进阶功能
 
-- **官方插件中心**：Moonlight 与 IPv6 公网远程控制采用独立签名插件、独立版本和声明式设置；插件独立安装和更新，普通局域网投屏无需安装插件。
+- **官方插件中心**：Moonlight、IPv6 公网远程控制和车机连接器（CarPlay、ICCOA）独立签名、安装和更新，普通局域网投屏无需安装插件。车机兼容性请在驻车时验证。
+- **扩展中心**：社区组件、主题与语言使用独立的数据包，不执行第三方代码。内置样例可离线试用，不代表公共目录已开放。
 - **多设备工作台**：一个 OpalCast 可维护多个后台设备连接，任一时刻只选择一台作为投屏目标。文件、通知和剪贴板操作按已验证设备归属；不同平台的连接方式与功能范围有所差异。
 - **桌面体验**：窗口动效速度、关闭收缩幅度和玻璃通透度可调；增加区域截图、显示器名片与 Dock 计数器等工具。
 - **传输与更新**：强化断点恢复和下载防覆盖，Android、macOS、Windows 接收端增加手动检查更新入口（Web 无安装器更新）。Windows 已提供安装包，具体功能和多设备真机兼容性仍因平台及设备而异。
@@ -131,22 +132,25 @@ OpalDesk 是面向 Android 手机、平板和外接屏的桌面工作站。它�
     ./scripts/dev-deploy.sh --logs
 
     # 构建 OpalCast Android 接收端
-    ./scripts/build-receiver.sh
+    ./gradlew :receiver:assembleDebug
 
     # macOS 原生客户端
-    cd macos/OpalDeskMac
-    swift build
+    swift build --package-path macos/OpalDeskMac
 
 Windows 客户端需在 Windows 10/11 x64 环境中构建：
 
     cd windows
+    npm install --no-audit --no-fund
     npm run build
 
-Android JVM 单元测试：`./gradlew :bridge:test :helper:testDebugUnitTest`。发行版签名流程见 [scripts/init-signing.sh](scripts/init-signing.sh)、[scripts/init-receiver-signing.sh](scripts/init-receiver-signing.sh) 及 [更新日志](CHANGELOG.md)。
+Android JVM 单元测试：`./gradlew :bridge:test :helper:testDebugUnitTest :receiver:testDebugUnitTest`。发行版签名流程见 [scripts/init-signing.sh](scripts/init-signing.sh)、[scripts/init-receiver-signing.sh](scripts/init-receiver-signing.sh) 及 [更新日志](CHANGELOG.md)。
 
 ## 项目文档
 
 - [使用指南](docs/USER_GUIDE.md)
+- [开发入口、测试与发布渠道](docs/DEVELOPMENT.md)
+- [扩展中心与语言包](docs/EXTENSION_CENTER.md)
+- [OpalCast 帧契约与会话操作](shared/opalcast/README.md)
 - [Android 窗口引擎实现说明](docs/ANDROID_WINDOW_ENGINE_DESIGN.md)
 - [跨端国际化规范](docs/I18N_SPEC.md)
 - [官方插件构建与发布](plugins/README.md)
