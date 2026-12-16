@@ -14,15 +14,15 @@ OpalDesk is a desktop workstation for Android phones, tablets, and external disp
 
 [Latest stable release](https://github.com/lengsukq/OpalDesk/releases/latest) · [Preview releases](https://github.com/Su163/OpalDesk/releases). Use matching host and receiver versions and reactivate the engine after updating.
 
-## Two work modes, one window engine
+## Three work modes, one window engine
 
-| Desktop | Stage Manager (preview) |
-| --- | --- |
-| Free windows, desktop icons, widgets and Dock | Dedicated task groups, focused workspace and auto-hide Dock |
-| Move, resize and arrange windows | Drag-to-snap, assisted split view and group layout memory |
-| Personal desktop and shortcuts | Side-stage switching and app-center launch |
+| Mode | Best for | Controls |
+| --- | --- | --- |
+| DeX desktop | Free-form windows and a personal desktop | Move and resize windows, launch from the Dock, widgets or shortcuts |
+| Stage Manager | Switching between focused task groups | Select a group in the preview rail, snap windows, split the group or hide the Dock |
+| Multitasking | Keeping multiple apps visible | Choose a grid or dual primary layout, resize the split or drag to swap windows |
 
-Switch modes through Control Center, Settings or the Dock. Stage Manager has independent state and layout policies while sharing the underlying window engine. Device validation is ongoing; group layout memory does not imply restoration across restarts.
+Choose a mode on the host before starting a local, cast or external desktop. The home selector does not force a running session into another mode. Workspace memory can restore layouts by slot and mode, not unsaved documents or the exact process state of an app.
 
 ## Platforms and components
 
@@ -64,7 +64,8 @@ These captures are from the Xiaomi Pad 8 Pro (Android 17) and Xiaomi 14 Pro (And
 
 ### Advanced features
 
-- **Official plugins**: Moonlight and public IPv6 remote access use independently versioned, signed plugins with declarative settings. Install and update plugins independently; ordinary LAN casting does not require them.
+- **Official plugins**: Moonlight, public IPv6 remote access and the CarPlay and ICCOA connectors are independently signed, installed and updated. LAN casting requires no plugin. Check vehicle compatibility while parked.
+- **Extension Center**: Community widgets, themes and languages are data packs, not executable plugins. Bundled examples work offline; the default build has no public catalog configured.
 - **Multi-device workspace**: One OpalCast can maintain multiple background device connections with one selected casting target at a time. Files, notifications, and clipboard operations are scoped to verified devices; connection methods and capabilities vary by platform.
 - **Desktop experience**: Adjustable motion speed, close shrink and glass transparency; region screenshots, display information and a Dock tally widget.
 - **Transfers and updates**: Safer resume and no-clobber download handling; manual update checks in Android, macOS and Windows controllers (no installer updates in Web). Windows installers are available; feature coverage and hardware acceptance vary by client and device.
@@ -129,22 +130,25 @@ Requirements: Android SDK (API 37 / Build Tools 37.0.0) and JDK 21. Desktop clie
     ./scripts/dev-deploy.sh --logs
 
     # Build the OpalCast Android receiver
-    ./scripts/build-receiver.sh
+    ./gradlew :receiver:assembleDebug
 
     # Native macOS client
-    cd macos/OpalDeskMac
-    swift build
+    swift build --package-path macos/OpalDeskMac
 
 Build the Windows client on Windows 10/11 x64:
 
     cd windows
+    npm install --no-audit --no-fund
     npm run build
 
-Android JVM unit tests: `./gradlew :bridge:test :helper:testDebugUnitTest`. Release signing instructions are in [scripts/init-signing.sh](scripts/init-signing.sh), [scripts/init-receiver-signing.sh](scripts/init-receiver-signing.sh), and the [changelog](CHANGELOG.md).
+Android JVM unit tests: `./gradlew :bridge:test :helper:testDebugUnitTest :receiver:testDebugUnitTest`. Release signing instructions are in [scripts/init-signing.sh](scripts/init-signing.sh), [scripts/init-receiver-signing.sh](scripts/init-receiver-signing.sh), and the [changelog](CHANGELOG.md).
 
 ## Project documentation
 
 - [User Guide](docs/USER_GUIDE.md)
+- [Development, tests and release channels (Chinese)](docs/DEVELOPMENT.md)
+- [Extension Center and language packs (Chinese)](docs/EXTENSION_CENTER.md)
+- [OpalCast wire contract and session actions (Chinese)](shared/opalcast/README.md)
 - [Android window engine implementation notes](docs/ANDROID_WINDOW_ENGINE_DESIGN.md)
 - [Cross-client i18n specification](docs/I18N_SPEC.md)
 - [Official plugin packaging and publication (Chinese)](plugins/README.md)

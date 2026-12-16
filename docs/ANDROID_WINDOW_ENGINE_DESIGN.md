@@ -17,7 +17,9 @@ OpalDesk 在普通 Android 应用进程之外运行 shell 守护进程。守护�
 | receiver/ | 独立 Android OpalCast 接收应用 | CastHomeActivity, OpalCastClient |
 | macos/OpalDeskMac/ | 原生 Swift 6 接收端与 USB ADB 桥接 | OpalDeskMac, OpalDeskCore |
 | windows/ | Tauri v2 桌面接收端与 WebView2 前端 | src-tauri/, 同步后的 site/cast/ |
-| site/ | 产品展示、Web 接收端、局域网激活页面 | index.html, overview.html, cast/ |
+| site/ | 产品展示、Web 接收端、局域网激活页面 | index.html, classic.html, overview.html, cast/ |
+| shared/ | 共享源码与协议基准，不是独立 APK | [OpalCast 帧](../shared/opalcast/README.md)、[数据资源](../shared/resourcepacks/README.md)、[官方插件登记](../shared/plugins/official-plugins.json) |
+| plugins/ | 独立打包的受信任代码 | [插件注册](../plugins/REGISTRATION.md)、[投屏资源租约](../plugins/PROJECTION-SDK.md) |
 
 ## 3. 主机工作流
 
@@ -29,6 +31,20 @@ OpalDesk 在普通 Android 应用进程之外运行 shell 守护进程。守护�
 6. 主机客户端将活动显示画面显示在 TextureView/SurfaceTexture 上，与 Compose 窗口边框、阴影和控制元素一起绘制。
 
 工作区中的拖动主要改变客户端窗口位置，不会在每个拖动帧都调用 VirtualDisplay.resize()。用户提交新窗口尺寸后再更新对应缓冲区/显示尺寸。系统刷新率、客户端帧预算和渲染负载决定最终表现，代码路径本身不等于设备能够持续达到某个固定帧率。
+
+### 工作区模式与记忆
+
+**在哪块屏幕运行**由[会话准入](DESKTOP_SESSION_MATRIX.md)决定，**如何排列窗口**由 [WorkspaceLaunchMode](../helper/src/io/github/lengsukq/opaldesk/prefs/WorkspaceLaunchMode.kt) 决定。二者不能混用。例如，远程桌面会话可以使用多任务布局，不必另建一种投屏协议。
+
+首页的[模式选择](../helper/src/io/github/lengsukq/opaldesk/prefs/HomeWorkspaceLaunchModes.kt)按槽位临时保存，影响新开的本机、外接和远程桌面。不会写入槽位默认模式，也不会替换正在运行的渲染器。显式启动模式优先，其次才是强制恢复台前模板和槽位默认值。物理显示器回退沿用启动令牌冻结的模式。
+
+| 模式 | 代码入口与回归点 |
+| --- | --- |
+| DeX 桌面 | `DesktopModeSurface` 管理桌面内容；检查自由窗口位置、大小、显示比例和最小化状态。 |
+| 台前调度 | [StageTaskRail](../helper/src/io/github/lengsukq/opaldesk/compositor/StageTaskRail.kt) 绘制任务组；[StageRailGestures](../helper/src/io/github/lengsukq/opaldesk/compositor/StageRailGestures.kt) 区分滚动、跨组拖动和长按排序。切组时检查预览到实时画面的交接，不把旧帧当作新窗口已就绪。 |
+| 多任务 | [MultitaskLayout](../helper/src/io/github/lengsukq/opaldesk/compositor/MultitaskLayout.kt) 根据可用区域、预设和自定义网格排布。验证旋转、换页、双主屏交换与分割比例恢复。 |
+
+[WorkspaceMemory](../helper/src/io/github/lengsukq/opaldesk/prefs/WorkspaceMemory.kt) 以槽位和模式为键，区分位置记忆、继续上次工作区和模板。持久化的是应用身份、实例、相对几何，以及相应模式的组、顺序和分页等逻辑信息，不是截图或可复用的 Task/display ID。恢复时要复核当前所有权及槽位，不能保证第三方应用进程或未保存文档仍在。
 
 ## 4. 显示屏与任务生命周期
 
@@ -53,6 +69,7 @@ VirtualDisplayPool 将活动窗口的显示屏作为租约管理。设备或 ROM
 
 ## 6. Binder 安全边界
 
+- 本机 Binder v4 的事务号以 [Java](../bridge/src/io/github/lengsukq/opaldesk/daemon/ipc/BridgeProtocol.java) 与 [Kotlin](../helper/src/io/github/lengsukq/opaldesk/protocol/BridgeProtocol.kt) 两份定义为准。对外 [OpalCast v2](../shared/opalcast/README.md) 是另一份契约，不能随 Binder 一起升版。
 - BridgeBinderService 检查调用进程 UID，并要求主机签名证书 SHA-256 与 daemon 构建时预期值匹配。
 - daemon 控制通道使用单实例控制 Socket，避免重复实例各自创建显示屏。
 - 主机进程验证 daemon 响应，并将用户操作限制在协议声明的事务范围。
@@ -82,8 +99,8 @@ daemon 中的远程会话层负责授权、编码、输入和媒体/剪贴板消
 
 ## 9. 相关实现
 
-- daemon 入口与配置：bridge/src/io/github/lengsukq/opaldesk/daemon/OpalDeskDaemon.java
-- 显示与窗口几何：bridge/src/io/github/lengsukq/opaldesk/daemon/DisplayGeometryUtil.java
+- daemon [入口](../bridge/src/io/github/lengsukq/opaldesk/daemon/OpalDeskDaemon.java)与[配置](../bridge/src/io/github/lengsukq/opaldesk/daemon/config/DaemonConfig.java)
+- 显示与窗口几何：[DisplayGeometryUtil](../bridge/src/io/github/lengsukq/opaldesk/daemon/geometry/DisplayGeometryUtil.java)
 - compositor / 池：bridge/src/io/github/lengsukq/opaldesk/daemon/compositor/
 - 输入：bridge/src/io/github/lengsukq/opaldesk/daemon/input/
 - 平台适配：bridge/src/io/github/lengsukq/opaldesk/daemon/platform/

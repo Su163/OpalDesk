@@ -27,7 +27,10 @@ OpalCast v2 的 `DEVICE_STATE`（0x10）仍使用原有 JSON。主机确认用�
   `workspaceQuick:{requestId,status,snapshot?}`；普通设备状态帧不含回执。
   `snapshot` 有 `scope`、`mode`（`dex` / `stage` / `multitask`）、
   可选 `slotLabel` 和分开的 `apps` / `windows` / `groups` / `layouts` 列表。
-  行为 `{id,label,detail?,active?}`，不含窗口画面、文档标题或启动组件。
+  列表项形如 `{id,label,detail?,active?,diagram?}`，不含窗口画面、文档标题或启动组件。
+  任务组和布局可附加[示意图](../../helper/src/io/github/lengsukq/opaldesk/compositor/WorkspaceQuickDiagram.kt)：
+  最多 10 个不同的非空矩形，坐标顺序为 `[left,top,right,bottom]`，相对画布归一到 0–1，保留至多两位小数。
+  该字段不包含像素、应用身份或窗口 ID，不存在时仍可用文字；最近选择只影响排序，不改变操作权限。
 - 像 `launch`、`focus`、`switch_group`、`restore_layout`、`minimize` 一样发送
   `scope` 和已签发的行 `id`，严格对应当前展示。恢复布局还必须经用户确认后发送
   `confirmed:true`；不会修改默认模式或自动重试。仅真实的台前任务组支持切换组。
@@ -37,6 +40,15 @@ OpalCast v2 的 `DEVICE_STATE`（0x10）仍使用原有 JSON。主机确认用�
 - 仅允许从当前桌面发出的绑定请求：认证会话、实际显示、renderer generation、
   槽位/revision 与当前工作区模式必须一致。一次只执行一条请求；不通过此通道
   启动手机本机应用、关闭其他客户端、分享私密空间或授予系统权限。
+
+## 可选 UDP 视频反馈与可靠流回退
+
+- [协商入口](../../bridge/src/io/github/lengsukq/opaldesk/daemon/stream/RemoteAuthHandshakeHandler.java)在认证时判断是否能使用 UDP。macOS 的 Wi-Fi TLS 主桌面可先声明 `udpFrameAck`，等认证返回端口再建立 UDP；端口为零本身不是启用条件。应用目录和仅互联会话不走此路径。
+- 双方启用反馈时，[发送端](../../bridge/src/io/github/lengsukq/opaldesk/daemon/stream/UdpVideoLease.java)在可靠流的 `VIDEO_CONFIG` 后发送 `PONG`（标志 `0x40`）。接收端用 `PING` 回显，既有大端 ID 的高低 32 位分别携带 UDP 会话 ID 和视频序号。通道就绪且当前配置得到确认后从关键帧切入；`PING`（`0x20`）只报告已认证的有序视频进度，不用音频或打洞包代替。
+- 关键帧未确认或持续出帧但反馈未前进达到租约上限时，发送端关闭该 UDP 通道，在可靠流重发配置并请求关键帧。静止画面没有待确认关键帧时，不因空闲直接判定断流。这些反馈复用 v2 帧，不修改帧编号。
+- Windows/Web 的[自动码率](../../site/cast/js/cast_session_transport.js)每个采样窗口只消费一次视频活动和新 RTT；缺样本或手动模式不自动调节。[调节策略](../../site/cast/js/desktop_bridge_policy.js)不会仅因实际帧率低于上限就降码率。
+
+## 回归命令
 
 在仓库根目录执行：
 

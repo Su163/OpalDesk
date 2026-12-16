@@ -2,7 +2,7 @@
 
 ## Scope
 
-DDNS is an optional extension to **Interconnect > Share > Public IPv6**. It is hidden when Public IPv6 is disabled. No DDNS requests are made without an enabled config, running BridgeService, connected daemon and enabled public IPv6 share. Switching IPv6 or DDNS off cancels scheduled work and prevents additional requests; an HTTPS write already received by the provider cannot be undone. The DNS record is not deleted on disable. Existing configurations are kept encrypted and resume when the conditions are satisfied again.
+DDNS is part of the [official IPv6 plugin](../plugins/README.md). Open its settings on the host phone’s primary screen after enabling [public IPv6 access](PUBLIC_IPV6_DIRECT_ACCESS.md). The [settings renderer](../helper/src/io/github/lengsukq/opaldesk/ui/PluginSettingsRenderer.kt) hides the card on other displays or when access is disabled. No DDNS requests are made without an enabled config, running BridgeService, connected daemon and enabled public IPv6 share. Switching IPv6 or DDNS off cancels scheduled work and prevents additional requests; an HTTPS write already received by the provider cannot be undone. The DNS record is not deleted on disable. Existing configurations are kept encrypted and resume when the conditions are satisfied again.
 
 No root, additional network listener, relay, VPN, custom provider endpoint, or production provider SDK is introduced.
 

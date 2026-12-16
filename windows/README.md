@@ -12,6 +12,7 @@ Windows 客户端面向 Windows 10/11 x64，基于 Tauri v2 与 WebView2。它�
 - 支持内置 ADB，默认无需安装 SDK；保留自定义路径与系统 SDK 回退，支持 USB forwarding 和无线调试连接主机守护进程。
 - 复用 Web 接收界面处理视频、音频、输入、剪贴板、文件及可选远端媒体功能。
 - 在独立原生 Windows 窗口中打开远端单应用会话。
+- 已认证的主桌面投屏优先使用[原生标题栏](src-tauri/src/commands/cast_titlebar.rs)，由[共享前端](../site/cast/js/cast_native_titlebar.js)判断窗口状态。非预览、非原生全屏且标题栏可用时，默认不再叠一条浮动工具栏；用户单独设置显示或隐藏时，以明确选择为准。
 - 统一设备工作台、后台连接、文件任务、断点续传及设备归属，文件操作不要求同时开启投屏。
 
 HEVC 解码、摄像头/麦克风、剪贴板和全屏行为会受 Windows 版本、WebView2、设备硬件与主机设置影响。AV1 取决于 WebView2 和设备实际解码能力；不支持时优先使用 H.264/HEVC。全屏、输入、硬件解码和多设备切换仍需要实际 Windows 设备验证。
@@ -30,9 +31,15 @@ HEVC 解码、摄像头/麦克风、剪贴板和全屏行为会受 Windows 版�
 在 Windows 终端中执行：
 
     cd windows
+    npm install --no-audit --no-fund
 
     # 同步共享 Web 接收端资源与项目版本
     npm run sync-frontend
+
+    # 前端测试与原生测试。准备 ADB 会下载并校验对应文件。
+    npm test
+    node scripts/prepare-adb.mjs
+    cargo test --manifest-path src-tauri/Cargo.toml
 
     # 开发模式
     npm run dev
@@ -40,7 +47,7 @@ HEVC 解码、摄像头/麦克风、剪贴板和全屏行为会受 Windows 版�
     # 构建 NSIS 与 MSI 安装包
     npm run build
 
-`npm run build` 会先同步 `site/cast/` 前端资源，再调用 Tauri 打包器。Windows 构建自动运行 `node scripts/prepare-adb.mjs`，下载并校验固定版本的官方 ADB，随 NSIS/MSI 安装。Windows 安装包需要在 Windows 环境构建；macOS 或 Linux 不会产出 Windows 安装包。修改客户端逻辑后，可分别运行 `npm test`，以及先准备 ADB 和前端资源再运行 `cargo test --manifest-path src-tauri/Cargo.toml`。
+`npm run build` 会先同步 `site/cast/` 前端资源，再调用 Tauri 打包器。Windows 构建自动运行 `node scripts/prepare-adb.mjs`，下载并校验固定版本的官方 ADB，随 NSIS/MSI 安装。Windows 安装包需要在 Windows 环境构建；macOS 或 Linux 不会产出 Windows 安装包。[同步脚本](scripts/sync-frontend.mjs)重建 `windows/dist/`，还会按主端版本同步包配置。请修改源文件，提交前核对版本差异。共享前端测试不能替代 Rust 测试及原生窗口验收；发布资产命名见 [Windows 工作流](../.github/workflows/windows-release.yml)。
 
 ## 内置 ADB
 

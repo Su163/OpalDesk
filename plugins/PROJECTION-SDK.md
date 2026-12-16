@@ -32,7 +32,7 @@
 - OpalCast 的 daemon-wide 外部会话断开、几何、占用判断及音频 UID 同步已改为共享会话入口，H.264/HEVC/AV1 视频回调统一经过 ProjectionVideoCallbacks，保留原协议配置字节、帧缓冲区和 release callback。现有多设备/镜像/独立窗口通道仍由原多会话架构管理，未强行套用独占 DeX 资源模型。尚未将 OpalCast 整体搬入插件。
 - ICCOA 的热点、Wi-Fi Direct 和 USB AOA 共用一次认证后的协议会话。保存配对身份需要同时满足认证确认已发出和收到加密控制帧。
 - CarPlay 由 Helper 端的签名入口处理蓝牙、配件挑战、热点入网、控制邀请和 AirPlay 验证。已建立的 USB 网络可以承载有线 AirPlay。Daemon 端通过本地套接字交付 H.264 和 PCM。只有经过验证的接收端声明的 HID 描述符可用于反控。
-- 两个车机插件均仅限本地签名包，不自动下载或发布。旧版 CarPlay API 2 包可查看设置。API 3 允许同一可信设备在已开始投屏后因传输故障重试两次。配对密钥按协议和设备分开，使用 Android Keystore 加密。车机身份变化需用户确认忘记旧身份后重新配对。
+- 两个车机插件都有[官方签名目录和离线导入](README.md)，安装不代表自动连接或已验证具体车型。旧版 CarPlay API 2 包可查看设置。API 3 允许同一可信设备在已开始投屏后因传输故障重试两次。配对密钥按协议和设备分开，使用 Android Keystore 加密。车机身份变化需用户确认忘记旧身份后重新配对。
 - Moonlight 的签名头和入口均须为 API 4。IPv6 仍为 API 1，OpalCast 仍为 v2。
 
 ### Moonlight 升级
@@ -52,7 +52,7 @@ python3 scripts/test-build-plugins.py
 git diff --check
 ```
 
-CarPlay 采用 opt-in JVM JAR + R8 DEX 构建，解决 AGP AndroidLibrarySourceSet 类型冲突；使用当前 SDK 37.2/37、复用宿主 classpath，不打包宿主 SDK。可通过显式 --experimental-carplay 构建签名 OPL1 包；只有宿主信任的签名才可导入，临时测试签名不能用于生产宿主。插件实现不加入正式 APK 或自动生产发布。
+[统一构建脚本](../scripts/build-plugins.py)按各目录的 `plugin.json` 选择任务。CarPlay 和 ICCOA 分别使用 `:carplay-lab:dexCarPlayLab` 和 `:iccoa-lab:dexIccoaLab`，不把实现打进正式宿主 APK。脚本向底层打包工具传递对应的实验标志；签名流程仍区分正式和内测。临时测试包只配同批次的调试宿主。
 
 通用 ProjectionSessions.launch 统一资源申请、构造、注册、启动及异常清理：构造失败关闭资源，启动失败由会话 drain，旧回调不能清除新会话。Moonlight 已使用此入口。ProjectionVideoCallbacksTest 验证三种编码的格式字节和 pooled buffer 引用完全一致。使用 scripts/verify-official-plugin-build.sh --device 可在一台已授权连接的 Android 设备上执行隔离 ART 加载检查；它不会安装 APK 或修改真实插件仓库。
 
