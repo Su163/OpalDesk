@@ -1,8 +1,8 @@
 # OpalDesk CarPlay 手机发送端
 
-本地签名 API 3 实验包。请使用同一批次的调试 APK、`carplay.oplugin` 和已激活的引擎。旧 API 2 包保留设置检查功能，连接需要重新导入 API 3 包。未完成原厂车机实测，无认证或通用兼容性承诺。请在驻车时配对和操作。
+连接需要 API 3。请先激活引擎，从[官方插件中心](../README.md)安装与当前渠道匹配的签名包。旧 API 2 只能检查设置。协议实现和回归测试不代表厂商认证或通用兼容性，请在驻车时配对和操作。
 
-每批调试 APK 按临时公钥隔离引擎的插件包、版本记录和插件配置。换批次后请重新导入所需的同批插件。两个插件可以单独安装，也可以共存，同一时间只有一个可以占用独立桌面。
+开发联调时，`bash scripts/verify-official-plugin-build.sh --keep-lab` 导出的调试 APK 和车机包仅限同批次使用。临时公钥隔离插件、版本记录和配置；换批次需重新导入。两种车机插件可共存，独立桌面同一时间只允许一个占用。新开发以[投屏 SDK](../PROJECTION-SDK.md)和[实际协议适配](src/io/github/lengsukq/opaldesk/extensions/carplay/protocol/)为准。
 
 ## 附近车机提示
 
@@ -31,6 +31,8 @@ See [source provenance](MIGRATION.md) and [third-party notices](THIRD-PARTY-NOTI
 
 ## Historical planning notes
 
+> The audit and go/no-go decision below describe the early experiment, not the current API 3 connector. Retained for provenance and validation limits.
+
 ### Reference audit (2026-12-12)
 
 | Reference | Pinned HEAD | Initial license / scope |
@@ -42,7 +44,7 @@ See [source provenance](MIGRATION.md) and [third-party notices](THIRD-PARTY-NOTI
 
 CarDeck reports an Audi MIB3 video/touch demonstration, not an independently verified OpalDesk result. Its published test workflow skips accessory verification. DiPlay reports an extracted accessory identity. Neither establishes an acceptable authentication path for OpalDesk. Do not import identity assets, weaken trust checks, or embed reference APKs. CarDeck's declared Android dependencies include AndroidX and Shizuku; UI and privilege management are not candidates for wholesale reuse. File-level origin and transitive dependency checks remain mandatory before code import. No upstream implementation is copied in this phase.
 
-## Go / no-go
+### Go / no-go
 
 1. Verify an authorized peer and documented trust mechanism, including invalid-peer rejection. No production transport until this gate passes.
 2. Verify discovery, connection and bounded media negotiation on an authorized test bench, then an original head unit while parked. Record actual device/firmware and audio/input results.
@@ -50,10 +52,10 @@ CarDeck reports an Audi MIB3 video/touch demonstration, not an independently ver
 4. Only after gates 1–3, register `carplay` using `plugins/REGISTRATION.md`. Reuse existing session leases, encoder, input and audio facilities. Keep Android permission prompts and network ownership in the appropriate host component; no new global window manager.
 5. Default to restricted driving UI; without trustworthy parked state, no general desktop or video playback. Preserve original head-unit navigation and controls. Fail closed on authentication and resource conflicts.
 
-## Verification
+### Verification
 
 Run `bash scripts/verify-android.sh :bridge:test :helper:testDebugUnitTest :helper:assembleDebug` from the project root. The selected vendor modules and retained security adapter are JVM-test-only, not a vehicle compatibility claim.
 
-## Status
+### Status
 
 Initial reference pins and root-license review complete. At the start of this audit the Mac mini ADB tablet was offline; no original vehicle was available for testing. Full file-level audit, authorized authentication, hardware negotiation, audio and input remain open. Do not publish a plugin or register a functional catalog entry based on this probe.

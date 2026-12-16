@@ -1,5 +1,7 @@
 # P0 acceptance checkpoint — 2026-12-12
 
+> Historical checkpoint only. See [current integration](README.md) and [the projection SDK](../PROJECTION-SDK.md) for the API 3 connector.
+
 **NO-GO for a working/releasable CarPlay plugin.** Android network lab foundation compiles and passes its JVM checks, but the required authenticated CarPlay sender, actual media path and head-unit validation are not implemented. No official plugin ID/catalog entry or shipping artifact was added.
 
 ## Work completed

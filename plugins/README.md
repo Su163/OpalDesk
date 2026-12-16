@@ -13,7 +13,8 @@
 - `plugins/ipv6/src/`：公网 IPv6 地址发现、连接策略和 SDK 实现入口。
 - `plugins/ipv6/helper/src/`：Cloudflare、阿里云 DNS、DNSPod、DuckDNS 的服务商协议及请求签名。
 - `shared/plugins/src/`：Daemon 与 Helper 共用的签名验证、包解析及 DDNS 插件接口。
-- `bridge/.../plugin/sdk/`：宿主接口（Host API 1）。
+- [宿主 SDK](../bridge/src/io/github/lengsukq/opaldesk/daemon/plugin/sdk/)：按插件契约提供设置、网络和投屏会话能力。
+- [CarPlay](carplay/README.md)、[ICCOA](iccoa/README.md)：手机端连接器和 Daemon 投屏实现打在同一签名包内，复用[投屏 SDK](PROJECTION-SDK.md)。
 - `bridge/native/`：Moonlight ENet、Opus、FEC 原生构建源。
 
 正式构建不包含上述插件实现类及 Moonlight 原生库；预览模式可以内置实现。
@@ -41,19 +42,19 @@ bash scripts/verify-android.sh :bridge:stageMoonlightPluginPayload :bridge:stage
 `.oplugin` 是 OpalDesk 自定义签名代码容器，不是 APK 或 Android 应用包。
 下载后由 Daemon 验证，再通过 InMemoryDexClassLoader 加载固定 SDK 入口。
 Moonlight 和 IPv6 公网实现运行于 Daemon，IPv6 的 DDNS 实现运行于 Helper。
-签名插件属于官方受信任代码，并不是第三方插件沙箱。
+这是同进程执行的官方受信任代码，不是第三方插件沙箱。社区组件、主题和语言使用[数据资源包](../docs/EXTENSION_CENTER.md)，不复用插件签名或 DEX 入口。
 
 ## 签名格式
 
-外层 OPL1 包含：magic、长度前缀 ASCII ID、int64 版本、int32 Host API、
+正式包 OPL1（内测包 OPB1）包含：magic、长度前缀 ASCII ID、int64 版本、int32 Host API、
 长度前缀 ASCII ABI、int64 载荷长度、长度前缀 SHA-256、uint16 签名长度、
 DER 签名和载荷。所有整数为大端序。
 
 签名为 SHA256withECDSA，覆盖以 LF 分隔并结尾的 ASCII 字段：
-`OpalDeskPlugin/1`、ID、版本、API、ABI、长度、SHA-256。
+`OpalDeskPlugin/1`（内测为 `OpalDeskPlugin/1/beta`）、ID、版本、API、ABI、长度、SHA-256。
 插件载荷使用 OPC2：四字节 magic、int32 DEX 长度、int32 native 长度，
 然后依次为 DEX（最大 2 MiB）和可选 ARM64 ELF（最大 4 MiB）。
-IPv6 必须为零 native 长度；Moonlight 必须包含 DEX 和 native。
+IPv6 和两种车机插件必须为零 native 长度；Moonlight 必须包含 DEX 和 native。
 宿主公钥在构建时固定；包和目录索引不能提供信任密钥。
 
 ```bash
@@ -106,8 +107,7 @@ INPUT 不用于保存密码或 Token；ACTION 当前只允许宿主执行恢复�
 
 每个插件独立使用 MAJOR.MINOR.PATCH，版本编码为
 `MAJOR * 1000000 + MINOR * 1000 + PATCH`，各段 0–999。
-Host API 1 与插件业务版本独立。不同内容不能复用同一版本号。
-这是首个正式插件 SDK 版本，不支持此前开发测试格式，也不提供迁移层。
+Host API 独立于插件业务版本，按[受信登记表](../shared/plugins/official-plugins.json)核对：Moonlight API 4、IPv6 API 1、CarPlay 和 ICCOA API 3。旧 CarPlay API 2 只保留设置检查，不能启动连接。不要复用版本号发布不同内容。
 
 每次打包生成完整 `.oplugin` 与对应 `.oplugin.manifest`（签名头）。
 插件中心自动或手动检查轻量索引，显示当前版本、最新版本及更新状态；
@@ -154,7 +154,7 @@ bash scripts/build-plugins.sh moonlight --bump patch
 - 每个发布目录独立生成 `registry.json`；审核并一起上传包、同名 `.manifest` 和对应目录的 registry。不上传空目录，不复制另一渠道的 registry。内测 raw 示例：`https://raw.githubusercontent.com/Su163/OpalDesk/plugin-beta/plugins/dist-beta/moonlight/opaldesk-moonlight.oplugin`（另有同地址加 `.manifest`）。
 - 设备的插件版本下限跨渠道共享。发布前先核对两个渠道的最新签名版本；假设旧正式 Moonlight 为 1.0.3/API 3，首次内测可发 1.0.4/API 4，晋升正式则用至少 1.0.5/API 4 重新签名。不要用同号跨渠道覆盖；已换内测的设备只能切换到更高版本的正式包。
 - 无密钥的本地检查：`bash scripts/build-plugins.sh moonlight --channel beta --dry-run`。使用已有 Gradle 产物，只检查 DEX/native 结构和本地签名基线、输出候选版本与 SHA-256；不运行 Gradle、不签名、不写分发目录。
-- 内测签名：`bash scripts/build-plugins.sh moonlight --channel beta --key /outside/repo/official-key.pem`；看对应版本用 `--channel beta --status`；导入对应签名目录用 `--channel beta --import-signed /path/to/signed-beta`。验证线上资产可用 `bash scripts/verify-published-plugins.sh --channel beta --helper /path/to/host.apk`（要求 Moonlight 和 IPv6 均已上传）。若先只发布 Moonlight，用 `bash scripts/verify-published-plugins.sh --channel beta --only moonlight --helper /path/to/host.apk` 验证单个包，其他插件同理。
+- 内测签名：`bash scripts/build-plugins.sh moonlight --channel beta --key /outside/repo/official-key.pem`；看对应版本用 `--channel beta --status`；导入对应签名目录用 `--channel beta --import-signed /path/to/signed-beta`。验证线上资产可用 `bash scripts/verify-published-plugins.sh --channel beta --helper /path/to/host.apk`（默认只检查 Moonlight 和 IPv6；车机包分别加 `--only carplay`、`--only iccoa`）。若先只发布 Moonlight，用 `bash scripts/verify-published-plugins.sh --channel beta --only moonlight --helper /path/to/host.apk` 验证单个包，其他插件同理。
 
 **Moonlight API 4 切换：** `--status` 可验证旧签名并把旧版本标记为历史基线，不代表新宿主能加载它。发布前用正式签名环境运行 `bash scripts/build-plugins.sh moonlight`，核对签名头中的 API 4 和递增的版本，随宿主协调交付包、manifest 与 registry。仅改 registry 不能改变签名头，不可用临时测试包替换正式包。IPv6、CarPlay 与 ICCOA 不需要因 Moonlight 切换而同步升版。
 
@@ -162,7 +162,7 @@ bash scripts/build-plugins.sh moonlight --bump patch
 
 registry.json 是维护者可读的索引，不是信任根；客户端只从固定路径下载并由宿主独立验签。当前仍采用固定可信 ID 和 SDK，不支持任意第三方动态插件。
 
-每个已获宿主支持的插件在 `plugins/<id>/plugin.json` 登记构建任务、Host API、ABI、原生库和验证任务。统一构建脚本自动扫描这些目录；描述文件不能授权新的运行时能力。CarPlay 等尚无完整宿主适配的研究目录不参与发行。
+每个已获宿主支持的插件在 `plugins/<id>/plugin.json` 登记构建任务、Host API、ABI、原生库和验证任务。统一构建脚本自动扫描这些目录；描述文件不能授权新的运行时能力。不传插件 ID 时，脚本构建上述四个插件。两个车机模块按需启用各自的 Gradle 实验任务；连接器的 `localOnly` 标志不是目录排除规则。只更新一个插件时请显式传入 ID。
 
 首次迁移已有的正式 Release 无须私钥或重新构建：
 
@@ -176,7 +176,7 @@ bash scripts/build-plugins.sh --migrate --legacy-gh
 
 迁移验证现有包的固定公钥签名、摘要、ABI、DEX 隔离与 manifest 一致性，并原样保留版本。`--legacy-gh` 先检查远端 main 是否已经有对应插件目录；如已存在则停止，避免把旧 Release 当成最新版。迁移不自动推送。新内容仍需正式私钥签名。
 
-手机主屏的官方插件中心支持「导入本地插件包」。选择对应插件的正式签名 `.oplugin` 文件即可离线安装、修复或更新，无需另外提供 `.manifest`；签名头从包内提取，仍使用同一宿主签名、ABI、版本防降级及安装事务校验。预览密钥或其他插件的包不予安装。在线更新时，包下载固定使用已验证 manifest 的来源，不会在下载阶段混用仓库与旧 Release；资源发生变化时重新检查更新。
+手机主屏的官方插件中心支持「导入本地插件包」。选择与当前插件渠道匹配的官方签名 `.oplugin` 文件即可离线安装、修复或更新，无需另外提供 `.manifest`；签名头从包内提取，仍使用同一宿主签名、ABI、版本防降级及安装事务校验。预览密钥或其他插件的包不予安装。在线更新时，包下载固定使用已验证 manifest 的来源，不会在下载阶段混用仓库与旧 Release；资源发生变化时重新检查更新。
 
 旧 GitHub Actions `plugins-release.yml` 保留为迁移期的人工构建备用，不应继续作为常规发布流程。
 设置 Repository Variable `OPALDESK_PLUGIN_PUBLIC_KEY`（Base64 DER EC 公钥）
@@ -191,6 +191,8 @@ bash scripts/build-plugins.sh --migrate --legacy-gh
 | --- | --- | --- |
 | Moonlight | plugins/dist/moonlight | opaldesk-moonlight.oplugin 及 .manifest |
 | IPv6 | plugins/dist/ipv6 | opaldesk-ipv6.oplugin 及 .manifest |
+| CarPlay | plugins/dist/carplay | opaldesk-carplay.oplugin 及 .manifest |
+| ICCOA | plugins/dist/iccoa | opaldesk-iccoa.oplugin 及 .manifest |
 
 包与 manifest 在同一 Git 提交中发布，客户端仍检查两者一致性。旧客户端仍需旧 Release 资产，迁移期间不要删除。
 
@@ -204,7 +206,7 @@ bash scripts/verify-official-plugin-build.sh
 bash scripts/verify-official-plugin-build.sh --bridge-only
 ```
 
-使用临时测试密钥验证正式构建、签名头/包一致性、两个 DEX 的实际类定义，
+使用临时测试密钥验证正式构建、签名头/包一致性、四个插件 DEX 的实际类定义，
 以及正式 daemon JAR 与 Helper APK 中不包含插件实现类、Concentus 或 Moonlight 原生库。
 该脚本会生成测试公钥绑定的本地 Debug APK，不可作为正式发布包。
 仍须进行 Android 真机动态加载、Moonlight 端到端互操作、IPv6 公网访问、
