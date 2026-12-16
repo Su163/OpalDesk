@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import io.github.lengsukq.opaldesk.bar.BarIconStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -30,10 +31,37 @@ fun currentWindowChromeStyle(): WindowChromeStyle {
     return style
 }
 
+enum class WorkspaceWallpaper { GLACIER, SOLID }
+
+data class WorkspaceSlotAppearance(
+    val windowChrome: WindowChromeStyle? = null,
+    val barIcons: BarIconStyle? = null,
+    val wallpaper: WorkspaceWallpaper? = null,
+) {
+    internal companion object {
+        fun fromSaved(windowChrome: String?, icons: String?, wallpaper: String?) = WorkspaceSlotAppearance(
+            WindowChromeStyle.fromSaved(windowChrome),
+            BarIconStyle.entries.firstOrNull { it.name == icons },
+            WorkspaceWallpaper.entries.firstOrNull { it.name == wallpaper },
+        )
+    }
+}
+
+@Composable
+internal fun currentWorkspaceSlotAppearance(): WorkspaceSlotAppearance {
+    val store = ProfileConfigStore.stateFlow
+    val appearances = remember(store) { store.map { it.workingConfig.appearance }.distinctUntilChanged() }
+    val current by appearances.collectAsState(store.value.workingConfig.appearance)
+    return current
+}
+
 object WindowChromeStyleStore {
-    fun setCurrentStyle(ctx: Context, style: WindowChromeStyle): Boolean {
+    fun setCurrentStyle(ctx: Context, style: WindowChromeStyle): Boolean =
+        updateAppearance(ctx) { it.copy(windowChrome = style) }
+
+    internal fun updateAppearance(ctx: Context, change: (WorkspaceSlotAppearance) -> WorkspaceSlotAppearance): Boolean {
         ProfileConfigStore.hydrate(ctx)
         val profile = ProfileConfigStore.stateFlow.value
-        return ProfileConfigStore.setWindowChromeStyle(ctx, profile.activeSlotId, profile.loadRevision, style, false) { true }
+        return ProfileConfigStore.updateSlotAppearance(ctx, profile.activeSlotId, profile.loadRevision, false, { true }, change)
     }
 }

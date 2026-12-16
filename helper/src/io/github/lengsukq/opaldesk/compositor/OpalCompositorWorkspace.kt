@@ -84,6 +84,7 @@ internal fun OpalCompositorWorkspace(
     val extSession by ExternalTrackpadBridge.sessionFlow.collectAsState()
     val phoneTrackpadVisible by ExternalTrackpadBridge.phoneTrackpadVisibleFlow.collectAsState()
     val wallpaperPreset by AppPrefs.wallpaperPresetFlow.collectAsState()
+    val slotAppearance = io.github.lengsukq.opaldesk.prefs.currentWorkspaceSlotAppearance()
     val autoBlackoutOnCast by AppPrefs.autoBlackoutOnCastFlow.collectAsState()
     val spotlightTogglePulse by WorkstationKeyDispatcher.spotlightTogglePulseFlow.collectAsState()
 
@@ -174,6 +175,7 @@ internal fun OpalCompositorWorkspace(
     CompositionLocalProvider(
         LocalDensity provides safeDensity,
         LocalDesktopRenderGrant provides renderGrant,
+        io.github.lengsukq.opaldesk.bar.LocalSlotBarIconStyle provides slotAppearance.barIcons,
         LocalAppCatalogRevision provides catalogRevision,
     ) {
     ProvideOpalModalPortal(modifier = Modifier.fillMaxSize()) { modalPortal ->
@@ -370,6 +372,7 @@ internal fun OpalCompositorWorkspace(
         OpalAmbientBackdrop(
             modifier = Modifier.fillMaxSize(),
             wallpaperPreset = wallpaperPreset,
+            slotWallpaper = slotAppearance.wallpaper,
             suspendBackdrop = hasFullscreenWindow,
             playVideoWallpaper = !wallpaperRemote.connected && scene.memoryPressure < 2 && !hasFullscreenWindow,
         ) {

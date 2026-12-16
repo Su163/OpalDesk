@@ -72,12 +72,14 @@ fun OpalAmbientBackdrop(
     suspendBackdrop: Boolean = false,
     consoleScrim: Boolean = false,
     playVideoWallpaper: Boolean = false,
+    slotWallpaper: io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = OpalPalette.isDark
     val storedPath by AppPrefs.customWallpaperPathFlow.collectAsState()
-    val video by VideoWallpaperStore.observe(LocalContext.current).collectAsState()
-    val customWallpaperPath = video?.poster?.absolutePath ?: storedPath
+    val sharedVideo by VideoWallpaperStore.observe(LocalContext.current).collectAsState()
+    val video = sharedVideo.takeIf { slotWallpaper == null }
+    val customWallpaperPath = if (slotWallpaper == null) video?.poster?.absolutePath ?: storedPath else ""
     var loadedWallpaper by remember(customWallpaperPath) {
         mutableStateOf(WallpaperStorage.getCachedWallpaperFast(customWallpaperPath))
     }
@@ -99,7 +101,7 @@ fun OpalAmbientBackdrop(
                 "backdrop enabled=$playVideoWallpaper suspended=$suspendBackdrop posterReady=${customBitmap != null}")
         }
     }
-    val spec = resolveWallpaperGradientSpec(wallpaperPreset, isDark)
+    val spec = resolveSlotWallpaperSpec(slotWallpaper, wallpaperPreset, isDark)
     var blurredWallpaper by remember(customBitmap) { mutableStateOf<ImageBitmap?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -285,6 +287,17 @@ internal data class WallpaperGradientSpec(
     val glowB: Color,
     val glowC: Color,
 )
+
+internal fun resolveSlotWallpaperSpec(
+    slotWallpaper: io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper?, sharedPreset: Int, dark: Boolean,
+): WallpaperGradientSpec = when (slotWallpaper) {
+    null -> resolveWallpaperGradientSpec(sharedPreset, dark)
+    io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.GLACIER -> resolveWallpaperGradientSpec(2, dark)
+    io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.SOLID -> {
+        val fill = Color(if (dark) 0xFF182230 else 0xFFDBE5F1)
+        WallpaperGradientSpec(listOf(fill, fill), Color.Transparent, Color.Transparent, Color.Transparent)
+    }
+}
 
 internal fun resolveWallpaperGradientSpec(wallpaperPreset: Int, isDark: Boolean): WallpaperGradientSpec {
     val stops = if (isDark) {

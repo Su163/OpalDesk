@@ -13,15 +13,16 @@ data class ProfileStoreState(
     val activeSavedSlot: WorkspaceProfileConfig
         get() = slots.firstOrNull { it.id == activeSlotId } ?: slots.first()
 
-    internal fun withWindowChromeStyle(
-        slot: Int, revision: Long, style: WindowChromeStyle, onlyIfUnset: Boolean,
+    internal fun withSlotAppearance(
+        slot: Int, revision: Long, onlyIfUnset: Boolean, change: (WorkspaceSlotAppearance) -> WorkspaceSlotAppearance,
     ): ProfileStoreState? {
         val target = slots.firstOrNull { it.id == slot } ?: return null
         if (activeSlotId != slot || workingConfig.id != slot || loadRevision != revision ||
             (onlyIfUnset && target.windowChromeStyle != null)) return null
+        val next = change(target.appearance)
         return copy(
-            slots = slots.map { if (it.id == slot) it.copy(windowChromeStyle = style) else it },
-            workingConfig = workingConfig.copy(windowChromeStyle = style),
+            slots = slots.map { if (it.id == slot) it.copy(appearance = next) else it },
+            workingConfig = workingConfig.copy(appearance = next),
         )
     }
 

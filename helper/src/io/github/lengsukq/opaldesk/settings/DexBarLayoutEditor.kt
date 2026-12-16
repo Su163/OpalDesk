@@ -27,6 +27,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyleStore
 import io.github.lengsukq.opaldesk.prefs.currentWindowChromeStyle
+import io.github.lengsukq.opaldesk.prefs.currentWorkspaceSlotAppearance
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.compositor.AppCatalogRepository
@@ -210,7 +211,14 @@ internal fun DexTopBarAppearanceSettings(isZh: Boolean) {
         title = SettingId.BAR_APPEARANCE.title(isZh), settingId = SettingId.BAR_APPEARANCE,
         subtitle = packText("ui.dex_bar_layout_editor.change_icons_the_menu_title.8d9b9833", "Change icons, the menu title and clock format", "替换图标、编辑菜单标题和时钟格式", isZh),
     ) {
-        BarIconStyleEditor(appearance, isZh) { change ->
+        val currentSlotAppearance = currentWorkspaceSlotAppearance()
+        val appearanceSaveFailed = stringResource(R.string.window_chrome_save_failed)
+        SlotIconOptions(currentSlotAppearance.barIcons) { style ->
+            if (!WindowChromeStyleStore.updateAppearance(ctx) { it.copy(barIcons = style) })
+                Toast.makeText(ctx, appearanceSaveFailed, Toast.LENGTH_SHORT).show()
+        }
+        OpalText(stringResource(R.string.window_chrome_slot_icons_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        if (currentSlotAppearance.barIcons == null) BarIconStyleEditor(appearance, isZh) { change ->
             if (!TopBarAppearanceStore.update(ctx, change)) {
                 Toast.makeText(ctx, packText("ui.dex_bar_layout_editor.save_failed.de15b80a", "Save failed", "保存失败", isZh), Toast.LENGTH_SHORT).show()
             }

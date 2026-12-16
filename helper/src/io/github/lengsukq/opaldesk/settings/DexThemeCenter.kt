@@ -1,6 +1,9 @@
 package io.github.lengsukq.opaldesk.settings
 
 import io.github.lengsukq.opaldesk.ui.packText
+import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
+import android.widget.Toast
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -147,6 +150,16 @@ internal fun DexThemeWallpaperSection(isZh: Boolean, onPickCustomWallpaper: () -
             selectedIndex = themeMode.coerceIn(AppPrefs.THEME_LIGHT, AppPrefs.THEME_DARK),
             onSelect = { AppPrefs.setThemeMode(ctx, it) },
         )
+        val slotAppearance = currentWorkspaceSlotAppearance()
+        val appearanceSaveFailed = stringResource(R.string.window_chrome_save_failed)
+        SlotWallpaperOptions(slotAppearance.wallpaper) { wallpaper ->
+            if (!WindowChromeStyleStore.updateAppearance(ctx) { it.copy(wallpaper = wallpaper) })
+                Toast.makeText(ctx, appearanceSaveFailed, Toast.LENGTH_SHORT).show()
+        }
+        OpalText(stringResource(R.string.window_chrome_slot_wallpaper_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        if (slotAppearance.wallpaper != null) return@DexSettingsGroupCard
+        DexSettingsDivider()
+        OpalText(stringResource(R.string.window_chrome_shared_wallpaper_title), fontSize = 12.sp, color = OpalPalette.TextSecondary)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth < 440.dp) 2 else 4
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

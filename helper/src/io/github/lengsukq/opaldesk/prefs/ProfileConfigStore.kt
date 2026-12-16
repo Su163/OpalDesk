@@ -104,8 +104,9 @@ data class WorkspaceProfileConfig(
     val displayPreferences: SlotDisplayPreferences = SlotDisplayPreferences(),
     val startupMode: WorkspaceLaunchMode = WorkspaceLaunchMode.DESKTOP,
     val multitaskLayouts: MultitaskLayoutBook = MultitaskLayoutBook(),
-    val windowChromeStyle: WindowChromeStyle? = null,
+    val appearance: WorkspaceSlotAppearance = WorkspaceSlotAppearance(),
 ) {
+    val windowChromeStyle: WindowChromeStyle? get() = appearance.windowChrome
     val isLocalOnlySlot: Boolean
         get() = id == 0
 
@@ -261,14 +262,14 @@ object ProfileConfigStore {
         }
     }
 
-    /** Persist only the window-bar style, without saving work-in-progress layout or switching slots. */
-    internal fun setWindowChromeStyle(
-        ctx: Context, slot: Int, revision: Long, style: WindowChromeStyle, onlyIfUnset: Boolean,
-        verifyOwner: () -> Boolean,
+    /** Persist only appearance, without saving work-in-progress layout or switching slots. */
+    internal fun updateSlotAppearance(
+        ctx: Context, slot: Int, revision: Long, onlyIfUnset: Boolean,
+        verifyOwner: () -> Boolean, change: (WorkspaceSlotAppearance) -> WorkspaceSlotAppearance,
     ): Boolean {
         hydrate(ctx)
         return synchronized(lock) {
-            val next = _stateFlow.value.withWindowChromeStyle(slot, revision, style, onlyIfUnset)
+            val next = _stateFlow.value.withSlotAppearance(slot, revision, onlyIfUnset, change)
                 ?: return@synchronized false
             if (!verifyOwner()) return@synchronized false
             try {
@@ -387,7 +388,7 @@ object ProfileConfigStore {
                 null
             }
             val inherited = defaultSlots().map {
-                it.copy(displayPreferences = legacy, windowChromeStyle = WindowChromeStyle.STANDARD.takeIf { file.isFile })
+                it.copy(displayPreferences = legacy, appearance = WorkspaceSlotAppearance(windowChrome = WindowChromeStyle.STANDARD.takeIf { file.isFile }))
             }
             val initial = loaded ?: ProfileStoreState(slots = inherited, workingConfig = inherited.first())
             hydrated = true
@@ -761,7 +762,7 @@ object ProfileConfigStore {
                 savedLayout = nextLayout,
                 stageWorkspace = nextStage,
                 startupMode = existingTarget.startupMode,
-                windowChromeStyle = existingTarget.windowChromeStyle,
+                appearance = existingTarget.appearance,
                 multitaskLayouts = if (preserveSavedWorkspace) existingTarget.multitaskLayouts else cur.workingConfig.multitaskLayouts,
             )
             val nextSlots = cur.slots.map { p ->

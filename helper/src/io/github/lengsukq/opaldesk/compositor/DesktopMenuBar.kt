@@ -242,8 +242,7 @@ fun MacDesktopMenuBar(
     val ctx = LocalContext.current
     val layouts by BarLayoutStore.observe(ctx).collectAsState()
     val appearance by TopBarAppearanceStore.observe(ctx).collectAsState()
-    val icons = io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance.current
-        ?.let { io.github.lengsukq.opaldesk.bar.BarIconPreferences(it.icons) } ?: appearance.icons
+    val icons = io.github.lengsukq.opaldesk.bar.workspaceBarIcons(appearance.icons)
     val custom = layouts[BarKind.TOP] ?: BarComponentRegistry.default(BarKind.TOP)
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current

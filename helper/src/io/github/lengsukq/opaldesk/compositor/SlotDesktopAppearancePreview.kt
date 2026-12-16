@@ -1,0 +1,84 @@
+package io.github.lengsukq.opaldesk.compositor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import io.github.lengsukq.opaldesk.bar.BarIconPreferences
+import io.github.lengsukq.opaldesk.bar.BarKind
+import io.github.lengsukq.opaldesk.bar.DockActionIcon
+import io.github.lengsukq.opaldesk.bar.TopActionIcon
+import io.github.lengsukq.opaldesk.bar.rememberDockIcons
+import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
+import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
+import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
+
+/** This is a static-size sample desktop, never an app task or a second live workspace. */
+@Composable
+internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
+    val wallpaper by AppPrefs.wallpaperPresetFlow.collectAsState()
+    val stops = resolveSlotWallpaperSpec(appearance.wallpaper, wallpaper, OpalPalette.isDark).stops
+    val sharedIcons = rememberDockIcons()
+    val icons = appearance.barIcons?.let(::BarIconPreferences) ?: sharedIcons
+    val frame = RoundedCornerShape(12.dp)
+    val tint = OpalPalette.TextPrimary
+    val glass = OpalPalette.GlassHeaderFocused
+    Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(stops))
+        .border(1.dp, OpalPalette.BorderSubtle, frame).clearAndSetSemantics { }) {
+        Row(Modifier.fillMaxWidth().background(glass).padding(horizontal = 9.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            for (id in listOf("search", "notification", "control")) {
+                TopActionIcon(id, icons.style(BarKind.TOP, id), tint, 12.dp)
+            }
+        }
+        ExampleWindow(appearance.windowChrome == WindowChromeStyle.MINIMAL, Modifier.align(Alignment.Center)
+            .fillMaxWidth(.58f).height(75.dp))
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).background(glass, RoundedCornerShape(7.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            for (id in listOf("apps", "shelf", "settings")) DockActionIcon(id, icons, tint, 13.dp)
+        }
+    }
+}
+
+@Composable
+private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
+    val surface = OpalPalette.WindowCanvasBg
+    val header = OpalPalette.GlassHeaderFocused
+    val rim = OpalPalette.BorderSubtle
+    val grip = OpalPalette.TextSecondary
+    val shape = RoundedCornerShape(7.dp)
+    Canvas(modifier.clip(shape).border(1.dp, rim, shape).background(surface)) {
+        val w = size.width
+        val h = size.height
+        if (minimal) {
+            drawRoundRect(grip, Offset(w * .44f, h * .08f), Size(w * .12f, 2.dp.toPx()), CornerRadius(2.dp.toPx()))
+            drawLine(grip, Offset(w * .93f, h * .90f), Offset(w * .96f, h * .84f), 1.dp.toPx())
+        } else {
+            drawRect(header, size = Size(w, h * .22f))
+            listOf(Color(0xFFFF605C), Color(0xFFFFBD44), Color(0xFF00CA4E)).forEachIndexed { i, color ->
+                drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * .12f))
+            }
+        }
+        drawRoundRect(header, Offset(w * .08f, h * .32f), Size(w * .50f, h * .13f), CornerRadius(3.dp.toPx()))
+        repeat(2) { i ->
+            drawRoundRect(rim, Offset(w * .08f, h * (.53f + i * .14f)), Size(w * (.74f - i * .13f), h * .07f),
+                CornerRadius(2.dp.toPx()))
+        }
+    }
+}
