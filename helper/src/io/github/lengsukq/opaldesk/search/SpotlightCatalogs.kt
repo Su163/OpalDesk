@@ -406,6 +406,16 @@ object ConsoleSearchCatalog {
             sectionKey = ConsoleSectionKeys.NOTIFICATIONS_COMPANION,
         ),
         SpotlightItem(
+            id = "section_${ConsoleSectionKeys.SYSTEM_HOME}",
+            category = SpotlightCategory.CONSOLE_SECTION,
+            title = "默认桌面应用",
+            subtitle = "设为系统桌面、更换桌面、按主屏幕键自动进入桌面模式",
+            keywords = listOf("launcher", "home", "default", "主屏幕", "桌面应用", "系统桌面", "默认桌面", "自动进入", "台前调度", "多任务"),
+            pinyinInitials = "mrzmyy,xtzm,zpm",
+            tabIndex = 2,
+            sectionKey = ConsoleSectionKeys.SYSTEM_HOME,
+        ),
+        SpotlightItem(
             id = "section_${ConsoleSectionKeys.STARTUP_APPS}",
             category = SpotlightCategory.CONSOLE_SECTION,
             title = "启动行为与应用列表",

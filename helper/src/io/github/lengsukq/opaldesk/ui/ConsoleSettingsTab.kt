@@ -193,6 +193,7 @@ fun ConsoleEngineSettingsTab(
             }
         }
         if (page == Page.DESKTOP) {
+            SystemHomeSettingsCard(navController, profileState.workingConfig)
             OpalCollapsibleSectionCard(
                 title = stringResource(R.string.settings_startup_title),
                 sectionKey = Keys.STARTUP_APPS,

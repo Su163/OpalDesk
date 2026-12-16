@@ -16,7 +16,7 @@ import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys as Keys
 import io.github.lengsukq.opaldesk.search.SpotlightItem
 
 internal enum class ConsoleSettingsPage(val zh: String, val en: String, vararg val sections: String) {
-    DESKTOP("桌面与启动", "Desktop & startup", Keys.STARTUP_APPS, Keys.SLOTS_AUTO_LAYOUT),
+    DESKTOP("桌面与启动", "Desktop & startup", Keys.STARTUP_APPS, Keys.SYSTEM_HOME, Keys.SLOTS_AUTO_LAYOUT),
     MEDIA("音频与媒体", "Audio & media", Keys.AUDIO_MEDIA),
     COMPANION("通知与设备协同", "Notifications & devices", Keys.NOTIFICATIONS_COMPANION),
     BACKUP("备份与恢复", "Backup & restore", Keys.BACKUP),
@@ -62,6 +62,7 @@ internal fun SpotlightItem.withSettingsDestination(zh: Boolean): SpotlightItem {
     val key = sectionKey ?: return this
     val page = ConsoleSettingsPage.forSection(key)
     val english = when (key) {
+        Keys.SYSTEM_HOME -> "Default home app"
         Keys.STARTUP_APPS -> "Startup & app list"
         Keys.SLOTS_AUTO_LAYOUT -> "Profiles & automatic layout"
         Keys.ENGINE_LOWLEVEL -> "Input routing & display limits"
