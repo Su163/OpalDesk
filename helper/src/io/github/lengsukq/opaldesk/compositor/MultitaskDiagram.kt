@@ -1,8 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
@@ -14,21 +12,21 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.MultitaskGrid
 import io.github.lengsukq.opaldesk.ui.*
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 
 /** With one or no apps the live map is just a rectangle. Show the selected topology instead.
  * Plan a fully populated custom preset on a large canvas so even 5×2 and 2×5 are legible.
@@ -110,9 +108,7 @@ internal fun MultitaskPresetChoice(
     preview: MultitaskPresetPreview, inUse: Boolean, onClick: () -> Unit,
 ) {
     val tint = if (active) OpalPalette.AccentBlue else OpalPalette.TextSecondary
-    Row(modifier.heightIn(min = 52.dp).clip(OpalShapes.control)
-        .background(if (active) OpalPalette.ChipActiveFill else OpalPalette.GlassSurface)
-        .border(if (active) 1.dp else .6.dp, if (active) tint else OpalPalette.BorderHairline, OpalShapes.control)
+    Row(modifier.heightIn(min = 54.dp).workspaceGlass(selected = active)
         .semantics { selected = active }.pointerHoverIcon(PointerIcon.Hand)
         .clickable(role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -124,5 +120,6 @@ internal fun MultitaskPresetChoice(
             OpalText(if (inUse) stringResource(R.string.multitask_preview_current)
                 else multitaskPreviewSummary(preview), fontSize = 11.sp, maxLines = 2, color = OpalPalette.TextSecondary)
         }
+        if (active) WorkspaceCheck()
     }
 }
