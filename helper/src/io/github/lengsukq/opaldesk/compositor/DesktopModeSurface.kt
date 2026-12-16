@@ -235,11 +235,12 @@ internal fun DesktopModeSurface(
                     BridgeClient.openWindow(pkg2, e2?.activityClass.orEmpty(), userId = e2?.userId ?: 0)
                 }
             },
-            onLaunchCommunityApps = { keys ->
+            onLaunchCommunityApps = { keys, stillAllowed ->
                 val entries = keys.take(2).mapNotNull { key -> ui.allApps.firstOrNull { it.appKey == key } }
                 if (entries.size == keys.size && entries.isNotEmpty()) scope.launch(Dispatchers.IO) {
                     entries.forEachIndexed { index, entry ->
                         if (index > 0) delay(180L)
+                        if (!stillAllowed() || ui.allApps.none { it.appKey == entry.appKey }) return@launch
                         BridgeClient.openWindow(entry.pkg, entry.activityClass, userId = entry.userId)
                     }
                 }

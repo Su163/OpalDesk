@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -43,6 +44,7 @@ class AndroidPackLocale private constructor(
     private val preferences = context.getSharedPreferences("opaldesk_language_priority_v1", Context.MODE_PRIVATE)
     private val resourceState = MutableStateFlow(ResourcePackState(emptyList(), null))
     val packs = resourceState.asStateFlow()
+    @Volatile private var verifiedState: StateFlow<ResourcePackState>? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val snapshot = MutableStateFlow(AndroidLanguageSnapshot(
         LanguagePriority.migrate(preferences.getString("tags", null), legacy), systemTags(), emptyList(),
@@ -76,6 +78,7 @@ class AndroidPackLocale private constructor(
                 android.util.Log.w("ResourcePacks", "Could not load data packs; using compiled strings", failure)
                 null
             }
+            verifiedState = store?.state
             val loaded = store?.state?.onEach { resourceState.value = it } ?: resourceState
             loaded.observeEnabledResourcePacks("language", ::decodeDictionary) { dictionaries ->
                 val ordered = dictionaries.sortedBy { it.packId }.distinctBy { it.tag }
@@ -83,6 +86,9 @@ class AndroidPackLocale private constructor(
             }
         }
     }
+
+    /** The store publishes authorization before asynchronous presentation catches up. No disk read. */
+    internal fun currentVerifiedPacks(): ResourcePackState? = verifiedState?.value
 
     fun setPriority(selection: LanguagePriority) {
         preferences.edit().putString("tags", selection.tags.joinToString(",")).apply()

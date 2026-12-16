@@ -125,7 +125,7 @@ data class DesktopWidgetCallbacks(
     val onOpenNotifications: () -> Unit = {},
     val onOpenNotificationAccess: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
-    val onLaunchCommunityApps: (List<String>) -> Unit = {},
+    val onLaunchCommunityApps: (List<String>, stillAllowed: () -> Boolean) -> Unit = { _, _ -> },
 )
 
 object DesktopWidgetCatalog {

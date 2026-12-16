@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.lengsukq.opaldesk.l10n.AndroidPackLocale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +49,14 @@ internal fun CommunityDesktopWidget(
         CommunityWidgetBody(definition, zh)
         return
     }
+    val currentEditing = rememberUpdatedState(editing)
+    val currentConfig = rememberUpdatedState(instance.configJson)
+    val currentApps = rememberUpdatedState(apps)
     val selected = remember(config, definition, apps) { configuredCommunityApps(config, definition, apps) }
+    val stillAllowed = {
+        !currentEditing.value && currentConfig.value == instance.configJson &&
+            definition.isActionCurrent(AndroidPackLocale.current()?.currentVerifiedPacks())
+    }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         OpalText(definition.title, fontSize = 14.sp, maxLines = 2, fontWeight = FontWeight.SemiBold)
         val ready = definition.actionSlots == 0 || selected.size == definition.actionSlots
@@ -57,8 +66,11 @@ internal fun CommunityDesktopWidget(
             else -> packText("ui.community_widget_views.launch_selected_app.867e6ccf", "Launch selected app", "启动所选应用", zh)
         }
         OpalButton(actionLabel, {
+            if (!stillAllowed()) return@OpalButton
             if (definition.action == "open_settings") callbacks.onOpenSettings()
-            else callbacks.onLaunchCommunityApps(selected)
+            else configuredCommunityApps(config, definition, currentApps.value)
+                .takeIf { it.size == definition.actionSlots && it.isNotEmpty() }
+                ?.let { callbacks.onLaunchCommunityApps(it, stillAllowed) }
         }, compact = true, enabled = ready && !editing)
         if (!ready) OpalText(packText("ui.community_widget_views.edit_to_choose_applications.b3b9bd86", "Edit to choose applications", "进入编辑后选择应用", zh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)

@@ -1,11 +1,16 @@
 package io.github.lengsukq.opaldesk.widgets
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
-import io.github.lengsukq.opaldesk.l10n.AndroidPackLocale
+import androidx.compose.runtime.mutableStateOf
 import io.github.lengsukq.opaldesk.prefs.DesktopAccent
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePack
+import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackState
+import io.github.lengsukq.opaldesk.resourcepacks.observeEnabledResourcePacks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
 
@@ -44,20 +49,35 @@ internal data class CommunityWidget(
     val bindings: List<String>,
     val action: String,
     val accent: DesktopAccent,
+    private val sourcePack: ResourcePack? = null,
 ) {
     val canAddDesktop get() = "desktop" in placements
     val canAddDock get() = "dock" in placements && action == "none"
     val actionSlots get() = when (action) { "launch_app" -> 1; "launch_group" -> 2; else -> 0 }
+
+    fun isActionCurrent(verified: ResourcePackState?): Boolean =
+        canAddDesktop && action != "none" && sourcePack != null &&
+            verified?.installed?.any { it.pack === sourcePack && it.enabled } == true
+}
+
+internal object CommunityWidgetPresentation {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val current = mutableStateOf<Map<CommunityWidgetRef, CommunityWidget>>(emptyMap())
+
+    fun observe(packs: StateFlow<ResourcePackState>) {
+        scope.launch {
+            packs.observeEnabledResourcePacks("component", ::communityWidgets) { groups ->
+                current.value = groups.flatten().associateBy { it.ref }
+            }
+        }
+    }
+
+    fun definitions(): Map<CommunityWidgetRef, CommunityWidget> = current.value
 }
 
 @Composable
-internal fun rememberCommunityWidgets(): Map<CommunityWidgetRef, CommunityWidget> {
-    val language = AndroidPackLocale.current() ?: return emptyMap()
-    val snapshot = language.packs.collectAsState().value
-    return remember(snapshot) {
-        snapshot.installed.filter { it.enabled }.flatMap { communityWidgets(it.pack) }.associateBy { it.ref }
-    }
-}
+internal fun rememberCommunityWidgets(): Map<CommunityWidgetRef, CommunityWidget> =
+    CommunityWidgetPresentation.definitions()
 
 internal fun communityWidgets(pack: ResourcePack): List<CommunityWidget> {
     if (pack.metadata.type != "component") return emptyList()
@@ -71,6 +91,7 @@ internal fun communityWidgets(pack: ResourcePack): List<CommunityWidget> {
             value.strings("bindings"),
             value.getString("action"),
             DesktopAccent.valueOf(value.getString("accent").uppercase(Locale.ROOT)),
+            sourcePack = pack,
         )
     }
 }

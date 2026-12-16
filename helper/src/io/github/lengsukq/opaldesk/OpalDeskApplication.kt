@@ -21,6 +21,7 @@ class OpalDeskApplication : Application() {
         configureResourcePacks()
         val language = AndroidPackLocale.initialize(this, "android-host", AppPrefs.getLanguagePref(this))
         io.github.lengsukq.opaldesk.ui.HostLanguagePresentation.observe(language)
+        io.github.lengsukq.opaldesk.widgets.CommunityWidgetPresentation.observe(language.packs)
         OpalLogStore.init(this)
         FeedbackHistoryStore.init(this)
         OpalSentry.init(this)
