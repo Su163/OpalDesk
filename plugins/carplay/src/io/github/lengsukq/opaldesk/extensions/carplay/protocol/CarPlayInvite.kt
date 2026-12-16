@@ -8,8 +8,7 @@ import android.os.Build
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionTransport
 import java.io.*
 import java.net.*
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** An invitation signals receiver readiness only. It cannot replace Pair Verify or change peer. */
@@ -18,38 +17,34 @@ internal class CarPlayInvite(private val context:Context, private val network:Ne
     private val manager = context.getSystemService(NsdManager::class.java)
     private val server = ServerSocket()
     private val closed = AtomicBoolean()
-    private val invitation = CountDownLatch(1)
-    @Volatile var port:Int? = null
-        private set
-    private val resolving = AtomicBoolean()
+    private val services = CarPlayServices<NsdServiceInfo>(::resolve)
     private val discovery = object:NsdManager.DiscoveryListener {
         override fun onDiscoveryStarted(type:String) {}
         override fun onDiscoveryStopped(type:String) {}
         override fun onStartDiscoveryFailed(type:String,code:Int) {}
         override fun onStopDiscoveryFailed(type:String,code:Int) {}
-        override fun onServiceLost(info:NsdServiceInfo) {}
-        @Suppress("DEPRECATION")
+        override fun onServiceLost(info:NsdServiceInfo) { services.lost(info.serviceName) }
         override fun onServiceFound(info:NsdServiceInfo) {
-            if (closed.get() || port != null || !resolving.compareAndSet(false,true)) return
-            runCatching {
-                manager.resolveService(info, object:NsdManager.ResolveListener {
-                    override fun onResolveFailed(info:NsdServiceInfo,code:Int) { resolving.set(false) }
-                    override fun onServiceResolved(info:NsdServiceInfo) {
-                        resolving.set(false)
-                        if (closed.get() || info.port !in 1024..65535) return
-                        if (Build.VERSION.SDK_INT >= 33 && info.network != network) return
-                        val peer = if (Build.VERSION.SDK_INT >= 34) transport.peer() in info.hostAddresses
-                            else info.host == transport.peer()
-                        if (peer) port = info.port
-                    }
-                })
-            }.onFailure { resolving.set(false) }
+            if (!closed.get()) services.offer(info.serviceName, info)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolve(info: NsdServiceInfo, report: (Int?) -> Unit) {
+        manager.resolveService(info, object : NsdManager.ResolveListener {
+            override fun onResolveFailed(info: NsdServiceInfo, code: Int) = report(null)
+            override fun onServiceResolved(info: NsdServiceInfo) {
+                val selectedNetwork = Build.VERSION.SDK_INT < 33 || info.network == network
+                val selectedPeer = if (Build.VERSION.SDK_INT >= 34) transport.peer() in info.hostAddresses
+                    else info.host == transport.peer()
+                report(info.port.takeIf { !closed.get() && selectedNetwork && selectedPeer })
+            }
+        })
     }
     private val listener = object:NsdManager.RegistrationListener {
         override fun onServiceRegistered(info:NsdServiceInfo) { if (closed.get()) unregister() }
         override fun onServiceUnregistered(info:NsdServiceInfo) {}
-        override fun onRegistrationFailed(info:NsdServiceInfo,code:Int) { invitation.countDown() }
+        override fun onRegistrationFailed(info:NsdServiceInfo,code:Int) {}
         override fun onUnregistrationFailed(info:NsdServiceInfo,code:Int) {}
     }
     fun start(deviceId:String) {
@@ -63,7 +58,6 @@ internal class CarPlayInvite(private val context:Context, private val network:Ne
             if (Build.VERSION.SDK_INT >= 33) setNetwork(this@CarPlayInvite.network)
         }
         runCatching { manager.registerService(service,NsdManager.PROTOCOL_DNS_SD,listener) }
-            .onFailure { invitation.countDown() }
         runCatching {
             if (Build.VERSION.SDK_INT >= 33)
                 manager.discoverServices("_airplay._tcp",NsdManager.PROTOCOL_DNS_SD,network,context.mainExecutor,discovery)
@@ -76,18 +70,18 @@ internal class CarPlayInvite(private val context:Context, private val network:Ne
                     client.use {
                         if (it.inetAddress != transport.peer()) return@use
                         it.soTimeout = 2500
-                        val connect = answer(it.getInputStream().buffered(),it.getOutputStream())
-                        if (connect) invitation.countDown()
+                        answer(it.getInputStream().buffered(),it.getOutputStream())
                     }
                 }
             }
         },"CarPlay-ctrl").start()
     }
-    fun await() { invitation.await(5,TimeUnit.SECONDS) }
+    fun port(announced: CompletableFuture<Int>, fallback: String?): Int? =
+        services.port(announced, fallback)
     private fun unregister() { runCatching { manager.unregisterService(listener) } }
     override fun close() {
         if (!closed.compareAndSet(false,true)) return
-        invitation.countDown()
+        services.close()
         runCatching { manager.stopServiceDiscovery(discovery) }
         server.close()
         unregister()

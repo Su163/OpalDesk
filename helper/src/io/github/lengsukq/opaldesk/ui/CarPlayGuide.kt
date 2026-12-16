@@ -72,6 +72,7 @@ internal fun carPlayStep(status: ProjectionStatus, zh: Boolean): String {
             "RFCOMM" -> text("正在建立蓝牙通道", "Connecting over Bluetooth")
             "Wi-Fi" -> text("请允许加入车机 Wi-Fi", "Approve the receiver Wi-Fi request")
             "USB" -> text("正在查找 USB 网络", "Looking for a USB network")
+            "AirPlay" -> text("正在查找 AirPlay 服务", "Looking for AirPlay")
             else -> text("正在连接", "Connecting")
         }
         State.AUTHENTICATING -> when (status.detail) {
@@ -81,8 +82,7 @@ internal fun carPlayStep(status: ProjectionStatus, zh: Boolean): String {
         }
         State.PAIRING -> if (status.detail.startsWith("trust:")) text("核对车机身份", "Check receiver identity")
             else text("输入车机配对码", "Enter the receiver code")
-        State.NEGOTIATING -> if (status.detail == "AirPlay") text("正在查找 AirPlay 服务", "Looking for AirPlay")
-            else text("正在启动投屏", "Starting projection")
+        State.NEGOTIATING -> text("正在协商显示参数", "Negotiating display")
         State.STREAMING -> text("正在投屏", "Projecting")
         State.PAUSED -> text("投屏已暂停", "Projection paused")
         State.FAILED -> text("连接未完成", "Connection incomplete")

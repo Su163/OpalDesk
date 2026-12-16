@@ -104,7 +104,13 @@ class CarPlayConnector : ProjectionConnector {
         host.state(next,detail)
         if (timeout > 0) workers.schedule({
             synchronized(stateLock) {
-                if (!closed.get() && generation.get() == token) fail(if (detail == "USB") "usb_network" else "timeout_" + next.name)
+                if (!closed.get() && generation.get() == token) fail(when {
+                    detail == "USB" -> "usb_network"
+                    next == State.AUTHENTICATING && detail == "Wi-Fi" -> "iap2_wifi_wait"
+                    next == State.JOINING && detail == "AirPlay" -> "airplay_connect"
+                    next == State.NEGOTIATING && detail == "AirPlay" -> "airplay_media"
+                    else -> "timeout_" + next.name
+                })
             }
         },timeout,TimeUnit.SECONDS)
         Unit
@@ -116,6 +122,7 @@ class CarPlayConnector : ProjectionConnector {
                 if (closed.get()) return@execute
                 try { work() }
                 catch (failure:Iap2LinkFailure) { fail(failure.code) }
+                catch (failure:AirPlayFailure) { fail(failure.code) }
                 catch (failure:AccessoryIdentityException) { fail(accessoryFailureCode(failure) ?: stage) }
                 catch (_:Exception) { fail(stage) }
                 catch (_:LinkageError) { fail("plugin_api") }
@@ -197,9 +204,21 @@ class CarPlayConnector : ProjectionConnector {
             iap2History.edit().putBoolean(id,true).apply()
         }
         endpoint(link.endpoint())
-        workers.scheduleWithFixedDelay({
-            if (!closed.get() && !link.isAlive) fail("link_lost")
-        },1,1,TimeUnit.SECONDS)
+        synchronized(stateLock) {
+            if (closed.get() || joining.get()) return@task
+            state(State.AUTHENTICATING, "Wi-Fi", 60)
+            awaitBluetoothOffer(link)
+        }
+    }
+
+    // After a verified offer, the selected network lease and authenticated AirPlay session
+    // own liveness. Some receivers retire RFCOMM as soon as they transfer the credentials.
+    private fun awaitBluetoothOffer(link: CarPlayExtension.BluetoothLink) {
+        workers.schedule({
+            if (closed.get() || joining.get()) return@schedule
+            if (link.isAlive) awaitBluetoothOffer(link)
+            else synchronized(stateLock) { if (!joining.get()) fail("iap2_handoff_closed") }
+        }, 1, TimeUnit.SECONDS)
     }
     /** Some receivers call the phone's iAP2 service, others accept our outgoing connection.
      * Only a secure RFCOMM socket from the selected bonded device may win. */
@@ -268,9 +287,12 @@ class CarPlayConnector : ProjectionConnector {
         endpoint.accessoryWifiOrNull()?.let(::wifi)
     }
     private fun wifi(offer:Iap2SenderSession.WifiConfiguration) {
-        if (closed.get() || !joining.compareAndSet(false,true)) return
-        if (offer.ssid.isBlank() || offer.passphrase.length !in 8..63) { fail("wifi_offer"); return }
-        state(State.JOINING,"Wi-Fi",60)
+        synchronized(stateLock) {
+            if (closed.get() || joining.get()) return
+            if (verifiedAccessoryPin == null || !offer.usableByHost()) { fail("wifi_offer"); return }
+            joining.set(true)
+            state(State.JOINING,"Wi-Fi",60)
+        }
         host.joinWifi(offer.ssid,offer.passphrase,"",lease)
     }
 
@@ -315,42 +337,65 @@ class CarPlayConnector : ProjectionConnector {
     }
 
     private fun start(network:Network,transport:ProjectionTransport) {
-        state(State.NEGOTIATING,"AirPlay",35)
+        state(State.JOINING,"AirPlay",35)
         val invites = own(CarPlayInvite(context,network,transport))
         invites.start(identity)
-        if (!invitationPort.isDone) invites.await()
+        val port = invites.port(invitationPort, settings["airplay_port"]) ?: return fail("airplay_port")
         check(!closed.get())
-        val port = invitationPort.getNow(0).takeIf { it != 0 } ?: invites.port ?: settings["airplay_port"]?.toIntOrNull() ?: 5000
-        require(port in 1024..65535)
+        val channel = airPlayStep("airplay_connect") { own(AirPlayRtspSession(transport.connect(port),5000)) }
         state(State.AUTHENTICATING,"AirPlay",35)
-        val channel = own(AirPlayRtspSession(transport.connect(port),5000))
-        val stored = if (record.startsWith("usb/")) pairs.read(record) else storedAirPlay.getAndSet(null)
-        val credentials = AirPlayCredentials.load(stored)
-        val verified = credentials.verifyWithCode(channel,identity,{
-            check(!closed.get())
-            awaitingAirPlayCode.set(true)
-            state(State.PAIRING,"AirPlay")
-            try {
-                val entered = code.get(120,TimeUnit.SECONDS)
-                state(State.AUTHENTICATING,"AirPlay",35)
-                entered
-            } catch (_:TimeoutException) { throw AccessoryIdentityException("timeout_PAIRING") }
-            catch (e:Exception) { throw java.io.IOException("pairing confirmation ended",e) }
-            finally { awaitingAirPlayCode.set(false) }
-        }) { !closed.get() }
+        val credentials = airPlayStep("saved_pair") {
+            val stored = if (record.startsWith("usb/")) pairs.read(record) else storedAirPlay.getAndSet(null)
+            AirPlayCredentials.load(stored)
+        }
+        val verified = airPlayStep("airplay_identity") {
+            credentials.verifyWithCode(channel, identity, ::requestAirPlayCode) { !closed.get() }
+        }
         try {
-            // Persist the accessory identity only after both iAP2 proof and AirPlay pair-verify.
-            synchronized(stateLock) {
-                check(!closed.get())
-                if (!record.startsWith("usb/")) {
-                    val combined = CarPlayPeerIdentity.encode(checkNotNull(verifiedAccessoryPin),verified)
-                    try { identities.save(record,combined) } finally { combined.fill(0) }
-                    // Remove legacy records only after the atomic replacement succeeded.
-                    pairs.forget(record)
-                    accessoryPins.forget(record)
-                } else if (stored == null) pairs.save(record,verified)
-            }
+            savePair(verified, credentials.peer == null)
         } finally { verified.fill(0) }
+        airPlayStep("airplay_media") { stream(network, transport, channel) }
+    }
+
+    private class AirPlayFailure(val code: String) : IOException()
+
+    private inline fun <T> airPlayStep(code: String, run: () -> T): T = try {
+        run()
+    } catch (failure: AccessoryIdentityException) {
+        throw failure
+    } catch (_: Exception) {
+        throw AirPlayFailure(code)
+    }
+
+    private fun requestAirPlayCode(): CharArray {
+        check(!closed.get())
+        awaitingAirPlayCode.set(true)
+        state(State.PAIRING,"AirPlay")
+        return try {
+            val entered = code.get(120,TimeUnit.SECONDS)
+            state(State.AUTHENTICATING,"AirPlay",35)
+            entered
+        } catch (_:TimeoutException) {
+            throw AccessoryIdentityException("timeout_PAIRING")
+        } finally {
+            awaitingAirPlayCode.set(false)
+        }
+    }
+
+    // Persist both identities together, and only after accessory proof and AirPlay Pair Verify.
+    private fun savePair(verified: ByteArray, isNew: Boolean) = synchronized(stateLock) {
+        check(!closed.get())
+        if (record.startsWith("usb/")) {
+            if (isNew) pairs.save(record, verified)
+        } else {
+            val combined = CarPlayPeerIdentity.encode(checkNotNull(verifiedAccessoryPin),verified)
+            try { identities.save(record,combined) } finally { combined.fill(0) }
+            pairs.forget(record)
+            accessoryPins.forget(record)
+        }
+    }
+
+    private fun stream(network: Network, transport: ProjectionTransport, channel: AirPlayRtspSession) {
         state(State.NEGOTIATING,"AirPlay",45)
         fun udp():DatagramSocket {
             val socket = own(DatagramSocket(null))

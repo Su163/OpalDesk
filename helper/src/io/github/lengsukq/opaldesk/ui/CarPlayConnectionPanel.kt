@@ -47,6 +47,13 @@ internal fun CarPlayConnectionPanel(version: Long, zh: Boolean) {
     val session = status.takeIf { it.id == Id.CARPLAY } ?: ProjectionStatus()
     val context = LocalContext.current
     var settingsFailed by remember { mutableStateOf(false) }
+    var wired by rememberSaveable(version) { mutableStateOf(session.detail in setOf("usb_network", "wired_address")) }
+    LaunchedEffect(session.state, session.detail) {
+        if (session.state == State.JOINING) {
+            if (session.detail == "USB") wired = true
+            if (session.detail == "RFCOMM") wired = false
+        }
+    }
     val bluetoothSettings: () -> Unit = {
         settingsFailed = runCatching {
             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -67,14 +74,15 @@ internal fun CarPlayConnectionPanel(version: Long, zh: Boolean) {
             }
         }
         when {
-            !session.active -> CarPlayStart(version, session, zh, bluetoothSettings)
+            !session.active -> CarPlayStart(version, session, zh, bluetoothSettings, wired) {
+                wired = it
+                settingsFailed = false
+            }
+            session.state == State.SCANNING -> {
+                OpalButton(if (zh) "停止查找" else "Stop search", { Connection.stop() }, actionSize, filled = false)
+                CarPlayReceivers(session.devices, zh, bluetoothSettings)
+            }
             else -> {
-                if (session.state == State.SCANNING) {
-                    OpalButton(if (zh) "停止查找" else "Stop search", { Connection.stop() }, actionSize, filled = false)
-                    CarPlayReceivers(session.devices, zh, bluetoothSettings)
-                    if (settingsFailed) CarPlayHint(if (zh) "请手动打开系统蓝牙设置。" else "Open Bluetooth settings manually.")
-                    return@Column
-                }
                 if (session.state == State.PAIRING) key(session.detail) { CarPlayPair(session.detail, zh) }
                 if (session.state == State.JOINING && session.detail == "RFCOMM") {
                     CarPlayHint(if (zh) "若需车机主动连接，请在车机的无线 CarPlay 列表中选择这台手机。"
@@ -92,9 +100,11 @@ internal fun CarPlayConnectionPanel(version: Long, zh: Boolean) {
 private val actionSize = Modifier.fillMaxWidth().heightIn(min = 46.dp)
 
 @Composable
-private fun CarPlayStart(version: Long, status: ProjectionStatus, zh: Boolean, bluetoothSettings: () -> Unit) {
+private fun CarPlayStart(
+    version: Long, status: ProjectionStatus, zh: Boolean, bluetoothSettings: () -> Unit,
+    wired: Boolean, onMethod: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
-    var wired by rememberSaveable(version) { mutableStateOf(status.detail in setOf("usb_network", "wired_address")) }
     var requestedUsb by rememberSaveable(version) { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -108,7 +118,7 @@ private fun CarPlayStart(version: Long, status: ProjectionStatus, zh: Boolean, b
         OpalText(reason, color = OpalPalette.AccentDanger, fontSize = 13.sp, lineHeight = 19.sp)
     }
     OpalSegmentedRow(listOf(if (zh) "无线" else "Wireless", if (zh) "USB 网络" else "USB network"),
-        if (wired) 1 else 0, onSelect = { wired = it == 1; denied = false })
+        if (wired) 1 else 0, onSelect = { onMethod(it == 1); denied = false })
     if (wired) {
         CarPlayHint(if (zh) "需先由系统建立 USB 数据网络，且车机提供 AirPlay 服务。仅插入普通 CarPlay 接口或转接盒不等于已联网。"
             else "Requires an Android USB data network and an AirPlay service. A standard CarPlay port or adapter alone is not enough.")
