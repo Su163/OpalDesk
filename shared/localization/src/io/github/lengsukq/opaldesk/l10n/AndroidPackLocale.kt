@@ -8,7 +8,9 @@ import android.os.LocaleList
 import android.text.TextUtils
 import android.view.View
 import io.github.lengsukq.opaldesk.resourcepacks.AndroidResourcePacks
+import io.github.lengsukq.opaldesk.resourcepacks.ResourcePack
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackState
+import io.github.lengsukq.opaldesk.resourcepacks.observeEnabledResourcePacks
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,8 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -28,7 +30,7 @@ data class AndroidLanguageSnapshot(
     val dictionaries: List<LanguageDictionary>,
 ) {
     val lookup = LanguageLookup(priority.requested(systemTags), dictionaries.associateBy { it.tag })
-    val isRightToLeft: Boolean get() = TextUtils.getLayoutDirectionFromLocale(Locale.forLanguageTag(lookup.primaryTag)) ==
+    val isRightToLeft: Boolean = TextUtils.getLayoutDirectionFromLocale(Locale.forLanguageTag(lookup.primaryTag)) ==
         View.LAYOUT_DIRECTION_RTL
 }
 
@@ -39,12 +41,12 @@ class AndroidPackLocale private constructor(
     legacy: String,
 ) {
     private val preferences = context.getSharedPreferences("opaldesk_language_priority_v1", Context.MODE_PRIVATE)
-    private val priority = MutableStateFlow(LanguagePriority.migrate(preferences.getString("tags", null), legacy))
-    private val system = MutableStateFlow(systemTags())
     private val resourceState = MutableStateFlow(ResourcePackState(emptyList(), null))
     val packs = resourceState.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val snapshot = MutableStateFlow(AndroidLanguageSnapshot(priority.value, system.value, emptyList()))
+    private val snapshot = MutableStateFlow(AndroidLanguageSnapshot(
+        LanguagePriority.migrate(preferences.getString("tags", null), legacy), systemTags(), emptyList(),
+    ))
     val state = snapshot.asStateFlow()
     private val trustedResources by lazy {
         listOf("en", "zh-CN").associateWith { tag ->
@@ -75,18 +77,23 @@ class AndroidPackLocale private constructor(
                 null
             }
             val loaded = store?.state?.onEach { resourceState.value = it } ?: resourceState
-            combine(priority, system, loaded, ::resolveSnapshot).collect { snapshot.value = it }
+            loaded.observeEnabledResourcePacks("language", ::decodeDictionary) { dictionaries ->
+                val ordered = dictionaries.sortedBy { it.packId }.distinctBy { it.tag }
+                snapshot.update { if (it.dictionaries == ordered) it else it.copy(dictionaries = ordered) }
+            }
         }
     }
 
     fun setPriority(selection: LanguagePriority) {
         preferences.edit().putString("tags", selection.tags.joinToString(",")).apply()
-        priority.value = selection
-        snapshot.value = snapshot.value.copy(priority = selection)
+        snapshot.update { if (it.priority == selection) it else it.copy(priority = selection) }
         // An empty string is the explicit follow-system choice, not "unmigrated".
     }
 
-    fun refreshSystem() { system.value = systemTags() }
+    fun refreshSystem() {
+        val tags = systemTags()
+        snapshot.update { if (it.systemTags == tags) it else it.copy(systemTags = tags) }
+    }
 
     fun text(
         key: String,
@@ -162,20 +169,12 @@ class AndroidPackLocale private constructor(
         NamedMessages.render(NamedMessage.Plain(pattern), values.keys, values, tag,
             AndroidPackStrings::plural, AndroidPackStrings::displayValue)
 
-    private fun resolveSnapshot(
-        configured: LanguagePriority,
-        system: List<String>,
-        packs: ResourcePackState,
-    ): AndroidLanguageSnapshot = AndroidLanguageSnapshot(configured, system, packs.installed.asSequence()
-        .filter { it.enabled && it.pack.metadata.type == "language" }
-        .mapNotNull { installed ->
-            val meta = installed.pack.metadata
-            val body = installed.pack.content
-            val tag = LanguagePriority.canonical(body.optString("locale")) ?: return@mapNotNull null
-            val dictionary = body.optJSONObject("messages") ?: return@mapNotNull null
-            LanguageDictionary(tag, body.optString("nativeName"), meta.id, parseDictionary(dictionary))
-        }
-        .sortedBy { it.packId }.distinctBy { it.tag }.toList())
+    private fun decodeDictionary(pack: ResourcePack): LanguageDictionary? {
+        val body = pack.content
+        val tag = LanguagePriority.canonical(body.optString("locale")) ?: return null
+        val dictionary = body.optJSONObject("messages") ?: return null
+        return LanguageDictionary(tag, body.optString("nativeName"), pack.metadata.id, parseDictionary(dictionary))
+    }
 
     private fun parseDictionary(dictionary: JSONObject): Map<String, NamedMessage> = buildMap {
         for (key in dictionary.keys()) {

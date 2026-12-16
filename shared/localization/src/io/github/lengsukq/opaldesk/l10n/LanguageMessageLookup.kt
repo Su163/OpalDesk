@@ -13,9 +13,10 @@ data class LanguageLookup(
     private val dictionaries: Map<String, LanguageDictionary>,
 ) {
     val candidates = requested.flatMap(LanguagePriority::variants).distinct()
-    val primaryTag: String get() = candidates.firstOrNull {
+    private val fallback = LanguagePriority.fallback(requested)
+    val primaryTag: String = candidates.firstOrNull {
         it in dictionaries || LanguagePriority.builtin(it) != null
-    } ?: LanguagePriority.fallback(requested).first()
+    } ?: fallback.first()
 
     fun text(
         key: String,
@@ -31,6 +32,6 @@ data class LanguageLookup(
             val fallback = LanguagePriority.builtin(tag)
             if (fallback != null) bundled(fallback)?.let { return it }
         }
-        return LanguagePriority.fallback(requested).firstNotNullOfOrNull(bundled)
+        return fallback.firstNotNullOfOrNull(bundled)
     }
 }
