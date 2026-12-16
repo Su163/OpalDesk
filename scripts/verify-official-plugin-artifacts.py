@@ -145,9 +145,6 @@ def verify_payload(dex, native, expected, api):
                     "GameStreamAudioSender", "GameStreamInputDecoder", "LanDiscovery"):
             require(PREFIX + "moonlight/" + cls + ";" in names, "Moonlight implementation missing: " + cls)
         require(native[:6] == b"\x7fELF\x02\x01" and native[16:20] == b"\x03\x00\xb7\x00", "Bad native ELF")
-    elif expected == "hicar":
-        require(api == 1 and not native and trusted.get("connector") is None,
-                "HiCar assistant cannot provide a transport")
     elif expected == "iccoa":
         require(not native, "ICCOA must be DEX-only")
         for cls in ("IccoaConnector", "IccoaAuth", "IccoaRtsp", "UsbMux", "IccoaTsMuxer"):
@@ -169,7 +166,7 @@ def main():
     parser.add_argument("--channel", choices=CHANNELS, default="stable")
     parser.add_argument("--core", required=True, type=Path)
     parser.add_argument("--only", choices=POLICY, help="Verify one newly published plugin; default requires the core pair")
-    for name in (*POLICY, "key"):
+    for name in ("moonlight", "ipv6", "carplay", "iccoa", "key"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--helper", type=Path)
     parser.add_argument("--core-only", action="store_true", help="Verify the actual official APK and daemon without staged plugin packages")

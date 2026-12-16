@@ -19,28 +19,6 @@ public class PluginSettingsTest {
         assertEquals(6, ipv6.options.size());
         assertEquals("ddns", ipv6.options.get(1).id);
     }
-    @Test public void hicarOffersSettingsOnlyAndCannotBorrowProjectionOrOtherPanels() throws Exception {
-        var entry = new io.github.lengsukq.opaldesk.extensions.hicar.HiCarExtensionImpl();
-        var id = OfficialPluginVerifier.Id.HICAR;
-        assertNull(id.connector);
-        assertNull(id.nativeLibrary);
-        assertTrue(id.matchesEntryApi(1, entry.apiVersion()));
-        assertFalse(OfficialPluginVerifier.supportsApi(id, 3));
-        var options = PluginSettingsPolicy.validate(id.value, entry.settings()).options;
-        var link = options.get(0);
-        assertEquals("link_mode", link.id);
-        assertEquals("wireless", link.defaultValue);
-        assertTrue(link.accepts("usb"));
-        assertFalse(link.accepts("iccoa"));
-        assertEquals("system_link", options.get(1).id);
-        assertEquals("observe_events", options.get(2).id);
-        assertEquals("false", options.get(2).defaultValue);
-        assertThrows(IOException.class, () -> PluginSettingsPolicy.validate("iccoa", entry.settings()));
-        assertThrows(IOException.class, () -> PluginSettingsPolicy.validate("hicar", new PluginSettings(List.of(panel("streaming")))));
-        assertFalse(io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider.class
-                .isAssignableFrom(entry.getClass()));
-    }
-
     @Test public void rejectsCrossPluginUnknownAndDuplicatePanels() {
         assertThrows(IOException.class, () -> PluginSettingsPolicy.validate("moonlight", new PluginSettings(List.of(panel("ddns")))));
         assertThrows(IOException.class, () -> PluginSettingsPolicy.validate("ipv6", new PluginSettings(List.of(panel("unknown")))));

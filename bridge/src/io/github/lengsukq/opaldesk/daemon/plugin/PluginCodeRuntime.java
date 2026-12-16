@@ -33,9 +33,6 @@ public final class PluginCodeRuntime {
         switch(id){
             case MOONLIGHT:return prepareMoonlight(payload,signedApi);
             case IPV6:return prepareIpv6(payload);
-            case HICAR:
-                // System handoff only: never grant a projection provider or helper connector.
-                return prepare(payload, id, OfficialPluginExtension.class, signedApi);
             case CARPLAY:
                 if (signedApi == OfficialPluginVerifier.PROJECTION_API) return prepare(payload, id,
                         io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionExtension.class,signedApi);

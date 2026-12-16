@@ -103,7 +103,7 @@ final class OfficialPluginTransactions {
                 if (remote == null) return "invalid_package";
                 remote.installPublicIpv6Plugin(verifiedSource);
                 break;
-            case HICAR: case ICCOA: case CARPLAY: OfficialPluginRuntime.installProjection(id, verifiedSource); break;
+            case ICCOA: case CARPLAY: OfficialPluginRuntime.installProjection(id, verifiedSource); break;
             default: return "invalid_package";
         }
         return "";
@@ -118,7 +118,7 @@ final class OfficialPluginTransactions {
                 if (remote == null) return "unavailable";
                 remote.uninstallPublicIpv6Plugin();
                 break;
-            case HICAR: case ICCOA: case CARPLAY: OfficialPluginRuntime.uninstallProjection(id); break;
+            case ICCOA: case CARPLAY: OfficialPluginRuntime.uninstallProjection(id); break;
             default: return "unavailable";
         }
         return "";

@@ -9,8 +9,7 @@ import java.util.Set;
 final class PluginSettingsPolicy {
     private static final Map<String, Set<String>> PANELS = Map.of(
             "moonlight", Set.of("streaming"), "ipv6", Set.of("public_access", "ddns"),
-            "carplay", Set.of(), "iccoa", Set.of(),
-            "hicar", Set.of("system_link"));
+            "carplay", Set.of(), "iccoa", Set.of());
 
     static PluginSettings validate(String id, PluginSettings settings) throws IOException {
         if (settings == null || !PANELS.containsKey(id)) throw new IOException("Unknown plugin settings");

@@ -29,19 +29,6 @@ public class OfficialPluginStoreTest {
         return generator.generateKeyPair();
     }
 
-    @Test public void hicarPackageIsVerifiedButNeverExportedAsAConnector() throws Exception {
-        KeyPair keys = key();
-        var store = new OfficialPluginStore(temp.newFolder().toPath(), keys.getPublic(), "arm64-v8a");
-        byte[] assistant = pack(keys, 1000, Id.HICAR);
-        store.install(Id.HICAR, new ByteArrayInputStream(assistant), 1);
-        assertEquals(1000, store.read(Id.HICAR, 1).manifest.version);
-        assertThrows(IOException.class, () -> store.exportPackage(Id.HICAR, 1000));
-        assertThrows(GeneralSecurityException.class, () ->
-                store.install(Id.ICCOA, new ByteArrayInputStream(assistant), 1));
-        assertTrue(store.uninstall(Id.HICAR));
-        assertFalse(store.exists(Id.HICAR));
-    }
-
     @Test public void signedVersionIndexNeedsNoPayloadAndRejectsTampering() throws Exception {
         KeyPair key = key();
         byte[] full = pack(key, 1010002);

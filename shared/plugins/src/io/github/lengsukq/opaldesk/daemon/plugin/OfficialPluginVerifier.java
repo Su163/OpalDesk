@@ -34,9 +34,7 @@ public final class OfficialPluginVerifier {
         CARPLAY("carplay", "any", 2, 3, 2099212, null,
                 "io.github.lengsukq.opaldesk.extensions.carplay.CarPlayExtensionImpl", true, "io.github.lengsukq.opaldesk.extensions.carplay.CarPlayConnector"),
         ICCOA("iccoa", "any", 3, 3, 2099212, null,
-                "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaExtensionImpl", true, "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaConnector"),
-        HICAR("hicar", "any", 1, 1, 262144, null,
-                "io.github.lengsukq.opaldesk.extensions.hicar.HiCarExtensionImpl", true, null);
+                "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaExtensionImpl", true, "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaConnector");
         // END official-plugins.json
 
         public final String value, abi, nativeLibrary, entry, connector;

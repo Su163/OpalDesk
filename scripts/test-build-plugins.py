@@ -13,13 +13,9 @@ from pathlib import Path
 module = runpy.run_path(str(Path(__file__).with_name("build-plugins.py")))
 policy = runpy.run_path(str(Path(__file__).with_name("plugin-policy.py")))
 rows = list(policy["POLICY"].values())
-assert set(module["HOST_IDS"]) == {"moonlight", "ipv6", "carplay", "iccoa", "hicar"}
-assistant = policy["POLICY"]["hicar"]
-assert assistant["localOnly"] and assistant.get("connector") is None and assistant["native"] is None
-assert assistant["minApi"] == assistant["hostApi"] == 1
+assert set(module["HOST_IDS"]) == {"moonlight", "ipv6", "carplay", "iccoa"}
 assert policy["POLICY"]["moonlight"]["minApi"] == policy["POLICY"]["moonlight"]["hostApi"] == 4
 for invalid in (rows + [rows[0]], [dict(r, localOnly=False) for r in rows],
-                [dict(r, hostApi=3) if r["id"] == "hicar" else r for r in rows],
                 [dict(r, minApi=3) if r["id"] == "moonlight" else r for r in rows],
                 [dict(r, hostApi=4) if r["id"] == "ipv6" else r for r in rows]):
     try:

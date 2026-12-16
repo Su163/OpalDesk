@@ -44,7 +44,7 @@ public final class OfficialPluginRuntime {
         switch (plugin) {
             case MOONLIGHT:return moonlightVersion();
             case IPV6:return ipv6Version();
-            case HICAR: case ICCOA: case CARPLAY:return projectionVersion(plugin);
+            case ICCOA: case CARPLAY:return projectionVersion(plugin);
             default:return -1;
         }
     }
@@ -59,7 +59,7 @@ public final class OfficialPluginRuntime {
                         moonlightRestartRequired, beta);
             case IPV6:
                 return new OfficialPluginStatus(version, official, !official, false, beta);
-            case HICAR: case ICCOA: case CARPLAY:
+            case ICCOA: case CARPLAY:
                 return new OfficialPluginStatus(version, official, false, false, beta);
             default: return OfficialPluginStatus.ABSENT;
         }
