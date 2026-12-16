@@ -107,6 +107,23 @@ public final class ExternalMouseRouter {
     private long mouseTargetGeneration;
 
     private PlatformListeners platformListeners;
+    final MouseCrossingLease crossing = new MouseCrossingLease(this);
+
+    boolean crossingAllowed(int external) {
+        return external > 0 && external == observedExternalDisplayId && hasPhysicalExternalDisplay()
+                && !localDesktopPinned && !remoteDesktopActive && temporaryMouseTargetMode < 0
+                && !globalRoutingActive.getAsBoolean();
+    }
+
+    public synchronized int crossMouse(int external, int id, String key, int source, boolean castActive) {
+        synchronized (lock) {
+            return crossing.request(external, id, key, source, castActive);
+        }
+    }
+
+    public void clearMouseCrossing() {
+        synchronized (lock) { crossing.restore(); }
+    }
 
     public ExternalMouseRouter(AndroidServices services, DaemonConfig config, Handler mainHandler) {
         this(services, config, mainHandler, new ExternalMouseEventSynthesizer(services));
@@ -198,6 +215,7 @@ public final class ExternalMouseRouter {
     private synchronized void onExternalDisplayRemoved(int displayId) {
         if (displayId > 0 && (displayId == activeExternalDisplayId || displayId == observedExternalDisplayId)) {
             cancelTemporaryMouseTarget();
+            synchronized (lock) { crossing.forget(); }
             System.out.println("OPALDESK_MOUSE_EXT_DISPLAY_REMOVED id=" + displayId + " -> returning mouse to Display 0");
             boolean prevPhysicalExt = hasPhysicalExternalDisplay();
             synchronized (lock) {
@@ -353,6 +371,9 @@ public final class ExternalMouseRouter {
     }
 
     public synchronized int setMouseTarget(int targetMode, int externalDisplayId, boolean persist) {
+        if (!persist || externalDisplayId != observedExternalDisplayId || targetMode != getEffectiveMouseTargetMode()) {
+            synchronized (lock) { crossing.forget(); }
+        }
         if (targetMode == InputContract.MOUSE_TARGET_PIN_LOCAL_DISPLAY0) {
             localDesktopPinned = true;
             refreshPhysicalKeyboardState(true);
@@ -453,6 +474,7 @@ public final class ExternalMouseRouter {
         boolean prevPhysicalExt = hasPhysicalExternalDisplay();
         localDesktopPinned = false;
         synchronized (lock) {
+            crossing.forget();
             activeExternalDisplayId = -1;
             activeDisplayUniqueId = null;
             activeDisplayPort = -1;
@@ -471,6 +493,7 @@ public final class ExternalMouseRouter {
         synchronized (lock) {
             changed = (remoteDesktopActive != active);
             remoteDesktopActive = active;
+            if (active) crossing.forget();
         }
         if (changed) resyncBindings();
     }
@@ -697,6 +720,7 @@ public final class ExternalMouseRouter {
     }
 
     void unbindLocked() {
+        crossing.forget();
         comboKeyboardBoundToOuter = false;
         if (boundByKey.isEmpty()) return;
         for (ExternalMouseEventSynthesizer.BoundMouse bm : boundByKey.values()) {

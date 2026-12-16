@@ -268,8 +268,10 @@ object AppPrefs {
     fun getMouseTarget(ctx: Context?): Int =
         DisplayAndInputPrefs.getMouseTarget(ctx)
 
-    fun setMouseTarget(ctx: Context?, mode: Int) =
+    fun setMouseTarget(ctx: Context?, mode: Int) {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.stop()
         DisplayAndInputPrefs.setMouseTarget(ctx, mode)
+    }
 
     fun getOrCreatePeerClientId(ctx: Context?): String =
         CastAndCompanionPrefs.getOrCreatePeerClientId(ctx)

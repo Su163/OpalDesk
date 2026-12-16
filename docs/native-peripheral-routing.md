@@ -25,6 +25,30 @@ not definitive detection of another surface replacing the display content. The
 rescan action uses the existing display lifecycle, without forcing another app off
 screen. Temporary host-input rescue suspends native peripheral associations.
 
+## Move across displays (Beta)
+
+In **Display → Peripherals & Desktop Wallpaper → Physical mouse**, or the
+equivalent DeX mouse settings, choose one dedicated USB/Bluetooth mouse and
+the position of the external monitor. The switch is off by default and only
+applies to this wired desktop session. It does not require enabling the separate
+pen/touch routing option. A manual target change takes priority.
+
+Both screens must be awake. Start inside an OpalDesk window and pause the free
+pointer at the indicated shared edge for 160 ms. On the other display, move
+inward before approaching its opposite edge to return. Android places the
+pointer; there is no cursor warp or simulated drag. A system bar or another
+app can intercept the edge. Use the manual target when those edges are hidden.
+Only our own windows observe hover events. Binder TX 125 carries the current
+desktop grant, display, selected mouse identity and direction, never coordinates,
+key events or screen content.
+
+The daemon must confirm an existing per-descriptor association and read back
+the new target. Unsupported systems, additional monitors, Cast, high precision,
+input rescue, global binding and combined devices cannot opt in. On hardware,
+check both directions on unequal resolutions, click/drag and corner rejection,
+manual fallback, and unplug/stop while on the non-preferred screen. Confirm a
+second mouse and the keyboard, touch and stylus routes remain unchanged.
+
 ## Pen data
 
 Local window forwarding carries orientation, tilt, distance, pressure and up to

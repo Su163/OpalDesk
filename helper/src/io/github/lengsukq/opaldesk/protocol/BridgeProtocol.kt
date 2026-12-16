@@ -153,6 +153,7 @@ object BridgeProtocol {
         const val OPEN_STAGE_WINDOW = 122
         const val CLIPBOARD_OWNER = 123
         const val SCREENSHOT_CLIP = 124
+        const val MOUSE_CROSSING = 125
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61

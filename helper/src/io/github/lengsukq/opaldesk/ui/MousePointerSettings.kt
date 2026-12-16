@@ -53,5 +53,6 @@ internal fun MousePointerSettings() {
         }
         OpalText(stringResource(if (config.precision) R.string.mouse_precision_hint else R.string.mouse_native_hint),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        MouseCrossingSettings(config.precision)
     }
 }

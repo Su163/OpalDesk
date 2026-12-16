@@ -269,6 +269,14 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
+        return super.dispatchGenericMotionEvent(ev)
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
+        return super.dispatchTouchEvent(ev)
+    }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
         val isSpotlightChord = event.keyCode == KeyEvent.KEYCODE_K && (event.isCtrlPressed || event.isMetaPressed)

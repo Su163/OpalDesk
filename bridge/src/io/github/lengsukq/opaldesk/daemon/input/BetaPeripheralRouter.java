@@ -597,7 +597,7 @@ public final class BetaPeripheralRouter {
         catch (ReflectiveOperationException | RuntimeException e) { return false; }
     }
 
-    private static Integer associatedDisplay(InputDevice device) {
+    static Integer associatedDisplay(InputDevice device) {
         if (device == null) return null;
         try {
             Method method = device.getClass().getMethod("getAssociatedDisplayId");

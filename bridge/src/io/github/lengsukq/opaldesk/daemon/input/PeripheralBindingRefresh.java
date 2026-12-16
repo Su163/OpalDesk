@@ -74,6 +74,7 @@ final class PeripheralBindingRefresh {
                     int targetPort = targetId == outerDisplayId ? outerPort : self.synthesizer.getDisplayPhysicalPort(targetId);
                     if ((targetUid == null || targetUid.isEmpty()) && targetPort < 0) continue;
                     stillPresentKeys.add(key);
+                    if (self.crossing.canRetain(cand, targetId)) continue;
                     ExternalMouseEventSynthesizer.BoundMouse existing = self.boundByKey.get(key);
                     boolean sameTarget = existing != null
                             && existing.isMouse == cand.isMouse
@@ -110,6 +111,7 @@ final class PeripheralBindingRefresh {
                     if (!stillPresentKeys.contains(k)) staleKeys.add(k);
                 }
                 for (String stale : staleKeys) {
+                    self.crossing.forgetIfMissing(stale);
                     ExternalMouseEventSynthesizer.BoundMouse bm = self.boundByKey.remove(stale);
                     if (bm != null) self.synthesizer.unbindSingle(bm);
                 }
