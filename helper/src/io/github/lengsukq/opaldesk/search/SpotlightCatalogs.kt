@@ -417,6 +417,16 @@ object ConsoleSearchCatalog {
             sectionKey = ConsoleSectionKeys.STARTUP_APPS,
         ),
         SpotlightItem(
+            id = "section_${ConsoleSectionKeys.BACKUP}",
+            category = SpotlightCategory.CONSOLE_SECTION,
+            title = "备份与恢复",
+            subtitle = "按类型和槽位导出、导入设置及布局",
+            keywords = listOf("backup", "restore", "import", "export", "导出", "导入", "还原", "迁移", "备份"),
+            pinyinInitials = "bfyhf,bf,dr,dc",
+            tabIndex = 2,
+            sectionKey = ConsoleSectionKeys.BACKUP,
+        ),
+        SpotlightItem(
             id = "section_${ConsoleSectionKeys.APP_UPDATE_GUIDE}",
             category = SpotlightCategory.CONSOLE_SECTION,
             title = "应用更新与使用指南",

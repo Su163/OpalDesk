@@ -64,7 +64,7 @@ internal fun WorkspaceMemoryButton(slot: WorkspaceProfileConfig, initialMode: Wo
 
 /** Same in-tree sheet on the phone, desktop, and external Presentation. No Activity dialogs. */
 @Composable
-private fun MemorySheet(id: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun MemorySheet(id: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     OpalPortalDialog(modalKey = id, onDismissRequest = dismiss) {
         Box(Modifier.fillMaxSize().background(OpalPalette.ScrimColor)
             .clickable(remember { MutableInteractionSource() }, null) { }.imePadding().padding(14.dp),

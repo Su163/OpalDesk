@@ -184,6 +184,8 @@ fun ConsoleEngineSettingsTab(
             }
             ConsoleSectionTitle(packText("ui.console_settings_tab.system.3dbdcb80", "System", "系统", zh))
             MacGlassSectionCard(contentPadding = PaddingValues(6.dp)) {
+                SettingsLink(ChromeGlyph.FILE_SHELF, Page.BACKUP.title(zh),
+                    text("按类型导出、导入设置与布局", "Transfer selected settings and layouts")) { open(Page.BACKUP) }
                 SettingsLink(ChromeGlyph.CONTROL_CENTER, Page.LABS.title(zh), stringResource(R.string.labs_link_hint)) { open(Page.LABS) }
                 SettingsLink(ChromeGlyph.CONSOLE, Page.ADVANCED.title(zh)) { open(Page.ADVANCED) }
                 SettingsLink(ChromeGlyph.RELOAD, Page.MAINTENANCE.title(zh)) { open(Page.MAINTENANCE) }
@@ -278,6 +280,7 @@ fun ConsoleEngineSettingsTab(
                 navController = navController,
             )
         }
+        if (page == Page.BACKUP) BackupSettingsPage(zh, Modifier.consoleSearchAnchor(navController, Keys.BACKUP))
         if (page == Page.LABS) {
             HostLabsPage(status.connected, zh, onOpenPlugins = { navController.jumpToSection(4, Keys.PLUGINS) }) {
                 Modifier.consoleSearchAnchor(navController, it.consoleKey)
