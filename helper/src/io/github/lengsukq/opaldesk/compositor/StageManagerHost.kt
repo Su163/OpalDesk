@@ -123,7 +123,13 @@ internal fun StageManagerHost(
         if (expected == frames) ui.stage.savedLayouts[groupId] = StageSavedLayout(selection.assist.area, frames, companion.windowId, true)
     }
 
-    fun placeActiveWindows(active: StageTaskGroups) {
+    fun ownsStage(expected: StageTaskGroups, revision: Long?) =
+        ui.stage.ownsTransition(expected, revision, ProfileConfigStore.stateFlow.value.loadRevision) &&
+            (renderGrant == null || DesktopSessionCoordinator.isCurrent(renderGrant))
+
+    fun placeActiveWindows() {
+        val active = ui.stage.groups ?: return
+        val revision = ui.stage.slotRevision
         if (!connected || ui.stage.busy || !ui.stageRequested || ui.stage.switchRequest != null) return
         val snapshot = BridgeClient.sceneFlow.value
         val visible = snapshot.visibleWindows.filter { it.windowId in active.active.windows }
@@ -142,6 +148,7 @@ internal fun StageManagerHost(
         ui.stage.busy = true
         scope.launch {
             try {
+                if (!ownsStage(active, revision)) return@launch
                 val applied = withContext(Dispatchers.IO) {
                     val success = mutableSetOf<Int>()
                     for ((id, frame) in frames) {
@@ -151,6 +158,7 @@ internal fun StageManagerHost(
                     success
                 }
                 ui.stage.managedWindows.addAll(applied)
+                if (!ownsStage(active, revision)) return@launch
                 if (applied.size == frames.size) {
                     ui.stage.layoutStamps[active.activeId] = stamp
                     ui.stage.layoutFailures.remove(active.activeId)
@@ -191,7 +199,7 @@ internal fun StageManagerHost(
         val managed = ui.stage.managedWindows.toSet()
         val priorFocus = latest.focusedWindow?.windowId
         val savedFocus = focusId ?: ui.stage.savedLayouts[target]?.focusId
-        val visualSlotRevision = ui.stage.slotRevision
+        val revision = ui.stage.slotRevision
         scope.launch {
             var motion: StageGhostTransition? = null
             try {
@@ -200,8 +208,10 @@ internal fun StageManagerHost(
             if (animate && renderGrant != null) motion = StageGhostTransition.prepare(
                 renderGrant, latest, change, next, target, targetFrames, anchors,
             )
-            if (ui.stage.slotRevision == visualSlotRevision && ui.stage.groups === current) ui.stage.presentGhosts(motion)
+            if (!ownsStage(current, revision)) return@launch
+            ui.stage.presentGhosts(motion)
             val outcome = withContext(Dispatchers.IO) {
+                if (!StageLaunchController.isCurrent(revision)) return@withContext null
                 val stageApplied = mutableSetOf<Int>()
                 val minimized = mutableSetOf<Int>()
                 val restored = mutableSetOf<Int>()
@@ -252,9 +262,11 @@ internal fun StageManagerHost(
                 }
                 BridgeClient.refreshSceneSnapshot()
                 StageSwitchResult(ok, minimized.toSet(), restored.toSet(), stageApplied, failedRestore)
-            }
-            if (outcome.ok && ui.stage.ghostTransition === motion) motion?.confirmTransaction()
+            } ?: return@launch
+            // In-flight IPC may finish during a slot switch. Retain frame cleanup, not the old groups.
             ui.stage.managedWindows.addAll(outcome.stageApplied)
+            if (!ownsStage(current, revision)) return@launch
+            if (outcome.ok && ui.stage.ghostTransition === motion) motion?.confirmTransaction()
             if (layout != null && outcome.ok && outcome.stageApplied.containsAll(targetFrames.keys)) {
                 ui.stage.layoutStamps[target] = layout.first
                 ui.stage.layoutFailures.remove(target)
@@ -418,7 +430,7 @@ internal fun StageManagerHost(
                     ui.stage.savedLayouts[next.first.activeId] = StageSavedLayout(area, frames,
                         scene.focusedWindow?.windowId?.takeIf { it in frames }, frames != defaults)
                 }
-                placeActiveWindows(next.first)
+                placeActiveWindows()
             }
         }
     }
@@ -434,6 +446,7 @@ internal fun StageManagerHost(
         ui.stage.frameRequest = null
         ui.stage.tilingRequest = null
         ui.stage.snapRequest = null
+        val revision = ui.stage.slotRevision
         val snapshot = BridgeClient.sceneFlow.value
         if (snapRequest != null) {
             val owner = active.groups.firstOrNull { snapRequest.windowId in it.windows } ?: return@LaunchedEffect
@@ -450,7 +463,7 @@ internal fun StageManagerHost(
                                 BridgeClient.refreshSceneSnapshot()
                             }
                         }
-                        if (ok && BridgeClient.sceneFlow.value.visibleWindows.any { it.windowId == snapRequest.windowId }) ui.stage.snapRequest = snapRequest
+                        if (ok && ownsStage(active, revision) && BridgeClient.sceneFlow.value.visibleWindows.any { it.windowId == snapRequest.windowId }) ui.stage.snapRequest = snapRequest
                     } finally { ui.stage.busy = false }
                 }
                 return@LaunchedEffect
@@ -507,8 +520,9 @@ internal fun StageManagerHost(
                 }
                 confirmed
             }
+            if (success) ui.stage.managedWindows.addAll(desired.keys)
+            if (!ownsStage(active, revision)) return@launch
             if (success) {
-                ui.stage.managedWindows.addAll(desired.keys)
                 ui.stage.layoutStamps[active.activeId] = StageLayoutStamp(area, before.keys)
                 ui.stage.layoutFailures.remove(active.activeId)
                 val actual = BridgeClient.sceneFlow.value.visibleWindows.filter { it.windowId in before }.associate { it.windowId to it.frame }

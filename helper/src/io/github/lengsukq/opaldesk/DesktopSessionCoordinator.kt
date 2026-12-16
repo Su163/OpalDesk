@@ -12,6 +12,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.ExternalAutoLaunchState
+import io.github.lengsukq.opaldesk.prefs.HomeWorkspaceChoice
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.external.ExternalDesktopSession
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
@@ -75,9 +76,9 @@ internal object DesktopSessionCoordinator {
     }
 
     /** Lock the selector synchronously before Android delivers the launch Intent. */
-    fun startLocalActivity(ctx: Context, intent: Intent, idleOnly: Boolean = false): Boolean {
+    fun startLocalActivity(ctx: Context, intent: Intent, choice: HomeWorkspaceChoice? = null): Boolean {
         val ticket = synchronized(this) {
-            if (idleOnly && (_phase.value != DesktopSessionPhase.IDLE || pendingStarts.value.isNotEmpty() ||
+            if (choice != null && (_phase.value != DesktopSessionPhase.IDLE || pendingStarts.value.isNotEmpty() ||
                     current() != DesktopSessionMode.IDLE || BridgeClient.remoteStatusFlow.value.connected)) return false
             if (!canEnterLocal() || ExternalAutoLaunchState.tracker.pending.value ||
                 DesktopStartTarget.REMOTE in pendingStarts.value) return false
@@ -85,9 +86,13 @@ internal object DesktopSessionCoordinator {
         }
         if (ticket < 0L) return false
         if (ticket > 0L) intent.putExtra(EXTRA_LAUNCH_START, ticket)
+        // Only an admitted start can replace a pending workspace choice. A rejected tap must not steal it.
+        val nonce = choice?.let { HomeWorkspaceLaunch.issue(it) }
         try {
+            if (nonce != null) intent.putExtra(HomeWorkspaceLaunch.EXTRA, nonce)
             ctx.startActivity(intent)
         } catch (error: RuntimeException) {
+            if (nonce != null) HomeWorkspaceLaunch.cancel(nonce)
             starts.finish(DesktopStartTarget.LOCAL, ticket)
             throw error
         }

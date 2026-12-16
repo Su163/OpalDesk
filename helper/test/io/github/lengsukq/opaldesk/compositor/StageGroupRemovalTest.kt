@@ -121,6 +121,36 @@ class StageGroupRemovalTest {
         assertNull(StageTaskGroups.start("Empty", emptySet()).resumeCurrentRequest(emptySet()))
     }
 
+    @Test fun lateSwitchCannotReinstallPreviousGroupsOrPendingLaunchesAcrossSlotChange() {
+        val ui = WorkspaceUiState(0)
+        ui.memory.moveToSlot(1)
+        val stage = ui.stage.apply {
+            slotRevision = 9L
+            groups = initial
+            switchRequest = StageGroupSwitchRequest(7)
+            deferredPermit = 7
+            mergeRequest = 7
+            joinNextAppKey = "old.app"
+            managedWindows.add(2)
+        }
+        assertTrue(stage.ownsTransition(initial, 9L, 9L))
+        // Profile changed, but the local coordinator has not run yet.
+        assertFalse(stage.ownsTransition(initial, 9L, 10L))
+        ui.memory.moveToSlot(2)
+        assertFalse(stage.ownsTransition(initial, 9L, 9L))
+        assertNull(stage.groups)
+        assertNull(stage.switchRequest)
+        assertNull(stage.deferredPermit)
+        assertNull(stage.mergeRequest)
+        assertNull(stage.joinNextAppKey)
+        assertEquals(setOf(2), stage.managedWindows)
+        stage.slotRevision = 10L
+        stage.groups = initial.copy()
+        assertFalse(stage.ownsTransition(initial, 9L, 10L))
+        assertFalse(stage.ownsTransition(initial, 10L, 10L))
+        assertTrue(stage.ownsTransition(requireNotNull(stage.groups), 10L, 10L))
+    }
+
     @Test fun staleSelectionOrSlotAndConcurrentCommandsCannotDeleteAnotherGroup() {
         val session = StageSessionState().apply { groups = initial; slotRevision = 9L; menuGroupId = 7 }
         assertTrue(session.canEditGroup(initial, 7, 9L))

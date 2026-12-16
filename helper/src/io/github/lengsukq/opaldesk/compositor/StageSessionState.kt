@@ -83,6 +83,10 @@ internal class StageSessionState {
         if (linkedUndo?.groupId == id) linkedUndo = null
     }
 
+    /** A profile load can precede its Compose effect. Check both revisions and the original group owner. */
+    fun ownsTransition(expected: StageTaskGroups, revision: Long?, loadedRevision: Long): Boolean =
+        revision != null && revision == loadedRevision && slotRevision == revision && groups === expected
+
     fun canEditGroup(expected: StageTaskGroups, groupId: Int, revision: Long?): Boolean =
         revision != null && slotRevision == revision && groups == expected && menuGroupId == groupId &&
             !busy && slotRestore == null && catalogLaunch == null && catalogDrop == null && !catalogDragging &&
