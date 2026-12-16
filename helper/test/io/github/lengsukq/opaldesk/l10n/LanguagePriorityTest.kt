@@ -82,6 +82,15 @@ class LanguagePriorityTest {
         assertTrue(AndroidPackStrings.permittedResource("multitask_split_ratio"))
     }
 
+    @Test fun downloadDestinationsStayTrustedAcrossGalleryAndUpdates() {
+        listOf("github_routes_hint", "github_routes_legacy", "update_route_direct", "update_route_title",
+            "online_wallpaper_route", "online_wallpaper_route_changed", "online_wallpaper_direct",
+            "online_wallpaper_proxy").forEach { key ->
+            assertFalse(key, AndroidPackStrings.permittedResource(key))
+        }
+        assertTrue(AndroidPackStrings.permittedResource("online_wallpaper_gallery"))
+    }
+
     @Test fun numberedNativeArgumentsProduceTypedNamedSlots() {
         val arguments = AndroidPackStrings.arguments("From %2\$s · %1\$d%%", arrayOf<Any>(12, "Opal"))!!
         assertEquals("From {arg2} · {arg1}%", arguments.template)

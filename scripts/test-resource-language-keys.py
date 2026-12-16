@@ -49,6 +49,8 @@ class ResourceLanguageKeysTest(unittest.TestCase):
                     "android-host.res.multitask_close_release", "android-host.res.window_action_close",
                     "android-host.res.github_routes_hint", "android-host.res.github_routes_legacy",
                     "android-host.res.update_route_direct", "android-host.res.update_route_title",
+                    "android-host.res.online_wallpaper_route", "android-host.res.online_wallpaper_route_changed",
+                    "android-host.res.online_wallpaper_direct", "android-host.res.online_wallpaper_proxy",
                     "android-cast.res.viewer_chip_mic",
                     "android-cast.res.viewer_exit_fullscreen", "android-cast.res.home_local_net_grant"):
             self.assertIn(key, resources)

@@ -15,7 +15,7 @@ internal object AndroidPackStrings {
         "(permission|perm_|trust|auth|pair|install|uninstall|reset|remove|delete|clear|confirm|risk|safety|" +
             "certificate|private|privacy|credential|token|pin_|password|screen_off|blackout|unlock|denied|" +
             "network_public|public_|send_|share_|usb_|adb_|shizuku|sentry|feedback|channel|root|ipv6_|scan_hint|camera_error|" +
-            "github_routes?_|update_route_|" +
+            "github_routes?_|update_route_|online_wallpaper_(route(?:_changed)?|direct|proxy)$|" +
             "activation_|automation_mcp_|grant|revoke|_perm$|_approval|_need_overlay|picker_overlay_|local_net_|interconnect_(enable_discovery|reverse_scan)|" +
             "settings_(call|ble|notif)_|notif_(enable|access)_|device_notification_copy|clipboard|" +
             "([._]|^)(mic|cam|camera|microphone)([._]|$)|cast_tools_(hint|media_active)|cast_edge_av_active|screen_on|disconnect|" +
