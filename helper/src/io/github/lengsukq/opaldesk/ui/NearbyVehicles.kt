@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id
@@ -56,7 +58,8 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
     if (granted && scanning && !dismissed) {
         DisposableEffect(installed, attempt) {
             val discovery = VehicleDiscovery(context, installed) {
-                if (candidates.size < 16) candidates[it.plugin.value + it.address] = it
+                val key = it.plugin.value + it.address
+                if (key in candidates || candidates.size < 16) candidates[key] = it
             }
             discovery.start()
             onDispose {
@@ -81,27 +84,53 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
     if (dismissed || !granted || candidates.isEmpty()) return
     OpalPortalDialog(modalKey = "nearby-vehicles", onDismissRequest = { dismissed = true }) {
         Box(Modifier.fillMaxSize().background(OpalPalette.ScrimColor).padding(20.dp), contentAlignment = Alignment.Center) {
-            MacGlassSectionCard(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OpalText(packText("ui.nearby_vehicles.possible_receivers_nearby.8af11235", "Possible receivers nearby", "发现可能的车机", zh))
-                    OpalText(if (zh) "请在驻车时确认设备。蓝牙音响也可能出现在这里，CarPlay 需要验证车机身份。"
-                        else "Confirm while parked. Car audio may also appear. CarPlay requires receiver identity verification.")
-                    candidates.values.forEach { peer ->
-                        val title = if (peer.plugin == Id.CARPLAY) "CarPlay" else "ICCOA"
-                        val action = if (!peer.needsBond) "" else if (zh) " · 去配对" else " · Pair"
-                        OpalButton("$title · ${peer.label}$action", {
+            NearbyReceiverChoices(candidates.values.toList(), zh, { dismissed = true }) { peer ->
+                dismissed = true
+                choose(peer)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NearbyReceiverChoices(
+    candidates: List<VehicleCandidate>, zh: Boolean, dismiss: () -> Unit, choose: (VehicleCandidate) -> Unit
+) {
+    val context = LocalContext.current
+    var settingsFailed by remember { mutableStateOf(false) }
+    MacGlassSectionCard(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OpalText(packText("ui.nearby_vehicles.possible_receivers_nearby.8af11235", "Possible receivers nearby", "发现可能的车机", zh),
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            OpalText(if (zh) "请驻车后核对车机名称和地址尾号。蓝牙音响也可能出现在这里，连接时仍需验证车机身份。"
+                else "While parked, check the name and address suffix. Speakers can also appear. Identity is checked during connection.",
+                color = OpalPalette.TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+            if (settingsFailed) {
+                OpalText(if (zh) "请手动打开系统蓝牙设置进行配对。" else "Open Android Bluetooth settings manually to pair.",
+                    color = OpalPalette.AccentDanger, fontSize = 13.sp)
+            }
+            candidates.forEach { peer ->
+                key(peer.plugin, peer.address) {
+                    val title = if (peer.plugin == Id.CARPLAY) "CarPlay" else "ICCOA CarLink"
+                    val action = if (peer.needsBond) {
+                        if (zh) "去系统配对" else "Pair in settings"
+                    } else if (zh) "连接" else "Connect"
+                    Column(Modifier.fillMaxWidth().workspaceGlass().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OpalText(title + " · " + peer.address.takeLast(5), color = OpalPalette.TextSecondary, fontSize = 12.sp)
+                        OpalText(peer.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        WorkspaceAction(action, {
                             if (peer.needsBond) {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                                    .onFailure { OpalLogStore.w("Projection", "bluetooth_settings_unavailable") }
-                            } else {
-                                dismissed = true
-                                choose(peer)
-                            }
-                        }, Modifier.fillMaxWidth())
+                                settingsFailed = runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                                }.isFailure
+                            } else choose(peer)
+                        }, Modifier.fillMaxWidth(), primary = !peer.needsBond)
                     }
-                    OpalButton(packText("ui.nearby_vehicles.dismiss.8c06992b", "Dismiss", "暂不连接", zh), { dismissed = true }, filled = false)
                 }
             }
+            WorkspaceAction(packText("ui.nearby_vehicles.dismiss.8c06992b", "Dismiss", "暂不连接", zh), dismiss,
+                Modifier.fillMaxWidth())
         }
     }
 }

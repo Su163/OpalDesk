@@ -47,7 +47,10 @@ internal class VehicleDiscovery(
             val plugin = vehicleHint(record != null, name, services,
                 record == null && device.bluetoothClass?.deviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO)
             if (plugin != null && plugin in installed) {
-                found(VehicleCandidate(plugin, device.address, name?.take(48) ?: plugin.value,
+                val label = name.orEmpty().filterNot {
+                    it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()
+                }.trim().take(48).ifBlank { plugin.value }
+                found(VehicleCandidate(plugin, device.address, label,
                     plugin == Id.CARPLAY && device.bondState != BluetoothDevice.BOND_BONDED))
             }
         }.onFailure { OpalLogStore.w("Projection", "candidate_read_failed") }

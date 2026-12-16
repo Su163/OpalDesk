@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class ProjectionStatus(
     val id:Id? = null, val state:State = State.CLOSED, val detail:String = "",
-    val devices:Map<String,String> = emptyMap()
+    val devices:Map<String,String> = emptyMap(), val wired: Boolean = false
 ) {
     val active get() = state != State.CLOSED && state != State.FAILED
     fun owns(plugin:Id) = active && id == plugin
@@ -32,13 +32,13 @@ class ProjectionConnectionService : Service() {
         private const val STOP = "projection.stop"
         internal fun start(ctx:Context,id:Id,version:Long,usb:Boolean,peer:String? = null) {
             if (status.value.active) return
-            status.value = ProjectionStatus(id, State.JOINING, if (usb && id == Id.ICCOA) "USB" else "")
+            status.value = ProjectionStatus(id, State.JOINING, if (usb) "USB" else "", wired = usb)
             try {
                 ctx.startForegroundService(Intent(ctx,ProjectionConnectionService::class.java)
                     .putExtra("id",id.value).putExtra("version",version).putExtra("usb",usb).putExtra("peer",peer))
             } catch (failure:RuntimeException) {
                 OpalLogStore.w("Projection", "${id.value} start=${failure.javaClass.simpleName}")
-                status.value = ProjectionStatus(id,State.FAILED,"permission")
+                status.value = ProjectionStatus(id, State.FAILED, "permission", wired = usb)
             }
         }
         internal fun select(device:String) { current?.choose(device) }
@@ -60,7 +60,8 @@ class ProjectionConnectionService : Service() {
         if (current != null) return START_NOT_STICKY
         val id = Id.fromValue(intent?.getStringExtra("id"))
         if (intent == null || id?.connector == null) { stopSelf(); return START_NOT_STICKY }
-        val attempt = Attempt(id,intent.getLongExtra("version",0),intent.getStringExtra("peer"))
+        val attempt = Attempt(id,intent.getLongExtra("version",0),intent.getStringExtra("peer"),
+            wired = intent.getBooleanExtra("usb", false))
         current = attempt
         try {
             val action = PendingIntent.getService(this,0,Intent(this,javaClass).setAction(STOP),PendingIntent.FLAG_IMMUTABLE)
@@ -74,7 +75,7 @@ class ProjectionConnectionService : Service() {
                 .setContentTitle("OpalDesk · " + OfficialPluginCatalog.find(id.value)?.title(zh))
                 .setContentText(label).setOngoing(true)
                 .addAction(Notification.Action.Builder(null,if (zh) "断开" else "Disconnect",action).build()).build())
-            attempt.start(intent.getBooleanExtra("usb",false))
+            attempt.start()
         } catch (_:Exception) { attempt.finish(State.FAILED,"foreground") }
         return START_NOT_STICKY
     }
@@ -85,7 +86,7 @@ class ProjectionConnectionService : Service() {
     }
 
     private inner class Attempt(val id:Id,val version:Long, private val preferredPeer:String? = null,
-                                private val retries:Int = 0) : ProjectionConnector.Host {
+                                private val retries:Int = 0, private val wired: Boolean = false) : ProjectionConnector.Host {
         val service get() = this@ProjectionConnectionService
         private val main = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
@@ -97,7 +98,6 @@ class ProjectionConnectionService : Service() {
 
         private var direct: DirectConnection? = null
         private var selected: String? = null
-        private var wired = false
         private var streamed = false
         @Volatile private var cancelled = false
 
@@ -110,13 +110,12 @@ class ProjectionConnectionService : Service() {
             connector?.select(device)
         }
 
-        fun start(usb:Boolean) {
-            OpalLogStore.i("Projection", "${id.value} version=$version usb=$usb retry=$retries preferred=${preferredPeer != null}")
-            wired = usb
+        fun start() {
+            OpalLogStore.i("Projection", "${id.value} version=$version usb=$wired retry=$retries preferred=${preferredPeer != null}")
             scope.launch {
                 try {
                     val plugin = withContext(Dispatchers.IO) {
-                        if (usb) OpalLogStore.i("Projection", "request ${vehicleUsb(applicationContext)}")
+                        if (wired) OpalLogStore.i("Projection", "request ${vehicleUsb(applicationContext)}")
                         val loader = verifiedPluginLoader(id,version,BridgeClient.connectorBytes(id,version),
                             ProjectionConnector::class.java.classLoader!!)
                         val entry = Class.forName(checkNotNull(id.connector),false,loader)
@@ -130,7 +129,7 @@ class ProjectionConnectionService : Service() {
                     }
                     connector = plugin
                     when {
-                        !usb -> plugin.scan()
+                        !wired -> plugin.scan()
                         plugin.usesWiredNetwork() -> plugin.wired()
                         else -> accessory(plugin)
                     }
@@ -237,7 +236,7 @@ class ProjectionConnectionService : Service() {
                     OpalLogStore.i("Projection", "${id.value} state=$state stage=$stage")
                     if (state == State.STREAMING) streamed = true
                     val limit = if (id == Id.CARPLAY && state == State.PAIRING && detail.startsWith("trust:")) 160 else 80
-                    status.value = ProjectionStatus(id,state,detail.take(limit))
+                    status.value = ProjectionStatus(id, state, detail.take(limit), wired = wired)
                 }
             }
         }
@@ -261,14 +260,14 @@ class ProjectionConnectionService : Service() {
                 connector?.let { Thread({ it.close() },"Projection-close").start() }
                 if (current === this) {
                     if (!cancelled && retryAllowed(streamed,retries,state,detail)) {
-                        val next = Attempt(id, version, selected ?: preferredPeer, retries + 1)
+                        val next = Attempt(id, version, selected ?: preferredPeer, retries + 1, wired)
                         current = next
-                        status.value = ProjectionStatus(id,State.JOINING,"↻ ${retries + 1}/2")
-                        next.main.postDelayed({ if (!next.closed.get()) next.start(wired) }, 2500L shl retries)
+                        status.value = ProjectionStatus(id, State.JOINING, "↻ ${retries + 1}/2", wired = wired)
+                        next.main.postDelayed({ if (!next.closed.get()) next.start() }, 2500L shl retries)
                         return@post
                     }
                     current = null
-                    status.value = if (cancelled) ProjectionStatus() else ProjectionStatus(id,state,detail.take(80))
+                    status.value = if (cancelled) ProjectionStatus() else ProjectionStatus(id, state, detail.take(80), wired = wired)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
