@@ -14,7 +14,6 @@ import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnec
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionTransport
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import java.net.Inet4Address
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class ProjectionStatus(
@@ -33,7 +32,7 @@ class ProjectionConnectionService : Service() {
         private const val STOP = "projection.stop"
         internal fun start(ctx:Context,id:Id,version:Long,usb:Boolean,peer:String? = null) {
             if (status.value.active) return
-            status.value = ProjectionStatus(id,State.JOINING)
+            status.value = ProjectionStatus(id, State.JOINING, if (usb && id == Id.ICCOA) "USB" else "")
             try {
                 ctx.startForegroundService(Intent(ctx,ProjectionConnectionService::class.java)
                     .putExtra("id",id.value).putExtra("version",version).putExtra("usb",usb).putExtra("peer",peer))
@@ -190,26 +189,7 @@ class ProjectionConnectionService : Service() {
                     val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                         .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                         .setNetworkSpecifier(spec.build()).build()
-                    val cb = object:ConnectivityManager.NetworkCallback() {
-                        private var bound:Triple<Network,Inet4Address,Inet4Address>? = null
-                        override fun onLinkPropertiesChanged(network:Network,properties:LinkProperties) {
-                            if (closed.get()) return
-                            val peer = properties.routes.filter { it.hasGateway() }.firstNotNullOfOrNull { it.gateway as? Inet4Address }?.takeUnless { it.isAnyLocalAddress || it.isLoopbackAddress || it.isMulticastAddress }
-                            val local = properties.linkAddresses.firstOrNull { addr ->
-                                addr.address is Inet4Address && peer != null && IpPrefix(addr.address,addr.prefixLength).contains(peer)
-                            }?.address as? Inet4Address
-                            val next = if (local != null && peer != null && local != peer) Triple(network,local,peer) else null
-                            if (bound != null && bound != next) lease.lost()
-                            else if (bound == null && next != null) {
-                                bound = next
-                                val selected = ProjectionTransport(next.second,next.third) { network.socketFactory.createSocket() }
-                                transport = selected
-                                lease.connectedOn(network,selected)
-                            }
-                        }
-                        override fun onLost(network:Network) = lease.lost()
-                        override fun onUnavailable() = lease.lost()
-                    }
+                    val cb = ProjectionWifiRequest(service, scope, lease, closed::get) { transport = it }
                     callback = cb
                     getSystemService(ConnectivityManager::class.java).requestNetwork(request,cb,main,45000)
                 } catch (_:Exception) { finish(State.FAILED,"wifi_request") }
