@@ -22,7 +22,7 @@ import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
 import io.github.lengsukq.opaldesk.settings.SlotOnlineWallpaperEntry
-import io.github.lengsukq.opaldesk.wallpaper.OnlineWallpaperPicker
+import io.github.lengsukq.opaldesk.ui.OnlineWallpaperPicker
 import io.github.lengsukq.opaldesk.settings.SlotIconOptions
 import io.github.lengsukq.opaldesk.settings.SlotWallpaperOptions
 import io.github.lengsukq.opaldesk.settings.SlotWindowOptions

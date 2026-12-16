@@ -7,7 +7,7 @@ import io.github.lengsukq.opaldesk.prefs.OnlineWallpaperFile
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
-import io.github.lengsukq.opaldesk.wallpaper.OnlineWallpaperPicker
+import io.github.lengsukq.opaldesk.ui.OnlineWallpaperPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
