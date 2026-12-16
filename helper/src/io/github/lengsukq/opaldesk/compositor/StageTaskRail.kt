@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -127,34 +128,38 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     .filter { it.stageParked && it.isLive }.map { group.id to it.windowId }
         }
     }
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val paused = !lifecycle.isAtLeast(Lifecycle.State.STARTED) || scene.memoryPressure >= 2 ||
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val paused = scene.memoryPressure >= 2 ||
         busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || draggingId != null ||
         ui.stage.catalogDragging || browsingId != null || scroll.isScrollInProgress
-    LaunchedEffect(previewIds, collapsed, paused) {
+    LaunchedEffect(previewIds, collapsed, paused, lifecycle) {
         livePreviews.keys.retainAll(previewIds.map { it.second }.toSet())
         if (collapsed || paused || previewIds.isEmpty()) return@LaunchedEffect
-        var cursor = 0
-        var lastSlowLog = -30_000L
-        while (true) {
-            val started = android.os.SystemClock.uptimeMillis()
-            run {
-                // Clipped groups have no visible drop rectangle. Do not read their GPU textures.
-                for (step in previewIds.indices) {
-                    val (group, id) = previewIds[cursor % previewIds.size]
-                    cursor = (cursor + 1) % previewIds.size
-                    val bounds = ui.stage.dropTargets[group] ?: continue
-                    if (bounds.isEmpty || !LiveWindowPreviewRegistry.hasRenderedSurface(id)) continue
-                    LiveWindowPreviewRegistry.captureStagePreview(id)?.let { livePreviews[id] = it }
-                    break
+        // A stopped Activity may stop recomposing before observing a Flow update.
+        // Cancel sampling directly on STOP, independent of the Compose frame clock.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var cursor = 0
+            var lastSlowLog = -30_000L
+            while (true) {
+                val started = android.os.SystemClock.uptimeMillis()
+                run {
+                    // Clipped groups have no visible drop rectangle. Do not read their GPU textures.
+                    for (step in previewIds.indices) {
+                        val (group, id) = previewIds[cursor % previewIds.size]
+                        cursor = (cursor + 1) % previewIds.size
+                        val bounds = ui.stage.dropTargets[group] ?: continue
+                        if (bounds.isEmpty || !LiveWindowPreviewRegistry.hasRenderedSurface(id)) continue
+                        LiveWindowPreviewRegistry.captureStagePreview(id)?.let { livePreviews[id] = it }
+                        break
+                    }
                 }
+                val elapsed = android.os.SystemClock.uptimeMillis() - started
+                if (elapsed >= 32L && started - lastSlowLog >= 30_000L) {
+                    lastSlowLog = started
+                    io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.w("StagePreview", "slow_readback elapsedMs=$elapsed")
+                }
+                kotlinx.coroutines.delay(StagePreviewSamplingPolicy.nextDelayMs(previewIds.size, elapsed))
             }
-            val elapsed = android.os.SystemClock.uptimeMillis() - started
-            if (elapsed >= 32L && started - lastSlowLog >= 30_000L) {
-                lastSlowLog = started
-                io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.w("StagePreview", "slow_readback elapsedMs=$elapsed")
-            }
-            kotlinx.coroutines.delay(StagePreviewSamplingPolicy.nextDelayMs(previewIds.size, elapsed))
         }
     }
     val slide by animateFloatAsState(if (collapsed) 0f else 1f, DesktopMotionStyle.RAIL_REVEAL.spec(appearance), label = "stageRailReveal")
