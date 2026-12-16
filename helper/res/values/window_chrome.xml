@@ -3,11 +3,8 @@
     <string name="window_chrome_style">Window bar style</string>
     <string name="window_chrome_standard">Classic Mac</string>
     <string name="window_chrome_minimal">Minimal</string>
-    <string name="window_chrome_standard_hint">Title and familiar window buttons</string>
-    <string name="window_chrome_minimal_hint">Glass grip and corner resizing</string>
     <string name="window_chrome_slot_scope">Applies to DeX and Stage Manager in this slot only. Classic controls are kept when you switch back.</string>
     <string name="window_chrome_setup_title">Make this desktop yours</string>
-    <string name="window_chrome_setup_scope">%1$s · Choose for this slot. Change these options anytime in DeX Settings.</string>
     <string name="window_chrome_skip">Use defaults</string>
     <string name="window_chrome_apply">Apply</string>
     <string name="window_chrome_save_failed">Could not save this slot. Try again.</string>
@@ -26,4 +23,5 @@
     <string name="window_chrome_online_selected">Online wallpaper selected</string>
     <string name="window_chrome_browse_online">Browse online wallpapers</string>
     <string name="window_chrome_preview">Live preview</string>
+    <string name="window_chrome_setup_subtitle">Pick a look for this slot. Change it anytime in DeX Settings.</string>
 </resources>

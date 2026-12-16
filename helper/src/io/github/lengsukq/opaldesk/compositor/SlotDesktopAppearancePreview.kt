@@ -45,12 +45,12 @@ import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
 
 /** This is a static-size sample desktop, never an app task or a second live workspace. */
 @Composable
-internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
+internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance, short: Boolean) {
     val wallpaper by AppPrefs.wallpaperPresetFlow.collectAsState()
     val spec = resolveSlotWallpaperSpec(appearance.wallpaper, wallpaper, OpalPalette.isDark)
     val sharedIcons = rememberDockIcons(useSlotOverride = false)
     val icons = appearance.barIcons?.let(::BarIconPreferences) ?: sharedIcons
-    val frame = RoundedCornerShape(12.dp)
+    val frame = RoundedCornerShape(19.dp)
     // Use the built-in sample for shared wallpaper. Never surface an unrelated private image in setup.
     val wallpaperPath = OnlineWallpaperFile.path(LocalContext.current, appearance.onlineWallpaperId)
         .takeIf { appearance.wallpaper == WorkspaceWallpaper.ONLINE }
@@ -58,8 +58,8 @@ internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
         value = wallpaperPath?.let { withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(it) } }
     }
     val tint = OpalPalette.TextPrimary
-    val glass = OpalPalette.GlassHeaderFocused
-    Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(spec.stops))
+    val glass = OpalPalette.GlassHeaderFocused.copy(alpha = if (OpalPalette.isDark) .61f else .63f)
+    Box(Modifier.fillMaxWidth().height(if (short) 108.dp else 148.dp).clip(frame).background(Brush.linearGradient(spec.stops))
         .border(1.dp, OpalPalette.BorderSubtle, frame).clearAndSetSemantics { }) {
         if (appearance.wallpaper != WorkspaceWallpaper.SOLID) {
             Canvas(Modifier.matchParentSize()) {
@@ -80,7 +80,7 @@ internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
             }
         }
         ExampleWindow(appearance.windowChrome == WindowChromeStyle.MINIMAL, Modifier.align(Alignment.Center)
-            .fillMaxWidth(.58f).height(75.dp))
+            .fillMaxWidth(.56f).height(if (short) 61.dp else 80.dp))
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).background(glass, RoundedCornerShape(7.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             for (id in listOf("apps", "shelf", "settings")) DockActionIcon(id, icons, tint, 13.dp)

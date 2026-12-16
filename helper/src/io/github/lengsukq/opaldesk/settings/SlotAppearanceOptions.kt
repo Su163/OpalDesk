@@ -17,7 +17,6 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.bar.BarIconStyle
 import io.github.lengsukq.opaldesk.bar.BarActionIcon
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
-import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
@@ -53,12 +52,6 @@ internal fun SlotOnlineWallpaperEntry(selected: Boolean, enabled: Boolean = true
         OpalButton(stringResource(R.string.window_chrome_browse_online), onClick = onOpen, compact = true, filled = false, enabled = enabled)
     }
 }
-
-@Composable
-internal fun SlotWindowOptions(selected: WindowChromeStyle, enabled: Boolean, onSelect: (WindowChromeStyle) -> Unit) =
-    SlotAppearanceOptions(stringResource(R.string.window_chrome_style), selected, enabled,
-        listOf(WindowChromeStyle.STANDARD to stringResource(R.string.window_chrome_standard),
-            WindowChromeStyle.MINIMAL to stringResource(R.string.window_chrome_minimal)), onSelect)
 
 @Composable
 private fun <T> SlotAppearanceOptions(
