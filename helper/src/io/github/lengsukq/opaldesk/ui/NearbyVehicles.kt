@@ -2,7 +2,6 @@ package io.github.lengsukq.opaldesk.ui
 
 import io.github.lengsukq.opaldesk.ui.packText
 
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -26,6 +25,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.plugins.VehicleCandidate
 import io.github.lengsukq.opaldesk.plugins.VehicleDiscovery
 import kotlinx.coroutines.delay
+import io.github.lengsukq.opaldesk.plugins.openVehicleSystemSettings
 
 internal fun projectionPermissions() = buildList {
     if (Build.VERSION.SDK_INT >= 31) {
@@ -121,9 +121,7 @@ internal fun NearbyReceiverChoices(
                         OpalText(peer.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         WorkspaceAction(action, {
                             if (peer.needsBond) {
-                                settingsFailed = runCatching {
-                                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                                }.isFailure
+                                settingsFailed = !openVehicleSystemSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS)
                             } else choose(peer)
                         }, Modifier.fillMaxWidth(), primary = !peer.needsBond)
                     }

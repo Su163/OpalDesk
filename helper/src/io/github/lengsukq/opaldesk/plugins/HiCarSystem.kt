@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.hardware.usb.UsbManager
@@ -24,7 +23,7 @@ internal class HiCarSystem(private val context: Context) {
     private fun client(): HiCarClient = try {
         val info = pm.getApplicationInfo(HICAR_PACKAGE, PackageManager.MATCH_DISABLED_COMPONENTS)
         when {
-            !info.systemPackage() -> HiCarClient.NOT_SYSTEM
+            !isTrustedVehicleSystemPackage(info.flags) -> HiCarClient.NOT_SYSTEM
             !info.enabled -> HiCarClient.DISABLED
             else -> HiCarClient.AVAILABLE
         }
@@ -33,9 +32,6 @@ internal class HiCarSystem(private val context: Context) {
     } catch (_: RuntimeException) {
         HiCarClient.NOT_FOUND
     }
-
-    private fun ApplicationInfo.systemPackage() =
-        flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
 
     @Suppress("DEPRECATION")
     private fun protectedEvents() = runCatching {
@@ -49,7 +45,7 @@ internal class HiCarSystem(private val context: Context) {
         val component = it.component ?: return@takeIf false
         if (component.packageName != HICAR_PACKAGE) return@takeIf false
         val activity = pm.getActivityInfo(component, 0)
-        activity.enabled && activity.exported && activity.applicationInfo.systemPackage()
+        activity.enabled && activity.exported && isTrustedVehicleSystemPackage(activity.applicationInfo.flags)
     }
 
     /** Unknown or restricted state is not evidence of disabled hardware. */
@@ -73,31 +69,25 @@ internal class HiCarSystem(private val context: Context) {
         )
     }
 
-    /** Resolve only a system-owned settings screen, never a third-party intent handler. */
-    @Suppress("DEPRECATION")
-    private fun settings(action: String, data: Uri? = null): Intent? {
-        val intent = Intent(action, data)
-        val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
-        val info = pm.queryIntentActivities(intent, flags).firstOrNull {
-            val a = it.activityInfo
-            a != null && a.enabled && a.exported && a.applicationInfo.systemPackage()
-        }?.activityInfo ?: return null
-        return intent.setClassName(info.packageName, info.name)
-    }
-
-    // Only called from a primary-display tap. Never forward settings, extras or a pairing code.
+    // Only called from a primary-display tap. Never forward extras or pairing credentials.
     fun open(target: HiCarTarget): Boolean = runCatching {
-        val intent = when (target) {
-            HiCarTarget.SYSTEM_CLIENT -> if (client() == HiCarClient.AVAILABLE) launcher() else null
-            HiCarTarget.CLIENT_SETTINGS -> if (client() == HiCarClient.DISABLED)
-                settings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", HICAR_PACKAGE, null))
-            else null
-            HiCarTarget.PHONE_SETTINGS -> settings(Settings.ACTION_SETTINGS) ?: settings(Settings.ACTION_WIRELESS_SETTINGS)
-            HiCarTarget.WIFI -> settings(Settings.ACTION_WIFI_SETTINGS)
-            HiCarTarget.BLUETOOTH -> settings(Settings.ACTION_BLUETOOTH_SETTINGS)
-        } ?: return false
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
+        when (target) {
+            HiCarTarget.SYSTEM_CLIENT -> {
+                val intent = if (client() == HiCarClient.AVAILABLE) launcher() else null
+                if (intent == null) false
+                else {
+                    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }
+            }
+            HiCarTarget.CLIENT_SETTINGS -> client() == HiCarClient.DISABLED &&
+                openVehicleSystemSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", HICAR_PACKAGE, null))
+            HiCarTarget.PHONE_SETTINGS -> openVehicleSystemSettings(context, Settings.ACTION_SETTINGS) ||
+                openVehicleSystemSettings(context, Settings.ACTION_WIRELESS_SETTINGS)
+            HiCarTarget.WIFI -> openVehicleSystemSettings(context, Settings.ACTION_WIFI_SETTINGS)
+            HiCarTarget.BLUETOOTH -> openVehicleSystemSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+        }
     }.getOrDefault(false)
 
     /**

@@ -64,7 +64,7 @@ These captures are from the Xiaomi Pad 8 Pro (Android 17) and Xiaomi 14 Pro (And
 
 ### Advanced features
 
-- **Official plugins**: Moonlight, public IPv6 remote access and the CarPlay and ICCOA connectors are independently signed, installed and updated. LAN casting requires no plugin. Check vehicle compatibility while parked.
+- **Official plugins**: Moonlight, public IPv6 remote access and the CarPlay and ICCOA connectors are independently signed, installed and updated. LAN casting requires no plugin. The experimental [HiCar assistant](plugins/hicar/README.md) guides system pairing on devices that already support HiCar; it does not cast the OpalDesk desktop. Check vehicle compatibility while parked.
 - **Extension Center**: Community widgets, themes and languages are data packs, not executable plugins. Bundled examples work offline; the default build has no public catalog configured.
 - **Multi-device workspace**: One OpalCast can maintain multiple background device connections with one selected casting target at a time. Files, notifications, and clipboard operations are scoped to verified devices; connection methods and capabilities vary by platform.
 - **Desktop experience**: Adjustable motion speed, close shrink and glass transparency; region screenshots, display information and a Dock tally widget.

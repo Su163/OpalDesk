@@ -58,6 +58,23 @@
         </intent>
         <package android:name="io.github.lengsukq.opaldesk.ime" />
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Discover only the system settings screens used by the vehicle assistants. -->
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.WIRELESS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.BLUETOOTH_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.WIFI_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+            <data android:scheme="package" />
+        </intent>
         <package android:name="com.huawei.hicar" />
     </queries>
 

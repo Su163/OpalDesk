@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +35,7 @@ import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.State
 import io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService as Connection
 import io.github.lengsukq.opaldesk.plugins.ProjectionStatus
+import io.github.lengsukq.opaldesk.plugins.openVehicleSystemSettings
 
 @Composable
 internal fun CarPlayConnectionPanel(version: Long, zh: Boolean) {
@@ -47,17 +47,12 @@ internal fun CarPlayConnectionPanel(version: Long, zh: Boolean) {
     val session = status.takeIf { it.id == Id.CARPLAY } ?: ProjectionStatus()
     val context = LocalContext.current
     var settingsFailed by remember { mutableStateOf(false) }
-    var wired by rememberSaveable(version) { mutableStateOf(session.detail in setOf("usb_network", "wired_address")) }
-    LaunchedEffect(session.state, session.detail) {
-        if (session.state == State.JOINING) {
-            if (session.detail == "USB") wired = true
-            if (session.detail == "RFCOMM") wired = false
-        }
+    var wired by rememberSaveable(version) { mutableStateOf(session.wired) }
+    LaunchedEffect(session.id, session.state, session.wired) {
+        if (session.id == Id.CARPLAY && session.active) wired = session.wired
     }
     val bluetoothSettings: () -> Unit = {
-        settingsFailed = runCatching {
-            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-        }.isFailure
+        settingsFailed = !openVehicleSystemSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS)
     }
     val accent = when (session.state) {
         State.FAILED -> OpalPalette.AccentDanger
@@ -111,7 +106,7 @@ private fun CarPlayStart(
         denied = it.isEmpty() || it.values.any { granted -> !granted }
         if (!denied) Connection.start(context, Id.CARPLAY, version, requestedUsb)
     }
-    if (status.state == State.FAILED || denied) {
+    if (denied || (status.state == State.FAILED && status.wired == wired)) {
         val reason = if (denied) {
             if (zh) "请在系统设置中允许所需的附近设备或本地网络权限。" else "Allow the requested nearby device or local network permission."
         } else carPlayFailure(status.detail, zh)

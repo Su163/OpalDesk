@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.ui
 
-import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +28,7 @@ import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.State
 import io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService as Connection
 import io.github.lengsukq.opaldesk.plugins.ProjectionStatus
+import io.github.lengsukq.opaldesk.plugins.openVehicleSystemSettings
 
 @Composable
 internal fun CarlinkPanel(version: Long, zh: Boolean) {
@@ -101,10 +101,8 @@ private fun CarlinkStart(version: Long, session: ProjectionStatus, zh: Boolean) 
     }, Modifier.fillMaxWidth(), primary = true)
     if (!wired && (denied || session.detail == "permission")) {
         WorkspaceAction(if (zh) "应用权限设置" else "App permissions", {
-            settingsFailed = runCatching {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)))
-            }.isFailure
+            settingsFailed = !openVehicleSystemSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null))
         }, Modifier.fillMaxWidth())
         if (settingsFailed) CarlinkHint(if (zh) "请手动打开系统设置。" else "Open Android settings manually.")
     }

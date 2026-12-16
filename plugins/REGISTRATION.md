@@ -24,7 +24,7 @@
 | --- | --- | --- | --- |
 | `moonlight` | `moonlight.MoonlightExtensionImpl` | `MoonlightExtension` | `arm64-v8a` |
 | `ipv6` | `ipv6.Ipv6ExtensionImpl` | `Ipv6Extension` | `any`（无 native） |
-| `carplay`（实验） | `carplay.CarPlayExtensionImpl` | `ProjectionProvider`（API 2 仅设置） | `any`（无 native） |
+| `carplay`（实验） | `carplay.CarPlayExtensionImpl` | `ProjectionProvider`（API 3；旧 API 2 仅设置） | `any`（无 native） |
 | `iccoa`（实验） | `iccoa.IccoaExtensionImpl` | `ProjectionProvider` | `any`（无 native） |
 | [`hicar`（实验助手）](hicar/README.md) | `hicar.HiCarExtensionImpl` | `OfficialPluginExtension`（仅设置、无投屏） | `any`（无 native） |
 
