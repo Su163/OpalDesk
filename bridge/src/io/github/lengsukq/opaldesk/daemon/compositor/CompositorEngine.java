@@ -490,6 +490,8 @@ public final class CompositorEngine {
     /** Recheck under the same compositor lock as CLOSE; an animated drop may outlive the task it targeted. */
     public boolean closeVerifiedWindow(int id, int display, int task, String uniqueDisplay) {
         if (display <= 0 || task <= 0 || uniqueDisplay == null || uniqueDisplay.isEmpty()) return false;
+        // The system query can block. Do it outside the compositor lock, then recheck the lease inside it.
+        if (runtimeBridge.inspectTaskDisplayId(task) != display) return false;
         return performWindowActionInternal(id, WindowContract.WIN_ACTION_CLOSE, null, false, null,
                 ws -> ws.isLive() && !ws.stageParked && !ws.multitaskFrame &&
                         !WindowContract.PRES_FULLSCREEN.equals(ws.presentation) &&
