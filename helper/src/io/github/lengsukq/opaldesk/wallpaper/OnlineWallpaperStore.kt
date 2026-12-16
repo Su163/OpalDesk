@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -81,7 +83,7 @@ internal class OnlineWallpaperStore(context: Context) {
         try {
             OnlineWallpaperTransfer.fetch(asset, routeId, partial)
             currentCoroutineContext().ensureActive()
-            val validated = decode(partial, asset, THUMB_EDGE)
+            val validated = decode(partial, asset, THUMB_EDGE, verified = true)
             currentCoroutineContext().ensureActive()
             if (!partial.renameTo(target)) throw IOException("Could not save wallpaper")
             return validated
@@ -101,9 +103,18 @@ internal class OnlineWallpaperStore(context: Context) {
             return decode(file, photo.original, maxEdge)
         }
 
-        private fun decode(file: File, asset: WallpaperAsset, maxEdge: Int): Bitmap {
+        private fun decode(file: File, asset: WallpaperAsset, maxEdge: Int, verified: Boolean = false): Bitmap {
             if (file.length() != asset.bytes.toLong()) throw IOException("Unexpected wallpaper length")
-            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            // Map the immutable JPEG only for this decode. Do not copy the original onto the heap.
+            val data = file.inputStream().use {
+                it.channel.map(FileChannel.MapMode.READ_ONLY, 0, asset.bytes.toLong())
+            }
+            if (!verified) {
+                val digest = MessageDigest.getInstance("SHA-256")
+                digest.update(data.duplicate())
+                OnlineWallpaperTransfer.checkDigest(digest, asset.sha256)
+            }
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(data)) { decoder, info, _ ->
                 if (info.mimeType != "image/jpeg" || info.size.width != asset.width || info.size.height != asset.height) {
                     throw IOException("Unexpected wallpaper dimensions or type")
                 }

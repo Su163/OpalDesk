@@ -55,8 +55,12 @@ internal object OnlineWallpaperTransfer {
     }
 
     internal fun checkResponse(status: Int, mime: String?, length: Long, limit: Int) {
+        val type = mime?.substringBefore(';')?.trim()
+        // GitHub raw serves the two >10 MiB JPEGs as binary. Never accept arbitrary binary:
+        // byte length, pinned SHA-256 and the decoder's actual MIME and dimensions must all match.
+        val largeBinary = limit > 10 * 1024 * 1024 && type.equals("application/octet-stream", true)
         if (status != HttpURLConnection.HTTP_OK ||
-            !mime?.substringBefore(';')?.trim().equals("image/jpeg", ignoreCase = true) ||
+            (!largeBinary && !type.equals("image/jpeg", ignoreCase = true)) ||
             limit !in 1..ORIGINAL_LIMIT || (length != -1L && length != limit.toLong())
         ) throw IOException("Invalid wallpaper response")
     }
@@ -79,6 +83,10 @@ internal object OnlineWallpaperTransfer {
             output.write(buffer, 0, count)
         }
         if (total == 0 || total != limit) throw IOException("Incomplete wallpaper")
+        checkDigest(digest, expectedHash)
+    }
+
+    internal fun checkDigest(digest: MessageDigest, expectedHash: String) {
         if (digest.digest().joinToString("") { "%02x".format(it) } != expectedHash) {
             throw IOException("Unexpected wallpaper content")
         }

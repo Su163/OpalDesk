@@ -6,7 +6,7 @@
     <string name="online_wallpaper_close">Close</string>
     <string name="online_wallpaper_back">Back</string>
     <string name="online_wallpaper_downloaded">Saved</string>
-    <string name="online_wallpaper_license">U.S. public domain · NPS</string>
+    <string name="online_wallpaper_license">U.S. public domain</string>
     <string name="online_wallpaper_source">View source ↗</string>
     <string name="online_wallpaper_unsuitable">No browser available</string>
     <string name="online_wallpaper_loading">Loading…</string>

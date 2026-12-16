@@ -42,6 +42,8 @@ class OnlineWallpaperTest {
             OnlineWallpaperTransfer.checkResponse(code, mime, length, limit)
         check()
         check(mime = "IMAGE/JPEG; charset=binary", length = -1)
+        check(mime = "application/octet-stream", length = 12_400_109, limit = 12_400_109)
+        assertThrows(IOException::class.java) { check(mime = "application/octet-stream") }
         for (code in listOf(206, 301, 302, 307, 308, 404, 429, 500)) {
             assertThrows(IOException::class.java) { check(code) }
         }

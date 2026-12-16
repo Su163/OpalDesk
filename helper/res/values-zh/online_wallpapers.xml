@@ -6,7 +6,7 @@
     <string name="online_wallpaper_close">关闭</string>
     <string name="online_wallpaper_back">返回</string>
     <string name="online_wallpaper_downloaded">已下载</string>
-    <string name="online_wallpaper_license">美国公有领域 · NPS</string>
+    <string name="online_wallpaper_license">美国公有领域</string>
     <string name="online_wallpaper_source">查看来源 ↗</string>
     <string name="online_wallpaper_unsuitable">当前无法打开来源页</string>
     <string name="online_wallpaper_loading">加载中…</string>
