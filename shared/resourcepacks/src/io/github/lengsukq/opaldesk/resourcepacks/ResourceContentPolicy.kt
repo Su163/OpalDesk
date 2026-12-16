@@ -11,7 +11,7 @@ internal object ResourceContentPolicy {
     private val namePattern = Regex("[a-zA-Z][a-zA-Z0-9_]{0,47}")
     private val messageKey = Regex("[a-zA-Z][a-zA-Z0-9_.-]{1,159}")
     private val componentId = Regex("[a-z][a-z0-9_]{0,47}")
-    private val placeholder = Regex("\\{([a-zA-Z][a-zA-Z0-9_]{0,47})}")
+    private val placeholder = Regex("\\{([a-zA-Z][a-zA-Z0-9_]{0,47})\\}")
 
     fun validate(type: String, content: JSONObject) {
         when (type) {

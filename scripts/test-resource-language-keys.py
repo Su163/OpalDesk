@@ -1,4 +1,6 @@
 """Regression tests for ordinary translation-key discovery and migration."""
+import json
+import re
 import runpy
 import unittest
 from pathlib import Path
@@ -55,6 +57,17 @@ class ResourceLanguageKeysTest(unittest.TestCase):
                     "android-cast.res.viewer_exit_fullscreen", "android-cast.res.home_local_net_grant"):
             self.assertIn(key, resources)
             self.assertNotIn(key, schema)
+
+    def test_android_placeholder_regexes_escape_both_literal_braces(self):
+        # Android's ICU rejects an unescaped closing brace that OpenJDK accepts.
+        shared = SCRIPTS.parent / "shared"
+        for name in ("NamedMessages.kt", "ResourceContentPolicy.kt"):
+            with self.subTest(source=name):
+                source = next(shared.rglob(name)).read_text(encoding="utf-8")
+                literal = re.search(r'val placeholder = Regex\(("[^"]*")\)', source)
+                self.assertIsNotNone(literal)
+                pattern = json.loads(literal.group(1))
+                self.assertTrue(pattern.startswith(r"\{") and pattern.endswith(r"\}"), pattern)
 
     def test_compiled_resource_schema_has_typed_arguments_and_trust_exclusions(self):
         schema = SCHEMA({
