@@ -29,24 +29,26 @@ OpalDesk (`io.github.lengsukq.opaldesk`) is a **100% OEM-agnostic, Rootless-Firs
 ├── bridge/                                  # Pure Java 11 Shell Daemon (:bridge -> assets/opaldesk.jar)
 │   ├── src/io/github/lengsukq/opaldesk/daemon/
 │   │   ├── OpalDeskDaemon.java              # Entry point, --verify-helper / --stop / --root-enhance, privilege drop
-│   │   ├── DaemonConfig.java                # Vendor-neutral config & per-app DPI/window bounds persistence
-│   │   ├── DisplayGeometryUtil.java         # Even-aligned frames, snap zones, DPI & cascade math
+│   │   ├── config/DaemonConfig.java         # Vendor-neutral config; WindowProfileStore persists window profiles
+│   │   ├── geometry/DisplayGeometryUtil.java # Even-aligned frames, snap zones, DPI & cascade math
 │   │   ├── compositor/
-│   │   │   ├── WindowSession.java           # Pure JVM state model & JSON serializer
+│   │   │   ├── WindowSession.java           # State model; CompositorSceneSerializer writes scene JSON
 │   │   │   ├── VirtualDisplayPool.java      # LRU lease pool, snapshot hibernation & dynamic OEM quota ceiling
 │   │   │   └── CompositorEngine.java        # Window lifecycle, Z-order, snap/maximize & task reconciliation
 │   │   ├── input/
 │   │   │   └── PerDisplayInputRouter.java   # Per-display IInputManager + Linux /dev/uhid auto-fallback
 │   │   ├── ipc/
-│   │   │   ├── BridgeProtocol.java          # v2 Binder transaction codes (TX 10..22, 99) & constants
+│   │   │   ├── BridgeProtocol.java          # Binder v4; mirror helper/protocol/BridgeProtocol.kt
 │   │   │   ├── BridgeBinderService.java     # Fail-closed caller UID + APK signing SHA-256 verified Binder
 │   │   │   ├── HelperClientBridge.java      # Binder handshake & zero-roundtrip scene JSON push
 │   │   │   └── DaemonControlSocket.java     # Single-instance @io.github.lengsukq.opaldesk.daemon.ctl socket
 │   │   ├── platform/                        # Thin Android hidden-API reflection adapters (isolated from core logic)
-│   │   └── stream/Uhid*.java, SimpleJson    # Linux 64-bit struct uhid_event protocol & minimal JSON builder
+│   │   ├── input/Uhid*.java, util/SimpleJson.java  # UHID reports and JSON support
+│   │   ├── plugin/sdk/                      # Trusted extension contracts, versioned per plugin ID
+│   │   └── stream/                          # OpalCast v2 sessions, projection leases & media transport
 │   └── test/                                # JUnit 4 JVM unit tests (zero Android device required)
 │
-├── helper/                                  # Kotlin 21 + Jetpack Compose Foundation Client APK (:helper)
+├── helper/                                  # Kotlin / JVM 21 + Jetpack Compose Foundation host APK (:helper)
 │   ├── src/io/github/lengsukq/opaldesk/
 │   │   ├── MainActivity.kt                  # Universal Compositor Console & pool/input tuning
 │   │   ├── DesktopActivity.kt               # Fullscreen immersive workstation on Display 0 + keyboard shortcuts
@@ -61,7 +63,12 @@ OpalDesk (`io.github.lengsukq.opaldesk`) is a **100% OEM-agnostic, Rootless-Firs
 │   │   └── adb/                             # 3-tier Wireless ADB, mDNS, Shizuku & Root-to-Shell bootstrap
 │   └── test/                                # JUnit 4 JVM unit tests
 │
-└── macos/OpalDeskMac/                       # Native macOS Swift 6 companion project
+├── receiver/                                # Standalone Android OpalCast APK (:receiver; API 21+)
+├── macos/OpalDeskMac/                       # SwiftPM: OpalDeskCore and native OpalDeskMac UI
+├── site/cast/                               # Web receiver and shared Windows frontend
+├── windows/                                 # Tauri shell and staging scripts; do not edit generated dist/
+├── plugins/                                 # Official signed code plugins, not community resource packs
+└── shared/                                  # Shared sources, wire fixtures and data-only resource packs
 ```
 
 ---
@@ -78,18 +85,15 @@ OpalDesk (`io.github.lengsukq.opaldesk`) is a **100% OEM-agnostic, Rootless-Firs
 
 **Local Clean Code Gate:** On each new clone, run `sh scripts/install-git-hooks.sh` (Python 3.9+ and Git Bash on Windows). The versioned pre-commit hook checks the exact staged tree (including the 799-line limit, warnings from 700 lines, architecture and staged diff whitespace); pre-push runs the full CI gate against the outgoing commit trees, not the dirty worktree. The GitHub workflow calls the same `python3 scripts/clean-code-gate.py full` entry point. Resolve failures before committing or pushing; never bypass the hooks with `--no-verify` or weaken the limits/baselines just to pass. Split oversized modules by responsibility. Run `python3 scripts/clean-code-gate.py quick` for an early working-tree check. Existing custom hooks must be integrated rather than overwritten. These checks do not build or publish a release.
 
-**Preview release gate:** Revision builds (`r<N>`) are local-only by default. Building a Release APK does not authorize publishing it. Do not create/push release tags, GitHub releases (including prereleases), trigger release CI, or upload to Google Drive without explicit authorization for that channel. Do not automatically commit/push source code on a local-build-only request. Build only the requested product and report its verified local artifact path. See `.agents/skills/opaldesk-release-upload/SKILL.md`.
+**Preview release gate:** Revision builds (`r<N>`) are local-only by default. Building a Release APK does not authorize publishing it. Do not create/push release tags, GitHub releases (including prereleases), trigger release CI, or upload to Google Drive without explicit authorization for that channel. Do not automatically commit/push source code on a local-build-only request. Build only the requested product and report its verified local artifact path. See [build and channel boundaries](docs/DEVELOPMENT.md). Maintainer checkouts may additionally have the Git-ignored `.agents/skills/opaldesk-release-upload/SKILL.md`; it is not part of a fresh clone.
 
 ```bash
-# 1. Initialize local PKCS12 signing key once (creates gitignored opaldesk.p12)
-./scripts/init-signing.sh
+# 1. Run JVM tests. A release signing key is not required for ordinary Debug work.
+./gradlew :bridge:test :helper:testDebugUnitTest :receiver:testDebugUnitTest
 
-# 2. Run all JVM unit tests across :bridge and :helper
-./gradlew :bridge:test :helper:testDebugUnitTest
+# 2. Assemble Debug APKs (auto-compiles :bridge:dexBridgeJar into helper assets/opaldesk.jar)
+./gradlew :helper:assembleDebug :receiver:assembleDebug
 
-# 3. Assemble Debug APK (auto-compiles :bridge:dexBridgeJar into helper assets/opaldesk.jar)
-./gradlew :helper:assembleDebug
-
-# 4. One-command build, install & start daemon over USB/Wireless ADB
+# 3. Only on an authorized test device: install the host and start its daemon
 ./scripts/dev-deploy.sh --logs
 ```

@@ -2,7 +2,7 @@
 
 ## Admission rules
 
-Modes: IDLE, LOCAL, WIRED, WIRELESS, REMOTE_DESKTOP, REMOTE_APP, MOONLIGHT.
+This table describes [Helper session transitions](../helper/src/io/github/lengsukq/opaldesk/DesktopSessionPolicy.kt), **not** the DeX / Stage / Multitask layout selector. It governs entry into a different workspace, not the coexistence of transports inside a remote session. See [workspace launch and memory](ANDROID_WINDOW_ENGINE_DESIGN.md) and [daemon admission](DAEMON_ARCHITECTURE.md).
 
 | Current / requested | Local | Wired | Wireless | Remote desktop | Remote app | Moonlight |
 |---|---|---|---|---|---|---|
@@ -14,12 +14,12 @@ Modes: IDLE, LOCAL, WIRED, WIRELESS, REMOTE_DESKTOP, REMOTE_APP, MOONLIGHT.
 | Remote app | Exit first | Exit first | Exit first | Exit first | Keep | Exit first |
 | Moonlight | Exit first | Exit first | Exit first | Exit first | Exit first | Keep |
 
-The matrix is the target for session admission. Discovery, listening, idle Moonlight sharing,
+Discovery, listening, idle Moonlight sharing,
 background connections and file transfers do not constitute a desktop session.
 Physical projection is blocked while a local workspace is alive (including while backgrounded).
 Exit that workspace before projecting; no implicit destructive switch is made.
 
-## First implementation
+## Helper entry policy
 
 - Pure `DesktopSessionPolicy` defines the matrix and capabilities; `DesktopSessionLease`
   serializes helper-side local and physical workspace admission until Activity destruction.
@@ -32,7 +32,7 @@ Exit that workspace before projecting; no implicit destructive switch is made.
   Remote status still takes precedence when reported; this is not an atomic daemon-side handoff.
 - Rejected Activities must not release another owner's input, IME or display resources.
 
-## Phase 2 implementation
+## Renderer ownership
 
 - Daemon `DesktopOwnership` is authoritative for admission. Local, physical and remote rendering
   acquire an IPC grant identified by a Binder owner and monotonically increasing generation;
@@ -41,7 +41,7 @@ Exit that workspace before projecting; no implicit destructive switch is made.
   existing exclusive lease. IPv6, LAN and USB OpalCast share this admission path.
 - Existing remote desktop/standalone-app coexistence is preserved inside the remote group. Companion,
   catalog and idle sharing do not acquire a desktop reservation.
-- IPC protocol 3 requires a render grant on Surface attach/detach. Old generation requests cannot
+- Binder IPC v4 requires a render grant on Surface attach/detach. Old generation requests cannot
   detach a new owner's Surface. Per-window holder generations and the serial bind executor remain
   in place; no admission check is added to the frame encode or input motion hot paths.
 - Helper phase flow: IDLE, STARTING, ACTIVE, STOPPING, RECOVERING. Exit disposes composition and
@@ -54,9 +54,9 @@ Exit that workspace before projecting; no implicit destructive switch is made.
 - Main UI, phone trackpad routing and MCP workspace registration consult the shared state/grant.
   Existing phone apps and companion/file transfers do not require a renderer grant.
 
-## Phase 3 implementation
+## Launch, readiness and teardown
 
-- The final IPC protocol 3 extends the existing ownership gate with bounded physical launch reservations,
+- [DesktopOwnership](../bridge/src/io/github/lengsukq/opaldesk/daemon/compositor/DesktopOwnership.java) enforces bounded physical launch reservations,
   process-token ownership, renderer-ready confirmation and generation-checked window operations.
   Physical launch reservations expire after 12 seconds and are consumed only by the matching
   display and token. The Helper tracks pending, ready and failed launches, with up to three
@@ -82,7 +82,7 @@ Actual first-frame delivery, OEM-specific Surface behavior and performance still
 verification. No claim of full end-to-end validation follows from mocked fault injection.
 
 Run `bash scripts/verify-android.sh :bridge:test :helper:testDebugUnitTest :helper:assembleDebug`.
-The IPC version change requires installing a matching Helper and restarting its Daemon together.
+Use matching Helper and daemon builds; reactivate the daemon after replacing the APK. Binder v4 is separate from [OpalCast wire v2](../shared/opalcast/README.md).
 Before release, validate a physical TV/monitor, Presentation and Direct modes, system Mirror
 fallback, cold Helper launch, Binder death, fast attach/detach, remote mode switching and handover,
 Moonlight, IPv6, companion background operations, and performance on real devices. Unit tests and

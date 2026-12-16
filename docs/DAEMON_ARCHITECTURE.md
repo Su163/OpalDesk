@@ -24,13 +24,21 @@
 | 最初基线 | 56 | 1 | 12 | 未记录 |
 | 上一轮 | 49 | 1 | 9 | 36 |
 | 拆出输入、音频契约后 | 44 | 1 | 8 | 29 |
-| 当前 | 55 | 0 | 0 | 0 |
+| 拆出 contract、config、geometry 时 | 55 | 0 | 0 | 0 |
 
 新增的单向依赖包括对 contract、config、geometry 的引用，包边总数增多，但原来 8 个包之间的循环已消除。这里只统计 Java 包静态依赖，不代表线程、资源和会话不存在运行时互锁。
 
 - stream 负责组装插件的投屏资源；协商和协议实现留在 Moonlight 包。宿主插件 SDK 不引用 stream 或其他宿主实现，CarPlay 私有协议类型不属于宿主 ABI。
 - 包图变化需要审查并同步基线。检查器拒绝任何循环，即使基线也含有该循环。
 - SDK 基线的顶层类型必须与源码一致。遇到旧编译目录残留类型时，先运行 `./gradlew :bridge:clean :bridge:classes`，再校验 ABI，不能直接把残留类型写入基线。
+
+以上数字是迁移记录，不是实时统计。查看当前图用 `python3 scripts/verify-architecture.py --print-graph .`，用 `python3 scripts/verify-architecture.py` 检查基线及循环。通过静态检查不代表真机上没有竞态。
+
+## 寻址、发现与会话准入
+
+- [CastPort](../shared/network/src/io/github/lengsukq/opaldesk/net/CastPort.java) 解析 Android 手动输入。未填写端口才使用默认值（常规投屏为 19878）；显式空端口、0、超过 65535 或非十进制输入无效。带端口的 IPv6 写成 `[地址]:端口`。复核各端行为用[共用样例](../shared/opalcast/test-vectors/cast-ports.tsv)。ADB 动态转发的本机端口不代表远端监听端口。
+- [网络地址策略](../shared/network/policy/src/io/github/lengsukq/opaldesk/net/NetworkAddressPolicy.java)与[设备信任](device-trust.md)分开。地址用于寻址，不是身份。改变网络或绑定范围时，检查 [BridgeClientRemoteCast](../helper/src/io/github/lengsukq/opaldesk/BridgeClientRemoteCast.kt) 发布的生效状态和 [OpalPeerDiscovery](../helper/src/io/github/lengsukq/opaldesk/cast/OpalPeerDiscovery.kt) 的异步回调；覆盖注册失败后重试、旧回调到达及 Binder 更替。
+- [ClientSession](../bridge/src/io/github/lengsukq/opaldesk/daemon/stream/ClientSession.java) 按包名和 Android 用户构造独立应用的 `appKey`。检查 [RemoteSessionRegistry](../bridge/src/io/github/lengsukq/opaldesk/daemon/stream/RemoteSessionRegistry.java) 时，分别验证同包分身共存、同一身份重连、准备中占位、旧会话迟到、容量已满及独占投屏冲突。不要把所有拒绝都报成满额。
 
 ## 会话所有权
 
@@ -48,7 +56,7 @@
 
 ## 本地检查
 
-在仓库根目录运行。Android 验证脚本使用本机外置依赖目录，其他机器可用同名 Gradle 任务。
+在仓库根目录按需运行。先看[开发与验证入口](DEVELOPMENT.md)配置工具链和缓存。下列 Android 脚本依赖维护机外置盘目录；其他机器将 `bash scripts/verify-android.sh` 换成 `./gradlew` 并保留任务参数。`--keep-lab` 导出临时密钥验证用的调试包，不可发布。
 
 ~~~bash
 bash scripts/verify-android.sh :bridge:test :helper:testDebugUnitTest :receiver:testDebugUnitTest :helper:assembleDebug :receiver:assembleDebug
