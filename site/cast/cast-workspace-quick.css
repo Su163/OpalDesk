@@ -8,7 +8,7 @@
   overscroll-behavior: contain;
   padding: 20px;
   border: 1px solid #798ba969;
-  border-radius: 24px;
+  border-radius: 28px;
   background: linear-gradient(155deg, #29354bef, #141d2cf7 68%);
   color: #f5f8ff;
   box-shadow: 0 24px 80px #06091399, inset 0 1px 0 #ffffff22;
@@ -32,8 +32,9 @@
   min-height: 44px;
   padding: 7px 11px;
   border: 1px solid #9bb0d34a;
-  border-radius: 12px;
-  background: #8aaed91b;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff12, #b2d5ff05) #8aaed917;
+  box-shadow: inset 0 1px #ffffff0d;
   color: inherit;
   font: inherit;
   font-size: .9rem;
@@ -54,7 +55,13 @@
   color: #b8dcff;
 }
 .workspace-quick-row-label { min-width: 0; }
-.workspace-quick-action[data-active="true"] { border-color: #85baf18c; }
+.workspace-quick-action[data-active="true"] {
+  border-color: #85baf17a;
+  background-color: #398ae74a;
+}
+.workspace-quick header button,
+.workspace-quick .workspace-quick-refresh,
+.workspace-quick-confirm button { border-radius: 999px; }
 .workspace-quick-action small { display: block; margin-top: 2px; color: #d3def0; }
 .workspace-quick-refresh { margin-top: 16px; }
 .workspace-quick-confirm { justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
@@ -85,7 +92,7 @@
   margin-bottom: 8px;
   padding: 8px 12px;
   border: 1px solid #9bb0d34a;
-  border-radius: 12px;
+  border-radius: 22px;
   background: #131b29;
   color: #f5f8ff;
   font: inherit;
