@@ -13,7 +13,8 @@ class OfficialPluginCatalogTest {
         val moon = requireNotNull(OfficialPluginCatalog.find("moonlight"))
         val ipv6 = requireNotNull(OfficialPluginCatalog.find("ipv6"))
         assertEquals(Id.values().toSet(), OfficialPluginCatalog.entries.map { it.key }.toSet())
-        assertEquals(listOf("carplay", "iccoa"), OfficialPluginCatalog.entries.filter { it.localOnly }.map { it.id })
+        assertEquals(listOf("carplay", "iccoa", "hicar"), OfficialPluginCatalog.entries.filter { it.localOnly }.map { it.id })
+        assertNull(requireNotNull(OfficialPluginCatalog.find("hicar")).key.connector)
         val state = OfficialPluginState(mapOf(
             Id.IPV6 to OfficialPluginStatus(2000000, true, false, false),
             Id.MOONLIGHT to OfficialPluginStatus(1000000, true, false, false),

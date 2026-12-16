@@ -9,6 +9,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/test-key.pem"
 export ORG_GRADLE_PROJECT_officialPluginPublicKey
 ORG_GRADLE_PROJECT_officialPluginPublicKey="$(openssl pkey -in "$TMP/test-key.pem" -pubout -outform DER | openssl base64 -A)"
 TASKS=(:bridge:test :bridge:testGameStreamEnetNative :bridge:dexBridgeJar :bridge:stageMoonlightPluginPayload :bridge:stageIpv6PluginPayload -PcarplayLab=true :carplay-lab:dexCarPlayLab -PiccoaLab=true :iccoa-lab:test :iccoa-lab:dexIccoaLab)
+TASKS+=(:bridge:stageHicarPluginPayload)
 HELPER_ARGS=()
 VERIFY_ROOT=build/official-verification
 DEVICE_SMOKE=0
@@ -42,6 +43,8 @@ python3 scripts/package-official-plugin.py --id moonlight --version-name 1.0.0 -
   --key "$TMP/test-key.pem" --output "$TMP/moonlight.oplugin"
 python3 scripts/package-official-plugin.py --id ipv6 --version-name 1.0.0 --abi any \
   --dex "$VERIFY_ROOT/bridge/plugins/ipv6/plugin.dex" --key "$TMP/test-key.pem" --output "$TMP/ipv6.oplugin"
+python3 scripts/package-official-plugin.py --id hicar --version-name 0.1.0 --abi any \
+  --dex "$VERIFY_ROOT/bridge/plugins/hicar/plugin.dex" --key "$TMP/test-key.pem" --output "$TMP/hicar.oplugin"
 for id in carplay iccoa; do
   version=$(python3 -c '
 import json, pathlib, sys
@@ -54,7 +57,8 @@ print(plugin["version"])' "$id")
 done
 openssl pkey -in "$TMP/test-key.pem" -pubout -out "$TMP/test-public.pem"
 python3 scripts/verify-official-plugin-artifacts.py --verify-trust-key --core "$VERIFY_ROOT/bridge/libs/opaldesk.jar" \
-  --moonlight "$TMP/moonlight.oplugin" --ipv6 "$TMP/ipv6.oplugin" --carplay "$TMP/carplay.oplugin" --iccoa "$TMP/iccoa.oplugin" --key "$TMP/test-public.pem" ${HELPER_ARGS[@]+"${HELPER_ARGS[@]}"}
+  --moonlight "$TMP/moonlight.oplugin" --ipv6 "$TMP/ipv6.oplugin" --carplay "$TMP/carplay.oplugin" --iccoa "$TMP/iccoa.oplugin" \
+  --hicar "$TMP/hicar.oplugin" --key "$TMP/test-public.pem" ${HELPER_ARGS[@]+"${HELPER_ARGS[@]}"}
 if [[ "$DEVICE_SMOKE" == 1 ]]; then
   # adb requires a single explicitly connected device (or ANDROID_SERIAL). Only
   # temporary public artifacts are transferred; never install an APK or modify the real plugin store.
@@ -64,18 +68,21 @@ if [[ "$DEVICE_SMOKE" == 1 ]]; then
   trap 'adb shell rm -rf "$REMOTE" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
   adb push "$VERIFY_ROOT/bridge/libs/opaldesk.jar" "$REMOTE/core.jar"
   adb push "$VERIFY_ROOT/bridge/plugins/art-smoke/runner-dex.jar" "$REMOTE/runner.jar"
-  for id in moonlight ipv6 carplay iccoa; do adb push "$TMP/$id.oplugin" "$REMOTE/$id.oplugin"; done
+  for id in moonlight ipv6 carplay iccoa hicar; do adb push "$TMP/$id.oplugin" "$REMOTE/$id.oplugin"; done
   adb shell chmod 400 "$REMOTE/core.jar" "$REMOTE/runner.jar"
   adb shell "CLASSPATH=$REMOTE/core.jar:$REMOTE/runner.jar app_process /system/bin io.github.lengsukq.opaldesk.daemon.plugin.PluginArtSmoke $REMOTE" | tee "$TMP/art-smoke.log"
   grep -q "^ART_STORE_PASS " "$TMP/art-smoke.log"
   grep -q "^ART_MEDIA_PASS carplay " "$TMP/art-smoke.log"
   grep -q "^ART_MEDIA_PASS iccoa " "$TMP/art-smoke.log"
-  for id in moonlight ipv6 carplay iccoa; do grep -q "^ART_SMOKE_PASS $id " "$TMP/art-smoke.log"; done
+  for id in moonlight ipv6 carplay iccoa hicar; do grep -q "^ART_SMOKE_PASS $id " "$TMP/art-smoke.log"; done
 fi
 if [[ "$KEEP_LAB" == 1 ]]; then
   # Keep only the matched Debug client and projection packages. The signing key dies with TMP.
   LAB="$(mktemp -d build/projection-lab.XXXXXX)"
   cp "$VERIFY_ROOT/helper/outputs/apk/debug/helper-debug.apk" "$LAB/"
+  cp "$TMP/hicar.oplugin" "$TMP/hicar.oplugin.manifest" "$LAB/"
+  mkdir -p "$LAB/hicar"
+  cp plugins/hicar/README.md "$LAB/hicar/"
   for id in iccoa carplay; do
     cp "$TMP/$id.oplugin" "$TMP/$id.oplugin.manifest" "$LAB/"
     mkdir -p "$LAB/$id/vendor"

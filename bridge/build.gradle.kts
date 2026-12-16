@@ -513,6 +513,7 @@ val generateBridgeBuildConfig = tasks.register<GenerateBridgeBuildConfigTask>("g
 val officialPluginBuild = rootProject.extra["opalDeskPluginMode"] == "official"
 val moonlightPluginSources = rootProject.file("plugins/moonlight/src")
 val ipv6PluginSources = rootProject.file("plugins/ipv6/src")
+val hicarPluginSources = rootProject.file("plugins/hicar/src")
 
 sourceSets {
     named("main") {
@@ -529,6 +530,7 @@ sourceSets {
     named("test") {
         java.setSrcDirs(listOf("test"))
         java.srcDir(rootProject.file("shared/network/policy/test"))
+        java.srcDir(hicarPluginSources)
         // Official core excludes implementation code. JVM tests compile the real
         // plugin sources as test fixtures, never as part of the official daemon.
         if (officialPluginBuild) {
@@ -625,6 +627,7 @@ fun registerPluginDex(name: String, sources: File): TaskProvider<Exec> {
 
 val moonlightPluginDex = registerPluginDex("moonlight", moonlightPluginSources)
 val ipv6PluginDex = registerPluginDex("ipv6", ipv6PluginSources)
+val hicarPluginDex = registerPluginDex("hicar", hicarPluginSources)
 val compilePluginArtSmoke = tasks.register<JavaCompile>("compilePluginArtSmoke") {
     dependsOn(pluginTestHostClasspath)
     source(fileTree("device-test") { include("**/*.java") })
@@ -657,6 +660,11 @@ tasks.register<Copy>("stageIpv6PluginPayload") {
     dependsOn(ipv6PluginDex)
     from(layout.buildDirectory.file("plugins/ipv6/dex/classes.dex")) { rename { "plugin.dex" } }
     into(layout.buildDirectory.dir("plugins/ipv6"))
+}
+tasks.register<Copy>("stageHicarPluginPayload") {
+    dependsOn(hicarPluginDex)
+    from(layout.buildDirectory.file("plugins/hicar/dex/classes.dex")) { rename { "plugin.dex" } }
+    into(layout.buildDirectory.dir("plugins/hicar"))
 }
 
 tasks.register<Test>("testGameStreamEnetNative") {

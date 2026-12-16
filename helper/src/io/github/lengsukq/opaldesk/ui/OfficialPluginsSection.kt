@@ -360,6 +360,9 @@ internal fun OfficialPluginsSection(
                 val hasUpdate = OfficialPluginVersion.hasUpdate(version, latest)
                 val note = when {
                     plugin.key.connector != null -> if (isZh) "实验插件，尚未完成原厂车机兼容性验证，请在驻车时配对和操作。" else "Experimental plugin; OEM head unit compatibility is unverified. Pair and interact only while parked."
+                    plugin.id == "hicar" ->
+                        if (isZh) "需要支持 HiCar 的手机和车机。请驻车后操作，不提供 OpalDesk 桌面投送。"
+                        else "Requires HiCar on both devices. Use while parked. No OpalDesk desktop projection."
                     plugin.localOnly -> if(isZh) "实验包仅供安装验证，暂不支持连接原厂车机。" else "Lab package for installation verification; vehicle connection is not available."
                     plugin.id == "moonlight" && state.restartRequired ->
                         if (isZh) "原生库已加载，更新或卸载前请重启引擎。" else "Restart the engine before updating or removing the loaded library."
@@ -426,6 +429,8 @@ internal fun OfficialPluginsSection(
                             OpalButton(
                                 label = if (expanded == plugin.id) {
                                     if (isZh) "收起配置" else "Hide settings"
+                                } else if (plugin.id == "hicar") {
+                                    if (isZh) "打开连接助手" else "Open assistant"
                                 } else if (plugin.id == "moonlight") {
                                     if (isZh) "Moonlight 设置" else "Moonlight settings"
                                 } else if (isZh) "插件设置" else "Plugin settings",

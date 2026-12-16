@@ -1,0 +1,10 @@
+{
+  "id": "hicar",
+  "hostApi": 1,
+  "localOnly": true,
+  "version": "0.1.0",
+  "stageTask": "stageHicarPluginPayload",
+  "abi": "any",
+  "native": null,
+  "maxDownloadBytes": 262144
+}

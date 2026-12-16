@@ -15,6 +15,7 @@
 - `shared/plugins/src/`：Daemon 与 Helper 共用的签名验证、包解析及 DDNS 插件接口。
 - [宿主 SDK](../bridge/src/io/github/lengsukq/opaldesk/daemon/plugin/sdk/)：按插件契约提供设置、网络和投屏会话能力。
 - [CarPlay](carplay/README.md)、[ICCOA](iccoa/README.md)：手机端连接器和 Daemon 投屏实现打在同一签名包内，复用[投屏 SDK](PROJECTION-SDK.md)。
+- [HiCar 连接助手](hicar/README.md)：仅提供手机系统 HiCar 的连接条件检查、附近广播诊断与系统引导，不是桌面投屏协议实现。
 - `bridge/native/`：Moonlight ENet、Opus、FEC 原生构建源。
 
 正式构建不包含上述插件实现类及 Moonlight 原生库；预览模式可以内置实现。
@@ -54,7 +55,7 @@ DER 签名和载荷。所有整数为大端序。
 `OpalDeskPlugin/1`（内测为 `OpalDeskPlugin/1/beta`）、ID、版本、API、ABI、长度、SHA-256。
 插件载荷使用 OPC2：四字节 magic、int32 DEX 长度、int32 native 长度，
 然后依次为 DEX（最大 2 MiB）和可选 ARM64 ELF（最大 4 MiB）。
-IPv6 和两种车机插件必须为零 native 长度；Moonlight 必须包含 DEX 和 native。
+IPv6、CarPlay、ICCOA 和 HiCar 助手必须为零 native 长度；Moonlight 必须包含 DEX 和 native。
 宿主公钥在构建时固定；包和目录索引不能提供信任密钥。
 
 ```bash
@@ -162,7 +163,7 @@ bash scripts/build-plugins.sh moonlight --bump patch
 
 registry.json 是维护者可读的索引，不是信任根；客户端只从固定路径下载并由宿主独立验签。当前仍采用固定可信 ID 和 SDK，不支持任意第三方动态插件。
 
-每个已获宿主支持的插件在 `plugins/<id>/plugin.json` 登记构建任务、Host API、ABI、原生库和验证任务。统一构建脚本自动扫描这些目录；描述文件不能授权新的运行时能力。不传插件 ID 时，脚本构建上述四个插件。两个车机模块按需启用各自的 Gradle 实验任务；连接器的 `localOnly` 标志不是目录排除规则。只更新一个插件时请显式传入 ID。
+每个已获宿主支持的插件在 `plugins/<id>/plugin.json` 登记构建任务、Host API、ABI、原生库和验证任务。统一构建脚本自动扫描这些目录；描述文件不能授权新的运行时能力。不传插件 ID 时，脚本构建上述五个插件。两个车机投屏模块按需启用各自的 Gradle 实验任务；连接器的 `localOnly` 标志不是目录排除规则。只更新一个插件时请显式传入 ID。
 
 首次迁移已有的正式 Release 无须私钥或重新构建：
 
@@ -206,7 +207,7 @@ bash scripts/verify-official-plugin-build.sh
 bash scripts/verify-official-plugin-build.sh --bridge-only
 ```
 
-使用临时测试密钥验证正式构建、签名头/包一致性、四个插件 DEX 的实际类定义，
+使用临时测试密钥验证正式构建、签名头/包一致性、五个插件 DEX 的实际类定义，
 以及正式 daemon JAR 与 Helper APK 中不包含插件实现类、Concentus 或 Moonlight 原生库。
 该脚本会生成测试公钥绑定的本地 Debug APK，不可作为正式发布包。
 仍须进行 Android 真机动态加载、Moonlight 端到端互操作、IPv6 公网访问、

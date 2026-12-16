@@ -28,6 +28,10 @@ def load_policy(rows):
         policy[name] = row
     if not policy["carplay"]["localOnly"] or policy["carplay"]["native"] is not None:
         raise ValueError("CarPlay is a local DEX-only lab plugin")
+    assistant = policy.get("hicar")
+    if (not assistant or not assistant["localOnly"] or assistant["hostApi"] != 1
+            or assistant.get("connector") is not None or assistant["native"] is not None):
+        raise ValueError("HiCar assistant is a DEX-only API 1 panel without a transport")
     return policy
 
 

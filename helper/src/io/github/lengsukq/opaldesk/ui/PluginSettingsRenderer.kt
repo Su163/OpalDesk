@@ -35,6 +35,7 @@ import kotlin.math.roundToInt
 private typealias PluginPanel = @Composable (Boolean, Boolean, Map<String, String>, (() -> Unit)?) -> Unit
 
 private val panelRenderers: Map<String, PluginPanel> = mapOf(
+    "hicar.system_link" to { connected, zh, values, _ -> HiCarPanel(connected, zh, values) },
     "moonlight.streaming" to { connected, zh, values, openLabs ->
         MoonlightSharingSection(connected, zh, showDiagnostics = values["show_diagnostics"] != "false", onOpenRelated = openLabs)
     },

@@ -40,6 +40,10 @@ internal object OfficialPluginCatalog {
         OfficialPluginDescriptor(Id.ICCOA, "ICCOA Carlink（实验）", "ICCOA Carlink (experimental)",
             "通过车机热点或 USB 连接独立桌面", "Independent desktop over head unit Wi-Fi or USB",
             { _, _ -> false }, { false }),
+        OfficialPluginDescriptor(Id.HICAR, "HiCar 连接助手", "HiCar assistant",
+            "检查无线与 USB 连接条件，配对由手机系统完成。不能让普通安卓手机支持 HiCar。",
+            "Check wireless or USB prerequisites for system HiCar. This cannot add HiCar to unsupported phones.",
+            { _, _ -> false }, { false }),
     )
     private val byId = entries.associateBy { it.id }.also { require(it.size == entries.size) }
     fun find(id: String): OfficialPluginDescriptor? = byId[id]

@@ -43,7 +43,7 @@
 
 ## 构建与验收
 
-`bash scripts/verify-official-plugin-build.sh --keep-lab --device` 会为四个插件检查签名与 ART 加载。另以合成 H.264 帧验证 ICCOA 的 RTP 输出、CarPlay 的 H.264 传递及二者的关闭排空，并导出本地调试 APK 与两个车机实验包。此检查不包含车机实测。
+`bash scripts/verify-official-plugin-build.sh --keep-lab --device` 会为五个插件检查签名与 ART 加载。另以合成 H.264 帧验证 ICCOA 的 RTP 输出、CarPlay 的 H.264 传递及二者的关闭排空，并导出本地调试 APK、两个车机投屏实验包和 [HiCar 连接助手](hicar/README.md)。后者仅提供系统连接诊断，不使用投屏 SDK。此检查不包含车机实测。
 
 ```bash
 bash scripts/verify-android.sh :bridge:test :helper:testDebugUnitTest :helper:assembleDebug :bridge:dexMoonlightPlugin -PcarplayLab=true :carplay-lab:dexCarPlayLab

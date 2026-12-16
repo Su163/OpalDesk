@@ -26,6 +26,9 @@
 | `ipv6` | `ipv6.Ipv6ExtensionImpl` | `Ipv6Extension` | `any`（无 native） |
 | `carplay`（实验） | `carplay.CarPlayExtensionImpl` | `ProjectionProvider`（API 2 仅设置） | `any`（无 native） |
 | `iccoa`（实验） | `iccoa.IccoaExtensionImpl` | `ProjectionProvider` | `any`（无 native） |
+| [`hicar`（实验助手）](hicar/README.md) | `hicar.HiCarExtensionImpl` | `OfficialPluginExtension`（仅设置、无投屏） | `any`（无 native） |
+
+受信登记不等于已经上架，HiCar 助手需要匹配渠道的签名资产。它没有连接器或媒体租约，仅可使用 `hicar.system_link` 面板。
 
 ICCOA 和 CarPlay 的 Helper 入口分别为 `iccoa.IccoaConnector` 与 `carplay.CarPlayConnector`，各自与对应的 Daemon 入口打在同一签名包。宿主在 `shared/plugins/official-plugins.json` 登记固定的 `connector`，目前只允许 API 3、无 native 且 `localOnly` 的插件使用。运行 `python3 scripts/plugin-policy.py` 检查登记。`localOnly` 不代表只能手动导入：两个连接器可走官方目录，但[下载器](../helper/src/io/github/lengsukq/opaldesk/plugins/OfficialPluginDownloads.kt)不为它们回退到旧 Release。实际连接边界见 [CarPlay](carplay/README.md) 和 [ICCOA](iccoa/README.md)。
 
