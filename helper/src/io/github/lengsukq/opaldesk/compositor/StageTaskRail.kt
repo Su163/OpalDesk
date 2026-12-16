@@ -201,7 +201,12 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val canEdit = canSelect && !busy
                     val canvas = Rect(originRef.value, Size(canvasW.toFloat(), canvasH.toFloat()))
                     val name = members.singleOrNull()?.takeIf { group.deferred.isEmpty() }?.let { app ->
-                        ui.allApps.firstOrNull { it.appKey == app.appKey }?.label ?: app.title.ifBlank { group.name }
+                        val catalog = ui.allApps
+                        val installedName = remember(catalog, app.pkg, app.userId) {
+                            val key = app.appKey
+                            catalog.firstOrNull { it.appKey == key }?.label
+                        }
+                        installedName ?: app.title.ifBlank { group.name }
                     } ?: group.name
                     fun activate() {
                         if (!canSelect) return
