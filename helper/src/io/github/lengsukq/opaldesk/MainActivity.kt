@@ -340,9 +340,8 @@ class MainActivity : ComponentActivity() {
                 putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
                 val mode = choice?.mode ?: if (fromHome) homeModeForNextLaunch() else null
                 mode?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
-                choice?.let { putExtra(HomeWorkspaceLaunch.EXTRA, HomeWorkspaceLaunch.issue(it)) }
             }
-            if (!DesktopSessionCoordinator.startLocalActivity(this, launch, idleOnly = choice != null)) {
+            if (!DesktopSessionCoordinator.startLocalActivity(this, launch, choice)) {
                 Toast.makeText(this, R.string.toast_desktop_session_busy, Toast.LENGTH_SHORT).show()
             }
         } catch (e: SecurityException) {
