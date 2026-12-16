@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +44,30 @@ internal fun MultitaskPresetPicker(
     var draft by remember(slot.activeSlotId, slot.loadRevision) { mutableStateOf<LayoutDraft?>(null) }
     var deleting by remember(slot.activeSlotId, slot.loadRevision) { mutableStateOf<MultitaskNamedLayout?>(null) }
     var error by remember(slot.activeSlotId, slot.loadRevision) { mutableStateOf(false) }
+    var candidateKey by remember(slot.activeSlotId, slot.loadRevision) { mutableStateOf<String?>(null) }
+    val density = LocalDensity.current.density
+    val viewport = remember(layout, density, ui.windowTopInsetDp) { layout.presetViewport(density, ui.windowTopInsetDp) }
+    val choices = remember(viewport, book, availablePresets, ui.multitask.requestedKey) {
+        val builtins = (availablePresets + listOfNotNull(MultitaskPreset.entries.firstOrNull {
+            it.name == ui.multitask.requestedKey
+        })).distinct()
+        buildMap {
+            for (preset in builtins) viewport.preview(preset.name, preset, splitPermille = book.splitFor(preset))
+                ?.let { put(preset.name, it) }
+            for (custom in book.layouts) viewport.preview(custom.id, MultitaskPreset.AUTO, grid = custom.grid)
+                ?.let { put(custom.id, it) }
+        }
+    }
+    val currentKey = book.layouts.firstOrNull { it.grid.key() == ui.multitask.requestedKey && it.id == book.selected }?.id
+        ?: ui.multitask.requestedKey
+    val previews = remember(viewport, choices, currentKey) {
+        MultitaskPresetRecommendations.rank(viewport, choices.values.toList(), currentKey)
+    }
+    val selected = choices[candidateKey]
+    @Composable
+    fun nameOf(key: String): String = book.layouts.firstOrNull { it.id == key }?.name
+        ?: presetLabels.entries.firstOrNull { it.key.name == key }?.value?.let { stringResource(it) }
+        ?: key
     fun back() {
         when {
             deleting != null -> deleting = null
@@ -60,6 +82,9 @@ internal fun MultitaskPresetPicker(
         }
         ui.multitask.applyPreset(next.selectedKey(null))
         return true
+    }
+    fun apply(key: String) {
+        if (persist(book.copy(selected = key))) onDismiss()
     }
     val backAction by rememberUpdatedState<() -> Unit>(::back)
     DisposableEffect(ui.multitask) {
@@ -96,7 +121,7 @@ internal fun MultitaskPresetPicker(
                         },
                             fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    PresetAction(if (draft != null || deleting != null) label("返回", "Back") else label("完成", "Done"), onClick = ::back)
+                    PresetAction(if (draft != null || deleting != null) label("返回", "Back") else label("关闭", "Close"), onClick = ::back)
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,7 +136,7 @@ internal fun MultitaskPresetPicker(
                             }
                         }
                     } else if (entry != null) {
-                        LayoutGridEditor(entry, layout, zh, onChange = { draft = it; error = false })
+                        LayoutGridEditor(entry, viewport, zh, onChange = { draft = it; error = false })
                         PresetAction(label("保存并应用", "Save and apply"), active = true,
                             enabled = entry.name.isNotBlank()) {
                             val next = book.save(entry.id, entry.name, entry.grid)
@@ -121,17 +146,29 @@ internal fun MultitaskPresetPicker(
                         if (entry.name.isBlank()) OpalText(label("输入名称后可保存。", "Enter a name to save the layout."),
                             fontSize = 11.sp, color = OpalPalette.TextSecondary)
                     } else {
+                        if (previews.isNotEmpty()) {
+                            OpalText(stringResource(R.string.multitask_preview_recommended), fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold)
+                            OpalText(stringResource(R.string.multitask_preview_recommended_hint),
+                                fontSize = 12.sp, color = OpalPalette.TextSecondary)
+                            for (recommendation in previews) key(recommendation.key) {
+                                MultitaskPresetChoice(nameOf(recommendation.key), candidateKey == recommendation.key,
+                                    Modifier.fillMaxWidth(), recommendation, currentKey == recommendation.key) {
+                                    candidateKey = recommendation.key
+                                }
+                            }
+                        }
                         PresetAction(label("＋ 新建布局预设", "+ New layout preset"), active = true,
                             enabled = book.layouts.size < MultitaskLayoutBook.MAX_LAYOUTS) {
                             draft = LayoutDraft(null, "", MultitaskGrid.fromKey(ui.multitask.requestedKey) ?: MultitaskGrid())
                         }
                         if (book.layouts.isNotEmpty())
                             OpalText(label("我的预设 · 当前槽位", "My presets · current slot"), fontSize = 12.sp, color = OpalPalette.TextSecondary)
-                        for (custom in book.layouts) key(custom.id) {
+                        for (custom in book.layouts.filter { it.id in choices }) key(custom.id) {
+                            val preview = choices.getValue(custom.id)
                             val choice: @Composable (Modifier) -> Unit = { modifier ->
-                                MultitaskPresetChoice(custom.name, book.selected == custom.id, modifier, grid = custom.grid) {
-                                    if (persist(book.copy(selected = custom.id))) onDismiss()
-                                }
+                                MultitaskPresetChoice(custom.name, candidateKey == custom.id, modifier, preview,
+                                    currentKey == custom.id) { candidateKey = custom.id }
                             }
                             if (stackEditActions) choice(Modifier.fillMaxWidth())
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -150,15 +187,14 @@ internal fun MultitaskPresetPicker(
                         // left/right pairs into unrelated rows on smaller tablets.
                         val builtins = presetLabels.keys
                         val groups = listOf(builtins.take(1)) + builtins.drop(1).chunked(2)
-                        val rows = groups.flatMap { group -> group.filter { it in availablePresets }.chunked(columns) }
+                        val rows = groups.flatMap { group -> group.filter { it.name in choices }.chunked(columns) }
                         for (presets in rows) {
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (preset in presets) key(preset) {
                                     MultitaskPresetChoice(stringResource(presetLabels.getValue(preset)),
-                                        ui.multitask.requestedKey == preset.name, Modifier.weight(1f).fillMaxHeight(), preset) {
-                                        if (persist(book.copy(selected = preset.name))) onDismiss()
-                                    }
+                                        candidateKey == preset.name, Modifier.weight(1f).fillMaxHeight(),
+                                        choices.getValue(preset.name), currentKey == preset.name) { candidateKey = preset.name }
                                 }
                             }
                         }
@@ -171,6 +207,9 @@ internal fun MultitaskPresetPicker(
                     if (error) OpalText(label("未保存。请检查名称是否重复，或槽位是否已切换。",
                         "Not saved. Check for a duplicate name or a slot change."), fontSize = 12.sp, color = OpalPalette.AccentDanger)
                 }
+                if (draft == null && deleting == null && selected != null) {
+                    MultitaskPresetPreviewPanel(nameOf(selected.key), selected, compact = limit < 412.dp || largeText) { apply(selected.key) }
+                }
             }
         }
     }
@@ -178,16 +217,13 @@ internal fun MultitaskPresetPicker(
 
 @Composable
 private fun LayoutGridEditor(
-    draft: LayoutDraft, layout: MultitaskLayout, zh: Boolean, onChange: (LayoutDraft) -> Unit,
+    draft: LayoutDraft, viewport: MultitaskPresetViewport, zh: Boolean, onChange: (LayoutDraft) -> Unit,
 ) {
     fun label(cn: String, en: String) = if (zh) cn else en
     val grid = draft.grid
     fun change(next: MultitaskGrid) = onChange(draft.copy(grid = next))
-    val density = LocalDensity.current.density
-    val planned = remember(layout.toolbar.width, layout.workspaceTop, layout.canvasBottom, density, grid) {
-        val count = grid.mainRows * grid.mainColumns + grid.railRows * grid.railColumns
-        MultitaskLayoutPolicy.plan(layout.toolbar.width, layout.canvasBottom, density, layout.workspaceTop / density,
-            (1..count).toList(), 0, MultitaskPreset.AUTO, custom = grid)
+    val planned = remember(viewport, grid) {
+        viewport.preview("draft", MultitaskPreset.AUTO, grid = grid, sample = true)?.plan
     }
     OpalText(label("预设名称", "Preset name"), fontSize = 12.sp, color = OpalPalette.TextSecondary)
     BasicTextField(draft.name, { onChange(draft.copy(name = it.take(20))) },

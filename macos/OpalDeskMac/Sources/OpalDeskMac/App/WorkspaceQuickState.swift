@@ -32,6 +32,23 @@ struct WorkspaceQuickSnapshot: Decodable {
         let label: String
         let detail: String?
         let active: Bool?
+        private var rawDiagram: [[Double]]?
+        private enum CodingKeys: String, CodingKey { case id, label, detail, active; case rawDiagram = "diagram" }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try values.decode(String.self, forKey: .id)
+            label = try values.decode(String.self, forKey: .label)
+            detail = try values.decodeIfPresent(String.self, forKey: .detail)
+            active = try values.decodeIfPresent(Bool.self, forKey: .active)
+            rawDiagram = try? values.decode([[Double]].self, forKey: .rawDiagram)
+        }
+
+        var diagram: [[Double]] {
+            Array((rawDiagram ?? []).prefix(10)).filter {
+                $0.count == 4 && $0.allSatisfy { (0...1).contains($0) } && $0[2] > $0[0] && $0[3] > $0[1]
+            }
+        }
     }
     let scope: String
     let mode: String

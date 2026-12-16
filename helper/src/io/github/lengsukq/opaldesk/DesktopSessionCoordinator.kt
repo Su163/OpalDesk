@@ -75,8 +75,10 @@ internal object DesktopSessionCoordinator {
     }
 
     /** Lock the selector synchronously before Android delivers the launch Intent. */
-    fun startLocalActivity(ctx: Context, intent: Intent): Boolean {
+    fun startLocalActivity(ctx: Context, intent: Intent, idleOnly: Boolean = false): Boolean {
         val ticket = synchronized(this) {
+            if (idleOnly && (_phase.value != DesktopSessionPhase.IDLE || pendingStarts.value.isNotEmpty() ||
+                    current() != DesktopSessionMode.IDLE || BridgeClient.remoteStatusFlow.value.connected)) return false
             if (!canEnterLocal() || ExternalAutoLaunchState.tracker.pending.value ||
                 DesktopStartTarget.REMOTE in pendingStarts.value) return false
             if (_phase.value == DesktopSessionPhase.ACTIVE) 0L else reserveStart(DesktopStartTarget.LOCAL)

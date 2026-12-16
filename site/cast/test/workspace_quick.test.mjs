@@ -26,3 +26,15 @@ test('snapshot accepts only known modes, scoped tokens and bounded labelled rows
   assert.equal(snapshot.apps[1].label.length, 160);
   assert.deepEqual(snapshot.layouts, []);
 });
+
+test('workspace diagrams are optional and bounded, and malformed boxes do not disable controls', () => {
+  const valid = [0, .1, .5, 1];
+  const rows = [{ id: 'l_0', label: 'Workspace', diagram: [valid, [0, 0, 1, 2], ['0', 0, 1, 1], [1, 0, 0, 1]] },
+    { id: 'l_1', label: 'Old host' }];
+  const snapshot = readWorkspaceQuickSnapshot({ scope: 'test', mode: 'stage', layouts: rows });
+  assert.deepEqual(snapshot.layouts[0].diagram, [valid]);
+  assert.equal(snapshot.layouts[1].diagram, undefined);
+  const bounded = readWorkspaceQuickSnapshot({ scope: 'test', mode: 'stage',
+    layouts: [{ ...rows[0], diagram: Array(30).fill(valid) }] });
+  assert.equal(bounded.layouts[0].diagram.length, 10);
+});

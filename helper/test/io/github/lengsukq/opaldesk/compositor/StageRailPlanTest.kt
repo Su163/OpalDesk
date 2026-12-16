@@ -16,6 +16,21 @@ class StageRailPlanTest {
     ) = StageRailPlan.resolve(w, h, scale, w / scale < 600f,
         StageModeConfig(railPosition = edge, autoHideRail = autoHide), left, right, top, bottom)
 
+    @Test fun previewDensityReclaimsRealWorkAreaAndNeverShrinksIconHitArea() {
+        val styles = io.github.lengsukq.opaldesk.prefs.StageRailDensity.entries
+        for (edge in listOf(StageRailPosition.TOP, StageRailPosition.RIGHT)) {
+            val plans = styles.map { style ->
+                StageRailPlan.resolve(1920, 1080, 1f, false,
+                    StageModeConfig(railPosition = edge, railDensity = style), 0f, 0f, 0f, 0f)
+            }
+            assertTrue(plans.zipWithNext().all { (before, after) -> before.depthDp > after.depthDp })
+            val icon = StageRailTileLayout.resolve(plans.last(), listOf(.5f, 2f))
+            assertEquals(48f, icon.widthDp, 0f)
+            assertEquals(48f, icon.heightDp, 0f)
+            assertEquals(0f, icon.captionDp, 0f)
+        }
+    }
+
     @Test fun phoneRotationTabletAndExternalScreenUseAvailableSpace() {
         val phone = plan(1440, 3200, 3.5f, bottom = 64f)
         val rotated = plan(3200, 1440, 3.5f)

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.prefs.StageRailPosition
 import io.github.lengsukq.opaldesk.ui.ShortcutPressDecision
 import io.github.lengsukq.opaldesk.ui.ShortcutPressPolicy
+import kotlin.math.abs
 
 /** Reject the transparent corners of a turned image, but keep the whole tile tappable.
  * Invert the actual Compose transform at DOWN only. Clipping still belongs to the scroll viewport. */
@@ -31,18 +32,35 @@ internal fun LayoutCoordinates.stagePreviewAt(point: Offset): Rect? {
 
 /** Only the visible preview at DOWN owns a drag. Never promote a swipe crossing into it later. */
 internal class StageTilePress(
-    private val down: Offset, preview: Rect?, touchSlop: Float, mouse: Boolean, mouseSlop: Float,
+    private val down: Offset, preview: Rect?, touchSlop: Float, private val mouse: Boolean, mouseSlop: Float,
+    private val edge: StageRailPosition? = null,
 ) {
-    private val canDrag = preview?.contains(down) == true
+    val ownsPreview = preview?.contains(down) == true
     private val slop = if (mouse) minOf(touchSlop, mouseSlop) else touchSlop
 
     fun classify(point: Offset, pressed: Boolean, consumed: Boolean, multiple: Boolean): ShortcutPressDecision {
-        val distance = (point - down).getDistance()
-        val result = ShortcutPressPolicy.classify(pressed, consumed, distance, slop, canDrag, multiple)
+        val delta = point - down
+        val distance = delta.getDistance()
+        if (edge != null && !mouse && pressed && distance >= slop && distance > 0 && !canClaimTouch(delta, edge)) {
+            // Yield to rail scrolling before Foundation's Main pass; never promote this gesture later.
+            return ShortcutPressDecision.CANCEL
+        }
+        val result = ShortcutPressPolicy.classify(pressed, consumed, distance, slop, ownsPreview, multiple)
         // Foundation claims an axis-aligned swipe on the exact slop boundary. Do not lose
         // the preview's first drag event to its scroll parent when a MOVE lands on that pixel.
-        return if (result == ShortcutPressDecision.WAIT && canDrag && distance >= slop && distance > 0f)
+        return if (result == ShortcutPressDecision.WAIT && ownsPreview && distance >= slop && distance > 0f)
             ShortcutPressDecision.DRAG else result
+    }
+    private fun canClaimTouch(delta: Offset, edge: StageRailPosition): Boolean {
+        val inward = when (edge) {
+            StageRailPosition.TOP -> delta.y
+            StageRailPosition.BOTTOM -> -delta.y
+            StageRailPosition.LEFT -> delta.x
+            StageRailPosition.RIGHT -> -delta.x
+            StageRailPosition.AUTO -> return false
+        }
+        val along = if (edge == StageRailPosition.TOP || edge == StageRailPosition.BOTTOM) delta.x else delta.y
+        return ownsPreview && inward > abs(along)
     }
 }
 
@@ -78,88 +96,123 @@ internal fun stageRailDrop(
  */
 @Composable
 internal fun Modifier.stageTileGesture(
-    id: Int, enabled: Boolean, edge: StageRailPosition, activeId: Int, canvas: Rect, scroll: ScrollState,
+    id: Int, enabled: Boolean, editable: Boolean, edge: StageRailPosition, activeId: Int, slotRevision: Long?,
+    canvas: Rect, scroll: ScrollState,
     origin: () -> Offset, previewAt: (Offset) -> Rect?, onTap: () -> Unit, onMenu: (Offset) -> Unit,
-    onDrag: (Offset?) -> Unit, onDrop: (Offset) -> Unit,
+    onDrag: (Offset?) -> Unit, onDrop: (Offset) -> Unit, onMove: (Int) -> Unit,
+    onBrowse: (Boolean) -> Unit,
 ): Modifier {
     if (!enabled) return this
+    val canEdit by rememberUpdatedState(editable)
     val tap by rememberUpdatedState(onTap)
     val menu by rememberUpdatedState(onMenu)
     val drag by rememberUpdatedState(onDrag)
     val drop by rememberUpdatedState(onDrop)
+    val move by rememberUpdatedState(onMove)
+    val browse by rememberUpdatedState(onBrowse)
     return onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         val editor = key.keyCode == KeyEvent.KEYCODE_MENU || key.keyCode == KeyEvent.KEYCODE_F10 && key.isShiftPressed
         val activate = key.keyCode == KeyEvent.KEYCODE_ENTER || key.keyCode == KeyEvent.KEYCODE_SPACE ||
             key.keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-        if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) {
-            if (editor) menu(origin()) else if (activate) tap()
+        val horizontal = edge == StageRailPosition.TOP || edge == StageRailPosition.BOTTOM
+        val direction = if (!key.isAltPressed) 0 else when (key.keyCode) {
+            if (horizontal) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_UP -> -1
+            if (horizontal) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            else -> 0
         }
-        editor || activate
-    }.pointerInput(id, edge, activeId, canvas, scroll) {
+        if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) {
+            if (editor && canEdit) menu(origin()) else if (activate) tap() else if (direction != 0 && canEdit) move(direction)
+        }
+        activate || canEdit && (editor || direction != 0)
+    }.pointerInput(id, edge, activeId, slotRevision, canvas, scroll) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
             if (scroll.isScrollInProgress || currentEvent.changes.size != 1) return@awaitEachGesture
             val buttons = currentEvent.buttons
             val start = origin() + down.position
+            if (buttons.isSecondaryPressed && !canEdit) return@awaitEachGesture
             if (buttons.isSecondaryPressed) {
                 down.consume()
                 menu(start)
                 return@awaitEachGesture
             }
             if (buttons.isTertiaryPressed || buttons.isBackPressed || buttons.isForwardPressed) return@awaitEachGesture
-            val press = StageTilePress(start, previewAt(start), viewConfiguration.touchSlop, down.type == PointerType.Mouse, 4.dp.toPx())
+            val press = StageTilePress(start, if (canEdit) previewAt(start) else null, viewConfiguration.touchSlop, down.type == PointerType.Mouse, 4.dp.toPx(), edge)
             val initialScroll = scroll.value
-            var point = start
-            val decision = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            var moving = false
+            var browsing = false
+            val touch = down.type != PointerType.Mouse
+            val horizontal = edge == StageRailPosition.TOP || edge == StageRailPosition.BOTTOM
+            fun along(delta: Offset) = if (horizontal) delta.x else delta.y
+            fun across(delta: Offset) = if (horizontal) delta.y else delta.x
+            val longPressMs = viewConfiguration.longPressTimeoutMillis
+            try {
                 while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                        ?: return@withTimeoutOrNull ShortcutPressDecision.CANCEL
-                    if (event.type == PointerEventType.Scroll || scroll.isScrollInProgress || scroll.value != initialScroll)
-                        return@withTimeoutOrNull ShortcutPressDecision.CANCEL
-                    point = origin() + change.position
-                    val next = press.classify(point, change.pressed, change.isConsumed, event.changes.size != 1)
-                    if (next != ShortcutPressDecision.WAIT) {
-                        if (next == ShortcutPressDecision.DRAG || next == ShortcutPressDecision.TAP) change.consume()
-                        return@withTimeoutOrNull next
-                    }
-                    // Foundation can claim the same move after this child in the Main pass.
-                    if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed })
-                        return@withTimeoutOrNull ShortcutPressDecision.CANCEL
-                }
-                @Suppress("UNREACHABLE_CODE")
-                ShortcutPressDecision.CANCEL
-            }
-            when (decision) {
-                ShortcutPressDecision.TAP -> tap()
-                null -> {
-                    val held = currentEvent.changes.singleOrNull() ?: return@awaitEachGesture
-                    if (held.id == down.id && held.pressed && !scroll.isScrollInProgress && scroll.value == initialScroll) {
-                        held.consume()
-                        menu(point)
-                    }
-                }
-                ShortcutPressDecision.DRAG -> try {
-                    drag(point)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.singleOrNull() ?: break
-                        if (change.id != down.id || change.isConsumed || event.type == PointerEventType.Scroll ||
-                            scroll.isScrollInProgress || scroll.value != initialScroll) break
-                        point = origin() + change.position
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.singleOrNull() ?: break
+                    if (change.id != down.id || change.isConsumed || event.type == PointerEventType.Scroll ||
+                        !browsing && (scroll.isScrollInProgress || scroll.value != initialScroll)) break
+                    val point = origin() + change.position
+                    if (browsing) {
                         change.consume()
-                        if (!change.pressed) {
+                        if (!change.pressed) break
+                        scroll.dispatchRawDelta(-along(change.position - change.previousPosition))
+                        continue
+                    }
+                    if (moving) {
+                        if (!canEdit) break
+                        change.consume()
+                        if (change.pressed) drag(point)
+                        else {
                             if (event.type == PointerEventType.Release) drop(point)
                             break
                         }
-                        drag(point)
+                        continue
                     }
-                } finally {
-                    // Pointer cancellation, edge rotation or removing a source must retire its ghost.
-                    drag(null)
+
+                    val held = canEdit && touch && change.uptimeMillis - down.uptimeMillis >= longPressMs
+                    if (held && !change.pressed && event.type == PointerEventType.Release) {
+                        change.consume()
+                        menu(point)
+                        break
+                    }
+
+                    // Turn a preview-origin along-axis touch into scroll, never a group edit.
+                    // Caption/background scrolling and hardware wheel events retain native handling.
+                    val delta = point - start
+                    if (!held && touch && press.ownsPreview && change.pressed && scroll.maxValue > 0 &&
+                        abs(along(delta)) >= viewConfiguration.touchSlop && abs(along(delta)) >= abs(across(delta))) {
+                        browsing = true
+                        browse(true)
+                        change.consume()
+                        val consumedSlop = viewConfiguration.touchSlop * kotlin.math.sign(along(delta))
+                        scroll.dispatchRawDelta(consumedSlop - along(delta))
+                        continue
+                    }
+                    val decision = if (held && (point - start).getDistance() >= viewConfiguration.touchSlop)
+                        ShortcutPressDecision.DRAG else press.classify(point, change.pressed, false, false)
+                    when (decision) {
+                        ShortcutPressDecision.DRAG -> {
+                            if (!canEdit) break
+                            change.consume()
+                            moving = true
+                            drag(point)
+                        }
+                        ShortcutPressDecision.TAP -> {
+                            change.consume()
+                            if (event.type == PointerEventType.Release) tap()
+                            break
+                        }
+                        ShortcutPressDecision.CANCEL -> break
+                        ShortcutPressDecision.WAIT -> {
+                            if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) break
+                        }
+                    }
                 }
-                else -> Unit
+            } finally {
+                if (browsing) browse(false)
+                if (moving) drag(null)
             }
         }
     }

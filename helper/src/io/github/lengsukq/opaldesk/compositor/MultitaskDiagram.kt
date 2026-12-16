@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +62,15 @@ internal fun MultitaskDiagram(
         val dx = (size.width - width * sx) / 2f
         val dy = (size.height - height * sy) / 2f
         val margin = if (keepAspect) 1.dp.toPx() else .55.dp.toPx()
+        plan.emptyLower?.let { empty ->
+            val corner = CornerRadius(3.dp.toPx())
+            val inset = 2.dp.toPx()
+            val w = empty.width * sx - inset * 2
+            val h = empty.height * sy - inset * 2
+            if (w > 1f && h > 1f) drawRoundRect(secondary.copy(alpha = .47f),
+                Offset(dx + empty.left * sx + inset, dy + (empty.top - top) * sy + inset),
+                Size(w, h), corner, style = Stroke(0.75.dp.toPx()))
+        }
         for ((id, cell) in plan.slots) {
             val w = cell.width * sx
             val h = cell.height * sy
@@ -97,9 +107,8 @@ internal fun MultitaskLayoutButton(
 @Composable
 internal fun MultitaskPresetChoice(
     name: String, active: Boolean, modifier: Modifier,
-    preset: MultitaskPreset = MultitaskPreset.AUTO, grid: MultitaskGrid? = null, onClick: () -> Unit,
+    preview: MultitaskPresetPreview, inUse: Boolean, onClick: () -> Unit,
 ) {
-    val sample = remember(preset, grid) { multitaskDiagramSample(preset, grid) }
     val tint = if (active) OpalPalette.AccentBlue else OpalPalette.TextSecondary
     Row(modifier.heightIn(min = 52.dp).clip(OpalShapes.control)
         .background(if (active) OpalPalette.ChipActiveFill else OpalPalette.GlassSurface)
@@ -108,8 +117,12 @@ internal fun MultitaskPresetChoice(
         .clickable(role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        MultitaskDiagram(sample, Modifier.size(38.dp, 28.dp), tint)
-        OpalText(name, Modifier.weight(1f), fontSize = 13.sp, maxLines = 2,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+        MultitaskDiagram(preview.plan, Modifier.size(42.dp, 34.dp), tint, keepAspect = true)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OpalText(name, fontSize = 13.sp, maxLines = 2,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+            OpalText(if (inUse) stringResource(R.string.multitask_preview_current)
+                else multitaskPreviewSummary(preview), fontSize = 11.sp, maxLines = 2, color = OpalPalette.TextSecondary)
+        }
     }
 }

@@ -42,7 +42,7 @@
     <string name="wm_merge">会尝试打开缺少的应用，保留现有窗口。应用内的页面不一定能恢复。</string>
     <string name="wm_delete_hint">引用此模板的槽位会改成只记位置。</string>
     <string name="wm_clear_hint">不影响手动保存的布局模板和应用窗口位置。</string>
-    <string name="wm_apps">%1$d 个窗口</string>
+    <plurals name="wm_apps"><item quantity="other">%1$d 个窗口</item></plurals>
     <string name="wm_groups">%1$d 组 · %2$d 个窗口</string>
     <string name="wm_edit">管理</string>
     <string name="wm_from_mode">%1$s · %2$s</string>

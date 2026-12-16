@@ -42,10 +42,18 @@
 .workspace-quick button:hover { background-color: #8aaed938; }
 .workspace-quick button:focus-visible { outline: 2px solid #add9ff; outline-offset: 2px; }
 .workspace-quick-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   text-align: start;
   overflow-wrap: anywhere;
 }
+.workspace-quick-action > svg {
+  flex: none;
+  color: #b8dcff;
+}
+.workspace-quick-row-label { min-width: 0; }
 .workspace-quick-action[data-active="true"] { border-color: #85baf18c; }
 .workspace-quick-action small { display: block; margin-top: 2px; color: #d3def0; }
 .workspace-quick-refresh { margin-top: 16px; }

@@ -138,6 +138,11 @@ private fun StageLayoutSettings(isZh: Boolean, active: Boolean) {
             onSelect = { i -> StageModePrefs.update(ctx) {
                 it.copy(railPosition = StageRailPosition.entries[i])
             } })
+        OpalText(if (isZh) "预览栏密度" else "Preview rail density", fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
+        OpalSegmentedRow(options = if (isZh) listOf("标准", "紧凑", "图标") else listOf("Standard", "Compact", "Icons"),
+            selectedIndex = stagePrefs.railDensity.ordinal, onSelect = { index ->
+                StageModePrefs.update(ctx) { it.copy(railDensity = io.github.lengsukq.opaldesk.prefs.StageRailDensity.entries[index]) }
+            })
         OpalSwitchRow(title = SettingId.STAGE_AUTO_HIDE.title(isZh),
             modifier = Modifier.settingSearchHighlight(SettingId.STAGE_AUTO_HIDE),
             subtitle = if (isZh) "扩大工作区，轻触边缘的把手显示预览栏" else "Expand the workspace and tap the edge handle to reveal groups",

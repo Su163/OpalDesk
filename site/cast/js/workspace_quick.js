@@ -19,6 +19,12 @@ function validToken(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 }
 
+export function readWorkspaceQuickDiagram(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 10).filter(box => Array.isArray(box) && box.length === 4 &&
+    box.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && box[2] > box[0] && box[3] > box[1]);
+}
+
 export function readWorkspaceQuickSnapshot(value) {
   if (!validToken(value?.scope) || !MODES.has(value?.mode)) return null;
   const snapshot = { scope: value.scope, mode: value.mode, slotLabel: cleanLabel(value.slotLabel) };
@@ -26,7 +32,7 @@ export function readWorkspaceQuickSnapshot(value) {
     const rows = Array.isArray(value[section]) ? value[section] : [];
     snapshot[section] = rows.slice(0, 100).flatMap(row => {
       if (!validToken(row?.id) || !cleanLabel(row?.label)) return [];
-      return [{ id: row.id, label: cleanLabel(row.label), detail: cleanLabel(row.detail), active: row.active === true }];
+      return [{ id: row.id, label: cleanLabel(row.label), detail: cleanLabel(row.detail), active: row.active === true, ...(Array.isArray(row.diagram) ? { diagram: readWorkspaceQuickDiagram(row.diagram) } : {}) }];
     });
   }
   return snapshot;
@@ -190,10 +196,32 @@ class WorkspaceQuickPanel {
   renderRows(grid, op, rows) {
     grid.replaceChildren();
     for (const row of rows) {
-      const button = this.button(row.label, () => this.select(op, row), 'workspace-quick-action');
+      const button = this.button('', () => this.select(op, row), 'workspace-quick-action');
+      const label = element('span', row.label, 'workspace-quick-row-label');
+      if (row.diagram?.length) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const diagram = document.createElementNS(ns, 'svg');
+        diagram.setAttribute('viewBox', '0 0 100 100');
+        diagram.setAttribute('width', '34');
+        diagram.setAttribute('height', '24');
+        diagram.setAttribute('aria-hidden', 'true');
+        diagram.setAttribute('focusable', 'false');
+        for (const [l, t, r, b] of row.diagram) {
+          const pane = document.createElementNS(ns, 'rect');
+          for (const [key, value] of Object.entries({ x: l, y: t, width: r - l, height: b - t })) {
+            pane.setAttribute(key, String(value * 100));
+          }
+          pane.setAttribute('fill', 'none');
+          pane.setAttribute('stroke', 'currentColor');
+          pane.setAttribute('stroke-width', '3');
+          diagram.append(pane);
+        }
+        button.prepend(diagram);
+      }
       if (row.active) button.dataset.active = 'true';
       const detail = [row.detail, row.active && t('quick.active')].filter(Boolean).join(' · ');
-      if (detail) button.append(element('small', detail));
+      if (detail) label.append(element('small', detail));
+      button.append(label);
       grid.append(button);
     }
   }

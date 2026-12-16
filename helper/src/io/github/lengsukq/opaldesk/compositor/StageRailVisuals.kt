@@ -86,7 +86,8 @@ internal fun StagePreviewTile(
         deferred != null -> rememberCatalogAppIcon(deferred.pkg, deferred.userId)
         else -> null
     }
-    val shown = members.take(3)
+    val iconsOnly = rail.densityStyle == io.github.lengsukq.opaldesk.prefs.StageRailDensity.ICONS
+    val shown = if (iconsOnly) emptyList() else members.take(3)
     // Only read existing snapshots. The sampler in StageTaskRail remains the sole producer.
     val shots = shown.map { window ->
         previews[window.windowId]?.takeUnless { it.isRecycled }
@@ -116,7 +117,7 @@ internal fun StagePreviewTile(
         horizontalAlignment = Alignment.CenterHorizontally) {
         // No fixed-width gray frame behind a portrait image. Only the visible art starts a drag.
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            if (primary == null || (shown.size == 1 && shots.first() == null)) {
+            if (iconsOnly || primary == null || (shown.size == 1 && shots.first() == null)) {
                 Box(previewModifier.size(minOf(layout.heightDp - layout.captionDp, 36f).dp), contentAlignment = Alignment.Center) {
                     if (icon != null) DesktopStyledAppIcon(icon, null, Modifier.size(28.dp),
                         preserveProfileBadge = primary?.isSecondaryProfile == true)
@@ -142,7 +143,7 @@ internal fun StagePreviewTile(
             }
         }
         // This entire strip, including icons and unused space, remains a native scroll target.
-        Row(Modifier.fillMaxWidth().height(layout.captionDp.dp),
+        if (!iconsOnly) Row(Modifier.fillMaxWidth().height(layout.captionDp.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)) {
             if (showBadge && icon != null && shots.firstOrNull() != null) {

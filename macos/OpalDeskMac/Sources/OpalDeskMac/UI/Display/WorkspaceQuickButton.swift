@@ -120,7 +120,18 @@ struct WorkspaceQuickPanel: View {
                     else { state.request(operation, row: row, send: send) }
                 } label: {
                     HStack {
-                        Image(systemName: icon).foregroundStyle(.tint)
+                        if row.diagram.isEmpty { Image(systemName: icon).foregroundStyle(.tint) }
+                        else {
+                            Canvas { context, size in
+                                for box in row.diagram {
+                                    let rect = CGRect(x: box[0] * size.width, y: box[1] * size.height,
+                                        width: (box[2] - box[0]) * size.width, height: (box[3] - box[1]) * size.height)
+                                    context.stroke(Path(rect), with: .color(.accentColor), lineWidth: 1)
+                                }
+                            }
+                            .frame(width: 32, height: 24)
+                            .accessibilityHidden(true)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.label)
                             if let detail = row.detail, !detail.isEmpty {

@@ -50,7 +50,7 @@ internal object StageSlotPolicy {
             val focus = if (group.id == groups.activeId) scene.focusedWindow?.takeIf { it.windowId in group.windows }?.appKey else null
             val rememberedFocus = members.firstOrNull { it.windowId == previous?.focusId }?.appKey
             SavedStageGroup(group.id, group.name, (entries + group.deferred).mapIndexed { index, entry -> entry.copy(zOrder = index) },
-                focus ?: group.deferredFocusKey ?: rememberedFocus)
+                focus ?: group.deferredFocusKey ?: rememberedFocus, group.previewMode)
         }
         return StageWorkspaceCodec.sanitize(SavedStageWorkspace(true, config, saved, groups.activeId))
     }
@@ -94,7 +94,8 @@ internal object StageSlotPolicy {
             val frames = matched.associate { (win, entry) -> win.windowId to frame(entry, area) }
             val focus = matched.firstOrNull { it.first.appKey == group.focusAppKey }?.first?.windowId
             if (frames.isNotEmpty()) layouts[group.id] = StageSavedLayout(area, frames, focus, true)
-            StageTaskGroup(group.id, group.name, frames.keys, group.windows.filterNot { it in matchedEntries }, group.focusAppKey)
+            StageTaskGroup(group.id, group.name, frames.keys, group.windows.filterNot { it in matchedEntries },
+                group.focusAppKey, group.previewMode)
         }.sortedBy { g -> saved.groups.indexOfFirst { it.id == g.id } }.toMutableList()
         var nextId = (groups.maxOfOrNull { it.id } ?: 0) + 1
         // Never close existing applications simply because they were absent from the saved slot.

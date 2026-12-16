@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.ui.*
+import io.github.lengsukq.opaldesk.prefs.StagePreviewMode
 
 private enum class GroupEditorPage { ACTIONS, RENAME, REMOVE }
 
@@ -25,7 +26,7 @@ private enum class GroupEditorPage { ACTIONS, RENAME, REMOVE }
 internal fun StageGroupEditor(group: StageTaskGroup, zh: Boolean, appCount: Int, busy: Boolean,
     active: Boolean, canMerge: Boolean, afterRemoval: String?, width: Dp, maxHeight: Dp,
     onRename: (String) -> Unit, onMerge: () -> Unit, onSave: () -> Unit, onRemove: () -> Unit,
-    onResume: (() -> Unit)?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    onResume: (() -> Unit)?, onPreviewMode: (StagePreviewMode) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     fun label(chinese: String, english: String) = if (zh) chinese else english
     var page by remember(group, afterRemoval, active) { mutableStateOf(GroupEditorPage.ACTIONS) }
     val scroll = rememberScrollState()
@@ -70,6 +71,11 @@ internal fun StageGroupEditor(group: StageTaskGroup, zh: Boolean, appCount: Int,
                     if (canMerge) null else label("存在重复应用", "Duplicate apps"), !busy && canMerge, onClick = onMerge)
                 StageEditorAction(ChromeGlyph.TILE_LEFT, label("保存为布局预设", "Save layout preset"),
                     null, !busy && group.hasMembers, onClick = onSave)
+                OpalText(label("预览刷新", "Preview refresh"), fontSize = 12.sp, color = OpalPalette.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+                OpalSegmentedRow(options = if (zh) listOf("自动", "优先实时", "仅快照") else listOf("Auto", "Prefer live", "Snapshot"),
+                    selectedIndex = group.previewMode.ordinal,
+                    onSelect = { if (!busy) onPreviewMode(StagePreviewMode.entries[it]) })
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(.5.dp).background(OpalPalette.DividerColor))
                 StageEditorAction(ChromeGlyph.TRASH, label("移除任务组", "Remove group"),
                     if (afterRemoval == null) label("至少保留一个任务组", "Keep at least one group")

@@ -83,6 +83,7 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
             // Groups may contain private deferred entries from the previous slot. The daemon
             // keeps its live windows; bind them afresh instead of carrying over old memberships.
             ui.stage.groups = null
+            ui.stage.clearGhosts()
             ui.stage.savedLayouts.clear()
             ui.stage.layoutStamps.clear()
             ui.stage.layoutFailures.clear()

@@ -42,4 +42,14 @@
     <string name="multitask_split_not_saved">Layout changed. Adjust the height again.</string>
     <string name="multitask_layout_grid4_right">Right grid 2 × 2</string>
     <string name="multitask_layout_grid6_right">Right grid 2 × 3</string>
+    <string name="multitask_preview_recommended">Fits this screen</string>
+    <string name="multitask_preview_recommended_hint">Suggested for your screen and open windows. Select a layout to preview it.</string>
+    <string name="multitask_preview_apply">Apply layout</string>
+    <string name="multitask_preview_current">In use</string>
+    <string name="multitask_preview_slots">%1$d main slots · %2$d preview slots</string>
+    <string name="multitask_preview_visible">%1$d main · %2$d previews</string>
+    <string name="multitask_preview_pages">%1$s on the first of %2$d pages</string>
+    <string name="multitask_preview_more">%1$s · %2$d more in the app strip</string>
+    <string name="multitask_preview_example">Example with sample windows</string>
+    <string name="multitask_preview_adapted">The layout adapts to the space available.</string>
 </resources>

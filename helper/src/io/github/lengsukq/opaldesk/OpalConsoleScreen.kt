@@ -90,6 +90,7 @@ internal fun OpalConsoleScreen(
     isAutoEnterDexArmedNow: () -> Boolean,
     onRequestLocalNetworkPerm: () -> Unit,
     onEnterDesktop: () -> Unit,
+    onLaunchHomeWorkspace: (io.github.lengsukq.opaldesk.prefs.HomeWorkspaceChoice) -> Unit,
     onEnterHomeDesktop: () -> Unit,
     onEnterLandscapeMirrorDesktop: () -> Unit,
     onOpenRemoteTrackpad: () -> Unit,
@@ -301,6 +302,7 @@ internal fun OpalConsoleScreen(
                                 onDisarmAutoEnterDex()
                                 onEnterHomeDesktop()
                             },
+                            onLaunchHomeWorkspace = onLaunchHomeWorkspace,
                             onChooseWorkspaceMode = onDisarmAutoEnterDex,
                             onEnterLandscapeMirrorDesktop = {
                                 onDisarmAutoEnterDex()

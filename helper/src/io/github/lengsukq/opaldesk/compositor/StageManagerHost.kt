@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class StageOrphan(val id: Int, val appKey: String, val parked: Boolean)
 
@@ -86,6 +85,7 @@ internal fun StageManagerHost(
     val ctx = LocalContext.current
     val scope = rememberDesktopCommandScope()
     val appearance = LocalDesktopChromeAppearance.current
+    val renderGrant = LocalDesktopRenderGrant.current
     val language by AppPrefs.languagePrefFlow.collectAsState()
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
@@ -124,7 +124,7 @@ internal fun StageManagerHost(
     }
 
     fun placeActiveWindows(active: StageTaskGroups) {
-        if (!connected || ui.stage.busy || !ui.stageRequested) return
+        if (!connected || ui.stage.busy || !ui.stageRequested || ui.stage.switchRequest != null) return
         val snapshot = BridgeClient.sceneFlow.value
         val visible = snapshot.visibleWindows.filter { it.windowId in active.active.windows }
         val (stamp, frames) = planForGroup(active.activeId, visible) ?: return
@@ -187,42 +187,20 @@ internal fun StageManagerHost(
             targetFrames[win.windowId]?.let { StageLaunchPolicy.fitted(win, it) } == true
         }.map { it.windowId }.toSet()
         ui.stage.busy = true
-        val outgoingWindows = latest.visibleWindows.filter { it.windowId in change.minimize }
-            .sortedByDescending { it.zOrder }.take(6)
         val anchors = ui.stage.dropTargets.toMap()
         val managed = ui.stage.managedWindows.toSet()
         val priorFocus = latest.focusedWindow?.windowId
         val savedFocus = focusId ?: ui.stage.savedLayouts[target]?.focusId
+        val visualSlotRevision = ui.stage.slotRevision
         scope.launch {
+            var motion: StageGhostTransition? = null
             try {
             val animate = !disable && StageSwitchMotionPolicy.enabled(appearance.speed,
                 coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
-            ui.stage.ghosts = if (animate) {
-                val captured = mutableMapOf<Int, android.graphics.Bitmap>()
-                val budget = StageSwitchMotionPolicy.captureBudgetMs(animate, latest.memoryPressure)
-                if (budget > 0L) withTimeoutOrNull(budget) {
-                    // At most one optional asynchronous copy. Cached previews never stall switching.
-                    outgoingWindows.firstOrNull()?.takeIf {
-                        LiveWindowPreviewRegistry.getCachedPreview(it.windowId) == null
-                    }?.let { win ->
-                        LiveWindowPreviewRegistry.capturePassivePreview(win.windowId)?.let { captured[win.windowId] = it }
-                    }
-                }
-                val outgoing = outgoingWindows.asReversed().mapNotNull { win ->
-                    (captured[win.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(win.windowId))
-                        ?.takeUnless { it.isRecycled }?.let {
-                            StageWindowGhost(win.windowId, win.frame, it,
-                                anchors[next.groups.firstOrNull { group -> win.windowId in group.windows }?.id], false)
-                        }
-                }
-                val incoming = latest.windows.filter { it.windowId in change.restore }
-                    .sortedByDescending { it.zOrder }.take(6).asReversed().mapNotNull { win ->
-                        LiveWindowPreviewRegistry.getCachedPreview(win.windowId)?.let {
-                            StageWindowGhost(win.windowId, targetFrames[win.windowId] ?: win.frame, it, anchors[target], true)
-                        }
-                    }
-                outgoing + incoming
-            } else emptyList()
+            if (animate && renderGrant != null) motion = StageGhostTransition.prepare(
+                renderGrant, latest, change, next, target, targetFrames, anchors,
+            )
+            if (ui.stage.slotRevision == visualSlotRevision && ui.stage.groups === current) ui.stage.presentGhosts(motion)
             val outcome = withContext(Dispatchers.IO) {
                 val stageApplied = mutableSetOf<Int>()
                 val minimized = mutableSetOf<Int>()
@@ -275,6 +253,7 @@ internal fun StageManagerHost(
                 BridgeClient.refreshSceneSnapshot()
                 StageSwitchResult(ok, minimized.toSet(), restored.toSet(), stageApplied, failedRestore)
             }
+            if (outcome.ok && ui.stage.ghostTransition === motion) motion?.confirmTransaction()
             ui.stage.managedWindows.addAll(outcome.stageApplied)
             if (layout != null && outcome.ok && outcome.stageApplied.containsAll(targetFrames.keys)) {
                 ui.stage.layoutStamps[target] = layout.first
@@ -295,7 +274,7 @@ internal fun StageManagerHost(
                     if (outcome.failedRestore.isNotEmpty()) Toast.makeText(ctx, label("部分原窗口布局未恢复", "Some original layouts could not be restored"), Toast.LENGTH_SHORT).show()
                 }
             } else {
-                ui.stage.ghosts = emptyList()
+                ui.stage.clearGhosts()
                 ui.stage.groups = current.applied(current.activeId, outcome.minimized, outcome.restored)
                 ui.stageRequested = true
                 ui.stage.splitAssist = null
@@ -305,7 +284,10 @@ internal fun StageManagerHost(
                 Toast.makeText(ctx, label("任务组切换失败，已尝试恢复窗口", "Group switch failed; window recovery attempted"), Toast.LENGTH_SHORT).show()
             }
             if (outcome.ok) afterSuccess() else afterFailure()
-            } finally { ui.stage.busy = false }
+            } finally {
+                if (motion != null && !motion.committed) ui.stage.clearGhosts(motion)
+                ui.stage.busy = false
+            }
         }
     }
 
@@ -325,7 +307,7 @@ internal fun StageManagerHost(
     LaunchedEffect(connected, ui.stageRequested, busy, scene, stageWorkArea, ui.stage.slotRestore,
         ui.stage.slotRevision, ui.stage.deferredPermit, holdFrames) {
         if (!connected) {
-            if (!busy) { ui.stageRequested = false; ui.stage.ghosts = emptyList(); ui.stage.clearTransientRequests() }
+            if (!busy) { ui.stageRequested = false; ui.stage.clearGhosts(); ui.stage.clearTransientRequests() }
             return@LaunchedEffect
         }
         if (busy || ui.stage.slotRevision != ProfileConfigStore.stateFlow.value.loadRevision) return@LaunchedEffect
@@ -676,7 +658,7 @@ internal fun StageManagerHost(
                         }
                         ui.stage.pendingSplit = null
                         if (assist != null && ui.stage.groups?.activeId == assist.assist.groupId) ui.stage.splitAssist = assist.assist
-                        if (previousGroup != null && previousGroup != current.activeId)
+                        if (previousGroup != null && previousGroup != current.activeId && ui.stage.switchRequest == null)
                             ui.stage.switchRequest = StageGroupSwitchRequest(previousGroup)
                         Toast.makeText(ctx, label("应用未能独立打开，已保留原有窗口", "App could not open independently; existing windows kept"), Toast.LENGTH_SHORT).show()
                     }
@@ -714,8 +696,9 @@ internal fun StageManagerHost(
         }
     }
     val switchRequest = ui.stage.switchRequest
-    LaunchedEffect(switchRequest, busy) {
-        if (switchRequest == null || ui.stage.busy || !connected || !ui.stageRequested) return@LaunchedEffect
+    LaunchedEffect(switchRequest, busy, connected, ui.stageRequested, renderGrant) {
+        if (switchRequest == null || ui.stage.switchRequest != switchRequest || ui.stage.busy || !connected ||
+            !ui.stageRequested || (renderGrant != null && !DesktopSessionCoordinator.isCurrent(renderGrant))) return@LaunchedEffect
         ui.stage.switchRequest = null
         val focusId = switchRequest.focusId
         val targetId = switchRequest.groupId

@@ -100,10 +100,11 @@ class DesktopActivity : ComponentActivity() {
     private var workspaceLaunchRequest by mutableStateOf<io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest?>(null)
 
     private fun acceptWorkspaceLaunch(src: Intent?, fresh: Boolean = true) {
+        val choice = HomeWorkspaceLaunch.consume(src?.getStringExtra(HomeWorkspaceLaunch.EXTRA).takeIf { fresh })
         val direct = fresh && src != null && (src.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
         workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
             ++launchSequence, io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode.parse(
-                src?.getStringExtra(EXTRA_WORKSPACE_MODE).takeIf { direct }), allowAutomatic = direct)
+                src?.getStringExtra(EXTRA_WORKSPACE_MODE).takeIf { direct }), allowAutomatic = direct && choice == null, explicit = choice)
     }
 
     private var mouseRoot: HardwareMouseDetectingFrameLayout? = null

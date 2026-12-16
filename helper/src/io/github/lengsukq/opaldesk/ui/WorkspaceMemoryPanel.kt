@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -192,6 +193,9 @@ private fun WorkspaceMemoryPanel(slot: WorkspaceProfileConfig, initial: Workspac
                     }
                     if (expanded == item.id) ActionRow {
                         MemoryAction(stringResource(R.string.wm_rename)) { editor = Editor(item.snapshot, item) }
+                        if (item.sourceSlot == slot.id) {
+                            MemoryAction(stringResource(R.string.wm_pin_shortcut)) { pinWorkspaceShortcut(ctx, item) }
+                        }
                         MemoryAction(stringResource(R.string.wm_delete), danger = true) { confirm = Decision.Delete(item) }
                     }
                 }
@@ -228,7 +232,12 @@ private fun MemoryNameEditor(slotId: Int, edit: Editor, dismiss: () -> Unit) {
                 scope.launch {
                     val ok = if (edit.existing == null) saveWorkspaceTemplate(ctx, slotId, edit.snapshot, name)
                     else withContext(Dispatchers.IO) { WorkspaceMemoryStore.renameTemplate(ctx, edit.existing.id, name) }
-                    if (ok) dismiss() else if (edit.existing != null) ctx.memoryError()
+                    if (ok) {
+                        if (edit.existing != null) withContext(Dispatchers.IO) {
+                            io.github.lengsukq.opaldesk.WorkspaceHomeShortcuts.sync(ctx, WorkspaceMemoryStore.stateFlow.value)
+                        }
+                        dismiss()
+                    } else if (edit.existing != null) ctx.memoryError()
                     saving = false
                 }
             }
@@ -300,6 +309,9 @@ private fun DecisionDialog(slotId: Int, mode: WorkspaceLaunchMode, action: Decis
                             else -> false
                         }
                     }
+                    if (ok && action is Decision.Delete) withContext(Dispatchers.IO) {
+                        io.github.lengsukq.opaldesk.WorkspaceHomeShortcuts.sync(ctx, WorkspaceMemoryStore.stateFlow.value)
+                    }
                     if (ok) onDone() else ctx.memoryError(if (action is Decision.Load) R.string.wm_unavailable else R.string.wm_failed)
                     busy = false
                 }
@@ -313,14 +325,14 @@ private fun Context.memoryError(res: Int = R.string.wm_failed) {
 }
 
 @Composable
-private fun MemoryPreview(snapshot: WorkspaceSnapshot, label: String, modifier: Modifier = Modifier) {
+internal fun MemoryPreview(snapshot: WorkspaceSnapshot, label: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val date = remember(snapshot.savedAtMs, ctx) {
         if (snapshot.savedAtMs == 0L) "" else android.text.format.DateUtils.formatDateTime(ctx, snapshot.savedAtMs,
             android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)
     }
     val count = snapshot.stage?.let { stringResource(R.string.wm_groups, it.groups.size, it.windowCount) }
-        ?: stringResource(R.string.wm_apps, snapshot.windows.size)
+        ?: pluralStringResource(R.plurals.wm_apps, snapshot.windows.size, snapshot.windows.size)
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WorkspaceLayoutDiagram(snapshot)
@@ -383,12 +395,12 @@ private fun MemoryTabBar(options: List<String>, selected: Int, onSelect: (Int) -
 }
 
 @Composable
-private fun ActionRow(content: @Composable () -> Unit) {
+internal fun ActionRow(content: @Composable () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 
 @Composable
-private fun MemoryAction(label: String, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
+internal fun MemoryAction(label: String, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
     val tone = if (danger) OpalPalette.AccentDanger else OpalPalette.AccentBlue
     Box(modifier.clip(OpalShapes.control).background(tone.copy(alpha = .09f))
         .semantics { role = Role.Button }.desktopMotionClick(onClick = onClick)
@@ -399,11 +411,11 @@ private fun MemoryAction(label: String, modifier: Modifier = Modifier, danger: B
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     OpalText(text, Modifier.padding(top = 4.dp).semantics { heading() }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     OpalText(text, fontSize = 12.sp, lineHeight = 17.sp, color = OpalPalette.TextSecondary)
 }

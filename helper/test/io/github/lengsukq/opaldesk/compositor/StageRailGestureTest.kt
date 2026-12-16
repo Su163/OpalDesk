@@ -57,6 +57,26 @@ class StageRailGestureTest {
         assertEquals(CANCEL, touch.classify(preview.center, false, true, false))
     }
 
+    @Test fun railAxisScrollsWhileInwardPreviewDragClaimsTouchOnEveryEdge() {
+        val directions = mapOf(
+            StageRailPosition.TOP to Offset(0f, 20f),
+            StageRailPosition.BOTTOM to Offset(0f, -20f),
+            StageRailPosition.LEFT to Offset(20f, 0f),
+            StageRailPosition.RIGHT to Offset(-20f, 0f),
+        )
+        for ((edge, inward) in directions) {
+            val start = preview.center
+            fun moved(delta: Offset, mouse: Boolean = false) =
+                StageTilePress(start, preview, 10f, mouse, 3f, edge).classify(start + delta, true, false, false)
+            val along = Offset(inward.y, inward.x)
+            assertEquals(DRAG, moved(inward))
+            assertEquals(CANCEL, moved(-inward))
+            assertEquals(CANCEL, moved(along))
+            assertEquals(CANCEL, moved(along + inward))
+            assertEquals(DRAG, moved(along, mouse = true))
+        }
+    }
+
     private val groups = StageTaskGroups(listOf(
         StageTaskGroup(1, "Active", setOf(11)), StageTaskGroup(2, "From", setOf(12)),
         StageTaskGroup(3, "To", setOf(13))), activeId = 1)

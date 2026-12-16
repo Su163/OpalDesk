@@ -5,7 +5,7 @@ import io.github.lengsukq.opaldesk.protocol.WindowRect
 
 /** Workbench-only animation/readback policy. Animation never owns the window transaction. */
 internal object StageSwitchMotionPolicy {
-    fun enabled(speed: Int, systemScale: Float): Boolean = speed > 0 && systemScale != 0f
+    fun enabled(speed: Int, systemScale: Float): Boolean = speed > 0 && systemScale.isFinite() && systemScale > 0f
 
     // A slow optional GPU copy must not impose a visible pause before group switching.
     fun captureBudgetMs(enabled: Boolean, memoryPressure: Int): Long =
@@ -18,6 +18,4 @@ internal object StageSwitchMotionPolicy {
     fun atTarget(window: CompositorWindow, target: WindowRect): Boolean =
         StageLaunchPolicy.fitted(window, target) && !window.isMinimized && !window.isHibernated
 
-    fun readyForHandoff(busy: Boolean, visible: Boolean, live: Boolean, rendered: Boolean): Boolean =
-        !busy && visible && live && rendered
 }

@@ -1,10 +1,12 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.SavedLayoutWindow
+import io.github.lengsukq.opaldesk.prefs.StagePreviewMode
 
 /** Deferred members have no virtual display until their group is activated. */
 internal data class StageTaskGroup(val id: Int, val name: String, val windows: Set<Int>,
-    val deferred: List<SavedLayoutWindow> = emptyList(), val deferredFocusKey: String? = null) {
+    val deferred: List<SavedLayoutWindow> = emptyList(), val deferredFocusKey: String? = null,
+    val previewMode: StagePreviewMode = StagePreviewMode.AUTO) {
     val hasMembers: Boolean get() = windows.isNotEmpty() || deferred.isNotEmpty()
 }
 
@@ -146,6 +148,14 @@ internal data class StageTaskGroups(
         return copy(groups = groups.filterNot { it.id == id }.map {
             if (it.id == activeId) it.copy(windows = it.windows + source.windows, deferred = it.deferred + source.deferred) else it
         })
+    }
+
+    /** Repeated key/gesture navigation advances from the newest unconsumed group, not the old view. */
+    fun adjacentGroup(queuedGroup: Int?, delta: Int): Int? {
+        if (groups.size < 2) return null
+        val anchor = groups.indexOfFirst { it.id == queuedGroup }.takeIf { it >= 0 }
+            ?: groups.indexOfFirst { it.id == activeId }.takeIf { it >= 0 } ?: return null
+        return groups[Math.floorMod(anchor + delta, groups.size)].id
     }
 
     fun transition(targetId: Int, visible: Set<Int>): StageTransition? {

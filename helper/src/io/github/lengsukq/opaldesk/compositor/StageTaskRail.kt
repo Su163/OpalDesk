@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.StagePreviewMode
+import io.github.lengsukq.opaldesk.prefs.StageRailDensity
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
@@ -59,7 +62,7 @@ import io.github.lengsukq.opaldesk.ui.*
 @Composable
 internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connected: Boolean,
     showPanel: Boolean, rail: StageRailPlan, canvasW: Int, canvasH: Int, modifier: Modifier = Modifier,
-    onRemove: (StageTaskGroups, Int) -> Unit) {
+    scroll: ScrollState = rememberScrollState(), onRemove: (StageTaskGroups, Int) -> Unit) {
     val towardRight = rail.right
     val autoHideRail = rail.overlay
     val ctx = LocalContext.current
@@ -71,6 +74,8 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     var draggingId by remember { mutableStateOf<Int?>(null) }
     var dragPosition by remember { mutableStateOf(Offset.Zero) }
     var dragTargetId by remember { mutableStateOf<Int?>(null) }
+    var mergeTargeted by remember { mutableStateOf(false) }
+    var browsingId by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
     val appearance = LocalDesktopChromeAppearance.current
     val state = ui.stage.groups
@@ -90,13 +95,14 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             ui.stage.menuGroupId = null
             draggingId = null
             dragTargetId = null
+            mergeTargeted = false
+            browsingId = null
         }
     }
     if (!railVisible) { LaunchedEffect(Unit) { ui.stage.menuGroupId = null; draggingId = null }; return }
     val actionsPlan = StageRailActionLayout.resolve(rail)
     var manageAnchor by remember { mutableStateOf(Offset.Zero) }
     val originRef = remember { mutableStateOf(Offset.Zero) }
-    val scroll = rememberScrollState()
     val reveal = ui.stage.railRevealed || ui.showAppDrawer || ui.stage.catalogDragging || draggingId != null || ui.stage.hoverId != null || ui.stage.menuGroupId != null
     val activeOverlaps = scene.visibleWindows.any { rail.overlaps(it.frame, density.density) }
     // A window may intentionally occupy the rail area. Keep a small edge handle
@@ -108,12 +114,14 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     val previewGroups = inactive.associate { group ->
         group.id to scene.windows.filter { it.windowId in group.windows }.sortedByDescending { it.zOrder }
     }
-    val previewIds = previewGroups.flatMap { (groupId, members) ->
-        members.take(3).filter { it.stageParked && it.isLive }.map { groupId to it.windowId }
+    val previewIds = if (rail.densityStyle == StageRailDensity.ICONS) emptyList() else inactive.flatMap { group ->
+        if (group.previewMode == StagePreviewMode.SNAPSHOT) emptyList() else
+            previewGroups.getValue(group.id).take(if (group.previewMode == StagePreviewMode.PREFER_LIVE) 3 else 1)
+                .filter { it.stageParked && it.isLive }.map { group.id to it.windowId }
     }
     val currentMemoryPressure by rememberUpdatedState(scene.memoryPressure)
     val paused = busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || draggingId != null ||
-        ui.stage.catalogDragging || scroll.isScrollInProgress
+        ui.stage.catalogDragging || browsingId != null || scroll.isScrollInProgress
     LaunchedEffect(previewIds, collapsed, paused) {
         livePreviews.keys.retainAll(previewIds.map { it.second }.toSet())
         if (collapsed || paused || previewIds.isEmpty()) return@LaunchedEffect
@@ -180,26 +188,25 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val hovered = ui.stage.hoverId == group.id || dragTargetId == group.id
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     var preview by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    val enabled = !collapsed && !busy && !ui.stage.catalogDragging &&
-                        (draggingId == null || draggingId == group.id)
+                    val canSelect = !collapsed && !ui.stage.catalogDragging && (draggingId == null || draggingId == group.id)
+                    val canEdit = canSelect && !busy
                     val canvas = Rect(originRef.value, Size(canvasW.toFloat(), canvasH.toFloat()))
                     val name = members.singleOrNull()?.takeIf { group.deferred.isEmpty() }?.let { app ->
                         ui.allApps.firstOrNull { it.appKey == app.appKey }?.label ?: app.title.ifBlank { group.name }
                     } ?: group.name
                     fun activate() {
-                        if (!enabled || ui.stage.busy) return
+                        if (!canSelect) return
                         ui.stage.menuGroupId = null
-                        ui.stage.railRevealed = false
                         ui.stage.switchRequest = StageGroupSwitchRequest(group.id)
                     }
                     fun showMenu(anchor: Offset) {
-                        if (!enabled || ui.stage.busy) return
+                        if (!canEdit || ui.stage.busy) return
                         ui.stage.menuGroupId = if (ui.stage.menuGroupId == group.id) null else group.id
                         menuAnchor = anchor
                     }
                     fun move(target: StageTaskGroup): Boolean {
                         val latest = ui.stage.groups ?: return false
-                        if (!enabled || ui.stage.busy || target.id == latest.activeId || group.id == latest.activeId) return false
+                        if (!canEdit || ui.stage.busy || target.id == latest.activeId || group.id == latest.activeId) return false
                         val reordered = latest.reorderTo(group.id, target.id)
                         if (reordered == latest) return false
                         ui.stage.groups = reordered
@@ -207,9 +214,13 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     }
                     fun destination(point: Offset, latest: StageTaskGroups): StageRailDrop? {
                         val bounds = ui.stage.railBounds ?: return null
-                        if (draggingId != group.id || ui.stage.busy || !enabled || latest.activeId != state.activeId) return null
+                        if (draggingId != group.id || ui.stage.busy || !canEdit || latest.activeId != state.activeId) return null
                         val margin = with(density) { 24.dp.toPx() }
-                        return stageRailDrop(group.id, point, canvas, rail, bounds, margin, ui.stage.dropTargets, latest)
+                        val result = stageRailDrop(group.id, point, canvas, rail, bounds, margin, ui.stage.dropTargets, latest)
+                        if (result != StageRailDrop.Merge) return result
+                        val source = latest.groups.firstOrNull { it.id == group.id } ?: return null
+                        val appKeys = scene.windows.associate { it.windowId to it.appKey }
+                        return result.takeUnless { StageCatalogDropPolicy.conflicts(source, latest.active, appKeys) }
                     }
                     fun drop(point: Offset) {
                         val latest = ui.stage.groups ?: return
@@ -227,10 +238,10 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             contentDescription = name
-                            if (!enabled) disabled()
-                            onClick { if (enabled) activate(); enabled }
-                            onLongClick(label("管理任务组", "Manage group")) { if (enabled) showMenu(origin); enabled }
-                            if (enabled) customActions = buildList {
+                            if (!canSelect) disabled()
+                            onClick { if (canSelect) activate(); canSelect }
+                            if (canEdit) onLongClick(label("管理任务组", "Manage group")) { showMenu(origin); true }
+                            if (canEdit) customActions = buildList {
                                 inactive.getOrNull(index - 1)?.let { previous ->
                                     add(CustomAccessibilityAction(label("移到上一项", "Move earlier")) { move(previous) })
                                 }
@@ -240,7 +251,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                             }
                         }
                         .pointerHoverIcon(PointerIcon.Hand)
-                        .stageTileGesture(group.id, enabled, rail.edge, state.activeId, canvas, scroll,
+                        .stageTileGesture(group.id, canSelect, canEdit, rail.edge, state.activeId, ui.stage.slotRevision, canvas, scroll,
                             origin = { origin }, previewAt = { point -> preview?.stagePreviewAt(point) },
                             onTap = ::activate, onMenu = ::showMenu,
                             onDrag = { position ->
@@ -248,6 +259,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                                     if (draggingId == group.id) {
                                         draggingId = null
                                         dragTargetId = null
+                                        mergeTargeted = false
                                     }
                                 } else if (!ui.stage.busy && (draggingId == null || draggingId == group.id)) {
                                     draggingId = group.id
@@ -255,9 +267,14 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                                     // Only recompose cards when the hovered destination changes, not on each MOVE.
                                     val result = ui.stage.groups?.let { destination(position, it) }
                                     dragTargetId = (result as? StageRailDrop.Reorder)?.targetId
+                                    mergeTargeted = result == StageRailDrop.Merge
                                     ui.stage.menuGroupId = null
                                 }
-                            }, onDrop = ::drop)
+                            }, onDrop = ::drop, onMove = { step -> inactive.getOrNull(index + step)?.let { move(it) } },
+                            onBrowse = { browsing ->
+                                if (browsing) browsingId = group.id
+                                else if (browsingId == group.id) browsingId = null
+                            })
                     StagePreviewTile(rail, group, name, members, livePreviews,
                         highlighted = hovered || ui.stage.menuGroupId == group.id || ui.stage.switchRequest?.groupId == group.id,
                         dragging = draggingId == group.id, lowMemory = scene.memoryPressure >= 2, modifier = tile,
@@ -393,6 +410,10 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                         templateScope.launch { saveWorkspaceTemplate(ctx, slot, snapshot, editingGroup.name) }
                         ui.stage.menuGroupId = null
                     },
+                    onPreviewMode = { mode ->
+                        if (current() && !ui.stage.busy) ui.stage.groups = state.copy(groups =
+                            state.groups.map { if (it.id == id) it.copy(previewMode = mode) else it })
+                    },
                     onDismiss = { ui.stage.menuGroupId = null },
                     modifier = Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { IntOffset(x + rail.safe.left, y + rail.safe.top) }
                         .zIndex(4f).onGloballyPositioned { measuredHeight = it.size.height },
@@ -411,7 +432,9 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             }.size(width, height).zIndex(2f)
                 .clip(OpalShapes.compact).background(OpalPalette.GlassPopover)
                 .border(1.dp, OpalPalette.AccentBlue, OpalShapes.compact), contentAlignment = Alignment.Center) {
-                if (bmp != null && !bmp.isRecycled) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().clip(OpalShapes.compact), contentScale = ContentScale.Fit)
+                if (mergeTargeted) OpalText(label("松手合并", "Drop to merge"), fontSize = 11.sp,
+                    modifier = Modifier.padding(5.dp))
+                else if (bmp != null && !bmp.isRecycled) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().clip(OpalShapes.compact), contentScale = ContentScale.Fit)
                 else OpalText(dragged.name, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
             }
         }

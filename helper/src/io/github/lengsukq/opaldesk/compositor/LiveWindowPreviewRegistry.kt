@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -8,6 +9,7 @@ import android.view.PixelCopy
 import android.view.Surface
 import android.view.TextureView
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
+import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -28,9 +30,43 @@ object LiveWindowPreviewRegistry {
     // Main-thread owned: never queue multiple GPU preview readbacks.
     private var previewCopyInFlight = false
     private val previewHandler by lazy { Handler(Looper.getMainLooper()) }
-    private val cachedPreviews = object : LruCache<Int, Bitmap>(MAX_PREVIEW_CACHE_KB) {
-        override fun sizeOf(key: Int, value: Bitmap): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
+    private data class CachedPreview(val bitmap: Bitmap, val generation: Long)
+    private val cachedPreviews = object : LruCache<Int, CachedPreview>(MAX_PREVIEW_CACHE_KB) {
+        override fun sizeOf(key: Int, value: CachedPreview): Int = (value.bitmap.allocationByteCount / 1024).coerceAtLeast(1)
     }
+    private var stageWatch: StageFrameWatch? = null
+
+    internal fun watchStageFrames(generation: Long, ids: Set<Int>): StageFrameWatch {
+        val baseline = ids.mapNotNull { id ->
+            liveViews[id]?.get()?.surfaceTexture?.let { id to StageProducerFrame(it, it.timestamp) }
+        }.toMap()
+        return StageFrameWatch(generation, ids, baseline).also { stageWatch = it }
+    }
+
+    internal fun endStageWatch(watch: StageFrameWatch) {
+        if (stageWatch === watch) stageWatch = null
+    }
+
+    internal fun recordStageFrame(window: CompositorWindow, generation: Long, view: TextureView, texture: SurfaceTexture) {
+        val watch = stageWatch ?: return
+        if (!watch.observes(window.windowId, generation) || liveViews[window.windowId]?.get() !== view ||
+            view.surfaceTexture !== texture) return
+        val frame = StageFrameIdentity.active(window) ?: return
+        watch.record(frame, generation, StageProducerFrame(texture, texture.timestamp))
+    }
+
+    internal fun hasStageFrame(watch: StageFrameWatch, window: CompositorWindow, generation: Long): Boolean {
+        if (stageWatch !== watch || !hasRenderedSurface(window.windowId)) return false
+        val texture = liveViews[window.windowId]?.get()?.surfaceTexture ?: return false
+        return StageFrameIdentity.active(window)?.let { watch.contains(it, generation, texture) } == true
+    }
+
+    private fun cachePreview(windowId: Int, bitmap: Bitmap, generation: Long) {
+        cachedPreviews.put(windowId, CachedPreview(bitmap, generation))
+    }
+
+    internal fun stageMotionPreview(windowId: Int, generation: Long): Bitmap? =
+        cachedPreviews.get(windowId)?.takeIf { it.generation == generation && !it.bitmap.isRecycled }?.bitmap
 
     /** Read on the renderer thread. A logical fullscreen frame alone is not a hit-test grant. */
     internal fun isExactInputSurface(windowId: Int, displayId: Int, bounds: io.github.lengsukq.opaldesk.protocol.WindowRect): Boolean {
@@ -140,7 +176,7 @@ object LiveWindowPreviewRegistry {
         // Do not read intermediate SurfaceFlinger buffers during a native resize.
         val fresh = frozenFrame(windowId) ?: captureFresh(windowId, maxLongEdge)
         if (fresh != null) {
-            cachedPreviews.put(windowId, fresh)
+            cachePreview(windowId, fresh, renderedTextures[windowId]?.generation ?: 0L)
             return fresh
         }
         return getCachedPreview(windowId)
@@ -154,6 +190,7 @@ object LiveWindowPreviewRegistry {
         if (previewCopyInFlight || !hasRenderedSurface(windowId) ||
             view.width <= 0 || view.height <= 0) return getCachedPreview(windowId)
         val texture = view.surfaceTexture ?: return getCachedPreview(windowId)
+        val captureGeneration = renderedTextures[windowId]?.generation ?: 0L
         val scale = (maxLongEdge.toFloat() / maxOf(view.width, view.height)).coerceAtMost(1f)
         val width = (view.width * scale).toInt().coerceAtLeast(1)
         val height = (view.height * scale).toInt().coerceAtLeast(1)
@@ -175,9 +212,10 @@ object LiveWindowPreviewRegistry {
                         surface.release()
                         previewCopyInFlight = false
                         val valid = code == PixelCopy.SUCCESS && liveViews[windowId]?.get() === view &&
-                            view.surfaceTexture === texture && hasRenderedSurface(windowId)
+                            view.surfaceTexture === texture && renderedTextures[windowId]?.generation == captureGeneration &&
+                            hasRenderedSurface(windowId)
                         if (valid && continuation.isActive) {
-                            cachedPreviews.put(windowId, bitmap)
+                            cachePreview(windowId, bitmap, captureGeneration)
                             continuation.resume(bitmap)
                         } else {
                             bitmap.recycle()
@@ -216,7 +254,7 @@ object LiveWindowPreviewRegistry {
     }
 
     fun getCachedPreview(windowId: Int): Bitmap? {
-        val bmp = cachedPreviews.get(windowId)
+        val bmp = cachedPreviews.get(windowId)?.bitmap
         return if (bmp != null && !bmp.isRecycled) bmp else null
     }
 

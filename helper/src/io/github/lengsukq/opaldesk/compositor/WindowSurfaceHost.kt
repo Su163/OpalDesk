@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -112,7 +113,7 @@ internal fun WindowSurfaceHost(
     val currentCropTopPx by rememberUpdatedState(cropTopDisplayPx)
 
     var hibernateBitmap by remember(window.windowId) { mutableStateOf<Bitmap?>(null) }
-    var hasRenderedLiveFrame by remember(window.windowId) { mutableStateOf(false) }
+    var hasRenderedLiveFrame by remember(window.windowId, renderGrant) { mutableStateOf(false) }
     var surfaceEpoch by remember(window.windowId) { mutableLongStateOf(0L) }
     var restoreTimedOut by remember(window.windowId) { mutableStateOf(false) }
     val restoreReady = window.displayId > 0 && window.taskVerified && hasRenderedLiveFrame
@@ -296,174 +297,178 @@ internal fun WindowSurfaceHost(
                 }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WindowSurfaceContainerView(ctx).apply {
-                        surfaceContainer = this
-                        LiveWindowPreviewRegistry.registerContainer(window.windowId, this)
-                        val tv = textureView
-                        if (io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay) {
-                            tv.pointerIcon = android.view.PointerIcon.getSystemIcon(ctx, android.view.PointerIcon.TYPE_NULL)
-                        }
-                        // Opaque app surfaces skip per-pixel GPU alpha blending against the desktop backdrop.
-                        tv.isOpaque = true
-                        LiveWindowPreviewRegistry.register(window.windowId, tv)
-                        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                                surfaceEpoch++
-                                hasRenderedLiveFrame = false
-                                LiveWindowPreviewRegistry.register(currentWin.windowId, tv)
-                                val w = currentWin.contentWidth.coerceAtLeast(240)
-                                val h = currentWin.contentHeight.coerceAtLeast(200)
-                                val activeFps = resolveHostDisplayRefreshRate(tv)
-                                tv.forceSyncBufferSize(w, h)
-                                tv.post {
-                                    // A rotation/resize or a new texture may arrive before this runs.
-                                    if (tv.surfaceTexture === st) {
-                                        val latestW = currentWin.contentWidth.coerceAtLeast(240)
-                                        val latestH = currentWin.contentHeight.coerceAtLeast(200)
-                                        tv.forceSyncBufferSize(latestW, latestH)
-                                        applyTopCropTransform(tv, currentCropTopPx, latestH)
+            key(holderState) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WindowSurfaceContainerView(ctx).apply {
+                            surfaceContainer = this
+                            LiveWindowPreviewRegistry.registerContainer(window.windowId, this)
+                            val tv = textureView
+                            if (io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay) {
+                                tv.pointerIcon = android.view.PointerIcon.getSystemIcon(ctx, android.view.PointerIcon.TYPE_NULL)
+                            }
+                            // Opaque app surfaces skip per-pixel GPU alpha blending against the desktop backdrop.
+                            tv.isOpaque = true
+                            LiveWindowPreviewRegistry.register(window.windowId, tv)
+                            tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                                    surfaceEpoch++
+                                    hasRenderedLiveFrame = false
+                                    LiveWindowPreviewRegistry.register(currentWin.windowId, tv)
+                                    val w = currentWin.contentWidth.coerceAtLeast(240)
+                                    val h = currentWin.contentHeight.coerceAtLeast(200)
+                                    val activeFps = resolveHostDisplayRefreshRate(tv)
+                                    tv.forceSyncBufferSize(w, h)
+                                    tv.post {
+                                        // A rotation/resize or a new texture may arrive before this runs.
+                                        if (tv.surfaceTexture === st) {
+                                            val latestW = currentWin.contentWidth.coerceAtLeast(240)
+                                            val latestH = currentWin.contentHeight.coerceAtLeast(200)
+                                            tv.forceSyncBufferSize(latestW, latestH)
+                                            applyTopCropTransform(tv, currentCropTopPx, latestH)
+                                        }
                                     }
+                                    holderState.attachAsync(st, activeFps)
                                 }
-                                holderState.attachAsync(st, activeFps)
-                            }
 
-                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                                // Keep buffer dimensions strictly synced with the daemon's committed VirtualDisplay
-                                // resolution so transient GPU resize drags or TextureView relayouts never clobber
-                                // SurfaceFlinger's BufferQueue back to view bounds (which clips/zooms content).
-                                val cw = currentWin.contentWidth.coerceAtLeast(240)
-                                val ch = currentWin.contentHeight.coerceAtLeast(200)
-                                tv.forceSyncBufferSize(cw, ch)
-                                tv.post {
-                                    if (tv.surfaceTexture === st) {
-                                        val latestW = currentWin.contentWidth.coerceAtLeast(240)
-                                        val latestH = currentWin.contentHeight.coerceAtLeast(200)
-                                        tv.forceSyncBufferSize(latestW, latestH)
-                                        applyTopCropTransform(tv, currentCropTopPx, latestH)
-                                    }
-                                }
-                                holderState.updateBufferSize(cw, ch)
-                            }
-
-                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                flushStylusHoverExitIfActive(currentWin, hoverInputState)
-                                LiveWindowPreviewRegistry.unregister(currentWin.windowId, tv)
-                                OpalLogStore.i("Surface", "TextureView destroyed wid=${currentWin.windowId} hadFrame=$hasRenderedLiveFrame")
-                                hasRenderedLiveFrame = false
-                                holderState.onTextureDestroyed(st)
-                                // Return false so OpalSurfBind releases Surface BEFORE SurfaceTexture,
-                                // preventing native BufferQueue/writeToParcel use-after-free races.
-                                return false
-                            }
-
-                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                                if (tv.surfaceTexture !== st || !holderState.isCurrentTexture(st)) return
-                                liveFrameCounter.incrementAndGet()
-                                if (resizeFrameProbe[0] > 0L && resizeFrameProbe[1] == 0L) {
-                                    resizeFrameProbe[1] = SystemClock.uptimeMillis()
-                                }
-                                if (!hasRenderedLiveFrame) {
-                                    LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, renderGrant?.generation ?: 0L)
+                                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                                    // Keep buffer dimensions strictly synced with the daemon's committed VirtualDisplay
+                                    // resolution so transient GPU resize drags or TextureView relayouts never clobber
+                                    // SurfaceFlinger's BufferQueue back to view bounds (which clips/zooms content).
                                     val cw = currentWin.contentWidth.coerceAtLeast(240)
                                     val ch = currentWin.contentHeight.coerceAtLeast(200)
                                     tv.forceSyncBufferSize(cw, ch)
-                                    hasRenderedLiveFrame = true
-                                    diagnostics.firstFrame(currentWin, tv, currentDiagnosticSetup)
-                                    OpalLogStore.i("Surface", "First live frame rendered wid=${currentWin.windowId} pkg=${currentWin.pkg}")
+                                    tv.post {
+                                        if (tv.surfaceTexture === st) {
+                                            val latestW = currentWin.contentWidth.coerceAtLeast(240)
+                                            val latestH = currentWin.contentHeight.coerceAtLeast(200)
+                                            tv.forceSyncBufferSize(latestW, latestH)
+                                            applyTopCropTransform(tv, currentCropTopPx, latestH)
+                                        }
+                                    }
+                                    holderState.updateBufferSize(cw, ch)
                                 }
-                            }
-                        }
 
-                        val sideNavTouchFilter = CompositorGeometry.SideNavigationTouchFilter()
-                        val contactSequence = WindowContactSequence()
-                        tv.setOnTouchListener { v, ev ->
-                            WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "touch-listener")
-                            if (currentPreviewOnly) return@setOnTouchListener false
-                            if (ev?.actionMasked == MotionEvent.ACTION_DOWN) {
-                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                    flushStylusHoverExitIfActive(currentWin, hoverInputState)
+                                    LiveWindowPreviewRegistry.unregister(currentWin.windowId, tv)
+                                    OpalLogStore.i("Surface", "TextureView destroyed wid=${currentWin.windowId} hadFrame=$hasRenderedLiveFrame")
+                                    hasRenderedLiveFrame = false
+                                    holderState.onTextureDestroyed(st)
+                                    // Return false so OpalSurfBind releases Surface BEFORE SurfaceTexture,
+                                    // preventing native BufferQueue/writeToParcel use-after-free races.
+                                    return false
+                                }
+
+                                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                                    if (tv.surfaceTexture !== st || !holderState.isCurrentTexture(st)) return
+                                    liveFrameCounter.incrementAndGet()
+                                    if (resizeFrameProbe[0] > 0L && resizeFrameProbe[1] == 0L) {
+                                        resizeFrameProbe[1] = SystemClock.uptimeMillis()
+                                    }
+                                    val generation = renderGrant?.generation ?: 0L
+                                    if (!hasRenderedLiveFrame) {
+                                        LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, generation)
+                                        val cw = currentWin.contentWidth.coerceAtLeast(240)
+                                        val ch = currentWin.contentHeight.coerceAtLeast(200)
+                                        tv.forceSyncBufferSize(cw, ch)
+                                        hasRenderedLiveFrame = true
+                                        diagnostics.firstFrame(currentWin, tv, currentDiagnosticSetup)
+                                        OpalLogStore.i("Surface", "First live frame rendered wid=${currentWin.windowId} pkg=${currentWin.pkg}")
+                                    }
+                                    LiveWindowPreviewRegistry.recordStageFrame(currentWin, generation, tv, st)
+                                }
                             }
-                            if (ev == null || v.width <= 0 || v.height <= 0) return@setOnTouchListener false
-                            val masked = ev.actionMasked
-                            val isMouse = isMouseMotionEvent(ev)
-                            if (masked == MotionEvent.ACTION_DOWN && isMouse &&
-                                CompositorGeometry.isSideNavigationOnlyMouseButton(ev.buttonState)
-                            ) {
-                                if (visualGeometry.isWindowPointOccluded(
-                                        target = currentWin,
-                                        localX = ev.x,
-                                        localY = (if (currentWin.isFullscreen) 0 else currentHeaderPx) + ev.y,
-                                        visibleWindows = BridgeClient.sceneFlow.value.visibleWindows,
-                                    )
+
+                            val sideNavTouchFilter = CompositorGeometry.SideNavigationTouchFilter()
+                            val contactSequence = WindowContactSequence()
+                            tv.setOnTouchListener { v, ev ->
+                                WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "touch-listener")
+                                if (currentPreviewOnly) return@setOnTouchListener false
+                                if (ev?.actionMasked == MotionEvent.ACTION_DOWN) {
+                                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                                }
+                                if (ev == null || v.width <= 0 || v.height <= 0) return@setOnTouchListener false
+                                val masked = ev.actionMasked
+                                val isMouse = isMouseMotionEvent(ev)
+                                if (masked == MotionEvent.ACTION_DOWN && isMouse &&
+                                    CompositorGeometry.isSideNavigationOnlyMouseButton(ev.buttonState)
                                 ) {
-                                    sideNavTouchFilter.reset()
-                                    return@setOnTouchListener false
+                                    if (visualGeometry.isWindowPointOccluded(
+                                            target = currentWin,
+                                            localX = ev.x,
+                                            localY = (if (currentWin.isFullscreen) 0 else currentHeaderPx) + ev.y,
+                                            visibleWindows = BridgeClient.sceneFlow.value.visibleWindows,
+                                        )
+                                    ) {
+                                        sideNavTouchFilter.reset()
+                                        return@setOnTouchListener false
+                                    }
                                 }
-                            }
-                            if (sideNavTouchFilter.shouldSuppress(masked, isMouse, ev.buttonState)) {
-                                contactSequence.finish()
-                                if (masked == MotionEvent.ACTION_DOWN && !currentWin.focused) {
-                                    currentFocusCb()
+                                if (sideNavTouchFilter.shouldSuppress(masked, isMouse, ev.buttonState)) {
+                                    contactSequence.finish()
+                                    if (masked == MotionEvent.ACTION_DOWN && !currentWin.focused) {
+                                        currentFocusCb()
+                                    }
+                                    return@setOnTouchListener true
                                 }
-                                return@setOnTouchListener true
+                                val win = currentWin
+                                val target = if (win.isLive) WindowContactSequence.Target(
+                                    win.displayId, win.displayUniqueId, win.taskId,
+                                ) else null
+                                if (masked == MotionEvent.ACTION_DOWN) {
+                                    contactSequence.begin(ev.downTime, target)
+                                } else if (!contactSequence.accepts(ev.downTime, target)) {
+                                    // DOWN was discarded during restore (or belonged to a replaced
+                                    // display). Never inject the orphan UP/MOVE into the new task.
+                                    WindowMouseLifecycleDiagnostics.route(ev, win.windowId, win.displayId, "stale-contact")
+                                    contactSequence.finish()
+                                    return@setOnTouchListener true
+                                }
+                                val handled = forwardMotionEventToWindow(
+                                    v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
+                                    currentFocusCb, hoverInputState, visualGeometry,
+                                )
+                                if (!handled || masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) {
+                                    contactSequence.finish()
+                                }
+                                handled
                             }
-                            val win = currentWin
-                            val target = if (win.isLive) WindowContactSequence.Target(
-                                win.displayId, win.displayUniqueId, win.taskId,
-                            ) else null
-                            if (masked == MotionEvent.ACTION_DOWN) {
-                                contactSequence.begin(ev.downTime, target)
-                            } else if (!contactSequence.accepts(ev.downTime, target)) {
-                                // DOWN was discarded during restore (or belonged to a replaced
-                                // display). Never inject the orphan UP/MOVE into the new task.
-                                WindowMouseLifecycleDiagnostics.route(ev, win.windowId, win.displayId, "stale-contact")
-                                contactSequence.finish()
-                                return@setOnTouchListener true
+                            tv.setOnGenericMotionListener { v, ev ->
+                                WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "generic-listener")
+                                if (currentPreviewOnly) return@setOnGenericMotionListener false
+                                handleGenericMotionForWindow(
+                                    v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
+                                    hoverInputState, currentFocusCb, visualGeometry,
+                                )
                             }
-                            val handled = forwardMotionEventToWindow(
-                                v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
-                                currentFocusCb, hoverInputState, visualGeometry,
-                            )
-                            if (!handled || masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) {
-                                contactSequence.finish()
-                            }
-                            handled
                         }
-                        tv.setOnGenericMotionListener { v, ev ->
-                            WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "generic-listener")
-                            if (currentPreviewOnly) return@setOnGenericMotionListener false
-                            handleGenericMotionForWindow(
-                                v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
-                                hoverInputState, currentFocusCb, visualGeometry,
-                            )
+                    },
+                    update = { container ->
+                        surfaceContainer = container
+                        val remoteCursor = io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay
+                        val desiredPointerIcon = if (remoteCursor) android.view.PointerIcon.getSystemIcon(
+                            container.context, android.view.PointerIcon.TYPE_NULL,
+                        ) else null
+                        if (container.textureView.pointerIcon != desiredPointerIcon) {
+                            container.textureView.pointerIcon = desiredPointerIcon
                         }
-                    }
-                },
-                update = { container ->
-                    surfaceContainer = container
-                    val remoteCursor = io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay
-                    val desiredPointerIcon = if (remoteCursor) android.view.PointerIcon.getSystemIcon(
-                        container.context, android.view.PointerIcon.TYPE_NULL,
-                    ) else null
-                    if (container.textureView.pointerIcon != desiredPointerIcon) {
-                        container.textureView.pointerIcon = desiredPointerIcon
-                    }
-                    val cw = window.contentWidth.coerceAtLeast(240)
-                    val ch = window.contentHeight.coerceAtLeast(200)
-                    container.textureView.syncBufferSize(cw, ch)
-                    applyTopCropTransform(container.textureView, cropTopDisplayPx, ch)
-                    // Draw order and touch hit-testing across overlapping AndroidViews are driven
-                    // strictly by Compose Modifier.zIndex (AndroidViewsHandler.dispatchDraw is a
-                    // no-op and dispatchTouchEvent returns true) plus geometric occlusion guards.
-                    // Keeping translationZ at 0f avoids HWUI RenderNode Z-barrier churn on release.
-                    if (container.translationZ != 0f) container.translationZ = 0f
-                    (container.parent as? View)?.let { holderView ->
-                        if (holderView.translationZ != 0f) holderView.translationZ = 0f
-                    }
-                },
-            )
+                        val cw = window.contentWidth.coerceAtLeast(240)
+                        val ch = window.contentHeight.coerceAtLeast(200)
+                        container.textureView.syncBufferSize(cw, ch)
+                        applyTopCropTransform(container.textureView, cropTopDisplayPx, ch)
+                        // Draw order and touch hit-testing across overlapping AndroidViews are driven
+                        // strictly by Compose Modifier.zIndex (AndroidViewsHandler.dispatchDraw is a
+                        // no-op and dispatchTouchEvent returns true) plus geometric occlusion guards.
+                        // Keeping translationZ at 0f avoids HWUI RenderNode Z-barrier churn on release.
+                        if (container.translationZ != 0f) container.translationZ = 0f
+                        (container.parent as? View)?.let { holderView ->
+                            if (holderView.translationZ != 0f) holderView.translationZ = 0f
+                        }
+                    },
+                )
+            }
 
             // Reuse the existing frame counter; no per-frame work is added by the HUD.
             if (!previewOnly) WindowPerformanceHud(window, liveFrameCounter, restoreReady, Modifier.align(Alignment.TopEnd))

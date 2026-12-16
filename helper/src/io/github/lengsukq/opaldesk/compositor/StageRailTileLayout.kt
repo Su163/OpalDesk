@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import kotlin.math.round
+import io.github.lengsukq.opaldesk.prefs.StageRailDensity
 
 /** Stack the two rail actions across the short axis so adding group management
  * never steals a preview slot on a compact phone. */
@@ -40,6 +41,8 @@ internal data class StageRailTileLayout(
         private const val CAPTION_DP = 26f
 
         fun resolve(rail: StageRailPlan, aspects: List<Float>): StageRailTileLayout {
+            if (rail.densityStyle == StageRailDensity.ICONS)
+                return StageRailTileLayout(48f, 48f, 0f, 34f, 34f, 1f, 0f, emptyList())
             val maxWidth = (rail.widthDp - 12f).coerceAtLeast(TOUCH_DP)
             val height = (rail.heightDp - 12f).coerceAtLeast(TOUCH_DP)
             val caption = minOf(CAPTION_DP, height / 2f)

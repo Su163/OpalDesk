@@ -37,7 +37,24 @@ internal class StageSessionState {
     var mergeRequest by mutableStateOf<Int?>(null)
     var menuGroupId by mutableStateOf<Int?>(null)
     var joinNextAppKey by mutableStateOf<String?>(null)
-    var ghosts by mutableStateOf<List<StageWindowGhost>>(emptyList())
+    var ghostTransition by mutableStateOf<StageGhostTransition?>(null)
+        private set
+    val ghosts: List<StageWindowGhost> get() = ghostTransition?.windows.orEmpty()
+
+    fun presentGhosts(transition: StageGhostTransition?) {
+        ghostTransition?.release()
+        ghostTransition = transition
+    }
+
+    fun clearGhosts(expected: StageGhostTransition? = ghostTransition) {
+        if (ghostTransition === expected) presentGhosts(null)
+    }
+
+    fun queueAdjacentGroup(delta: Int) {
+        val current = groups ?: return
+        val next = current.adjacentGroup(switchRequest?.groupId, delta) ?: return
+        switchRequest = StageGroupSwitchRequest(next)
+    }
     val layoutStamps = mutableMapOf<Int, StageLayoutStamp>()
     val savedLayouts = mutableMapOf<Int, StageSavedLayout>()
     val layoutFailures = mutableMapOf<Int, StageLayoutStamp>()
@@ -73,6 +90,7 @@ internal class StageSessionState {
             frameRequest == null && snapRequest == null && tilingRequest == null && splitSelection == null
 
     fun clearTransientRequests() {
+        clearGhosts()
         addAppPicker = false
         newGroupPicker = false
         pickerSplitAssist = null

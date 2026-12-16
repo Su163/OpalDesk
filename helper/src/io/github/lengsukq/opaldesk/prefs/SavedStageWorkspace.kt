@@ -6,6 +6,7 @@ data class SavedStageGroup(
     val name: String,
     val windows: List<SavedLayoutWindow>,
     val focusAppKey: String? = null,
+    val previewMode: StagePreviewMode = StagePreviewMode.AUTO,
 )
 
 data class SavedStageWorkspace(
@@ -53,6 +54,7 @@ internal object StageWorkspaceCodec {
         append(",\"dock\":").append(ProfileConfigCodec.MiniJson.quote(value.config.dock.name))
         append(",\"autoHideRail\":").append(value.config.autoHideRail)
         append(",\"railPosition\":").append(ProfileConfigCodec.MiniJson.quote(value.config.railPosition.name))
+        append(",\"railDensity\":").append(ProfileConfigCodec.MiniJson.quote(value.config.railDensity.name))
         append(",\"activeGroupId\":").append(value.activeGroupId ?: 0)
         append(",\"groups\":[")
         value.groups.forEachIndexed { index, group ->
@@ -60,6 +62,7 @@ internal object StageWorkspaceCodec {
             append("{\"id\":").append(group.id)
             append(",\"name\":").append(ProfileConfigCodec.MiniJson.quote(group.name))
             group.focusAppKey?.let { append(",\"focus\":").append(ProfileConfigCodec.MiniJson.quote(it)) }
+            append(",\"previewMode\":").append(ProfileConfigCodec.MiniJson.quote(group.previewMode.name))
             append(",\"windows\":")
             ProfileConfigCodec.appendSavedLayoutJsonArray(this, group.windows)
             append('}')
@@ -75,13 +78,15 @@ internal object StageWorkspaceCodec {
             val group = item as? Map<*, *> ?: return@mapNotNull null
             val id = (group["id"] as? Number)?.toInt() ?: return@mapNotNull null
             val windows = ProfileConfigCodec.parseSavedLayoutJsonArray((group["windows"] as? List<*>)?.take(MAX_WINDOWS))
-            SavedStageGroup(id, group["name"] as? String ?: "", windows, (group["focus"] as? String)?.take(300))
+            SavedStageGroup(id, group["name"] as? String ?: "", windows, (group["focus"] as? String)?.take(300),
+                StagePreviewMode.entries.firstOrNull { it.name == group["previewMode"] } ?: StagePreviewMode.AUTO)
         }
         return sanitize(SavedStageWorkspace(
             enabled = obj["enabled"] == true,
             config = StageModeConfig(bar("top", StageBarVisibility.FOLLOW), bar("dock", StageBarVisibility.AUTO_HIDE),
                 obj["autoHideRail"] == true,
-                StageRailPosition.entries.firstOrNull { it.name == obj["railPosition"] } ?: StageRailPosition.AUTO),
+                StageRailPosition.entries.firstOrNull { it.name == obj["railPosition"] } ?: StageRailPosition.AUTO,
+                StageRailDensity.entries.firstOrNull { it.name == obj["railDensity"] } ?: StageRailDensity.STANDARD),
             groups = groups,
             activeGroupId = (obj["activeGroupId"] as? Number)?.toInt(),
         ))

@@ -220,6 +220,12 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         val line = listOfNotNull(if (row.optBoolean("active")) "✓  $label" else label, detail).joinToString("\n")
         parent.addView(action(line) {
             if (op == Operation.RESTORE) confirmRestore(label, id) else request(op, id)
+        }.apply {
+            quickDiagram(row.optJSONArray("diagram"), currentTextColor)?.let {
+                it.setBounds(0, 0, dp(34), dp(24))
+                compoundDrawablePadding = dp(8)
+                setCompoundDrawablesRelative(it, null, null, null)
+            }
         })
     }
 

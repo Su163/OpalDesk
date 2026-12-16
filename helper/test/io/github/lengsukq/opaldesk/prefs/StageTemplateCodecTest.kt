@@ -19,10 +19,17 @@ class StageTemplateCodecTest {
     @Test fun roundTripPreservesGroupIdentityAndRelativeBounds() {
         val w = SavedLayoutWindow(pkg = "com.example.app", leftRatio = 0f, topRatio = 0f,
             rightRatio = .5f, bottomRatio = 1f)
-        val original = SavedStageWorkspace(enabled = true, groups = listOf(
-            SavedStageGroup(1, "Work", listOf(w)), SavedStageGroup(2, "Read", listOf(w))), activeGroupId = 2)
+        val original = SavedStageWorkspace(enabled = true,
+            config = StageModeConfig(railDensity = StageRailDensity.COMPACT), groups = listOf(
+            SavedStageGroup(1, "Work", listOf(w), previewMode = StagePreviewMode.PREFER_LIVE),
+            SavedStageGroup(2, "Read", listOf(w), previewMode = StagePreviewMode.SNAPSHOT)), activeGroupId = 2)
         val encoded = StageTemplateCodec.encode(original)!!
         assertEquals(original, StageTemplateCodec.decode(encoded.toByteArray()))
+        val legacy = encoded.replace(",\"railDensity\":\"COMPACT\"", "")
+            .replace(",\"previewMode\":\"PREFER_LIVE\"", "").replace(",\"previewMode\":\"SNAPSHOT\"", "")
+        val decoded = StageTemplateCodec.decode(legacy.toByteArray())!!
+        assertEquals(StageRailDensity.STANDARD, decoded.config.railDensity)
+        assertTrue(decoded.groups.all { it.previewMode == StagePreviewMode.AUTO })
     }
     @Test fun rejectsEmptyWrongVersionOversizedAndDeepDocuments() {
         assertNull(StageTemplateCodec.encode(SavedStageWorkspace()))

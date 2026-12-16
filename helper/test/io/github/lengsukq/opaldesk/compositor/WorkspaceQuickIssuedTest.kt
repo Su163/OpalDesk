@@ -2,6 +2,9 @@ package io.github.lengsukq.opaldesk.compositor
 
 import android.os.IBinder
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
+import io.github.lengsukq.opaldesk.prefs.SavedLayoutWindow
+import io.github.lengsukq.opaldesk.protocol.CompositorScene
+import io.github.lengsukq.opaldesk.protocol.WindowRect
 import org.junit.Assert.*
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -58,6 +61,17 @@ class WorkspaceQuickIssuedTest {
         assertEquals("App", appRow.getString("label"))
         assertFalse(appRow.has("package"))
         assertFalse(appRow.has("app"))
+    }
+
+    @Test fun stage_diagram_scales_saved_entries_into_current_work_area() {
+        val left = SavedLayoutWindow(pkg = "sample", leftRatio = 0f, topRatio = 0f, rightRatio = .5f, bottomRatio = 1f)
+        val group = StageTaskGroup(1, "Not sent in geometry", setOf(), listOf(left))
+        val area = WindowRect(256, 96, 1280, 864)
+        val diagram = workspaceQuickGroupDiagram(group, CompositorScene(), workspace, area, null, 1f, false)
+        assertEquals(listOf(listOf(.2f, .1f, .6f, .9f)), diagram)
+        val diagramRow = WorkspaceQuickRow("g_1", "Group", diagram = diagram).json()
+        assertEquals(4, diagramRow.getJSONArray("diagram").getJSONArray(0).length())
+        assertFalse(diagramRow.toString().contains("sample"))
     }
 
     private fun command(op: WorkspaceQuickOp, id: String) = WorkspaceQuickCommand(op, "token-a", id)

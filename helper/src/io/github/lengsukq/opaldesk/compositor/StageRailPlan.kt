@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.StageModeConfig
+import io.github.lengsukq.opaldesk.prefs.StageRailDensity
 import io.github.lengsukq.opaldesk.prefs.StageRailPosition
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import kotlin.math.roundToInt
@@ -13,6 +14,7 @@ internal data class StageRailPlan(
     val heightDp: Float,
     val overlay: Boolean,
     val workArea: WindowRect?,
+    val densityStyle: StageRailDensity = StageRailDensity.STANDARD,
 ) {
     val bottom get() = edge == StageRailPosition.BOTTOM
     val right get() = edge == StageRailPosition.RIGHT
@@ -62,7 +64,7 @@ internal data class StageRailPlan(
             val horizontal = edge == StageRailPosition.TOP || edge == StageRailPosition.BOTTOM
             val small = compact || minOf(w, h) < 480f
             val large = !small && maxOf(w, h) >= 1300f
-            val railWidth = when {
+            val standardWidth = when {
                 horizontal -> if (small) 96f else 120f
                 large -> 132f
                 else -> StageWorkspaceLayout.railWidthDp(width, scale, small, left, right).coerceAtLeast(84f)
@@ -74,17 +76,23 @@ internal data class StageRailPlan(
             }
             // Side rails can spend vertical room on tall captures without widening the rail
             // or reducing the work area. Keep short screens dense and reserve room for tools.
-            val railHeight = (if (horizontal) baseHeight else {
+            val standardHeight = (if (horizontal) baseHeight else {
                 val fourSlots = (h - 112f) / 4f
-                maxOf(baseHeight, minOf(railWidth * 1.7f, fourSlots))
+                maxOf(baseHeight, minOf(standardWidth * 1.7f, fourSlots))
             }).coerceAtMost((h - 12f).coerceAtLeast(48f))
+            val (railWidth, railHeight) = when (prefs.railDensity) {
+                StageRailDensity.STANDARD -> standardWidth to standardHeight
+                StageRailDensity.COMPACT -> (standardWidth * .8f).coerceAtLeast(60f) to
+                    (standardHeight * .78f).coerceAtLeast(60f)
+                StageRailDensity.ICONS -> 60f to 60f
+            }
             val reservation = if (horizontal) railHeight + 4f else railWidth
             fun area(reserved: Float) = StageWorkspaceLayout.workArea(width, height, scale, reserved,
                 edge == StageRailPosition.RIGHT, left, right, top, bottom, horizontal, edge == StageRailPosition.BOTTOM)
             // A tiny split-screen pane must keep a tappable tab, never a compressed or invalid window.
             val cramped = if (horizontal) h - reservation < 220f else w - reservation < 260f
             val reserved = if (prefs.autoHideRail || cramped) null else area(reservation)
-            return StageRailPlan(edge, safe, railWidth, railHeight, reserved == null, reserved ?: area(0f))
+            return StageRailPlan(edge, safe, railWidth, railHeight, reserved == null, reserved ?: area(0f), prefs.railDensity)
         }
     }
 }

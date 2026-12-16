@@ -42,7 +42,7 @@
     <string name="wm_merge">Try to reopen missing apps and keep existing windows. In-app pages may not return.</string>
     <string name="wm_delete_hint">Slots using this template will switch to Positions.</string>
     <string name="wm_clear_hint">Named templates and individual window positions are kept.</string>
-    <string name="wm_apps">%1$d windows</string>
+    <plurals name="wm_apps"><item quantity="one">%1$d window</item><item quantity="other">%1$d windows</item></plurals>
     <string name="wm_groups">%1$d groups · %2$d windows</string>
     <string name="wm_edit">Manage</string>
     <string name="wm_from_mode">%1$s · %2$s</string>

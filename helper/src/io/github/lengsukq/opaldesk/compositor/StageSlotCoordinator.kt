@@ -50,7 +50,8 @@ internal fun WorkspaceMemoryCoordinator(ui: WorkspaceUiState, profile: ProfileSt
         val currentMode = memory.mode.takeIf { ui.workspaceModeResolved }
             ?: DesktopSessionCoordinator.workspaceModeFor(owner.grant)
         val desired = WorkspaceLaunchMode.forRenderer(ticket?.mode, now.workingConfig.startupMode, currentMode, manualStage)
-        val manual = if (manualStage && desired == WorkspaceLaunchMode.STAGE)
+        val explicit = ticket?.explicit?.takeIf { owner.local && now.activeSlotId == owner.slot }
+        val manual = if (manualStage && explicit == null && desired == WorkspaceLaunchMode.STAGE)
             WorkspaceSnapshot(desired, stage = now.pendingStageTemplate ?: now.activeSavedSlot.stageWorkspace).checked() else null
         val allowAuto = ticket?.allowAutomatic == true && owner.local &&
             (ui.consumedLaunchRequest != null || memory.epoch == 0L)
@@ -59,7 +60,7 @@ internal fun WorkspaceMemoryCoordinator(ui: WorkspaceUiState, profile: ProfileSt
         ui.stage.failedSlotRevision = null
         ui.stage.failedRestoreGroup = null
         ProfileConfigStore.consumeStageRestore(owner.revision)
-        memory.restore(ctx, owner, desired, latestDensity, manual, allowAuto && !manualStage, ticket?.mode != null)
+        memory.restore(ctx, owner, desired, latestDensity, manual, allowAuto && !manualStage, ticket?.mode != null, explicit = explicit)
         if (!memory.current(owner)) return@LaunchedEffect
         WorkspaceMemoryActions.requests.filterNotNull().collect { request ->
             if (request.slotId != owner.slot || request.generation != owner.grant.generation ||
@@ -94,7 +95,8 @@ internal fun WorkspaceMemoryCoordinator(ui: WorkspaceUiState, profile: ProfileSt
 
 private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: WorkspaceBinding,
     requested: WorkspaceLaunchMode, density: Float, manual: WorkspaceSnapshot?, allowAuto: Boolean,
-    explicitMode: Boolean = false, onCompletion: ((Boolean) -> Unit)? = null) {
+    explicitMode: Boolean = false, onCompletion: ((Boolean) -> Unit)? = null,
+    explicit: HomeWorkspaceChoice? = null) {
     val token = ++operation
     val start = epoch
     val requestedKey = WorkspaceMemoryKey(owner.slot, requested)
@@ -119,7 +121,7 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
         val entry = state.entry(owner.slot, requested)
         val skipped = allowAuto && entry.skipOnce
         if (skipped) withContext(Dispatchers.IO) { WorkspaceMemoryStore.consumeSkip(ctx, owner.slot, requested) }
-        val source = manual ?: if (allowAuto && !skipped) state.automatic(owner.slot, requested)?.checked() else null
+        val source = explicit?.resolve(owner.slot, state) ?: manual ?: if (allowAuto && !skipped) state.automatic(owner.slot, requested)?.checked() else null
         if (!valid()) return
         // A manual request may change mode. Release outgoing transient frames *before* leasing;
         // doing so later would invalidate the expected initial scene sequence.
@@ -152,6 +154,10 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
         activeLease = acquired
         if (!valid()) return
         authoritative = true
+        if (explicit != null && (source == null || acquired.initial.windows.isNotEmpty())) {
+            if (acquired.initial.windows.isNotEmpty()) freeze(acquired.initial)
+            return
+        }
         val decision = WorkspaceSnapshotPolicy.entry(acquired.initial, mode, requested, manualRequest, explicitMode)
         val warm = decision.attached != null
         selected = decision.mode

@@ -35,6 +35,31 @@ class WorkspaceMemoryStoreTest {
         }
     }
 
+    @Test fun homeShortcutResolvesAcrossRenameButNotDeletionOrOtherSlot() = isolated { _, repo ->
+        WorkspaceLaunchMode.entries.forEach { mode ->
+            val template = requireNotNull(repo.saveTemplate(null, 1, layout(1, mode), "Original"))
+            val choice = HomeWorkspaceChoice(1, mode, template.id)
+            assertEquals(template.snapshot, choice.resolve(1, repo.stateFlow.value))
+            assertNull(choice.resolve(0, repo.stateFlow.value))
+            assertTrue(repo.renameTemplate(null, template.id, "Renamed"))
+            assertEquals(template.snapshot, choice.resolve(1, repo.stateFlow.value))
+            assertTrue(repo.deleteTemplate(null, template.id))
+            assertNull(choice.resolve(1, repo.stateFlow.value))
+        }
+    }
+
+    @Test fun staleHomeResumeDoesNotReplayAfterNewSaveOrClear() = isolated { _, repo ->
+        val original = layout()
+        assertTrue(repo.setPolicy(null, 0, desk, WorkspaceMemoryPolicy.CONTINUE))
+        assertTrue(repo.saveLast(null, 0, original))
+        val choice = HomeWorkspaceChoice(0, desk, expected = original)
+        assertEquals(original, choice.resolve(0, repo.stateFlow.value))
+        assertTrue(repo.saveLast(null, 0, layout(1)))
+        assertNull(choice.resolve(0, repo.stateFlow.value))
+        assertTrue(repo.clear(null, 0, desk))
+        assertNull(HomeWorkspaceChoice.last(repo.stateFlow.value, 0, desk))
+    }
+
     @Test fun fiveSlotsByThreeModesAreIndependentAfterColdRead() = isolated { dir, repo ->
         repeat(5) { slot ->
             WorkspaceLaunchMode.entries.forEach { mode ->

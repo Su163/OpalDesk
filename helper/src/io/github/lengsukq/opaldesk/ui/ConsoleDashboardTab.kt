@@ -58,7 +58,7 @@ import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
  * and trusted peers tuck cleanly into collapsible sub-rows) + Quick Slot Switcher.
  */
 @Composable
-fun ConsoleDashboardTab(
+internal fun ConsoleDashboardTab(
     status: DaemonStatus,
     scene: CompositorScene,
     remote: RemoteStreamStatus,
@@ -67,6 +67,7 @@ fun ConsoleDashboardTab(
     needsLocalNetworkPerm: Boolean = false,
     onRequestLocalNetworkPerm: () -> Unit = {},
     onEnterLocalDesktop: () -> Unit,
+    onLaunchHomeWorkspace: (io.github.lengsukq.opaldesk.prefs.HomeWorkspaceChoice) -> Unit,
     onChooseWorkspaceMode: () -> Unit,
     onEnterLandscapeMirrorDesktop: () -> Unit = onEnterLocalDesktop,
     onOpenRemoteTrackpad: () -> Unit,
@@ -175,6 +176,10 @@ fun ConsoleDashboardTab(
             onProject = { extDisplay?.let { onOpenExternalOrTrackpad(it.displayId) } },
             onDisconnect = { BridgeClient.disconnectRemoteStreamAsync() },
         )
+
+        if (stage == HostSessionStage.READY && localEntryAllowed && !modeLock.locked) {
+            HomeWorkspaceShelf(startupSlot.id, onLaunchHomeWorkspace)
+        }
 
         if (!status.connected) {
             DashboardFaqCard(onOpenFaq, activationHelp = true)

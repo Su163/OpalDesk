@@ -88,8 +88,11 @@ internal object WorkspaceQuickActions {
             val current = if (remote == null) phone else cast?.takeIf { it.first == remote }?.second
             val status = if (command.op == WorkspaceQuickOp.SNAPSHOT) WorkspaceQuickState.OK
                 else current?.select(command, before)?.let { selection ->
-                    withTimeoutOrNull(REQUEST_TIMEOUT_MS) { owner.execute(before, command.op, selection, remote != null, ::live) }
-                        ?: WorkspaceQuickState.PARTIAL
+                    val result = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
+                        owner.execute(before, command.op, selection, remote != null, ::live)
+                    } ?: WorkspaceQuickState.PARTIAL
+                    if (result == WorkspaceQuickState.OK && live()) owner.markRecent(before, selection)
+                    result
                 } ?: WorkspaceQuickState.STALE
             if (!live()) return WorkspaceQuickResult(WorkspaceQuickState.STALE)
             val snapshot = owner.boundary()?.let { owner.issue(it, remote != null) }
@@ -117,6 +120,7 @@ internal class WorkspaceQuickEndpoint(
     private val ui: WorkspaceUiState,
     private val context: Context,
     private val launcher: MultitaskLauncher,
+    private val canvasDensity: () -> Float,
 ) {
     fun matches(access: WorkspaceQuickAccess?, session: RemoteWorkspaceQuickOrigin?): Boolean {
         if (access != null && access != this.access) return false
@@ -143,9 +147,24 @@ internal class WorkspaceQuickEndpoint(
         return WorkspaceQuickBoundary(binding, ui.workMode, ui.workspaceModeRevision)
     }
 
+    private var recentBoundary: WorkspaceQuickBoundary? = null
+    private var recent = WorkspaceQuickRecent()
+
+    private fun recents(boundary: WorkspaceQuickBoundary): WorkspaceQuickRecent {
+        if (recentBoundary != boundary) {
+            recentBoundary = boundary
+            recent = WorkspaceQuickRecent()
+        }
+        return recent
+    }
+
+    fun markRecent(boundary: WorkspaceQuickBoundary, selection: WorkspaceQuickSelection) {
+        recent = recents(boundary).record(selection)
+    }
+
     fun issue(boundary: WorkspaceQuickBoundary, remote: Boolean): WorkspaceQuickIssued =
         WorkspaceQuickCatalog.snapshot(ui, boundary, BridgeClient.sceneFlow.value, remote,
-            io.github.lengsukq.opaldesk.prefs.AppPrefs.getAppLaunchCounts(context)) {
+            io.github.lengsukq.opaldesk.prefs.AppPrefs.getAppLaunchCounts(context), recents(boundary), canvasDensity()) {
             AppCatalogRepository.formatProfileBadge(context, it.profileType, it.userId)
         }
 

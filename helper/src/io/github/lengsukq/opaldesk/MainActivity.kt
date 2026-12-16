@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                     ctrl.isAppearanceLightStatusBars = !isDark
                     ctrl.isAppearanceLightNavigationBars = !isDark
                 }
+                io.github.lengsukq.opaldesk.ui.WorkspaceShortcutPrompt(workspaceShortcut, { workspaceShortcut = null }, ::launchHomeWorkspace)
                 OpalConsoleScreen(
                     needsLocalNetworkPerm = !localNetworkPermGranted,
                     autoEnterDexArmed = autoEnterDexArmed,
@@ -175,6 +176,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onEnterDesktop = { launchDesktopWorkstation() },
+                    onLaunchHomeWorkspace = ::launchHomeWorkspace,
                     onEnterHomeDesktop = { launchDesktopWorkstation(fromHome = true) },
                     onEnterLandscapeMirrorDesktop = { launchDesktopWorkstation(forceLandscape = true, fromHome = true) },
                     onOpenRemoteTrackpad = ::launchRemoteTrackpad,
@@ -199,7 +201,17 @@ class MainActivity : ComponentActivity() {
         applyLaunchIntentFlags(intent, isColdCreate = false)
     }
 
+    private var workspaceShortcut by mutableStateOf<String?>(null)
+
     private fun applyLaunchIntentFlags(launchIntent: Intent?, isColdCreate: Boolean) {
+        if (launchIntent?.action == WorkspaceHomeShortcuts.ACTION) {
+            autoEnterDexArmed = false
+            if (launchIntent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                workspaceShortcut = WorkspaceHomeShortcuts.readId(launchIntent)
+                launchIntent.removeExtra(WorkspaceHomeShortcuts.EXTRA_ID)
+            }
+            return
+        }
         val fromDesktop = launchIntent?.getBooleanExtra(EXTRA_FROM_DESKTOP, false) == true
         val bypassAutoEnter = launchIntent?.getBooleanExtra(EXTRA_BYPASS_AUTO_ENTER_DEX, false) == true
         val openActivation = launchIntent?.getBooleanExtra(EXTRA_OPEN_ACTIVATION, false) == true
@@ -302,7 +314,13 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun launchDesktopWorkstation(forceLandscape: Boolean = false, fromHome: Boolean = false) {
+    private fun launchHomeWorkspace(choice: io.github.lengsukq.opaldesk.prefs.HomeWorkspaceChoice) {
+        autoEnterDexArmed = false
+        launchDesktopWorkstation(fromHome = true, choice = choice)
+    }
+
+    private fun launchDesktopWorkstation(forceLandscape: Boolean = false, fromHome: Boolean = false,
+        choice: io.github.lengsukq.opaldesk.prefs.HomeWorkspaceChoice? = null) {
         val status = BridgeClient.statusFlow.value
         if (status.restartRequired || (fromHome && !status.engineReady)) {
             openActivationPulse++
@@ -320,9 +338,11 @@ class MainActivity : ComponentActivity() {
             val launch = Intent(this, DesktopActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(DesktopActivity.EXTRA_FORCE_LANDSCAPE, forceLandscape)
-                if (fromHome) homeModeForNextLaunch()?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
+                val mode = choice?.mode ?: if (fromHome) homeModeForNextLaunch() else null
+                mode?.let { putExtra(DesktopActivity.EXTRA_WORKSPACE_MODE, it.name) }
+                choice?.let { putExtra(HomeWorkspaceLaunch.EXTRA, HomeWorkspaceLaunch.issue(it)) }
             }
-            if (!DesktopSessionCoordinator.startLocalActivity(this, launch)) {
+            if (!DesktopSessionCoordinator.startLocalActivity(this, launch, idleOnly = choice != null)) {
                 Toast.makeText(this, R.string.toast_desktop_session_busy, Toast.LENGTH_SHORT).show()
             }
         } catch (e: SecurityException) {

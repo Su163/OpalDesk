@@ -6,11 +6,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 enum class StageRailPosition { AUTO, LEFT, RIGHT, TOP, BOTTOM }
 
+enum class StageRailDensity { STANDARD, COMPACT, ICONS }
+enum class StagePreviewMode { AUTO, PREFER_LIVE, SNAPSHOT }
+
 enum class StageBarVisibility { FOLLOW, SHOW, HIDE, AUTO_HIDE }
 
 data class StageModeConfig(val top: StageBarVisibility = StageBarVisibility.FOLLOW,
     val dock: StageBarVisibility = StageBarVisibility.AUTO_HIDE, val autoHideRail: Boolean = false,
-    val railPosition: StageRailPosition = StageRailPosition.AUTO) {
+    val railPosition: StageRailPosition = StageRailPosition.AUTO,
+    val railDensity: StageRailDensity = StageRailDensity.STANDARD) {
     fun topVisible(active: Boolean, normal: Boolean) = if (!active || top == StageBarVisibility.FOLLOW) normal else top != StageBarVisibility.HIDE
     // In Stage mode the Dock is the persistent navigation route. Legacy HIDE/FOLLOW
     // preferences are interpreted as auto-hide, never as the temporary quick pill.

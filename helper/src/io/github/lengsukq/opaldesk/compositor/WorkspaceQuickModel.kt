@@ -33,8 +33,10 @@ internal data class WorkspaceQuickRow(
     val detail: String = "",
     val active: Boolean = false,
     val app: InstalledAppEntry? = null,
+    val diagram: List<List<Float>> = emptyList(),
 ) {
     fun json() = JSONObject().put("id", id).put("label", label).put("detail", detail).put("active", active)
+        .apply { if (diagram.isNotEmpty()) put("diagram", JSONArray(diagram.map { JSONArray(it) })) }
 }
 
 internal data class WorkspaceQuickSnapshot(
@@ -104,7 +106,7 @@ internal object WorkspaceQuickCatalog {
         AppProfileKey.normalizeProfileType(type, userId) == AppProfileKey.PROFILE_PRIVATE
 
     fun snapshot(ui: WorkspaceUiState, boundary: WorkspaceQuickBoundary, scene: CompositorScene,
-        remote: Boolean, openCounts: Map<String, Int>, profileBadge: (InstalledAppEntry) -> String): WorkspaceQuickIssued {
+        remote: Boolean, openCounts: Map<String, Int>, recent: WorkspaceQuickRecent, density: Float, profileBadge: (InstalledAppEntry) -> String): WorkspaceQuickIssued {
         val rows = linkedMapOf<String, WorkspaceQuickSelection>()
         val catalog = ui.allApps.filterNot { remote && privateProfile(it.profileType, it.userId) }.associateBy { it.appKey }
         val pinned = AppPrefs.dockPinnedFlow.value.mapNotNull(catalog::get)
@@ -129,17 +131,21 @@ internal object WorkspaceQuickCatalog {
         val groups = stage?.groups.orEmpty().filter { group ->
             group.hasMembers && (!remote || (group.deferred.none { it.userId != 0 } &&
                 scene.windows.none { it.windowId in group.windows && privateProfile(it.profileType, it.userId) }))
-        }.take(MAX_GROUPS_AND_LAYOUTS).map {
+        }.sortedBy { recent.groups.rank(it.id) }.take(MAX_GROUPS_AND_LAYOUTS).map {
             val id = "g_${it.id}"
             rows[id] = WorkspaceQuickSelection.Group(it)
-            WorkspaceQuickRow(id, safeLabel(it.name), active = it.id == stage?.activeId)
+            val active = it.id == stage?.activeId
+            WorkspaceQuickRow(id, safeLabel(it.name), active = active,
+                diagram = workspaceQuickGroupDiagram(it, scene, boundary.workspace, ui.stage.workArea,
+                    ui.stage.savedLayouts[it.id], density, active))
         }
         val layouts = WorkspaceMemoryStore.stateFlow.value.templates.asSequence()
             .filter { it.snapshot.mode == ui.memory.mode && (!remote || !it.snapshot.requiresLocalProfile()) }
-            .take(MAX_GROUPS_AND_LAYOUTS).mapIndexed { index, preset ->
+            .sortedBy { recent.layouts.rank(it.id) }.take(MAX_GROUPS_AND_LAYOUTS).mapIndexed { index, preset ->
                 val id = "l_$index"
                 rows[id] = WorkspaceQuickSelection.Layout(preset)
-                WorkspaceQuickRow(id, safeLabel(preset.name))
+                WorkspaceQuickRow(id, safeLabel(preset.name), diagram = workspaceQuickLayoutDiagram(
+                    preset.snapshot, boundary.workspace, density, ui.windowTopInsetDp, ui.stage.workArea))
             }.toList()
         val slot = ProfileConfigStore.stateFlow.value.activeSavedSlot
         val snapshot = WorkspaceQuickSnapshot(UUID.randomUUID().toString(), boundary.mode, safeLabel(slot.name),
