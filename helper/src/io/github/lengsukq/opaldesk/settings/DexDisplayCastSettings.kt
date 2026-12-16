@@ -13,7 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
-import io.github.lengsukq.opaldesk.ui.OpalNumericControl
+import io.github.lengsukq.opaldesk.ui.GlobalDpiInput
+import io.github.lengsukq.opaldesk.ui.isCurrentDpiSlot
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -34,7 +35,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
     val ctx = LocalContext.current
     val status by bridge.statusFlow.collectAsState()
     val remoteStatus by bridge.remoteStatusFlow.collectAsState()
-    val profileState by ProfileConfigStore.stateFlow.collectAsState()
+    val profileState = ProfileConfigStore.stateFlow.collectAsState().value
     val activeSlot = profileState.activeSavedSlot
     val isLocalSlot = activeSlot.isLocalOnlySlot
     val projectionMode by AppPrefs.externalProjectionModeFlow.collectAsState()
@@ -81,13 +82,13 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
         OpalSegmentedRow(
             options = listOf(packText("ui.dex_display_cast_settings.auto.cd2e755c", "Auto", "自动", isZh), packText("ui.dex_display_cast_settings.custom.85fd9c66", "Custom", "自定义", isZh)),
             selectedIndex = if (curGlobalDpi > 0) 1 else 0,
-            onSelect = { idx -> bridge.setGlobalCustomDpiAsync(ctx, if (idx == 0) 0 else curGlobalDpi.takeIf { it > 0 } ?: 240) },
+            onSelect = { idx ->
+                if ((idx == 1) != (curGlobalDpi > 0) && profileState.isCurrentDpiSlot()) {
+                    bridge.setGlobalCustomDpiAsync(ctx, if (idx == 0) 0 else 240)
+                }
+            },
         )
-        if (curGlobalDpi > 0) io.github.lengsukq.opaldesk.ui.OpalNumericControl(
-            value = curGlobalDpi.toFloat(), range = ProfileConfigStore.MIN_DPI.toFloat()..ProfileConfigStore.MAX_DPI.toFloat(),
-            defaultValue = 240f, suffix = " DPI", step = 1f, exactDpi = true,
-            onCommit = { bridge.setGlobalCustomDpiAsync(ctx, it.roundToInt()) },
-        )
+        if (curGlobalDpi > 0) GlobalDpiInput(curGlobalDpi, profileState) { bridge.setGlobalCustomDpiAsync(ctx, it) }
 
         OpalText(text = SettingId.CLARITY.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.CLARITY), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         val supersampling = if (status.connected) status.windowSupersampleMode

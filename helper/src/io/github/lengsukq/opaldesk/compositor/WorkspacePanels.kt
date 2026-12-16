@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
@@ -41,6 +42,7 @@ import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.isCurrentDpiSlot
 import io.github.lengsukq.opaldesk.ui.PairingConsentModal
 import kotlinx.coroutines.launch
 import io.github.lengsukq.opaldesk.l10n.packString
@@ -278,32 +280,36 @@ internal fun BoxScope.WorkspaceUtilityModalsHost(
         modifier = Modifier.zIndex(10_055f),
     ) {
         (dpiTarget ?: retainedDpiTarget)?.let { (pkg, appLabel) ->
-            val profileState by io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.collectAsState()
+            val profileState = ProfileConfigStore.stateFlow.collectAsState().value
             val working = profileState.workingConfig
-            io.github.lengsukq.opaldesk.ui.PerAppDpiEditorModal(
-                pkg = pkg,
-                appLabel = appLabel,
-                currentCustomDpi = working.appCustomDpis[pkg] ?: 0,
-                baseDpi = scene.canvasDpi,
-                globalScalePercent = if (working.globalCustomDpi > 0)
-                    io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.appScalePercent(working.globalCustomDpi, scene.canvasDpi)
-                    else working.windowDpiScalePct,
-                onChange = { nextDpi ->
-                    if (ui.editingAppDpiTarget == dpiTarget && dpiTarget != null &&
-                        nextDpi != (io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value.workingConfig.appCustomDpis[pkg] ?: 0)
-                    ) {
-                        BridgeClient.setAppCustomDpiAsync(ctx, pkg, nextDpi)
-                    }
-                },
-                onDismiss = {
-                    if (ui.editingAppDpiTarget == dpiTarget) ui.editingAppDpiTarget = null
-                },
-                isOpen = dpiTarget != null,
-                panelModifier = Modifier.animateEnterExit(
-                    enter = fadeIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current)) + scaleIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current), initialScale = 0.98f),
-                    exit = fadeOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current)) + scaleOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current), targetScale = 0.98f),
-                ),
-            )
+            key(profileState.activeSlotId, profileState.loadRevision, pkg) {
+                io.github.lengsukq.opaldesk.ui.PerAppDpiEditorModal(
+                    pkg = pkg,
+                    appLabel = appLabel,
+                    currentCustomDpi = working.appCustomDpis[pkg] ?: 0,
+                    liveDpi = (scene.focusedWindow?.takeIf { it.pkg == pkg && it.isLive }
+                        ?: scene.windows.firstOrNull { it.pkg == pkg && it.isLive })?.contentDpi,
+                    baseDpi = scene.canvasDpi,
+                    globalScalePercent = if (working.globalCustomDpi > 0)
+                        ProfileConfigStore.appScalePercent(working.globalCustomDpi, scene.canvasDpi)
+                        else working.windowDpiScalePct,
+                    onChange = { nextDpi ->
+                        if (ui.editingAppDpiTarget == dpiTarget && dpiTarget != null && profileState.isCurrentDpiSlot() &&
+                            nextDpi != (ProfileConfigStore.stateFlow.value.workingConfig.appCustomDpis[pkg] ?: 0)
+                        ) {
+                            BridgeClient.setAppCustomDpiAsync(ctx, pkg, nextDpi)
+                        }
+                    },
+                    onDismiss = {
+                        if (ui.editingAppDpiTarget == dpiTarget) ui.editingAppDpiTarget = null
+                    },
+                    isOpen = dpiTarget != null,
+                    panelModifier = Modifier.animateEnterExit(
+                        enter = fadeIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current)) + scaleIn(DesktopMotionStyle.PANEL_ENTER.spec(LocalDesktopChromeAppearance.current), initialScale = 0.98f),
+                        exit = fadeOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current)) + scaleOut(DesktopMotionStyle.PANEL_EXIT.spec(LocalDesktopChromeAppearance.current), targetScale = 0.98f),
+                    ),
+                )
+            }
         }
     }
 

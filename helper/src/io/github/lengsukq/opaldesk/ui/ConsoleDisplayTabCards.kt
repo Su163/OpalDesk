@@ -42,11 +42,10 @@ import io.github.lengsukq.opaldesk.external.WirelessDisplayHelper
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WallpaperStorage
-import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
+import io.github.lengsukq.opaldesk.prefs.ProfileStoreState
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
@@ -211,10 +210,11 @@ internal fun ConsoleExternalDisplayCard(
 
 @Composable
 internal fun ConsolePerAppDpiCard(
-    workingProfile: WorkspaceProfileConfig,
+    profileState: ProfileStoreState,
     navController: ConsoleNavigationController?,
 ) {
     val ctx = LocalContext.current
+    val workingProfile = profileState.workingConfig
     val customDpiCount = workingProfile.appCustomDpis.size
     val perAppDpiSummary = when {
         customDpiCount > 0 -> stringResource(R.string.display_dpi_custom_count, customDpiCount)
@@ -235,8 +235,10 @@ internal fun ConsolePerAppDpiCard(
         defaultExpanded = false,
     ) {
         val isCustomGlobal = workingProfile.globalCustomDpi > 0
-        var draftGlobalDpi by remember(workingProfile.globalCustomDpi) {
-            mutableIntStateOf(workingProfile.globalCustomDpi.coerceAtLeast(ProfileConfigStore.MIN_DPI))
+        fun changeGlobalDpi(dpi: Int) {
+            if (profileState.isCurrentDpiSlot() && workingProfile.globalCustomDpi != dpi) {
+                BridgeClient.setGlobalCustomDpiAsync(ctx, dpi)
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -245,7 +247,7 @@ internal fun ConsolePerAppDpiCard(
         ) {
             OpalText(text = stringResource(R.string.display_dpi_global_label), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             OpalText(
-                text = if (isCustomGlobal) "$draftGlobalDpi DPI" else stringResource(R.string.display_dpi_auto),
+                text = if (isCustomGlobal) "${workingProfile.globalCustomDpi} DPI" else stringResource(R.string.display_dpi_auto),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -256,41 +258,13 @@ internal fun ConsolePerAppDpiCard(
         OpalSegmentedRow(
             options = listOf(stringResource(R.string.display_dpi_auto), stringResource(R.string.display_dpi_custom_global)),
             selectedIndex = if (isCustomGlobal) 1 else 0,
-            onSelect = { idx ->
-                if (idx == 0) {
-                    BridgeClient.setGlobalCustomDpiAsync(ctx, 0)
-                } else {
-                    val initDpi = if (workingProfile.globalCustomDpi > 0) workingProfile.globalCustomDpi else 240
-                    draftGlobalDpi = initDpi
-                    BridgeClient.setGlobalCustomDpiAsync(ctx, initDpi)
-                }
-            },
+            onSelect = { idx -> if ((idx == 1) != isCustomGlobal) changeGlobalDpi(if (idx == 1) 240 else 0) },
         )
         if (isCustomGlobal) {
             Spacer(Modifier.height(8.dp))
-            OpalNumericControl(
-                value = workingProfile.globalCustomDpi.toFloat(),
-                range = ProfileConfigStore.MIN_DPI.toFloat()..ProfileConfigStore.MAX_DPI.toFloat(),
-                defaultValue = 240f, suffix = " DPI", step = 1f, exactDpi = true,
-
-                onCommit = { BridgeClient.setGlobalCustomDpiAsync(ctx, it.roundToInt()) },
-            )
+            GlobalDpiInput(workingProfile.globalCustomDpi, profileState, ::changeGlobalDpi)
             Spacer(Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(160, 200, 240, 320, 400).forEach { preset ->
-                    OpalButton(
-                        label = "$preset",
-                        compact = true,
-                        filled = draftGlobalDpi == preset,
-                        accent = if (draftGlobalDpi == preset) OpalPalette.AccentBlue else OpalPalette.TextSecondary,
-                        onClick = {
-                            draftGlobalDpi = preset
-                            BridgeClient.setGlobalCustomDpiAsync(ctx, preset)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            GlobalDpiPresets(workingProfile.globalCustomDpi, ::changeGlobalDpi)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -377,6 +351,7 @@ internal fun ConsolePerAppDpiCard(
                                 filled = false,
                                 accent = OpalPalette.AccentDanger,
                                 onClick = {
+                                    if (!profileState.isCurrentDpiSlot()) return@OpalButton
                                     BridgeClient.setAppCustomDpiAsync(ctx, pkg, 0)
                                     Toast.makeText(ctx, ctx.packString(R.string.display_dpi_reset_toast, appLabel), Toast.LENGTH_SHORT).show()
                                 },
