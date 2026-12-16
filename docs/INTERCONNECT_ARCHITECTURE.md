@@ -39,4 +39,6 @@ All ordinary receiver upload entry points must prepare a resumable job; direct S
 
 Run bridge JVM tests, Android receiver JVM tests, both Android debug builds, macOS Swift tests, Web tests and Windows native build. On real devices verify USB and LAN, two distinct authenticated peers, cancellation under a full credit window, reconnect, clipboard owner handover during PNG staging, invitation expiry, large files and disk-full behavior. Compare casting FPS, dropped frames, input latency and memory with the idle-transfer baseline.
 
-Android content:// clipboard images are not automatically opened by the shell daemon. Explicit share/document-picker grants remain the supported source path; do not bypass URI permissions. Native Windows integration and real-device performance require a functioning Windows toolchain and online devices.
+The shell daemon never opens arbitrary Android `content://` URIs from clipboard or peer data. General transfers require explicit share/document-picker access. For a new host screenshot only, [ScreenshotClipboardTarget](../helper/src/io/github/lengsukq/opaldesk/ScreenshotClipboardTarget.kt) captures the clipboard owner and current Binder (TX 123). Within 15 seconds, Helper can open the PNG row it just published in MediaStore and pass a read-only descriptor on that same Binder (TX 124). The daemon checks ownership again. This does not grant access to unrelated images or a replacement session.
+
+Native Windows integration and real-device performance require a functioning Windows toolchain and online devices.
