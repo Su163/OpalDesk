@@ -2,11 +2,6 @@ package io.github.lengsukq.opaldesk.compositor
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
-import android.graphics.BitmapFactory
-import android.media.AudioManager
-import android.util.Base64
-import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -145,15 +140,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
     val doNotDisturb by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.doNotDisturbFlow.collectAsState()
     val pinnedWindowIds by io.github.lengsukq.opaldesk.protocol.OpalWindowPinStore.pinnedIdsFlow.collectAsState()
-    val mediaSnap by io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.snapshotFlow.collectAsState()
-    val audioMgr = remember(ctx) { ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
-    var isMuted by remember(audioMgr) {
-        mutableStateOf(runCatching { audioMgr?.isStreamMute(AudioManager.STREAM_MUSIC) == true }.getOrDefault(false))
-    }
-    LaunchedEffect(Unit) {
-        io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.ensureStartedIfPermitted(ctx)
-    }
-    LaunchedEffect(scene.windows.size, notifAccessGranted) {
+    LaunchedEffect(ctx, scene.windows.size, notifAccessGranted) {
         io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.ensureStartedIfPermitted(ctx)
     }
 
@@ -183,13 +170,14 @@ internal fun BoxScope.WorkspaceWindowLayer(
         scene.windows.filter { !it.isMinimized || it.stageParked }.sortedBy { it.windowId }
     }
     val appLabels = remember(ui.allApps) { ui.allApps.associate { it.appKey to it.label } }
-    val visibleIds = scene.visibleWindows.map { it.windowId }.toSet()
+    val visibleIds = remember(scene.windows) { scene.visibleWindows.mapTo(linkedSetOf()) { it.windowId } }
     var previousVisibleIds by remember { mutableStateOf(visibleIds) }
-    val knownIds = scene.windows.map { it.windowId }.toSet()
+    val knownIds = remember(scene.windows) { scene.windows.mapTo(linkedSetOf()) { it.windowId } }
+    val minimizedIds = remember(knownIds, visibleIds) { knownIds - visibleIds }
     LaunchedEffect(knownIds, status.connected) { WindowCloseMotion.reconcile(knownIds, status.connected) }
     var previousKnownIds by remember { mutableStateOf(knownIds) }
-    val enteringIds = visibleIds - previousVisibleIds
-    val restoringIds = enteringIds.intersect(previousKnownIds)
+    val enteringIds = if (previousVisibleIds == visibleIds) emptySet() else visibleIds - previousVisibleIds
+    val restoringIds = if (enteringIds.isEmpty()) emptySet() else enteringIds.intersect(previousKnownIds)
     SideEffect {
         if (previousVisibleIds != visibleIds) previousVisibleIds = visibleIds
         if (previousKnownIds != knownIds) previousKnownIds = knownIds
@@ -207,8 +195,12 @@ internal fun BoxScope.WorkspaceWindowLayer(
         else with(density) { io.github.lengsukq.opaldesk.protocol.WindowRect(
             dockEdgeInsets.left.dp.roundToPx(), effectiveTopWorkInsetDp.dp.roundToPx(),
             canvasW - dockEdgeInsets.right.dp.roundToPx(), canvasH - dockEdgeInsets.bottom.dp.roundToPx()) }
+    val blockers = remember(scene.windows, directWindow?.windowId, directInputAllowed) {
+        if (!directInputAllowed || directWindow == null) emptyList()
+        else scene.visibleWindows.filter { it.windowId != directWindow.windowId }
+    }
     PublishRemoteInputHitMap(LocalDesktopRenderGrant.current, directWindow, extSession.widthPx, extSession.heightPx,
-        visualGeometry, safeBounds, scene.visibleWindows.filter { it.windowId != directWindow?.windowId }, pinnedWindowIds,
+        visualGeometry, safeBounds, blockers, pinnedWindowIds,
         directInputAllowed && (!ui.multitaskRequested || directWindow?.isFullscreen == true) &&
             (directWindow?.isFullscreen == true || staticChrome) &&
             (!ui.stageRequested || directWindow?.isFullscreen == true || (!rail.overlay && stageWorkArea != null)) &&
@@ -222,7 +214,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     SideEffect { exitMotionStore.visibleIds = if (animateExits) visibleIds else emptySet() }
     WindowExitMotionLayer(exitMotionStore, visibleIds, animateExits, canvasW, canvasH,
         effectiveDockPos, dockVisible && !dockCustom.orbMode,
-        scene.windows.filter { it.isMinimized }.map { it.windowId }.toSet())
+        minimizedIds)
     for (win in stableWindows) {
         key(win.windowId) {
             val stagePreviewOnly = win.stageParked || (ui.stageRequested && fullscreenWin != null && win.windowId != fullscreenWin.windowId)
