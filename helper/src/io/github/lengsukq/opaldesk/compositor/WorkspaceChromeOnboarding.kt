@@ -32,31 +32,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private fun WorkspaceUiState.canOfferSlotAppearance(owner: WorkspaceBinding): Boolean =
+    workspaceModeResolved && !multitaskRequested && !memory.busy && consumedLaunchRequest != null &&
+        owner.grant.remoteDisplayId <= 0 && memory.current(owner) && !BridgeClient.statusFlow.value.restartRequired &&
+        BridgeClient.remoteStatusFlow.value.let { !it.connected && !it.moonlightActive }
+
 @Composable
 internal fun WorkspaceChromeOnboarding(
     ui: WorkspaceUiState, profile: ProfileStoreState, owner: WorkspaceBinding, fullscreen: Boolean,
 ) {
-    val memory = ui.memory
-    if (profile.workingConfig.windowChromeStyle != null || !ui.workspaceModeResolved ||
-        ui.multitaskRequested || fullscreen || memory.busy || owner.grant.remoteDisplayId > 0 ||
-        ui.consumedLaunchRequest == null || !memory.current(owner)) return
+    if (profile.workingConfig.windowChromeStyle != null || fullscreen || !ui.canOfferSlotAppearance(owner)) return
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember(owner) { mutableStateOf(false) }
     val failure = stringResource(R.string.window_chrome_save_failed)
     fun persist(appearance: WorkspaceSlotAppearance) {
-        if (saving || !memory.current(owner) || ui.multitaskRequested) return
+        if (saving || !ui.canOfferSlotAppearance(owner)) return
         saving = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 ProfileConfigStore.updateSlotAppearance(ctx, owner.slot, owner.revision, true, verifyOwner = {
-                    memory.current(owner) && !ui.multitaskRequested && BridgeClient.remoteStatusFlow.value.let {
-                        !it.connected && !it.moonlightActive
-                    }
+                    ui.canOfferSlotAppearance(owner) && BridgeClient.sceneFlow.value.visibleWindows.none { it.isFullscreen }
                 }) { appearance }
             }
-            if (!result && memory.current(owner)) Toast.makeText(ctx, failure, Toast.LENGTH_SHORT).show()
+            if (!result && ui.canOfferSlotAppearance(owner)) Toast.makeText(ctx, failure, Toast.LENGTH_SHORT).show()
             saving = false
         }
     }
