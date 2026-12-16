@@ -21,7 +21,7 @@ class ResourcePackDownloads(
                     val etag = connection.getHeaderField("ETag")
                     val catalog = remoteVerifier.verifyCatalog(bytes)
                     validateRemoteCatalogScope(catalog)
-                    store.acceptCatalog(bytes, etag?.takeIf { it.length <= 256 && it.none(Char::isISOControl) })
+                    store.acceptCatalog(bytes, etag)
                 }
                 else -> error("Resource catalog request failed (${connection.responseCode})")
             }

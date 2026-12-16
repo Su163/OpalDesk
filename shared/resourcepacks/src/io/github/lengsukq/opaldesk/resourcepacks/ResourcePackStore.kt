@@ -14,6 +14,11 @@ private const val MAX_STATE_BYTES = 12 * 1024 * 1024
 private const val MAX_INSTALLED = 12
 private const val MAX_FLOORS = 128
 
+// HTTP metadata is not part of the signed catalog. Keep only a single header-safe
+// validator; malformed/missing hints must never prevent cold loading verified data.
+private val httpEntityTag = Regex("(?:W/)?\"[!#-~]*\"")
+private fun cacheValidator(value: String?) = value?.takeIf { it.length <= 256 && httpEntityTag.matches(it) }
+
 data class InstalledResourcePack(val pack: ResourcePack, val enabled: Boolean, val canRollback: Boolean)
 data class ResourcePackState(val installed: List<InstalledResourcePack>, val catalog: ResourceCatalog?)
 internal data class VerifiedPack(val resource: ResourcePack, val envelope: ByteArray) {
@@ -93,11 +98,10 @@ class ResourcePackStore(
         val raw = envelope.copyOf()
         val next = verifier.verifyCatalog(raw)
         val prior = state.catalog
-        require(etag == null || (etag.length <= 256 && etag.none(Char::isISOControl)))
         require(prior == null || next.sequence > prior.catalog.sequence ||
             (next.sequence == prior.catalog.sequence && raw.contentEquals(prior.envelope)))
         require(prior == null || next.revoked.containsAll(prior.catalog.revoked)) { "Revocations cannot be removed" }
-        val record = CatalogRecord(next, raw, etag)
+        val record = CatalogRecord(next, raw, cacheValidator(etag))
         val installs = state.installs.mapValues { (_, row) ->
             if (row.current.identity !in next.revoked) row
             else row.previous?.takeIf { it.identity !in next.revoked }?.let { Installation(it, enabled = row.enabled) }
@@ -164,7 +168,7 @@ class ResourcePackStore(
         })
         val catalog = if (json.has("catalog")) {
             val raw = decodeSaved(json, "catalog")
-            CatalogRecord(verifier.verifyCatalog(raw), raw, if (json.has("etag")) json.text("etag", 256) else null)
+            CatalogRecord(verifier.verifyCatalog(raw), raw, cacheValidator(json.opt("etag") as? String))
         } else null
         return StoredResources(installs, floors, catalog)
     }

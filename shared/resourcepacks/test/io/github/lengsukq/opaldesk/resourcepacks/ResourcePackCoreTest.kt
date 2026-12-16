@@ -74,6 +74,26 @@ class ResourcePackCoreTest {
         assertEquals(2L, cold.install(second, "stable").metadata.versionCode)
     }
 
+    @Test fun unusableHttpEtagsCannotBreakColdVerifiedState() {
+        val dir = temp.newFolder()
+        val store = ResourcePackStore(dir, verifier, target)
+        val bytes = envelope("Pack", pack(1))
+        val index = catalog(1, pack(1), bytes)
+        val entry = store.acceptCatalog(index, "  ").entries.single()
+        store.install(bytes, "stable", entry)
+        fun cold() = ResourcePackStore(dir, verifier, target)
+        assertTrue(cold().load().installed.single().enabled)
+        assertNull(cold().catalogEtag())
+        // Simulate previously persisted malformed transport metadata. A broken cache hint
+        // cannot be sent as a header and must never disable a correctly signed catalog.
+        val file = dir.listFiles()!!.single()
+        file.writeText(JSONObject(file.readText()).put("etag", "bad\netag").toString())
+        assertEquals(1L, cold().load().catalog?.sequence)
+        assertNull(cold().catalogEtag())
+        cold().acceptCatalog(index, "W/\"verified\"")
+        assertEquals("W/\"verified\"", cold().catalogEtag())
+    }
+
     @Test fun verifiedCatalogOwnsInstallAndRevocationsPersistAcrossRestarts() {
         val dir = temp.newFolder()
         val store = ResourcePackStore(dir, verifier, target)
