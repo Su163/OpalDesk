@@ -38,7 +38,7 @@ internal object CastAndCompanionPrefs {
     private const val KEY_CALL_CONTROL_SYNC_ENABLED = "call_control_sync_enabled_v1"
     private const val KEY_BLE_NEARBY_ENABLED = "ble_nearby_enabled_v1"
     private const val KEY_LANGUAGE_PREF = "app_language_pref_v1"
-    private const val KEY_CAST_BITRATE_KBPS = "cast_bitrate_kbps_v1"
+    internal const val KEY_CAST_BITRATE_KBPS = "cast_bitrate_kbps_v1"
     private const val KEY_PEER_AV1 = "peer_cast_av1_beta_v1"
     private val _peerAv1Flow = MutableStateFlow(false)
     val peerAv1Flow: StateFlow<Boolean> = _peerAv1Flow.asStateFlow()
@@ -96,7 +96,12 @@ internal object CastAndCompanionPrefs {
     private val _castBitrateKbpsFlow = MutableStateFlow(0)
     val castBitrateKbpsFlow: StateFlow<Int> = _castBitrateKbpsFlow.asStateFlow()
 
+    internal fun reloadPortable(p: SharedPreferences) {
+        _castBitrateKbpsFlow.value = normalizeCastBitrateKbps(p.getInt(KEY_CAST_BITRATE_KBPS, 0))
+    }
+
     fun hydrate(p: SharedPreferences) {
+        reloadPortable(p)
         _pseudoBlackoutFlow.value = p.getBoolean(KEY_PSEUDO_BLACKOUT_MODE, false)
         _castAudioBitrateFlow.value = normalizeAudioBitrate(p.getInt(KEY_CAST_AUDIO_BITRATE, 256_000))
         _sortAppsByUsageFlow.value = p.getBoolean(KEY_SORT_APPS_BY_USAGE, true)
@@ -122,7 +127,6 @@ internal object CastAndCompanionPrefs {
         _languagePrefFlow.value = OpalLocalePolicy.normalizeLanguagePref(
             p.getString(KEY_LANGUAGE_PREF, OpalLocalePolicy.LANG_SYSTEM),
         )
-        _castBitrateKbpsFlow.value = normalizeCastBitrateKbps(p.getInt(KEY_CAST_BITRATE_KBPS, 0))
         _peerAv1Flow.value = p.getBoolean(KEY_PEER_AV1, false)
     }
 

@@ -33,7 +33,7 @@ object AppPrefs {
     const val DEFAULT_OVERSCAN_PCT = 0f
     const val MAX_SPOTLIGHT_RECENTS = 5
 
-    private const val PREFS_NAME = "opaldesk_v2_prefs"
+    internal const val PREFS_NAME = "opaldesk_v2_prefs"
 
     @Volatile
     private var flowsHydrated = false
