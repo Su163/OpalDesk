@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="window_chrome_style">窗口栏样式</string>
-    <string name="window_chrome_standard">经典样式</string>
+    <string name="window_chrome_standard">经典 Mac 式</string>
     <string name="window_chrome_minimal">极简模式</string>
     <string name="window_chrome_standard_hint">标题与经典窗口按钮</string>
     <string name="window_chrome_minimal_hint">玻璃横条与右下角缩放</string>
     <string name="window_chrome_slot_scope">仅应用于当前槽位的 DeX 和台前调度，切回经典时恢复原来的按钮布局。</string>
     <string name="window_chrome_setup_title">布置你的桌面</string>
     <string name="window_chrome_setup_scope">%1$s · 仅应用于当前槽位，可随时在 DeX 设置里修改。</string>
-    <string name="window_chrome_skip">暂时跳过</string>
+    <string name="window_chrome_skip">使用默认进入</string>
     <string name="window_chrome_apply">应用</string>
     <string name="window_chrome_save_failed">当前槽位保存失败，请重试。</string>
     <string name="window_chrome_icon_theme">顶栏与 Dock 图标</string>

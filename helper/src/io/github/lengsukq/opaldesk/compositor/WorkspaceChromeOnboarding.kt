@@ -84,7 +84,7 @@ internal fun WorkspaceChromeChoice(
     })
     BoxWithConstraints(Modifier.fillMaxSize().background(OpalPalette.ScrimColor)
         .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp), contentAlignment = Alignment.Center) {
-        val stackActions = maxWidth < (252 * LocalDensity.current.fontScale.coerceAtMost(1.7f)).dp
+        val stackActions = maxWidth < (222 * LocalDensity.current.fontScale.coerceAtMost(1.7f)).dp
         OpalGlassCard(
             modifier = Modifier.widthIn(max = 502.dp).fillMaxWidth().heightIn(max = maxHeight),
             cornerRadius = 24.dp, fillColor = OpalPalette.GlassPopover, contentPadding = PaddingValues(16.dp),
