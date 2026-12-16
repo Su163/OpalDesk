@@ -14,15 +14,20 @@
 
 详见 [资源包格式](../shared/resourcepacks/README.md)。贡献者准备受限 JSON，使用稳定的 publisher/pack/component ID 和递增版本，提交不包含远程地址、脚本、任意 Intent、HTML、执行文件或敏感数据访问的组件。模板、展示区域、绑定和动作由宿主白名单固定。作者可以在自己的代码仓库维护源文件，但发布要经过目录审查，不能直接让客户端订阅任意地址或信任作者提供的钥匙。
 
-审查可以从内置样例的构建脚本和导出的词条表开始：
+审查普通语言键时，在仓库根目录运行以下只读导出与校验命令。第一条导出文件写入忽略的构建目录，不加会迁移源码的 `--apply`。
 
 ```sh
-python3 scripts/resource-packs-language-keys.py --schema /tmp/opaldesk-android-language-schema.json
+mkdir -p build
+python3 scripts/resource-packs-language-keys.py --schema build/opaldesk-android-language-schema.json
 node scripts/resource-packs-web-schema.mjs
 python3 macos/OpalDeskMac/export-language-keys.py --check
 ```
 
-Android 可通过构建参数配置单独的 HTTPS 资源目录和 **公开** P-256 验证钥匙。未配置时只显示随应用分发、精确摘要固定的样例。签名私钥离线管理，不分发给客户端。Web/Windows 内置样例和管理员预置公钥的签名文件导入，不替换网页代码；macOS 审核包导入还要求精确摘要。此次开发未发布新的公共目录，不改现有功能插件信任。GitHub 等承载作者源码的仓库不能自动向客户端授予权限。
+内置样例可离线验证，**不代表公共目录已上线**。默认构建未配置生产目录与信任锚。
+
+- [Android 主端](../helper/build.gradle.kts)和[独立接收端](../receiver/build.gradle.kts)分别读取 Gradle 参数 `opalResourcePackOrigin`（HTTPS 目录）与 `opalResourcePackPublicAnchor`（单独的 P-256 公钥）。目录与包的签名域不同；安装前还要核对目标端、渠道、版本、长度、完整信封摘要和撤销记录。签名私钥离线保管，不进源码或客户端。
+- Web/Windows 默认只用内置样例；手动导入签名文件需要额外配置[受信公钥](../site/cast/js/resource_language_trust.js)。[macOS](../macos/OpalDeskMac/LANGUAGE-PACKS.md) 还要求逐包固定摘要。上述桌面端不拉取 Android 的远程目录。
+- 样例只信任随构建固定的精确字节，不接受同名重签包。[Android 样例生成器](../scripts/resource-packs-samples.py)与[Web 样例生成器](../scripts/resource-packs-web-samples.py)使用临时测试密钥，能重写样例和校验数据；不要把生成器当作日常校验命令。需要重建时在隔离工作树检查旧样例的升级和回退。
 
 ## 翻译约束
 
