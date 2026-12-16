@@ -10,6 +10,7 @@ import {
   applyDocumentI18n,
   getSmsRejectTemplates,
   onLocaleChange,
+  watchLanguageResources,
   setLanguagePref,
   STORAGE_LANGUAGE_PREF,
   t,
@@ -154,6 +155,7 @@ function refreshLocalizedUi() {
 
 async function boot() {
   onLocaleChange(() => refreshLocalizedUi());
+  watchLanguageResources();
   syncThemeFromStorage();
   window.addEventListener('storage', (ev) => {
     if (ev.key === STORAGE_LANGUAGE_PREF) {

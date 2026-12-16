@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -96,20 +98,20 @@ internal fun DexDockLivePreviewCard(
         DockGlassStyle.FROSTED -> if (isDark) 0.80f else 0.86f
     }
     val iconSize = (24f * DockAppearancePolicy.effectiveScale(dockScale, config.sizePreset)).dp
-    val topBarTag = if (topBarVisible) (if (isZh) "顶栏开启 · " else "Top Bar On · ") else ""
+    val topBarTag = if (topBarVisible) (packText("ui.dex_top_bar_settings_card.top_bar_on.23dfd8da", "Top Bar On · ", "顶栏开启 · ", isZh)) else ""
 
     DexSettingsGroupCard(
-        title = if (isZh) "DeX 桌面预览" else "DeX desktop preview",
+        title = packText("ui.dex_top_bar_settings_card.dex_desktop_preview.93fcb97f", "DeX desktop preview", "DeX 桌面预览", isZh),
         subtitle = if (config.orbMode) {
             val pct = (config.clampedOrbOpacity() * 100f).roundToInt()
-            if (isZh) "${topBarTag}小白点悬浮球模式 · 透明度 $pct%" else "${topBarTag}Floating Orb · Opacity $pct%"
+            packText("ui.dex_top_bar_settings_card.arg1_floating_orb_opacity_arg2.52201f8a", "{arg1}Floating Orb · Opacity {arg2}%", "{arg1}小白点悬浮球模式 · 透明度 {arg2}%", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(topBarTag), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(pct)))
         } else {
-            val styleTag = if (config.floatingStyle) (if (isZh) "悬浮" else "Floating") else (if (isZh) "贴边" else "Edge")
+            val styleTag = if (config.floatingStyle) (packText("ui.dex_top_bar_settings_card.floating.05d2aad9", "Floating", "悬浮", isZh)) else (packText("ui.dex_top_bar_settings_card.edge.b9dda3ce", "Edge", "贴边", isZh))
             val hideTag = if (config.autoHide) {
                 val sec = config.clampedAutoHideDelaySec()
-                if (isZh) " · 自动隐藏 ${sec}s" else " · Auto-hide ${sec}s"
+                packText("ui.dex_top_bar_settings_card.auto_hide_arg1_s.02b05974", " · Auto-hide {arg1}s", " · 自动隐藏 {arg1}s", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(sec)))
             } else ""
-            if (isZh) "${topBarTag}实时微缩 Dock（$styleTag$hideTag）" else "${topBarTag}Live Mini Dock ($styleTag$hideTag)"
+            packText("ui.dex_top_bar_settings_card.arg1_live_mini_dock_arg2.ba3234fd", "{arg1}Live Mini Dock ({arg2}{arg3})", "{arg1}实时微缩 Dock（{arg2}{arg3}）", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(topBarTag), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(styleTag), "arg3" to io.github.lengsukq.opaldesk.l10n.packArgument(hideTag)))
         },
     ) {
         Box(
@@ -151,12 +153,12 @@ internal fun DexDockLivePreviewCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         OpalStatusBadge(
-                            if (config.orbSnapToEdge) (if (isZh) "靠边吸附" else "Edge Snap")
-                            else (if (isZh) "自由悬浮" else "Free Float"),
+                            if (config.orbSnapToEdge) (packText("ui.dex_top_bar_settings_card.edge_snap.fd239e73", "Edge Snap", "靠边吸附", isZh))
+                            else (packText("ui.dex_top_bar_settings_card.free_float.d609a9f4", "Free Float", "自由悬浮", isZh)),
                             OpalPalette.AccentBlue,
                         )
                         if (config.orbHoverExpand) {
-                            OpalStatusBadge(if (isZh) "悬停展开" else "Hover Expand", OpalPalette.AccentEmerald)
+                            OpalStatusBadge(packText("ui.dex_top_bar_settings_card.hover_expand.99985c5e", "Hover Expand", "悬停展开", isZh), OpalPalette.AccentEmerald)
                         }
                     }
 

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.media
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -45,14 +47,14 @@ internal class CastMicCapturer(
         } catch (t: Throwable) {
             Log.w(TAG, "AudioRecord init failed", t)
             running.set(false)
-            onError(context.getString(R.string.mic_err_init_fmt, t.message ?: t.javaClass.simpleName))
+            onError(context.packString(R.string.mic_err_init_fmt, t.message ?: t.javaClass.simpleName))
             return false
         }
 
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             try { rec.release() } catch (_: Throwable) {}
             running.set(false)
-            onError(context.getString(R.string.mic_err_permission))
+            onError(context.packString(R.string.mic_err_permission))
             return false
         }
 
@@ -72,7 +74,7 @@ internal class CastMicCapturer(
             try { rec.release() } catch (_: Throwable) {}
             recorder = null
             running.set(false)
-            onError(context.getString(R.string.mic_err_start_fmt, t.message ?: t.javaClass.simpleName))
+            onError(context.packString(R.string.mic_err_start_fmt, t.message ?: t.javaClass.simpleName))
             false
         }
     }
@@ -105,7 +107,7 @@ internal class CastMicCapturer(
             if (n < 0) {
                 consecutiveErrors++
                 if (consecutiveErrors >= 5) {
-                    onError(context.getString(R.string.mic_err_read_fmt, n))
+                    onError(context.packString(R.string.mic_err_read_fmt, n))
                     break
                 }
                 continue

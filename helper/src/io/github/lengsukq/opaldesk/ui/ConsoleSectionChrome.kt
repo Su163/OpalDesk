@@ -43,7 +43,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier

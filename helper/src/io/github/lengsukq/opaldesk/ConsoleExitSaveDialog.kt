@@ -9,7 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.compositor.ConsoleWorkspaceExit
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus

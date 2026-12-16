@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.external.WiredRotationPolicy

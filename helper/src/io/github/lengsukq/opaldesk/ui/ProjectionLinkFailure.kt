@@ -27,8 +27,7 @@ internal fun projectionLinkFailureMessage(code: String, zh: Boolean): String? {
     return when (rfcomm?.groupValues?.get(1) ?: code) {
         "rfcomm_timeout" -> text("车机蓝牙连接超时。请在车机打开无线 CarPlay 配对页后重试。",
             "The Bluetooth link timed out. Open wireless CarPlay pairing on the receiver and retry.")
-        "rfcomm_inbound_timeout" -> text("手机未能主动连上车机，也未收到回连。请重试，并在车机无线 CarPlay 列表中点选这台手机。",
-            "No callback after the Bluetooth dial failed. Retry and select this phone on the receiver’s wireless CarPlay screen.")
+        "rfcomm_inbound_timeout" -> packText("ui.projection_link_failure.no_callback_after_the_bluetooth.e8b55494", "No callback after the Bluetooth dial failed. Retry and select this phone on the receiver’s wireless CarPlay screen.", "手机未能主动连上车机，也未收到回连。请重试，并在车机无线 CarPlay 列表中点选这台手机。", zh)
         "rfcomm_dial_timeout" -> text("手机无法监听车机回连，主动连接也已超时。请确认系统蓝牙配对后重新连接。",
             "Bluetooth listening was unavailable and the dial timed out. Verify system pairing and retry.")
         "rfcomm_connect" -> text("无法建立蓝牙连接。请检查系统蓝牙配对和车机的无线 CarPlay 模式。",
@@ -37,18 +36,14 @@ internal fun projectionLinkFailureMessage(code: String, zh: Boolean): String? {
             "CarPlay connection incomplete. Check Bluetooth pairing and wireless CarPlay mode.")
         "ble_connect_timeout" -> text("蓝牙连接超时。请在车机打开 ICCOA 配对页，核对设备名称，优先选择带 ICCOA 标记的车机。",
             "Bluetooth timed out. Open ICCOA pairing, check the receiver name and look for an ICCOA label.")
-        "iccoa_bind" -> text("无法在车机网络上建立本地通道。请关闭其他投屏连接后重试。",
-            "Could not bind a local channel. Close other projection sessions and retry.")
+        "iccoa_bind" -> packText("ui.projection_link_failure.could_not_bind_a_local.7c55715b", "Could not bind a local channel. Close other projection sessions and retry.", "无法在车机网络上建立本地通道。请关闭其他投屏连接后重试。", zh)
         "iccoa_connect" -> text("无法连接车机服务。请确认手机已连接车机网络，车机已开启 ICCOA。",
             "Could not reach the receiver. Check its network connection and ICCOA mode.")
-        "iccoa_timeout" -> text("车机握手超时，请检查车机网络后重试。",
-            "The handshake timed out. Check the receiver network and retry.")
-        "iccoa_interrupted" -> text("握手期间车机连接中断，请检查车机网络后重试。",
-            "The connection dropped during the handshake. Check the receiver network and retry.")
+        "iccoa_timeout" -> packText("ui.projection_link_failure.the_handshake_timed_out_check.5a444ffa", "The handshake timed out. Check the receiver network and retry.", "车机握手超时，请检查车机网络后重试。", zh)
+        "iccoa_interrupted" -> packText("ui.projection_link_failure.the_connection_dropped_during_the.1733d2ef", "The connection dropped during the handshake. Check the receiver network and retry.", "握手期间车机连接中断，请检查车机网络后重试。", zh)
         "iccoa_pin_proof" -> text("配对校验未通过。请核对车机当前显示的六位验证码后重试。",
             "Pairing verification failed. Check the current six-digit code on the receiver and retry.")
-        "iccoa_identity_changed", "iccoa_signature" -> text("车机身份验证未通过，已阻止连接。请先核实车机身份。",
-            "Connection blocked. Verify the receiver’s identity before retrying.")
+        "iccoa_identity_changed", "iccoa_signature" -> packText("ui.projection_link_failure.connection_blocked_verify_the_receiv.59fa4511", "Connection blocked. Verify the receiver’s identity before retrying.", "车机身份验证未通过，已阻止连接。请先核实车机身份。", zh)
         "iccoa_rejected" -> text("车机拒绝了配对请求。请在车机上确认是否允许连接。",
             "The receiver rejected pairing. Check whether it allows connections.")
         "iccoa_protocol" -> text("车机响应格式异常，请确认已选择 ICCOA 模式。",

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -161,9 +163,9 @@ class RemoteFilesActivity : Activity() {
             if (busy) return@setOnItemLongClickListener true
             val entry = entries.getOrNull(pos) ?: return@setOnItemLongClickListener true
             AlertDialog.Builder(this).setTitle(entry.name)
-                .setItems(arrayOf(getString(R.string.remote_files_rename), getString(R.string.remote_files_delete))) { _, which ->
+                .setItems(arrayOf(packString(R.string.remote_files_rename), packString(R.string.remote_files_delete))) { _, which ->
                     if (which == 0) promptName(entry)
-                    else AlertDialog.Builder(this).setMessage(getString(R.string.remote_files_delete_confirm, entry.name))
+                    else AlertDialog.Builder(this).setMessage(packString(R.string.remote_files_delete_confirm, entry.name))
                         .setPositiveButton(android.R.string.ok) { _, _ -> mutate { it.delete(entry.path) } }
                         .setNegativeButton(android.R.string.cancel, null).show()
                 }.show()
@@ -184,7 +186,7 @@ class RemoteFilesActivity : Activity() {
         val lease = BackgroundDevicePool.bulkTransferGate.acquire(fingerprint) ?: run { permission?.close(); return false }
         val staged = mutableListOf<Pair<File, JSONObject>>()
         val resources = Closeable { try { permission?.close() } finally { lease.close() } }
-        busy = true; renderStatus(); statusLabel.text = getString(R.string.remote_files_working)
+        busy = true; renderStatus(); statusLabel.text = packString(R.string.remote_files_working)
         val runnable = LeasedJob(resources) { release ->
             val result = runCatching { synchronized(STAGING_LOCK) {
                 var totalStaged = transferDir.listFiles()?.filter { it.name.endsWith(".upload") }?.sumOf { it.length() } ?: 0L
@@ -220,7 +222,7 @@ class RemoteFilesActivity : Activity() {
                 if (isDestroyed || isFinishing || result.isFailure) {
                     staged.forEach { it.first.delete() }
                     if (!isDestroyed && !isFinishing) {
-                        busy = false; renderStatus(); statusLabel.text = result.exceptionOrNull()?.message ?: getString(R.string.remote_files_failed)
+                        busy = false; renderStatus(); statusLabel.text = result.exceptionOrNull()?.message ?: packString(R.string.remote_files_failed)
                     }
                     return@runOnUiThread
                 }
@@ -296,17 +298,17 @@ class RemoteFilesActivity : Activity() {
         pathLabel.text = path
         if (RemoteTransferOverview.isRunning(fingerprint)) {
             val progress = RemoteTransferOverview.current(fingerprint, current?.optString("id").orEmpty())
-            statusLabel.text = if (progress != null) "${progress.bytes} / ${progress.total}" else getString(R.string.remote_files_working)
+            statusLabel.text = if (progress != null) "${progress.bytes} / ${progress.total}" else packString(R.string.remote_files_working)
         } else if (!busy) statusLabel.text = when {
             current?.optString("lastError")?.isNotBlank() == true -> current.optString("lastError")
-            current != null -> getString(R.string.remote_files_pending, current.optString("name"))
-            connected -> getString(R.string.background_online)
-            else -> getString(R.string.remote_files_offline)
+            current != null -> packString(R.string.remote_files_pending, current.optString("name"))
+            connected -> packString(R.string.background_online)
+            else -> packString(R.string.remote_files_offline)
         }
         retry.isEnabled = !busy && current != null && (connected || current.optBoolean("ready"))
         discard.isEnabled = !busy && current != null
         cancel.isEnabled = RemoteTransferOverview.isRunning(fingerprint)
-        queueButton.text = "${getString(R.string.remote_files_queue)} (${queue.size})"
+        queueButton.text = "${packString(R.string.remote_files_queue)} (${queue.size})"
         queueButton.isEnabled = !busy && queue.isNotEmpty()
         upload.isEnabled = !busy && queue.size < MAX_JOBS && connected
     }
@@ -380,9 +382,9 @@ class RemoteFilesActivity : Activity() {
             if (current.optString("offerEpoch") != BackgroundDevicePool.processEpoch) null else
                 BackgroundDevicePool.incomingShareSession(current.optLong("offerRoute"), current.optString("offerId"))
         } else session()
-        if (channel == null) { renderStatus(); statusLabel.text = getString(R.string.remote_files_offline); return }
+        if (channel == null) { renderStatus(); statusLabel.text = packString(R.string.remote_files_offline); return }
         if (!RemoteTransferOverview.startTransfer(this, fingerprint, current, channel))
-            statusLabel.text = getString(R.string.remote_files_transfer_busy)
+            statusLabel.text = packString(R.string.remote_files_transfer_busy)
     }
     private fun chooseDestination(current: JSONObject) {
         saveJobId = current.optString("id")
@@ -418,7 +420,7 @@ class RemoteFilesActivity : Activity() {
             job = current
             if (current.optString("kind") != "download" || !current.optBoolean("ready")) return
             if (!RemoteTransferOverview.export(this, fingerprint, current, uri))
-                statusLabel.text = getString(R.string.remote_files_transfer_busy)
+                statusLabel.text = packString(R.string.remote_files_transfer_busy)
         }
     }
     private fun discardJob() {
@@ -437,7 +439,7 @@ class RemoteFilesActivity : Activity() {
         if (busy || isDestroyed) return
         busy = true
         renderStatus()
-        statusLabel.text = getString(R.string.remote_files_working)
+        statusLabel.text = packString(R.string.remote_files_working)
         try {
             worker.execute {
                 val result = runCatching(operation)
@@ -445,13 +447,13 @@ class RemoteFilesActivity : Activity() {
                     if (isDestroyed) return@runOnUiThread
                     busy = false; renderStatus()
                     result.onSuccess(success).onFailure {
-                        statusLabel.text = it.message ?: getString(R.string.remote_files_failed)
+                        statusLabel.text = it.message ?: packString(R.string.remote_files_failed)
                     }
                 }
             }
         } catch (e: RuntimeException) {
             busy = false; renderStatus()
-            statusLabel.text = e.message ?: getString(R.string.remote_files_failed)
+            statusLabel.text = e.message ?: packString(R.string.remote_files_failed)
         }
     }
     override fun onResume() {

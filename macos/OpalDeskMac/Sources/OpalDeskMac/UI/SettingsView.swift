@@ -39,7 +39,7 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
-        let _ = model.preferences.appLanguage
+        let _ = model.preferences.localizationRevision
         ScrollView {
             OpalSettingsContentView(model: model, isEmbeddedInHub: false)
                 .padding(OpalSpacing.xl)
@@ -76,7 +76,7 @@ struct OpalSettingsContentView: View {
     }
 
     var body: some View {
-        let _ = model.preferences.appLanguage
+        let _ = model.preferences.localizationRevision
         VStack(alignment: .leading, spacing: OpalSpacing.xl) {
             OpalSearchField(placeholder: OpalL10n.text("workspace.settings_search"), text: $settingsQuery)
             ViewThatFits(in: .horizontal) {
@@ -141,13 +141,8 @@ struct OpalSettingsContentView: View {
                 iconTint: OpalFluidPalette.brandBlue,
                 showsDivider: false
             ) {
-                OpalSegmentedControl(
-                    selection: $prefs.appLanguage,
-                    options: AppLanguage.allCases.map {
-                        OpalSegmentOption(value: $0, label: $0.displayName)
-                    },
-                    compact: true
-                )
+                LanguagePriorityControls(preferences: prefs)
+                    .frame(minWidth: 220)
             }
         }
 

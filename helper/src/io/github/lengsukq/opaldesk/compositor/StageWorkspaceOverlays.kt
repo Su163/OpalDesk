@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -103,12 +105,12 @@ private fun StageVacancyPicker(slot: WindowRect, apps: List<InstalledAppEntry>, 
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                OpalText(if (zh) "选择应用" else "Choose app", fontWeight = FontWeight.SemiBold, fontSize = if (compact) 12.sp else 15.sp, maxLines = 1)
-                if (!compact) OpalText(if (zh) "加入当前任务组" else "Add to this stage", color = OpalPalette.TextSecondary, fontSize = 11.sp)
+                OpalText(packText("ui.stage_workspace_overlays.choose_app.669af555", "Choose app", "选择应用", zh), fontWeight = FontWeight.SemiBold, fontSize = if (compact) 12.sp else 15.sp, maxLines = 1)
+                if (!compact) OpalText(packText("ui.stage_workspace_overlays.add_to_this_stage.b770c655", "Add to this stage", "加入当前任务组", zh), color = OpalPalette.TextSecondary, fontSize = 11.sp)
             }
             OpalGlyphButton(ChromeGlyph.CLOSE, size = if (compact) 22.dp else 26.dp, onClick = onDismiss)
         }
-        if (height >= 160.dp) OpalTextInput(value = search, onValueChange = onSearch, placeholder = if (zh) "搜索应用" else "Search apps", modifier = Modifier.fillMaxWidth())
+        if (height >= 160.dp) OpalTextInput(value = search, onValueChange = onSearch, placeholder = packText("ui.stage_workspace_overlays.search_apps.29e03356", "Search apps", "搜索应用", zh), modifier = Modifier.fillMaxWidth())
         val gridState = rememberLazyGridState()
         LazyVerticalGrid(columns = GridCells.Adaptive(if (compact) 52.dp else 82.dp),
             state = gridState, modifier = Modifier.weight(1f).desktopMouseWheel(gridState),
@@ -125,7 +127,7 @@ private fun StageVacancyPicker(slot: WindowRect, apps: List<InstalledAppEntry>, 
                 }
             }
         }
-        if (apps.isEmpty() && !compact) OpalText(if (zh) "没有匹配的应用" else "No matching apps", color = OpalPalette.TextSecondary, fontSize = 11.sp)
+        if (apps.isEmpty() && !compact) OpalText(packText("ui.stage_workspace_overlays.no_matching_apps.7b0d432b", "No matching apps", "没有匹配的应用", zh), color = OpalPalette.TextSecondary, fontSize = 11.sp)
     }
 }
 

@@ -57,6 +57,7 @@ internal fun OfficialPluginsSection(
     isZh: Boolean,
     navController: ConsoleNavigationController? = null,
     onOpenMoonlightLab: (() -> Unit)? = null,
+    installedOnly: Boolean = false,
 ) {
     val openMoonlightLab = onOpenMoonlightLab ?: navController?.let { controller ->
         { controller.jumpToSection(2, ConsoleSectionKeys.LABS_MOONLIGHT) }
@@ -79,7 +80,9 @@ internal fun OfficialPluginsSection(
     val remote by BridgeClient.remoteStatusFlow.collectAsState()
     var progress by remember { mutableStateOf<Int?>(null) }
     var message by remember(session) { mutableStateOf("") }
-    val plugins = OfficialPluginCatalog.entries.filter { !it.localOnly || it.supported(state) }
+    val plugins = OfficialPluginCatalog.entries.filter {
+        (!it.localOnly || it.supported(state)) && (!installedOnly || it.version(state) > 0 || it.bundled(state))
+    }
     var expanded by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember(session) { mutableStateOf<String?>(null) }
     val candidates = plugins.filter { it.supported(state) && !it.bundled(state) }

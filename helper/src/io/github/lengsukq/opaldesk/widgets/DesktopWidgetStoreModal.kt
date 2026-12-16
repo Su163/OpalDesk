@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import io.github.lengsukq.opaldesk.ui.desktopPanelEntrance
 import androidx.compose.foundation.border
@@ -63,6 +65,7 @@ private enum class StoreFilterTab {
     PRODUCTIVITY,
     INSTALLED,
     NATIVE,
+    COMMUNITY,
 }
 
 @Composable
@@ -75,6 +78,7 @@ fun DesktopWidgetStoreModal(
     onEnterEditMode: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExtensionCenter: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val isZh = remember(ctx) {
@@ -105,7 +109,8 @@ fun DesktopWidgetStoreModal(
     }
     val filteredSpecs = remember(query, selectedTab) {
         val base = when (selectedTab) {
-            StoreFilterTab.ALL, StoreFilterTab.DOCK, StoreFilterTab.INSTALLED, StoreFilterTab.NATIVE -> DesktopWidgetCatalog.specs
+            StoreFilterTab.ALL, StoreFilterTab.DOCK, StoreFilterTab.INSTALLED, StoreFilterTab.NATIVE,
+            StoreFilterTab.COMMUNITY -> DesktopWidgetCatalog.specs
             StoreFilterTab.MEDIA -> DesktopWidgetCatalog.byCategory(DesktopWidgetCategory.MEDIA)
             StoreFilterTab.TIME -> DesktopWidgetCatalog.byCategory(DesktopWidgetCategory.TIME)
             StoreFilterTab.SYSTEM -> DesktopWidgetCatalog.byCategory(DesktopWidgetCategory.SYSTEM)
@@ -117,7 +122,7 @@ fun DesktopWidgetStoreModal(
             base
         } else {
             base.filter { spec ->
-                spec.titleZh.lowercase(Locale.ROOT).contains(q) ||
+                spec.title(isZh).lowercase(Locale.ROOT).contains(q) || spec.titleZh.lowercase(Locale.ROOT).contains(q) ||
                     spec.titleEn.lowercase(Locale.ROOT).contains(q) ||
                     spec.subtitleZh.lowercase(Locale.ROOT).contains(q) ||
                     spec.subtitleEn.lowercase(Locale.ROOT).contains(q)
@@ -169,7 +174,7 @@ fun DesktopWidgetStoreModal(
                 OpalTextInput(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = if (isZh) "搜索组件名称或功能…" else "Search widgets…",
+                    placeholder = packText("ui.desktop_widget_store_modal.search_widgets.8d76a350", "Search widgets…", "搜索组件名称或功能…", isZh),
                     modifier = Modifier.weight(1f),
                 )
 
@@ -205,7 +210,10 @@ fun DesktopWidgetStoreModal(
                 ) {
                     if (selectedTab == StoreFilterTab.NATIVE) {
                         NativeWidgetStoreSection(query, isZh, onDismiss)
+                    } else if (selectedTab == StoreFilterTab.COMMUNITY) {
+                        CommunityWidgetStore(query, isZh, onOpenExtensionCenter)
                     } else if (selectedTab == StoreFilterTab.DOCK) {
+                        CommunityDockStackOrder(dockConfig.dockWidgetIds, isZh)
                         DockExclusiveStoreSection(
                             isZh = isZh,
                             twoColumns = twoColumns,
@@ -215,7 +223,11 @@ fun DesktopWidgetStoreModal(
                                 DockCustomizationStore.toggleDockWidget(ctx, widgetType.id)
                             },
                             onMoveDockWidget = { fromIdx, toIdx ->
-                                DockCustomizationStore.moveDockWidget(ctx, fromIdx, toIdx)
+                                val oldId = activeDockWidgets.getOrNull(fromIdx)?.id
+                                val newId = activeDockWidgets.getOrNull(toIdx)?.id
+                                val old = dockConfig.dockWidgetIds.indexOf(oldId)
+                                val new = dockConfig.dockWidgetIds.indexOf(newId)
+                                if (old >= 0 && new >= 0) DockCustomizationStore.moveDockWidget(ctx, old, new)
                             },
                         )
                     } else if (selectedTab == StoreFilterTab.INSTALLED) {
@@ -238,7 +250,7 @@ fun DesktopWidgetStoreModal(
                             contentAlignment = Alignment.Center,
                         ) {
                             OpalText(
-                                text = if (isZh) "没有找到匹配的桌面组件" else "No matching widgets found",
+                                text = packText("ui.desktop_widget_store_modal.no_matching_widgets_found.52cc4eef", "No matching widgets found", "没有找到匹配的桌面组件", isZh),
                                 color = OpalPalette.TextMuted,
                                 fontSize = 13.5.sp,
                             )
@@ -299,11 +311,11 @@ private fun NativeWidgetStoreSection(query: String, isZh: Boolean, onDismiss: ()
     val entries = providers
     OpalText(if (isZh) "从已安装的 Android 应用添加小组件。首次添加可能需要系统授权或应用配置。" else "Add widgets from installed Android apps. The first addition may require system permission or setup.", fontSize = 12.sp, color = OpalPalette.TextSecondary)
     if (entries == null) {
-        OpalText(if (isZh) "正在加载小组件…" else "Loading widgets…", color = OpalPalette.TextMuted)
+        OpalText(packText("ui.desktop_widget_store_modal.loading_widgets.8caa782a", "Loading widgets…", "正在加载小组件…", isZh), color = OpalPalette.TextMuted)
         return
     }
     val filtered = entries.filter { it.label.contains(query.trim(), true) || it.appLabel.contains(query.trim(), true) || it.component.packageName.contains(query.trim(), true) }
-    if (filtered.isEmpty()) OpalText(if (isZh) "没有找到可用的小组件" else "No matching widgets", color = OpalPalette.TextMuted)
+    if (filtered.isEmpty()) OpalText(packText("ui.desktop_widget_store_modal.no_matching_widgets.e51bcee3", "No matching widgets", "没有找到可用的小组件", isZh), color = OpalPalette.TextMuted)
     filtered.forEach { entry ->
         var preview by remember(entry.component, widgetRevision) { mutableStateOf<android.graphics.Bitmap?>(null) }
         androidx.compose.runtime.LaunchedEffect(entry.component, widgetRevision) {
@@ -316,7 +328,7 @@ private fun NativeWidgetStoreSection(query: String, isZh: Boolean, onDismiss: ()
                 OpalText(entry.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 OpalText(entry.appLabel + " · ${entry.widthDp}×${entry.heightDp} dp", fontSize = 11.sp, color = OpalPalette.TextSecondary, maxLines = 1)
             }
-            OpalButton(label = if (isZh) "+ 添加" else "+ Add", compact = true, onClick = {
+            OpalButton(label = packText("ui.desktop_widget_store_modal.add.86194c23", "+ Add", "+ 添加", isZh), compact = true, onClick = {
                 if (SystemWidgetPickerActivity.open(ctx, entry.component)) onDismiss()
             })
         }
@@ -351,7 +363,7 @@ private fun StoreHeaderBar(
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OpalText(
-                text = if (isZh) "桌面组件商店" else "Desktop Widget Store",
+                text = packText("ui.desktop_widget_store_modal.desktop_widget_store.fdce03a9", "Desktop Widget Store", "桌面组件商店", isZh),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = OpalPalette.TextPrimary,
@@ -367,7 +379,7 @@ private fun StoreHeaderBar(
             )
         }
         OpalButton(
-            label = if (isZh) "排版编辑" else "Edit Layout",
+            label = packText("ui.desktop_widget_store_modal.edit_layout.93e3f43d", "Edit Layout", "排版编辑", isZh),
             onClick = onEnterEditMode,
             filled = false,
             compact = true,
@@ -395,15 +407,16 @@ private fun StoreCategoryStrip(
     onSelectTab: (StoreFilterTab) -> Unit,
 ) {
     val tabs = listOf(
-        StoreFilterTab.ALL to (if (isZh) "全部" else "All"),
-        StoreFilterTab.NATIVE to (if (isZh) "应用小组件" else "App widgets"),
-        StoreFilterTab.DOCK to (if (isZh) "Dock 专属 ($dockActiveCount)" else "Dock ($dockActiveCount)"),
-        StoreFilterTab.MEDIA to (if (isZh) "媒体" else "Media"),
-        StoreFilterTab.TIME to (if (isZh) "时间" else "Time"),
-        StoreFilterTab.SYSTEM to (if (isZh) "系统" else "System"),
-        StoreFilterTab.INFO to (if (isZh) "资讯" else "Info"),
-        StoreFilterTab.PRODUCTIVITY to (if (isZh) "效率" else "Productivity"),
-        StoreFilterTab.INSTALLED to (if (isZh) "已添加管理 ($installedCount)" else "Installed ($installedCount)"),
+        StoreFilterTab.ALL to (packText("ui.desktop_widget_store_modal.all.67b4bb20", "All", "全部", isZh)),
+        StoreFilterTab.NATIVE to (packText("ui.desktop_widget_store_modal.app_widgets.c3c9421a", "App widgets", "应用小组件", isZh)),
+        StoreFilterTab.COMMUNITY to (packText("ui.desktop_widget_store_modal.community.8fe95cbb", "Community", "社区组件", isZh)),
+        StoreFilterTab.DOCK to (packText("ui.desktop_widget_store_modal.dock_arg1.bbccc4fd", "Dock ({arg1})", "Dock 专属 ({arg1})", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(dockActiveCount)))),
+        StoreFilterTab.MEDIA to (packText("ui.desktop_widget_store_modal.media.75fbb0c8", "Media", "媒体", isZh)),
+        StoreFilterTab.TIME to (packText("ui.desktop_widget_store_modal.time.103eede4", "Time", "时间", isZh)),
+        StoreFilterTab.SYSTEM to (packText("ui.desktop_widget_store_modal.system.cd0b3416", "System", "系统", isZh)),
+        StoreFilterTab.INFO to (packText("ui.desktop_widget_store_modal.info.c9d239dd", "Info", "资讯", isZh)),
+        StoreFilterTab.PRODUCTIVITY to (packText("ui.desktop_widget_store_modal.productivity.97f4f9a7", "Productivity", "效率", isZh)),
+        StoreFilterTab.INSTALLED to (packText("ui.desktop_widget_store_modal.installed_arg1.2141a15a", "Installed ({arg1})", "已添加管理 ({arg1})", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(installedCount)))),
     )
     Row(
         modifier = Modifier
@@ -471,7 +484,7 @@ private fun StoreWidgetCard(
             WidgetBadgeIcon(type = spec.type, accent = accent)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 OpalText(
-                    text = if (isZh) spec.titleZh else spec.titleEn,
+                    text = spec.title(isZh),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = OpalPalette.TextPrimary,
@@ -494,7 +507,7 @@ private fun StoreWidgetCard(
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                     ) {
                         OpalText(
-                            text = if (isZh) "已添加 $installedCount" else "Added $installedCount",
+                            text = packText("ui.desktop_widget_store_modal.added_arg1.27f19ca2", "Added {arg1}", "已添加 {arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(installedCount))),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OpalPalette.AccentEmerald,
@@ -523,7 +536,7 @@ private fun StoreWidgetCard(
         WidgetMiniPreview(type = spec.type, accent = accent)
 
         OpalText(
-            text = if (isZh) spec.subtitleZh else spec.subtitleEn,
+            text = spec.subtitle(isZh),
             fontSize = 12.sp,
             lineHeight = 16.5.sp,
             color = OpalPalette.TextSecondary,
@@ -578,7 +591,7 @@ private fun InstalledWidgetsSection(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         OpalText(
-            text = if (isZh) "桌面共有 ${instances.size} 个运行中的组件" else "${instances.size} active widgets on desktop",
+            text = packText("ui.desktop_widget_store_modal.arg1_active_widgets_on_desktop.8536250d", "{arg1} active widgets on desktop", "桌面共有 {arg1} 个运行中的组件", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(instances.size))),
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = OpalPalette.TextPrimary,
@@ -593,7 +606,7 @@ private fun InstalledWidgetsSection(
                 compact = true,
             )
             OpalButton(
-                label = if (isZh) "进入桌面编辑" else "Edit on Desktop",
+                label = packText("ui.desktop_widget_store_modal.edit_on_desktop.570d7d63", "Edit on Desktop", "进入桌面编辑", isZh),
                 onClick = onEnterEditMode,
                 accent = OpalPalette.AccentBlue,
                 filled = true,
@@ -611,12 +624,12 @@ private fun InstalledWidgetsSection(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OpalText(
-                text = if (isZh) "桌面上还没有任何组件，可从组件商店按需添加" else "No widgets on desktop yet. Add widgets from the store.",
+                text = packText("ui.desktop_widget_store_modal.no_widgets_on_desktop_yet.b842ee3e", "No widgets on desktop yet. Add widgets from the store.", "桌面上还没有任何组件，可从组件商店按需添加", isZh),
                 fontSize = 14.sp,
                 color = OpalPalette.TextMuted,
             )
             OpalButton(
-                label = if (isZh) "+ 组件商店" else "+ Widget Store",
+                label = packText("ui.desktop_widget_store_modal.widget_store.3faa85d1", "+ Widget Store", "+ 组件商店", isZh),
                 onClick = onBrowseStore,
                 accent = OpalPalette.AccentCyan,
                 filled = true,
@@ -643,8 +656,8 @@ private fun InstalledWidgetsSection(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 OpalText(
                     text = if (item.type == DesktopWidgetType.SYSTEM_APP_WIDGET)
-                        item.options().optString("providerLabel").ifBlank { if (isZh) spec.titleZh else spec.titleEn }
-                        else if (isZh) spec.titleZh else spec.titleEn,
+                        item.options().optString("providerLabel").ifBlank { spec.title(isZh) }
+                        else spec.title(isZh),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = OpalPalette.TextPrimary,

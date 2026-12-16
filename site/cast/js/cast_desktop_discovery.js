@@ -238,7 +238,10 @@ export async function refreshDesktopUsbTetherPanel(app, showToastOnDone = false)
   const listEl = $('desktopUsbTetherList');
   if (listEl) {
     listEl.hidden = false;
-    listEl.innerHTML = `<span class="hint-text">${t('cast.usbTetherProbing')}</span>`;
+    const hint = document.createElement('span');
+    hint.className = 'hint-text';
+    hint.textContent = t('cast.usbTetherProbing');
+    listEl.replaceChildren(hint);
   }
   try {
     const port = castInputPort($('castPortInput'));

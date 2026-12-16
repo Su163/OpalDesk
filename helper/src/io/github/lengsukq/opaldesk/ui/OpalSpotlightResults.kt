@@ -34,7 +34,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.search.SpotlightCategory
 import io.github.lengsukq.opaldesk.search.SpotlightItem
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal sealed interface SpotlightListEntry {
     data class Header(val id: String, val title: String, val count: Int) : SpotlightListEntry
@@ -454,7 +455,7 @@ internal fun buildDisplayEntries(
             orderedCategories.forEach { cat ->
                 val list = groupedOthers[cat].orEmpty()
                 if (list.isNotEmpty()) {
-                    val hdr = if (cat == SpotlightCategory.RUNNING_WINDOW) runningWinHeader else ctx.getString(R.string.spotlight_section_quick, cat.displayTitle)
+                    val hdr = if (cat == SpotlightCategory.RUNNING_WINDOW) runningWinHeader else ctx.packString(R.string.spotlight_section_quick, cat.displayTitle)
                     entries.add(SpotlightListEntry.Header("pin_${cat.name}", hdr, list.size))
                     list.forEach { item ->
                         entries.add(SpotlightListEntry.Row(item, flat.size))

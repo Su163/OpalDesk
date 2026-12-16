@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +35,7 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Tab 1: Display & Peripherals — keeps Appearance and Quick FPS/Scale cards compact and expanded
@@ -113,7 +116,7 @@ fun ConsoleDisplaySettingsTab(
                     } else if (remote.connected) {
                         BridgeClient.setExternalDisplayModeAsync(-1, 0, 0, 0f)
                     }
-                    Toast.makeText(ctx, ctx.getString(R.string.display_smart_adapt_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.display_smart_adapt_toast), Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -131,7 +134,7 @@ fun ConsoleDisplaySettingsTab(
                     if (status.connected) {
                         toggleHostScreenPowerWithToast(ctx, screenOn = status.hostScreenOff)
                     } else {
-                        Toast.makeText(ctx, ctx.getString(R.string.toast_activate_engine_first), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.toast_activate_engine_first), Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier.weight(1f),
@@ -218,7 +221,7 @@ fun ConsoleDisplaySettingsTab(
 
             Spacer(Modifier.height(12.dp))
             val zh = ctx.resources.configuration.locales[0].language == "zh"
-            OpalText(if (zh) "窗口内容 DPI 缩放" else "Window DPI scale", fontSize = 12.sp, color = OpalPalette.TextSecondary)
+            OpalText(packText("ui.console_display_tab.window_dpi_scale.0b4a781f", "Window DPI scale", "窗口内容 DPI 缩放", zh), fontSize = 12.sp, color = OpalPalette.TextSecondary)
             OpalNumericControl(
                 value = currentDpi.toFloat(),
                 range = io.github.lengsukq.opaldesk.input.DisplayTuningBounds.MIN_DPI_SCALE_PERCENT.toFloat()..

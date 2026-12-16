@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.R
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /** An attached dialog stays on the source display and owns pointer/key events
  * without involving the desktop's keyboard forwarding or its injection path. */
@@ -34,27 +35,27 @@ internal object RegionScreenshotEditor {
         fun dp(n: Int) = (n * ctx.resources.displayMetrics.density).roundToInt()
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val hint = TextView(ctx).apply {
-            text = ctx.getString(R.string.region_shot_hint)
+            text = ctx.packString(R.string.region_shot_hint)
             setTextColor(Color.WHITE); textSize = 14f
             setPadding(dp(12), dp(6), dp(12), dp(2))
         }
         val confirm = Button(ctx).apply {
-            text = ctx.getString(R.string.region_shot_save)
+            text = ctx.packString(R.string.region_shot_save)
             isEnabled = false
         }
         val preview = RegionScreenshotPreview(ctx, frame) { box, ready ->
             confirm.isEnabled = box != null && ready
-            val message = if (box == null) ctx.getString(R.string.region_shot_hint)
-                else ctx.getString(R.string.region_shot_size, box.width, box.height)
+            val message = if (box == null) ctx.packString(R.string.region_shot_hint)
+                else ctx.packString(R.string.region_shot_size, box.width, box.height)
             if (hint.text != message) hint.text = message
-        }.apply { contentDescription = ctx.getString(R.string.region_shot_hint) }
+        }.apply { contentDescription = ctx.packString(R.string.region_shot_hint) }
         root.addView(preview, LinearLayout.LayoutParams(-1,0,1f))
         root.addView(hint)
         val buttons = LinearLayout(ctx).apply {
             gravity = Gravity.END
             setPadding(dp(8), 0, dp(8), dp(4))
             addView(Button(ctx).apply {
-                text = ctx.getString(R.string.common_cancel)
+                text = ctx.packString(R.string.common_cancel)
                 setOnClickListener { dialog.cancel() }
             })
             addView(confirm)

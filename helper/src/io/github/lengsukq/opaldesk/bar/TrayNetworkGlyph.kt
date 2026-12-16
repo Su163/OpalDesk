@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.bar
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -25,10 +27,10 @@ internal enum class TrayLink { HIDDEN, ETHERNET, DISCONNECTED, WIFI }
 internal data class TrayNetworkMark(val link: TrayLink, val strength: Int? = null) {
     fun description(zh: Boolean): String = when (link) {
         TrayLink.HIDDEN -> ""
-        TrayLink.ETHERNET -> if (zh) "有线网络已连接" else "Ethernet connected"
-        TrayLink.DISCONNECTED -> if (zh) "Wi-Fi 未连接" else "Wi-Fi disconnected"
+        TrayLink.ETHERNET -> packText("ui.tray_network_glyph.ethernet_connected.6543cd57", "Ethernet connected", "有线网络已连接", zh)
+        TrayLink.DISCONNECTED -> packText("ui.tray_network_glyph.wi_fi_disconnected.79c1983d", "Wi-Fi disconnected", "Wi-Fi 未连接", zh)
         TrayLink.WIFI -> when {
-            strength == null -> if (zh) "Wi-Fi 已连接" else "Wi-Fi connected"
+            strength == null -> packText("ui.tray_network_glyph.wi_fi_connected.05d8e84c", "Wi-Fi connected", "Wi-Fi 已连接", zh)
             zh -> "Wi-Fi 信号 ${strength + 1} / 4"
             else -> "Wi-Fi signal ${strength + 1} of 4"
         }

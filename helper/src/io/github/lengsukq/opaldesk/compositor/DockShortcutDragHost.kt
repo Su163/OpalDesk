@@ -15,6 +15,7 @@ import io.github.lengsukq.opaldesk.ui.*
 import io.github.lengsukq.opaldesk.widgets.DesktopGridShortcutItem
 import io.github.lengsukq.opaldesk.widgets.DesktopPlacementStore
 import kotlinx.coroutines.delay
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal data class DockDesktopDropPlan(val addShortcut: Boolean, val removePin: Boolean)
 
@@ -186,7 +187,7 @@ internal fun DockShortcutDragHost(
                     drag.settling = true
                     landing = item
                     if (AppPrefs.removeDockPin(ctx, item.appKey)) {
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_dock_unpinned), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_dock_unpinned), Toast.LENGTH_SHORT).show()
                     }
                 }
                 DockTrashAction.CLOSE_RUNNING_WINDOWS -> {
@@ -197,7 +198,7 @@ internal fun DockShortcutDragHost(
                     matchingWindows.forEach { win ->
                         BridgeClient.sendWindowActionAsync(win.windowId, BridgeProtocol.WinAction.CLOSE)
                     }
-                    Toast.makeText(ctx, ctx.getString(R.string.workspace_window_closed_toast, item.title), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.workspace_window_closed_toast, item.title), Toast.LENGTH_SHORT).show()
                 }
                 DockTrashAction.NONE -> {
                     val plan = if (enabled) DockDesktopDropPolicy.plan(
@@ -248,17 +249,17 @@ internal fun DockShortcutDragHost(
                     DesktopTrashAction.HIDE_GUIDE_ICON -> {
                         AppPrefs.setDesktopGuideIconVisible(ctx, false)
                         latestGrid?.let { DesktopPlacementStore.remove(ctx, it.slot, BuiltinDesktopShortcut.GUIDE.placementKey) }
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_guide_hidden_toast), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_guide_hidden_toast), Toast.LENGTH_SHORT).show()
                     }
                     DesktopTrashAction.HIDE_DEX_SETTINGS_ICON -> {
                         AppPrefs.setDesktopDexSettingsIconVisible(ctx, false)
                         latestGrid?.let { DesktopPlacementStore.remove(ctx, it.slot, BuiltinDesktopShortcut.DEX_SETTINGS.placementKey) }
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_dex_settings_hidden_toast), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_dex_settings_hidden_toast), Toast.LENGTH_SHORT).show()
                     }
                     DesktopTrashAction.REMOVE_APP_SHORTCUT -> {
                         if (AppPrefs.removeDesktopShortcut(ctx, item.appKey)) {
                             latestGrid?.let { DesktopPlacementStore.remove(ctx, it.slot, DesktopGridShortcutItem.appPlacementKey(item.appKey)) }
-                            Toast.makeText(ctx, ctx.getString(R.string.workspace_desktop_unpinned), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, ctx.packString(R.string.workspace_desktop_unpinned), Toast.LENGTH_SHORT).show()
                         }
                     }
                     DesktopTrashAction.NONE -> Unit
@@ -352,7 +353,7 @@ internal fun DockShortcutDragHost(
             settling = desktopLanding != null,
             settleCenter = desktopLandingCenter.takeIf { desktopLanding != null },
             trash = itemTrash,
-            trashLabel = ctx.getString(R.string.workspace_desktop_drag_remove),
+            trashLabel = ctx.packString(R.string.workspace_desktop_drag_remove),
         )
     }
     (landing ?: drag.item)?.let { item ->

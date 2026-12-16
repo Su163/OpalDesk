@@ -22,6 +22,7 @@ import io.github.lengsukq.opaldesk.ui.WorkstationShortcutCatalog
 import io.github.lengsukq.opaldesk.ui.formatCompactResolutionBadge
 import java.util.Locale
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Pure state-aggregation helpers constructing the unified DeX Spotlight index
@@ -55,9 +56,9 @@ internal fun buildWorkspaceConsoleSpotlightState(
         disabledShortcutIds,
     )
     val backendShort = when (status.inputBackendMode) {
-        BridgeProtocol.InputBackend.SYSTEM -> ctx.getString(R.string.settings_backend_system)
+        BridgeProtocol.InputBackend.SYSTEM -> ctx.packString(R.string.settings_backend_system)
         BridgeProtocol.InputBackend.UHID -> "UHID"
-        else -> ctx.getString(R.string.common_auto)
+        else -> ctx.packString(R.string.common_auto)
     }
     val effectiveQuota = status.maxVdCount.takeIf { it > 0 } ?: working.maxVdCount
     return ConsoleSpotlightState(
@@ -69,24 +70,24 @@ internal fun buildWorkspaceConsoleSpotlightState(
         lanEndpoint = remote.lanEndpoint,
         extDisplaySummary = extDisplay?.let { "${it.name} · ${it.width}×${it.height} @ ${it.refreshRateHz}Hz" }.orEmpty(),
         themeModeLabel = when (themeMode) {
-            AppPrefs.THEME_DARK -> ctx.getString(R.string.common_dark)
-            AppPrefs.THEME_SYSTEM -> ctx.getString(R.string.common_follow_system)
-            else -> ctx.getString(R.string.common_light)
+            AppPrefs.THEME_DARK -> ctx.packString(R.string.common_dark)
+            AppPrefs.THEME_SYSTEM -> ctx.packString(R.string.common_follow_system)
+            else -> ctx.packString(R.string.common_light)
         },
-        targetFpsLabel = if (status.targetFps > 0) "${status.targetFps}Hz" else ctx.getString(R.string.common_auto),
+        targetFpsLabel = if (status.targetFps > 0) "${status.targetFps}Hz" else ctx.packString(R.string.common_auto),
         uiScaleLabel = "${(externalUiScale * 100f).roundToInt()}%",
         resolutionSummary = when {
             extDisplay != null -> formatCompactResolutionBadge(extDisplay.width, extDisplay.height, extDisplay.refreshRateHz)
             remote.connected -> formatCompactResolutionBadge(remote.width, remote.height, (remote.fpsX100 / 100f).roundToInt().coerceAtLeast(24))
             !activeSlot.isLocalOnlySlot && activeSlot.autoCustomResolutionEnabled && activeSlot.customResolution != null ->
                 formatCompactResolutionBadge(activeSlot.customResolution.width, activeSlot.customResolution.height, activeSlot.customResolution.fps)
-            !activeSlot.isLocalOnlySlot && activeSlot.externalNative1To1 -> ctx.getString(R.string.slot_res_native_1to1)
-            else -> ctx.getString(R.string.display_res_adaptive_edid)
+            !activeSlot.isLocalOnlySlot && activeSlot.externalNative1To1 -> ctx.packString(R.string.slot_res_native_1to1)
+            else -> ctx.packString(R.string.display_res_adaptive_edid)
         },
         perAppDpiSummary = when {
-            working.appCustomDpis.isNotEmpty() -> ctx.getString(R.string.display_dpi_custom_count, working.appCustomDpis.size)
-            working.globalCustomDpi > 0 -> ctx.getString(R.string.display_dpi_global_val, working.globalCustomDpi)
-            else -> ctx.getString(R.string.display_dpi_auto)
+            working.appCustomDpis.isNotEmpty() -> ctx.packString(R.string.display_dpi_custom_count, working.appCustomDpis.size)
+            working.globalCustomDpi > 0 -> ctx.packString(R.string.display_dpi_global_val, working.globalCustomDpi)
+            else -> ctx.packString(R.string.display_dpi_auto)
         },
         peripheralsSummary = String.format(Locale.US, "%.2f×", trackpadSens),
         imeSummary = if (dexLockedImeId.isNotBlank()) {
@@ -95,17 +96,17 @@ internal fun buildWorkspaceConsoleSpotlightState(
             DexImeCatalog.displayModeTitle(dexImeDisplayMode)
         },
         shortcutsSummary = if (!globalShortcutsEnabled || activeShortcuts == 0) {
-            ctx.getString(R.string.common_disabled)
+            ctx.packString(R.string.common_disabled)
         } else {
-            ctx.getString(R.string.display_shortcuts_active_count, activeShortcuts)
+            ctx.packString(R.string.display_shortcuts_active_count, activeShortcuts)
         },
         notifAccessGranted = notifAccessGranted,
-        slotSummary = ctx.getString(R.string.slot_exit_slot_label, profileState.activeSlotId + 1, activeSlot.name.take(6)),
+        slotSummary = ctx.packString(R.string.slot_exit_slot_label, profileState.activeSlotId + 1, activeSlot.name.take(6)),
         audioSummary = ctx.getString(
             if (audioRouteMode == BridgeProtocol.AudioRoute.SPLIT_BY_APP) R.string.settings_audio_opt_split else R.string.settings_audio_opt_all,
         ),
         usbTetherEnabled = usbTetherEnabled,
-        inputBackendSummary = ctx.getString(R.string.settings_engine_lowlevel_summary, backendShort, effectiveQuota),
+        inputBackendSummary = ctx.packString(R.string.settings_engine_lowlevel_summary, backendShort, effectiveQuota),
         hostScreenOff = status.hostScreenOff,
         trustedPeerCount = trustedPeerCount,
     )
@@ -122,10 +123,10 @@ internal fun buildWorkspaceSpotlightItems(
     val out = ArrayList<SpotlightItem>(scene.windows.size + allApps.size + 52)
     scene.windows.sortedByDescending { it.zOrder }.forEach { win ->
         val stateTag = when {
-            win.focused && !win.isMinimized -> ctx.getString(R.string.workspace_win_active)
-            win.isMinimized -> ctx.getString(R.string.workspace_win_minimized)
-            win.isHibernated -> ctx.getString(R.string.workspace_win_hibernated)
-            else -> ctx.getString(R.string.workspace_win_live)
+            win.focused && !win.isMinimized -> ctx.packString(R.string.workspace_win_active)
+            win.isMinimized -> ctx.packString(R.string.workspace_win_minimized)
+            win.isHibernated -> ctx.packString(R.string.workspace_win_hibernated)
+            else -> ctx.packString(R.string.workspace_win_live)
         }
         val profileBadge = AppCatalogRepository.formatProfileBadge(ctx, win.profileType, win.userId)
         val label = WindowTitlePolicy.resolve(win.pkg, win.title, allApps.firstOrNull { it.appKey == win.appKey }?.label)

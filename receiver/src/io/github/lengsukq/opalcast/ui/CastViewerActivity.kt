@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -115,7 +116,7 @@ class CastViewerActivity : Activity() {
             val frames = client?.submittedVideoFrameCount() ?: 0L
             if (hudSampleTime > 0 && now > hudSampleTime) {
                 val fps = ((frames - hudSampleFrames).coerceAtLeast(0L) * 1000 / (now - hudSampleTime)).toInt()
-                performanceHud.text = getString(R.string.workspace_decoded_fps, fps) + "\n${videoW}×${videoH} · ${client?.activeVideoCodecLabel().orEmpty()}"
+                performanceHud.text = packString(R.string.workspace_decoded_fps, fps) + "\n${videoW}×${videoH} · ${client?.activeVideoCodecLabel().orEmpty()}"
             }
             hudSampleFrames = frames
             hudSampleTime = now
@@ -449,11 +450,11 @@ class CastViewerActivity : Activity() {
 
     internal fun updateStatusLabel() {
         val prefix = if (displayMode == OpalCastClient.DISPLAY_MODE_MIRROR) {
-            getString(R.string.viewer_mode_mirror)
+            packString(R.string.viewer_mode_mirror)
         } else {
-            getString(R.string.viewer_mode_desktop)
+            packString(R.string.viewer_mode_desktop)
         }
-        chrome.statusLabel.text = getString(R.string.viewer_status_stream_fmt, peerName, prefix, videoW, videoH, videoFps)
+        chrome.statusLabel.text = packString(R.string.viewer_status_stream_fmt, peerName, prefix, videoW, videoH, videoFps)
     }
 
     internal fun refreshCastControlsIndicators() = toolbarControls.refreshIndicators()
@@ -479,7 +480,7 @@ class CastViewerActivity : Activity() {
     internal fun refreshToolbarStates(imeVis: Boolean) {
         if (::toolbarControls.isInitialized) toolbarControls.refreshIndicators()
         chrome.performanceBtn.isSelected = performanceEnabled
-        chrome.performanceBtn.setAction(getString(R.string.workspace_performance) + " · " +
+        chrome.performanceBtn.setAction(packString(R.string.workspace_performance) + " · " +
             getString(if (performanceEnabled) R.string.common_on else R.string.common_off), CastToolbarGlyph.PERFORMANCE)
         CastViewerToolbarHelper.refreshToolbarStates(
             activity = this,
@@ -513,7 +514,7 @@ class CastViewerActivity : Activity() {
     private fun popOutMirrorToFloating() {
         if (usbAdbFingerprint.isNotEmpty()) return
         if (!AndroidApiCompat.canDrawOverlays(this)) {
-            Toast.makeText(this, getString(R.string.perm_overlay_required), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, packString(R.string.perm_overlay_required), Toast.LENGTH_LONG).show()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 runCatching {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -527,7 +528,7 @@ class CastViewerActivity : Activity() {
         client = null
         val ok = FloatingCastService.startMirror(this, targetHost, targetPort, peerName.ifBlank { targetLabel })
         if (ok) finish() else {
-            Toast.makeText(this, getString(R.string.viewer_float_mirror_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.viewer_float_mirror_failed), Toast.LENGTH_SHORT).show()
             startPeerSession()
         }
     }
@@ -631,8 +632,8 @@ class CastViewerActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
-            REQ_MIC -> if (granted) enableRemoteMic() else Toast.makeText(this, getString(R.string.viewer_perm_mic_required), Toast.LENGTH_SHORT).show()
-            REQ_CAM -> if (granted) enableRemoteCamera() else Toast.makeText(this, getString(R.string.viewer_perm_camera_required), Toast.LENGTH_SHORT).show()
+            REQ_MIC -> if (granted) enableRemoteMic() else Toast.makeText(this, packString(R.string.viewer_perm_mic_required), Toast.LENGTH_SHORT).show()
+            REQ_CAM -> if (granted) enableRemoteCamera() else Toast.makeText(this, packString(R.string.viewer_perm_camera_required), Toast.LENGTH_SHORT).show()
         }
     }
 

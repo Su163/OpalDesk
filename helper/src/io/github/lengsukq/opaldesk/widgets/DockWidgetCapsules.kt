@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Canvas
@@ -203,7 +205,7 @@ internal fun BatteryChargeCapsuleBody(
     showStatus: Boolean,
     isZh: Boolean,
 ) {
-    val chargeStatus = if (t.batteryPercent < 0) "—" else if (t.isCharging) (if (isZh) "充电" else "Charge") else (if (isZh) "放电" else "Discharge")
+    val chargeStatus = if (t.batteryPercent < 0) "—" else if (t.isCharging) (packText("ui.dock_widget_capsules.charge.beeb6caa", "Charge", "充电", isZh)) else (packText("ui.dock_widget_capsules.discharge.d5a829f7", "Discharge", "放电", isZh))
     val ringColor = when {
         t.isCharging -> OpalPalette.AccentEmerald
         t.batteryPercent <= 15 -> OpalPalette.AccentDanger

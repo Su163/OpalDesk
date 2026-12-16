@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -83,20 +85,20 @@ fun MediaPlayerWidgetContent(
     }
     val trackTitle = media.title.ifBlank {
         when {
-            needsAccess -> if (isZh) "需要通知使用权" else "Notification Access Needed"
-            else -> if (isZh) "暂无媒体播放" else "Nothing Playing"
+            needsAccess -> packText("ui.media_and_clock_widgets.notification_access_needed.b996de1d", "Notification Access Needed", "需要通知使用权", isZh)
+            else -> packText("ui.media_and_clock_widgets.nothing_playing.750c26fb", "Nothing Playing", "暂无媒体播放", isZh)
         }
     }
     val trackArtist = when {
         media.artist.isNotBlank() -> media.artist
-        media.hasSession -> if (isZh) "未知艺术家" else "Unknown Artist"
+        media.hasSession -> packText("ui.media_and_clock_widgets.unknown_artist.494e2b15", "Unknown Artist", "未知艺术家", isZh)
         needsAccess -> if (isZh) "授权后即可同步播放状态与封面" else "Grant access to sync tracks & artwork"
-        else -> if (isZh) "打开音乐应用即可同步控制" else "Play audio on phone to control"
+        else -> packText("ui.media_and_clock_widgets.play_audio_on_phone_to.2c8bfc12", "Play audio on phone to control", "打开音乐应用即可同步控制", isZh)
     }
     val appLabel = media.appName.ifBlank {
         when {
             needsAccess -> if (isZh) "未授权" else "Permission"
-            else -> if (isZh) "媒体中心" else "Now Playing"
+            else -> packText("ui.media_and_clock_widgets.now_playing.7150d250", "Now Playing", "媒体中心", isZh)
         }
     }
 
@@ -219,7 +221,7 @@ fun MediaPlayerWidgetContent(
                         if (needsAccess) {
                             WidgetGlassActionButton(
                                 onClick = callbacks.onOpenNotificationAccess,
-                                label = if (isZh) "开启通知使用权" else "Grant Access",
+                                label = packText("ui.media_and_clock_widgets.grant_access.a3bcd4f3", "Grant Access", "开启通知使用权", isZh),
                                 accent = accent,
                                 filled = true,
                                 circular = false,
@@ -295,7 +297,7 @@ fun MediaPlayerWidgetContent(
                     ) {
                         WidgetGlassActionButton(
                             onClick = callbacks.onToggleMute,
-                            label = if (isZh) "静音" else "Mute",
+                            label = packText("ui.media_and_clock_widgets.mute.d11db36a", "Mute", "静音", isZh),
                             circular = false,
                             size = 34.dp,
                             icon = { tint -> WidgetGlyphIcon(WidgetGlyph.VOLUME_MUTE, tint, 14.dp) },
@@ -303,7 +305,7 @@ fun MediaPlayerWidgetContent(
                         if (needsAccess) {
                             WidgetGlassActionButton(
                                 onClick = callbacks.onOpenNotificationAccess,
-                                label = if (isZh) "开启通知使用权" else "Grant Access",
+                                label = packText("ui.media_and_clock_widgets.grant_access.a3bcd4f3", "Grant Access", "开启通知使用权", isZh),
                                 accent = accent,
                                 filled = true,
                                 circular = false,
@@ -425,7 +427,7 @@ private fun MediaTransportRow(
             onClick = callbacks.onMediaPrev,
             circular = true,
             size = buttonSize,
-            contentDescription = if (isZh) "上一首" else "Previous",
+            contentDescription = packText("ui.media_and_clock_widgets.previous.425df114", "Previous", "上一首", isZh),
             icon = { tint -> WidgetGlyphIcon(WidgetGlyph.PREV, tint, buttonSize * 0.44f) },
         )
         WidgetGlassActionButton(
@@ -435,9 +437,9 @@ private fun MediaTransportRow(
             circular = true,
             size = primarySize,
             contentDescription = if (isPlaying) {
-                if (isZh) "暂停" else "Pause"
+                packText("ui.media_and_clock_widgets.pause.80728333", "Pause", "暂停", isZh)
             } else {
-                if (isZh) "播放" else "Play"
+                packText("ui.media_and_clock_widgets.play.823fa4a5", "Play", "播放", isZh)
             },
             icon = { tint ->
                 WidgetGlyphIcon(
@@ -451,7 +453,7 @@ private fun MediaTransportRow(
             onClick = callbacks.onMediaNext,
             circular = true,
             size = buttonSize,
-            contentDescription = if (isZh) "下一首" else "Next",
+            contentDescription = packText("ui.media_and_clock_widgets.next.a87536b0", "Next", "下一首", isZh),
             icon = { tint -> WidgetGlyphIcon(WidgetGlyph.NEXT, tint, buttonSize * 0.44f) },
         )
     }
@@ -593,7 +595,7 @@ fun ClockTimerWidgetContent(
         SimpleDateFormat("a", Locale.US).format(Date(nowMs))
     }
     val dateText = remember(nowMs, isZh) {
-        val pattern = if (isZh) "M月d日 · EEEE" else "EEE, MMM d"
+        val pattern = packText("ui.media_and_clock_widgets.eee_mmm_d.50897840", "EEE, MMM d", "M月d日 · EEEE", isZh)
         SimpleDateFormat(pattern, locale).format(Date(nowMs))
     }
     val timerTotal = if (isBreakPhase) breakSeconds else focusSeconds
@@ -645,8 +647,8 @@ fun ClockTimerWidgetContent(
             ) {
                 WidgetGlassBadge(
                     text = when {
-                        !isTimerMode && isAnalogDial -> if (isZh) "模拟表盘" else "Analog"
-                        !isTimerMode -> if (isZh) "时钟 · 一言" else "Clock"
+                        !isTimerMode && isAnalogDial -> packText("ui.media_and_clock_widgets.analog.b482c6b4", "Analog", "模拟表盘", isZh)
+                        !isTimerMode -> packText("ui.media_and_clock_widgets.clock.917726d8", "Clock", "时钟 · 一言", isZh)
                         isBreakPhase -> if (isZh) "休息 ${breakSeconds / 60}m" else "Break ${breakSeconds / 60}m"
                         else -> if (isZh) "专注 ${focusSeconds / 60}m" else "Focus ${focusSeconds / 60}m"
                     },
@@ -664,9 +666,9 @@ fun ClockTimerWidgetContent(
                         WidgetGlassActionButton(
                             onClick = { isAnalogDial = !isAnalogDial },
                             label = if (isAnalogDial) {
-                                if (isZh) "数字" else "Digital"
+                                packText("ui.media_and_clock_widgets.digital.abbd8406", "Digital", "数字", isZh)
                             } else {
-                                if (isZh) "模拟" else "Analog"
+                                packText("ui.media_and_clock_widgets.analog.b482c6b4", "Analog", "模拟", isZh)
                             },
                             accent = accent,
                             circular = false,
@@ -676,9 +678,9 @@ fun ClockTimerWidgetContent(
                     WidgetGlassActionButton(
                         onClick = { isTimerMode = !isTimerMode },
                         label = if (isTimerMode) {
-                            if (isZh) "时钟" else "Clock"
+                            packText("ui.media_and_clock_widgets.clock.917726d8", "Clock", "时钟", isZh)
                         } else {
-                            if (isZh) "番茄钟" else "Focus"
+                            packText("ui.media_and_clock_widgets.focus.26d132ed", "Focus", "番茄钟", isZh)
                         },
                         accent = accent,
                         active = isTimerMode,
@@ -716,9 +718,9 @@ fun ClockTimerWidgetContent(
                         dateText = dateText,
                         quote = quote,
                         pomodoroSummary = if (isTimerRunning) {
-                            if (isZh) "专注中 $timerText" else "Focus $timerText"
+                            packText("ui.media_and_clock_widgets.focus_arg1.a7478fa9", "Focus {arg1}", "专注中 {arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(timerText)))
                         } else {
-                            if (isZh) "番茄专注 $timerText" else "Focus $timerText"
+                            packText("ui.media_and_clock_widgets.focus_arg1.a7478fa9", "Focus {arg1}", "番茄专注 {arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(timerText)))
                         },
                         accent = accent,
                         sizeClass = sizeClass,

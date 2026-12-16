@@ -13,7 +13,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +30,7 @@ import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.*
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.ui.packText
 
 /** Placement replaces desktop shortcuts and floating-window actions in the tiled workspace. */
 @Composable
@@ -73,14 +74,14 @@ internal fun MultitaskContextMenu(
             OpalText(label, maxLines = 1, color = OpalPalette.TextSecondary,
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        PlacementRow(ChromeGlyph.MAXIMIZE, if (id == null) text("在主区打开", "Open in main area")
-            else text("切换到主区", "Focus in main area")) { launcher.place(app, window) }
+        PlacementRow(ChromeGlyph.MAXIMIZE, if (id == null) packText("ui.multitask_context_menu.open_in_main_area.79d83cc1", "Open in main area", "在主区打开", zh)
+            else packText("ui.multitask_context_menu.focus_in_main_area.06ba0c99", "Focus in main area", "切换到主区", zh)) { launcher.place(app, window) }
         if (rail != null) PlacementRow(ChromeGlyph.STAGE_MANAGER, if (id != null && layout.isMain(id))
-            text("与首个预览交换", "Swap with first preview") else text("加入预览栏", "Add to previews")) {
+            packText("ui.multitask_context_menu.swap_with_first_preview.e0bf6d0c", "Swap with first preview", "与首个预览交换", zh) else packText("ui.multitask_context_menu.add_to_previews.6961883d", "Add to previews", "加入预览栏", zh)) {
             launcher.place(app, window, rail)
         }
         if (positions) {
-            OpalText(text("选择主区位置", "Choose a main pane"), fontSize = 11.sp,
+            OpalText(packText("ui.multitask_context_menu.choose_a_main_pane.fd5d6f65", "Choose a main pane", "选择主区位置", zh), fontSize = 11.sp,
                 color = OpalPalette.TextSecondary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
             val columns = ((width.value - 16) / 44f).toInt().coerceIn(1, 5)
             layout.mainIds.chunked(columns).forEachIndexed { row, ids ->
@@ -90,12 +91,12 @@ internal fun MultitaskContextMenu(
                         val active = pane == id
                         val position = when {
                             layout.split == null -> null
-                            number == 1 -> text("上屏", "Upper")
-                            else -> text("下屏", "Lower")
+                            number == 1 -> packText("ui.multitask_context_menu.upper.9be5b386", "Upper", "上屏", zh)
+                            else -> packText("ui.multitask_context_menu.lower.3700a196", "Lower", "下屏", zh)
                         }
                         Box(Modifier.weight(1f).height(44.dp).padding(vertical = 2.dp).clip(OpalShapes.compact)
                             .background(if (active) OpalPalette.ChipActiveFill else OpalPalette.ChipFill)
-                            .semantics { contentDescription = position ?: text("主区 $number", "Pane $number"); selected = active }
+                            .semantics { contentDescription = position ?: packText("ui.multitask_context_menu.pane_arg1.16f51bb0", "Pane {arg1}", "主区 {arg1}", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(number))); selected = active }
                             .desktopMotionClick { launcher.place(app, window, pane) },
                             contentAlignment = Alignment.Center) {
                             OpalText(position ?: number.toString(), color = if (active) OpalPalette.AccentBlue else OpalPalette.TextPrimary,
@@ -107,7 +108,7 @@ internal fun MultitaskContextMenu(
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
             .height(.5.dp).background(OpalPalette.DividerColor))
-        PlacementRow(ChromeGlyph.APPS_GRID, if (pinned) text("从应用栏取消固定", "Unpin from app bar")
+        PlacementRow(ChromeGlyph.APPS_GRID, if (pinned) packText("ui.multitask_context_menu.unpin_from_app_bar.986c8139", "Unpin from app bar", "从应用栏取消固定", zh)
             else text("固定到应用栏", "Pin to app bar")) {
             AppPrefs.toggleDockPin(ctx, key)
             ui.contextMenuTarget = null

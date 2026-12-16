@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.ui.settingSearchHighlight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -47,10 +49,9 @@ internal fun DexWindowsSettingsSection(
         settingId = SettingId.CURRENT_MODE,
         title = SettingId.CURRENT_MODE.title(isZh),
         subtitle = when {
-            !status.connected -> if (isZh) "连接引擎后可切换模式。" else "Connect the engine to switch modes."
-            uiState.stage.busy -> if (isZh) "正在切换任务组，请稍候。" else "Wait for the current group change."
-            else -> if (isZh) "只切换本次桌面，不改变槽位的默认启动模式。"
-                else "Switch this session without changing the profile’s startup mode."
+            !status.connected -> packText("ui.dex_windows_settings.connect_the_engine_to_switch.6b14ddd0", "Connect the engine to switch modes.", "连接引擎后可切换模式。", isZh)
+            uiState.stage.busy -> packText("ui.dex_windows_settings.wait_for_the_current_group.b6fb6b04", "Wait for the current group change.", "正在切换任务组，请稍候。", isZh)
+            else -> packText("ui.dex_windows_settings.switch_this_session_without_changing.3895bdfa", "Switch this session without changing the profile’s startup mode.", "只切换本次桌面，不改变槽位的默认启动模式。", isZh)
         },
     ) {
         HostWorkspaceModeSelector(
@@ -68,33 +69,31 @@ internal fun DexWindowsSettingsSection(
         settingId = SettingId.WINDOWS,
         title = SettingId.WINDOWS.title(isZh),
         subtitle = if (!status.connected || status.restartRequired) {
-            if (isZh) "引擎就绪后可修改窗口尺寸与方向。" else "Size and orientation are available once the engine is ready."
+            packText("ui.dex_windows_settings.size_and_orientation_are_available.10a53e05", "Size and orientation are available once the engine is ready.", "引擎就绪后可修改窗口尺寸与方向。", isZh)
         } else "",
     ) {
         OpalText(SettingId.WINDOW_SIZE.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_SIZE), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         OpalSegmentedRow(
-            options = if (isZh) listOf("竖屏", "平板", "桌面") else listOf("Portrait", "Tablet", "Desktop"),
+            options = listOf(packText("ui.dex_windows_settings.portrait.409bda27", "Portrait", "竖屏", isZh), packText("ui.dex_windows_settings.tablet.0c82ddef", "Tablet", "平板", isZh), packText("ui.dex_windows_settings.desktop.a281371f", "Desktop", "桌面", isZh)),
             selectedIndex = status.defaultWindowPreset,
             disabledIndices = if (status.connected && !status.restartRequired) emptySet() else setOf(0, 1, 2),
             onSelect = { bridge.updateDefaultWindowPresetAsync(it) },
         )
         OpalText(
-            if (isZh) "竖屏 9:16 · 平板 4:3 · 桌面 16:10。仅用于没有窗口记忆的新应用，已记住的位置和大小优先。"
-            else "Portrait 9:16 · Tablet 4:3 · Desktop 16:10. Applies to apps without saved bounds; remembered size and position take priority.",
+            packText("ui.dex_windows_settings.portrait_9_16_tablet_4.38c2ca05", "Portrait 9:16 · Tablet 4:3 · Desktop 16:10. Applies to apps without saved bounds; remembered size and position take priority.", "竖屏 9:16 · 平板 4:3 · 桌面 16:10。仅用于没有窗口记忆的新应用，已记住的位置和大小优先。", isZh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary,
         )
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.ORIENTATION),
             title = SettingId.ORIENTATION.title(isZh),
-            subtitle = if (isZh) "应用请求横竖屏时自动调整浮动窗口；手动调整优先，不改变长期窗口记忆。" else "Adapt floating windows to app orientation requests; manual changes take priority and saved bounds stay intact.",
+            subtitle = packText("ui.dex_windows_settings.adapt_floating_windows_to_app.8804b4e1", "Adapt floating windows to app orientation requests; manual changes take priority and saved bounds stay intact.", "应用请求横竖屏时自动调整浮动窗口；手动调整优先，不改变长期窗口记忆。", isZh),
             checked = status.followAppOrientation,
             enabled = status.connected && !status.restartRequired,
             onCheckedChange = { bridge.updateFollowAppOrientationAsync(it) },
         )
         DexSettingsDivider()
         OpalText(
-            if (isZh) "窗口记忆：自动保存单个应用的位置、大小和窗口模式。"
-            else "Remember App Window: automatically saves each app's position, size and window mode.",
+            packText("ui.dex_windows_settings.remember_app_window_automatically_sa.e77ce9b5", "Remember App Window: automatically saves each app's position, size and window mode.", "窗口记忆：自动保存单个应用的位置、大小和窗口模式。", isZh),
             modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_MEMORY), fontSize = 11.sp, color = OpalPalette.TextSecondary,
         )
         OpalSwitchRow(
@@ -119,33 +118,32 @@ private fun StageLayoutSettings(isZh: Boolean, active: Boolean) {
     val slot = profile.activeSlotId + 1
     DexSettingsGroupCard(
         settingId = SettingId.STAGE_LAYOUT, title = SettingId.STAGE_LAYOUT.title(isZh),
-        subtitle = if (isZh) "槽位 $slot · 顶栏、Dock 和任务组预览栏，仅台前调度生效"
-            else "Profile $slot · Menu bar, Dock and group previews in Stage Manager only",
+        subtitle = packText("ui.dex_windows_settings.profile_arg1_menu_bar_dock.77fc9918", "Profile {arg1} · Menu bar, Dock and group previews in Stage Manager only", "槽位 {arg1} · 顶栏、Dock 和任务组预览栏，仅台前调度生效", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(slot))),
         initiallyExpanded = active,
     ) {
         val stagePrefs by remember(ctx) { StageModePrefs.observe(ctx) }.collectAsState(initial = StageModePrefs.current(ctx))
         val bars = listOf(StageBarVisibility.FOLLOW, StageBarVisibility.SHOW, StageBarVisibility.HIDE)
         OpalText(SettingId.STAGE_TOP.title(isZh), Modifier.settingSearchHighlight(SettingId.STAGE_TOP), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
-        OpalSegmentedRow(options = if (isZh) listOf("跟随桌面", "显示", "隐藏") else listOf("Follow", "Show", "Hide"),
+        OpalSegmentedRow(options = listOf(packText("ui.dex_windows_settings.follow.b6f04987", "Follow", "跟随桌面", isZh), packText("ui.dex_windows_settings.show.57e25a17", "Show", "显示", isZh), packText("ui.dex_windows_settings.hide.f7de3095", "Hide", "隐藏", isZh)),
             selectedIndex = bars.indexOf(stagePrefs.top).coerceAtLeast(0), onSelect = { i -> StageModePrefs.update(ctx) { it.copy(top = bars[i]) } })
         OpalText(SettingId.STAGE_DOCK.title(isZh), Modifier.settingSearchHighlight(SettingId.STAGE_DOCK), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
-        OpalSegmentedRow(options = if (isZh) listOf("自动隐藏", "始终显示") else listOf("Auto-hide", "Always show"),
+        OpalSegmentedRow(options = listOf(packText("ui.dex_windows_settings.auto_hide.67c04d73", "Auto-hide", "自动隐藏", isZh), packText("ui.dex_windows_settings.always_show.177cfe60", "Always show", "始终显示", isZh)),
             selectedIndex = if (stagePrefs.dock == StageBarVisibility.SHOW) 1 else 0,
             onSelect = { i -> StageModePrefs.update(ctx) { it.copy(dock = if (i == 1) StageBarVisibility.SHOW else StageBarVisibility.AUTO_HIDE) } })
         OpalText(SettingId.STAGE_RAIL.title(isZh), Modifier.settingSearchHighlight(SettingId.STAGE_RAIL), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
-        OpalSegmentedRow(options = if (isZh) listOf("自动", "左", "右", "上", "下") else listOf("Auto", "Left", "Right", "Top", "Bottom"),
+        OpalSegmentedRow(options = listOf(packText("ui.dex_windows_settings.auto.a453022d", "Auto", "自动", isZh), packText("ui.dex_windows_settings.left.39b3b36e", "Left", "左", isZh), packText("ui.dex_windows_settings.right.d4596e9d", "Right", "右", isZh), packText("ui.dex_windows_settings.top.b29a154f", "Top", "上", isZh), packText("ui.dex_windows_settings.bottom.9ad8e9ee", "Bottom", "下", isZh)),
             selectedIndex = stagePrefs.railPosition.ordinal,
             onSelect = { i -> StageModePrefs.update(ctx) {
                 it.copy(railPosition = StageRailPosition.entries[i])
             } })
-        OpalText(if (isZh) "预览栏密度" else "Preview rail density", fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
-        OpalSegmentedRow(options = if (isZh) listOf("标准", "紧凑", "图标") else listOf("Standard", "Compact", "Icons"),
+        OpalText(packText("ui.dex_windows_settings.preview_rail_density.d3a7c467", "Preview rail density", "预览栏密度", isZh), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
+        OpalSegmentedRow(options = listOf(packText("ui.dex_windows_settings.standard.0f2e1912", "Standard", "标准", isZh), packText("ui.dex_windows_settings.compact.a203f5a2", "Compact", "紧凑", isZh), packText("ui.dex_windows_settings.icons.7fa6e393", "Icons", "图标", isZh)),
             selectedIndex = stagePrefs.railDensity.ordinal, onSelect = { index ->
                 StageModePrefs.update(ctx) { it.copy(railDensity = io.github.lengsukq.opaldesk.prefs.StageRailDensity.entries[index]) }
             })
         OpalSwitchRow(title = SettingId.STAGE_AUTO_HIDE.title(isZh),
             modifier = Modifier.settingSearchHighlight(SettingId.STAGE_AUTO_HIDE),
-            subtitle = if (isZh) "扩大工作区，轻触边缘的把手显示预览栏" else "Expand the workspace and tap the edge handle to reveal groups",
+            subtitle = packText("ui.dex_windows_settings.expand_the_workspace_and_tap.ab74f71a", "Expand the workspace and tap the edge handle to reveal groups", "扩大工作区，轻触边缘的把手显示预览栏", isZh),
             checked = stagePrefs.autoHideRail, onCheckedChange = { enabled -> StageModePrefs.update(ctx) { it.copy(autoHideRail = enabled) } })
     }
 }
@@ -158,15 +156,14 @@ private fun WindowResourceSettings(bridge: BridgeClient, isZh: Boolean) {
     val effectiveQuota = status.maxVdCount.takeIf { it > 0 } ?: working.maxVdCount
     DexSettingsGroupCard(
         settingId = SettingId.RESOURCES, title = SettingId.RESOURCES.title(isZh),
-        subtitle = if (isZh) "槽位 ${profileState.activeSlotId + 1} · 最多 $effectiveQuota 个活跃窗口，内存与资源调度"
-            else "Profile ${profileState.activeSlotId + 1} · Up to $effectiveQuota active windows, memory & scheduling",
+        subtitle = packText("ui.dex_windows_settings.profile_arg1_up_to_arg2.4b979434", "Profile {arg1} · Up to {arg2} active windows, memory & scheduling", "槽位 {arg1} · 最多 {arg2} 个活跃窗口，内存与资源调度", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(profileState.activeSlotId + 1), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(effectiveQuota))),
     ) {
         val scene by bridge.sceneFlow.collectAsState()
         OpalText(text = SettingId.WINDOW_QUOTA.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_QUOTA), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         val quotaOptions = listOf(4, 6, 8, 10)
         val quotaIdx = quotaOptions.indexOf(effectiveQuota).let { if (it >= 0) it else 1 }
         OpalSegmentedRow(
-            options = quotaOptions.map { if (isZh) "$it 窗口" else "$it Wins" },
+            options = quotaOptions.map { packText("ui.dex_windows_settings.arg1_wins.f310bf8d", "{arg1} Wins", "{arg1} 窗口", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(it))) },
             selectedIndex = quotaIdx,
             onSelect = { idx ->
                 val nextQuota = quotaOptions[idx]
@@ -176,29 +173,27 @@ private fun WindowResourceSettings(bridge: BridgeClient, isZh: Boolean) {
         )
         OpalText(SettingId.RESOURCE_MODE.title(isZh), Modifier.settingSearchHighlight(SettingId.RESOURCE_MODE), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         OpalSegmentedRow(
-            options = if (isZh) listOf("自动", "性能优先", "省内存") else listOf("Auto", "Performance", "Memory"),
+            options = listOf(packText("ui.dex_windows_settings.auto.a453022d", "Auto", "自动", isZh), packText("ui.dex_windows_settings.performance.9c61ecd6", "Performance", "性能优先", isZh), packText("ui.dex_windows_settings.memory.b45f6949", "Memory", "省内存", isZh)),
             selectedIndex = scene.resourceMode,
             disabledIndices = if (status.connected) emptySet() else setOf(0, 1, 2),
             onSelect = { mode -> if (status.connected) bridge.updateCompositorConfigAsync(resourceMode = mode) },
         )
         if (!status.connected) {
-            OpalText(if (isZh) "连接引擎后可切换资源调度并查看内存状态。" else "Connect the engine to adjust scheduling and see memory usage.",
+            OpalText(packText("ui.dex_windows_settings.connect_the_engine_to_adjust.3aee833b", "Connect the engine to adjust scheduling and see memory usage.", "连接引擎后可切换资源调度并查看内存状态。", isZh),
                 fontSize = 11.sp, color = OpalPalette.TextSecondary)
             return@DexSettingsGroupCard
         }
         val pressure = scene.memoryPressure.coerceIn(0, 2)
         val pressureLabel = if (isZh) listOf("充足", "偏紧", "紧张")[pressure]
             else listOf("Normal", "Elevated", "High")[pressure]
-        OpalText(text = if (isZh) "内存 · $pressureLabel    活跃窗口 ${scene.activeVdCount} / ${scene.softVdBudget}（软预算）"
-            else "Memory · $pressureLabel    Active ${scene.activeVdCount} / ${scene.softVdBudget} (soft budget)",
+        OpalText(text = packText("ui.dex_windows_settings.memory_arg1_active_arg2_arg3.26fd1128", "Memory · {arg1}    Active {arg2} / {arg3} (soft budget)", "内存 · {arg1}    活跃窗口 {arg2} / {arg3}（软预算）", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(pressureLabel), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(scene.activeVdCount), "arg3" to io.github.lengsukq.opaldesk.l10n.packArgument(scene.softVdBudget))),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
         val sleeping = scene.windows.count { it.isMinimized && it.displayId <= 0 || it.isHibernated }
-        OpalText(if (isZh) "深度休眠 $sleeping · 已回收 ${scene.reclaimedCount} 次 · 配额恢复 ${scene.quotaRecoveryCount} 次"
-            else "Sleeping $sleeping · Reclaimed ${scene.reclaimedCount} · Quota recovery ${scene.quotaRecoveryCount}",
+        OpalText(packText("ui.dex_windows_settings.sleeping_arg1_reclaimed_arg2_quota.1afb991a", "Sleeping {arg1} · Reclaimed {arg2} · Quota recovery {arg3}", "深度休眠 {arg1} · 已回收 {arg2} 次 · 配额恢复 {arg3} 次", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(sleeping), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(scene.reclaimedCount), "arg3" to io.github.lengsukq.opaldesk.l10n.packArgument(scene.quotaRecoveryCount))),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
-        if (scene.resourceProtected) OpalText(if (isZh) "重要业务运行中，已暂停额外回收" else "Active media/session protected; extra reclamation paused",
+        if (scene.resourceProtected) OpalText(packText("ui.dex_windows_settings.active_media_session_protected_extra.4999c285", "Active media/session protected; extra reclamation paused", "重要业务运行中，已暂停额外回收", isZh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
-        OpalText(text = if (isZh) "仅对长时间最小化的窗口进行额外回收；性能优先关闭软预算。" else "Extra reclamation applies only to long-minimized windows. Performance disables the soft budget.",
+        OpalText(text = packText("ui.dex_windows_settings.extra_reclamation_applies_only_to.1545dd7a", "Extra reclamation applies only to long-minimized windows. Performance disables the soft budget.", "仅对长时间最小化的窗口进行额外回收；性能优先关闭软预算。", isZh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
     }
 }
@@ -206,21 +201,21 @@ private fun WindowResourceSettings(bridge: BridgeClient, isZh: Boolean) {
 @Composable
 private fun CloseWindowsAction(count: Int, isZh: Boolean, close: () -> Unit) {
     var confirming by remember(count) { mutableStateOf(false) }
-    val action = if (isZh) "关闭全部窗口" else "Close all windows"
+    val action = packText("ui.dex_windows_settings.close_all_windows.5172228f", "Close all windows", "关闭全部窗口", isZh)
     DexSettingsGroupCard(
-        title = if (isZh) "当前会话" else "Current session",
+        title = packText("ui.dex_windows_settings.current_session.75f08ef4", "Current session", "当前会话", isZh),
     ) {
         if (!confirming) {
             DexSettingsActionRow(
                 title = action,
-                subtitle = if (isZh) "$count 个运行中" else "$count open",
-                actionLabel = if (isZh) "全部关闭" else "Close all",
+                subtitle = packText("ui.dex_windows_settings.arg1_open.0154a7a8", "{arg1} open", "{arg1} 个运行中", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(count))),
+                actionLabel = packText("ui.dex_windows_settings.close_all.f9ebaf83", "Close all", "全部关闭", isZh),
                 accent = OpalPalette.AccentAmber, onClick = { confirming = true },
             )
         } else {
             OpalText(if (isZh) "确认关闭当前 $count 个窗口？请先保存工作。" else "Close all $count windows? Save your work first.", fontSize = 13.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OpalButton(if (isZh) "取消" else "Cancel", onClick = { confirming = false }, compact = true, filled = false)
+                OpalButton(packText("ui.dex_windows_settings.cancel.54b6b221", "Cancel", "取消", isZh), onClick = { confirming = false }, compact = true, filled = false)
                 Spacer(Modifier.width(8.dp))
                 OpalButton(if (isZh) "确认关闭" else "Close all", onClick = {
                     confirming = false

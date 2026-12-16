@@ -1,5 +1,9 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
+import io.github.lengsukq.opaldesk.l10n.packText
+
 import android.app.Activity
 import io.github.lengsukq.opaldesk.net.Ipv6PairingLink
 import io.github.lengsukq.opaldesk.net.Ipv6QrScanActivity
@@ -79,13 +83,13 @@ class CastHomeActivity : Activity() {
     private fun connectionLabel(host: String, port: Int): String {
         val zh = resources.configuration.locale.language == "zh"
         if (activeFloating?.let { deviceKey(it.host, it.port) == deviceKey(host, port) } == true)
-            return if (zh) "正在投屏" else "Casting"
+            return packText("ui.cast_home_activity.casting.d694934e", "Casting", "正在投屏", zh)
         return when (BackgroundDevicePool.snapshot(host, port)?.state) {
-            BackgroundDevicePool.State.ONLINE -> getString(R.string.background_online)
-            BackgroundDevicePool.State.CONNECTING -> getString(R.string.background_connecting)
-            BackgroundDevicePool.State.FAILED -> getString(R.string.background_failed)
-            BackgroundDevicePool.State.OFFLINE -> getString(R.string.background_offline)
-            null -> if (zh) "附近" else "Nearby"
+            BackgroundDevicePool.State.ONLINE -> packString(R.string.background_online)
+            BackgroundDevicePool.State.CONNECTING -> packString(R.string.background_connecting)
+            BackgroundDevicePool.State.FAILED -> packString(R.string.background_failed)
+            BackgroundDevicePool.State.OFFLINE -> packString(R.string.background_offline)
+            null -> packText("ui.cast_home_activity.nearby.8690b1d0", "Nearby", "附近", zh)
         }
     }
 
@@ -229,7 +233,7 @@ class CastHomeActivity : Activity() {
         if (requestCode != REQ_IPV6_QR || resultCode != RESULT_OK) return
         val link = Ipv6PairingLink.parse(data?.getStringExtra(Ipv6QrScanActivity.EXTRA_RESULT))
         if (link == null || Ipv6PairingLink.isLocalNumericAddress(link.host)) {
-            Toast.makeText(this, getString(R.string.home_invalid_ip_toast), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.home_invalid_ip_toast), Toast.LENGTH_SHORT).show()
             return
         }
         Ipv6TlsPinStore.stageInvite(link)
@@ -244,7 +248,7 @@ class CastHomeActivity : Activity() {
             if (granted) {
                 refreshDiscoveryState()
             } else {
-                Toast.makeText(this, getString(R.string.home_local_net_denied_toast), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, packString(R.string.home_local_net_denied_toast), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -286,8 +290,8 @@ class CastHomeActivity : Activity() {
         val avc = if (hw.hasHardwareAvc) "✓" else "✗"
         val hevc = if (hw.hasHardwareHevc) "✓" else "✗"
         val av1 = if (hw.hasHardwareAv1) "✓" else "✗"
-        codecStatusText.text = getString(R.string.home_codec_status_fmt, eff, avc, hevc, av1) +
-            if (ReceiverPrefs.isAv1ExperimentEnabled(this)) "\n" + getString(R.string.labs_av1_selected)
+        codecStatusText.text = packString(R.string.home_codec_status_fmt, eff, avc, hevc, av1) +
+            if (ReceiverPrefs.isAv1ExperimentEnabled(this)) "\n" + packString(R.string.labs_av1_selected)
             else if (resources.configuration.locale.language == "zh") "\n推荐自动选择，下次投屏生效。" else "\nAuto recommended. Applies next session."
     }
 
@@ -296,7 +300,7 @@ class CastHomeActivity : Activity() {
         if (info == null) {
             activeFloatingBanner.visibility = View.GONE
         } else {
-            activeFloatingTitle.text = info.peerName + " · " + getString(R.string.home_floating_active_fmt, info.appLabel)
+            activeFloatingTitle.text = info.peerName + " · " + packString(R.string.home_floating_active_fmt, info.appLabel)
             activeFloatingBanner.visibility = View.VISIBLE
         }
     }
@@ -333,7 +337,7 @@ class CastHomeActivity : Activity() {
         for ((index, peer) in visiblePeers.withIndex()) {
             val subtitle = buildString {
                 append("${peer.host}:${peer.port}")
-                if (peer.shortFingerprint.isNotBlank()) append(getString(R.string.home_peer_fingerprint_fmt, peer.shortFingerprint))
+                if (peer.shortFingerprint.isNotBlank()) append(packString(R.string.home_peer_fingerprint_fmt, peer.shortFingerprint))
             }
             gridRow = addDeviceCard(peersContainer, gridRow, index, buildPeerRow(pal, peer.displayName, subtitle, peer.host, peer.port))
         }
@@ -347,9 +351,9 @@ class CastHomeActivity : Activity() {
         usbPeersContainer.removeAllViews()
         val pal = OpalCastTheme.resolve(this)
         usbScanStatus.text = when {
-            usbScanning -> getString(R.string.home_usb_scanning)
-            usbPeers.isEmpty() -> getString(R.string.home_usb_empty)
-            else -> getString(R.string.home_usb_found_fmt, usbPeers.size)
+            usbScanning -> packString(R.string.home_usb_scanning)
+            usbPeers.isEmpty() -> packString(R.string.home_usb_empty)
+            else -> packString(R.string.home_usb_found_fmt, usbPeers.size)
         }
         var gridRow: LinearLayout? = null
         for ((index, peer) in filtered.withIndex()) {
@@ -373,7 +377,7 @@ class CastHomeActivity : Activity() {
         if (recents.isEmpty()) return
         val pal = OpalCastTheme.resolve(this)
         recentContainer.addView(TextView(this).apply {
-            text = getString(R.string.home_recent_title)
+            text = packString(R.string.home_recent_title)
             setTextColor(pal.inkMuted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -432,7 +436,7 @@ class CastHomeActivity : Activity() {
             tag = targetTag
             isFocusable = true
             minimumHeight = dp(48)
-            contentDescription = listOf(title, detail, getString(R.string.workspace_details)).joinToString(", ")
+            contentDescription = listOf(title, detail, packString(R.string.workspace_details)).joinToString(", ")
             setOnClickListener { showDeviceWorkspace(title, host, port, targetTag) }
             val inset = if (deviceLayout == 2) 16 else 12
             setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
@@ -494,7 +498,7 @@ class CastHomeActivity : Activity() {
                 this,
                 pal,
                 OpalCastTheme.CastIcon.BACK,
-                getString(R.string.workspace_back_devices),
+                packString(R.string.workspace_back_devices),
                 bgColor = pal.chipBg,
                 tintColor = pal.inkPrimary,
                 borderColor = pal.border,
@@ -532,13 +536,13 @@ class CastHomeActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val castActions = OpalCastTheme.buildActionStrip(this,
-            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
+            OpalCastTheme.buildPillButton(this, packString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
                 launchViewer(host, port, title, OpalCastClient.DISPLAY_MODE_DEX)
             }.apply { tag = "cast" },
-            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
+            OpalCastTheme.buildPillButton(this, packString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
                 launchViewer(host, port, title, OpalCastClient.DISPLAY_MODE_MIRROR)
             }.apply { tag = "mirror" },
-            OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
+            OpalCastTheme.buildPillButton(this, packString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
                 showAppPicker(RemoteAppPickerDialog(this, host, port, title,
                     onLaunched = { renderDeviceWorkspace(device) },
                     onFavoritesChanged = { renderDeviceWorkspace(device) }))
@@ -548,7 +552,7 @@ class CastHomeActivity : Activity() {
         deviceDetail.addView(panel, cardMargins())
 
         // Device Tools Card (2-per-row)
-        val tools = buildSectionCard(pal, getString(R.string.cast_device_tools), getString(R.string.cast_device_tools_hint))
+        val tools = buildSectionCard(pal, packString(R.string.cast_device_tools), packString(R.string.cast_device_tools_hint))
         deviceDetail.addView(tools, cardMargins())
         val background = BackgroundDevicePool.snapshot(host, port)
         val backgroundLabel = when (background?.state) {
@@ -566,7 +570,7 @@ class CastHomeActivity : Activity() {
         toolRow.addView(
             OpalCastTheme.buildPillButton(this, getString(backgroundLabel), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
                 if (!BackgroundDevicePool.toggle(this, host, port, title)) {
-                    Toast.makeText(this, getString(R.string.background_limit), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, packString(R.string.background_limit), Toast.LENGTH_SHORT).show()
                 }
             }.apply { tag = "background" },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -575,7 +579,7 @@ class CastHomeActivity : Activity() {
         )
         if (isOnline) {
             toolRow.addView(
-                OpalCastTheme.buildPillButton(this, getString(R.string.remote_files_title), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
+                OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_title), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
                     val fingerprint = BackgroundDevicePool.fingerprint(host, port) ?: return@buildPillButton
                     startActivity(Intent(this, RemoteFilesActivity::class.java).apply {
                         putExtra("host", host); putExtra("port", port); putExtra("name", title)
@@ -591,10 +595,10 @@ class CastHomeActivity : Activity() {
 
         // Recent Apps Card (2-column grid)
         val apps = if (usbForward) emptyList() else ReceiverPrefs.getWorkspaceApps(this, host, port)
-        val appPanel = buildSectionCard(pal, getString(R.string.workspace_recent_apps), getString(R.string.workspace_recent_apps_hint))
+        val appPanel = buildSectionCard(pal, packString(R.string.workspace_recent_apps), packString(R.string.workspace_recent_apps_hint))
         if (apps.isEmpty()) {
             appPanel.addView(TextView(this).apply {
-                text = getString(R.string.workspace_no_recent_apps)
+                text = packString(R.string.workspace_no_recent_apps)
                 setTextColor(pal.inkMuted)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             }, tightCardMargins())
@@ -700,7 +704,7 @@ class CastHomeActivity : Activity() {
     internal fun connectManual(displayMode: Int) {
         val parsed = ReceiverPolicy.parseHostPort(manualInput.text?.toString())
         if (parsed == null) {
-            Toast.makeText(this, getString(R.string.home_invalid_ip_toast), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.home_invalid_ip_toast), Toast.LENGTH_SHORT).show()
             return
         }
         launchViewer(parsed.host, parsed.port, parsed.host, displayMode)
@@ -709,7 +713,7 @@ class CastHomeActivity : Activity() {
     internal fun openManualAppPicker() {
         val parsed = ReceiverPolicy.parseHostPort(manualInput.text?.toString())
         if (parsed == null) {
-            Toast.makeText(this, getString(R.string.home_enter_ip_for_app_toast), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.home_enter_ip_for_app_toast), Toast.LENGTH_SHORT).show()
             return
         }
         showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
@@ -727,9 +731,8 @@ class CastHomeActivity : Activity() {
         if (current != null) {
             val zh = resources.configuration.locale.language == "zh"
             android.app.AlertDialog.Builder(this)
-                .setTitle(if (zh) "切换投屏" else "Switch casting session")
-                .setMessage(if (zh) "结束 ${current.peerName} 的悬浮投屏，连接 $label？"
-                    else "End the floating session on ${current.peerName} and connect to $label?")
+                .setTitle(packText("ui.cast_home_activity.switch_casting_session.fe5bae13", "Switch casting session", "切换投屏", zh))
+                .setMessage(packText("ui.cast_home_activity.end_the_floating_session_on.8f8aa776", "End the floating session on {arg1} and connect to {arg2}?", "结束 {arg1} 的悬浮投屏，连接 {arg2}？", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(current.peerName), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(label))))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     if (activeFloating == current) {
@@ -746,8 +749,7 @@ class CastHomeActivity : Activity() {
                                 window.decorView.postDelayed({ awaitRelease() }, 80L)
                             } else {
                                 switchAttempt = null
-                                Toast.makeText(this, if (zh) "上次投屏尚未结束，请稍后重试。" else
-                                    "Previous session still active. Try again shortly.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this, packText("ui.cast_home_activity.previous_session_still_active_try.3d587675", "Previous session still active. Try again shortly.", "上次投屏尚未结束，请稍后重试。", zh), Toast.LENGTH_SHORT).show()
                             }
                         }
                         awaitRelease()

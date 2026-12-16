@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.ui.settingSearchHighlight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +18,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.ui.CastAudioQualitySetting
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.SettingsLink
@@ -52,7 +54,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
         settingId = SettingId.DISPLAY,
         title = SettingId.DISPLAY.title(isZh),
         subtitle = when {
-            !status.connected -> if (isZh) "引擎未连接，帧率和窗口缩放将保存在本机。" else "Engine offline. Frame rate and window scale are saved locally."
+            !status.connected -> packText("ui.dex_display_cast_settings.engine_offline_frame_rate_and.4c66a9b7", "Engine offline. Frame rate and window scale are saved locally.", "引擎未连接，帧率和窗口缩放将保存在本机。", isZh)
             isZh -> "当前槽位 ${activeSlot.id + 1} · ${activeSlot.name} · 窗口缩放 $curDpiPct%"
             else -> "Slot ${activeSlot.id + 1} · ${activeSlot.name} · Window scale $curDpiPct%"
         },
@@ -61,7 +63,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
         val fpsValues = io.github.lengsukq.opaldesk.ui.displayFrameRates
         val fpsIdx = fpsValues.indexOf(curFps).let { if (it >= 0) it else 0 }
         OpalSegmentedRow(
-            options = fpsValues.map { if (it == 0) (if (isZh) "自动" else "Auto") else "${it}Hz" },
+            options = fpsValues.map { if (it == 0) (packText("ui.dex_display_cast_settings.auto.cd2e755c", "Auto", "自动", isZh)) else "${it}Hz" },
             selectedIndex = fpsIdx,
             onSelect = { idx -> bridge.updateDisplayPrefsAsync(fpsValues[idx], curDpiPct) },
         )
@@ -77,7 +79,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
 
         OpalText(text = SettingId.CUSTOM_DPI.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.CUSTOM_DPI), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         OpalSegmentedRow(
-            options = if (isZh) listOf("自动", "自定义") else listOf("Auto", "Custom"),
+            options = listOf(packText("ui.dex_display_cast_settings.auto.cd2e755c", "Auto", "自动", isZh), packText("ui.dex_display_cast_settings.custom.85fd9c66", "Custom", "自定义", isZh)),
             selectedIndex = if (curGlobalDpi > 0) 1 else 0,
             onSelect = { idx -> bridge.setGlobalCustomDpiAsync(ctx, if (idx == 0) 0 else curGlobalDpi.takeIf { it > 0 } ?: 240) },
         )
@@ -92,7 +94,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
             else profileState.workingConfig.displayPreferences.windowSupersampleMode ?: status.windowSupersampleMode
         val ssIdx = supersampling.coerceIn(BridgeProtocol.WindowSupersample.COMPAT, BridgeProtocol.WindowSupersample.NATIVE_1X)
         OpalSegmentedRow(
-            options = if (isZh) listOf("兼容优先", "均衡清晰", "原生 1:1") else listOf("Compat", "Balanced", "Native 1x"),
+            options = listOf(packText("ui.dex_display_cast_settings.compat.560feefc", "Compat", "兼容优先", isZh), packText("ui.dex_display_cast_settings.balanced.d6bad4b6", "Balanced", "均衡清晰", isZh), packText("ui.dex_display_cast_settings.native_1x.7233fe1b", "Native 1x", "原生 1:1", isZh)),
             selectedIndex = ssIdx,
             onSelect = { idx -> bridge.updateDisplayPrefsAsync(curFps, curDpiPct, idx) },
         )
@@ -102,11 +104,10 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
     DexSettingsGroupCard(
         settingId = SettingId.WIRED,
         title = SettingId.WIRED.title(isZh),
-        subtitle = if (isZh) "显示模式、兼容性、旋转与当前槽位的分辨率"
-            else "Display mode, compatibility, rotation and profile resolution",
+        subtitle = packText("ui.dex_display_cast_settings.display_mode_compatibility_rotation_.d1ad950c", "Display mode, compatibility, rotation and profile resolution", "显示模式、兼容性、旋转与当前槽位的分辨率", isZh),
     ) {
         OpalSegmentedRow(
-            options = if (isZh) listOf("外接屏自动模式", "独立演示模式") else listOf("Auto External", "Presentation"),
+            options = listOf(packText("ui.dex_display_cast_settings.auto_external.362b32d2", "Auto External", "外接屏自动模式", isZh), packText("ui.dex_display_cast_settings.presentation.655cefa3", "Presentation", "独立演示模式", isZh)),
             selectedIndex = projectionMode.coerceIn(AppPrefs.PROJECTION_MODE_AUTO, AppPrefs.PROJECTION_MODE_PRESENTATION),
             onSelect = { AppPrefs.setExternalProjectionMode(ctx, it) },
         )
@@ -118,14 +119,13 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
         }
         DexSettingsDivider()
         if (isLocalSlot) OpalText(
-            if (isZh) "槽位 1 跟随本机主屏。如需修改下方分辨率，请在「桌面与启动」选择槽位 2–5。"
-            else "Profile 1 uses the phone display. Select profiles 2–5 in Desktop & Startup to change resolution.",
+            packText("ui.dex_display_cast_settings.profile_1_uses_the_phone.881ecff9", "Profile 1 uses the phone display. Select profiles 2–5 in Desktop & Startup to change resolution.", "槽位 1 跟随本机主屏。如需修改下方分辨率，请在「桌面与启动」选择槽位 2–5。", isZh),
             fontSize = 12.sp, color = OpalPalette.TextSecondary,
         )
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.NATIVE_OUTPUT),
             title = SettingId.NATIVE_OUTPUT.title(isZh),
-            subtitle = if (isLocalSlot) "" else if (isZh) "随槽位 ${activeSlot.id + 1} 保存" else "Saved to profile ${activeSlot.id + 1}",
+            subtitle = if (isLocalSlot) "" else packText("ui.dex_display_cast_settings.saved_to_profile_arg1.9b6b5561", "Saved to profile {arg1}", "随槽位 {arg1} 保存", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(activeSlot.id + 1))),
             enabled = !isLocalSlot,
             checked = native1To1,
             onCheckedChange = { enabled ->
@@ -143,9 +143,9 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
             title = SettingId.AUTO_RESOLUTION.title(isZh),
             enabled = !isLocalSlot,
             subtitle = if (isLocalSlot) {
-                if (isZh) "本机桌面槽位不可覆写主屏" else "Local slot keeps device native"
+                packText("ui.dex_display_cast_settings.local_slot_keeps_device_native.547cecc9", "Local slot keeps device native", "本机桌面槽位不可覆写主屏", isZh)
             } else {
-                if (isZh) "槽位 ${activeSlot.id + 1} · ${slotCustomRes.displayText}" else "Slot ${activeSlot.id + 1} · ${slotCustomRes.displayText}"
+                packText("ui.dex_display_cast_settings.slot_arg1_arg2.e65e70ae", "Slot {arg1} · {arg2}", "槽位 {arg1} · {arg2}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(activeSlot.id + 1), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(slotCustomRes.displayText)))
             },
             checked = autoCustomRes,
             onCheckedChange = { enabled ->
@@ -210,7 +210,7 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
                 settingId = SettingId.HOST_SCREEN_POWER,
                 title = SettingId.HOST_SCREEN_POWER.title(isZh),
                 subtitle = if (status.hostScreenOff) ctx.getString(io.github.lengsukq.opaldesk.hostScreenStateLabel(status)) else "",
-                actionLabel = if (status.hostScreenOff) (if (isZh) "点亮" else "Wake") else (if (isZh) "息屏" else "Off"),
+                actionLabel = if (status.hostScreenOff) (packText("ui.dex_display_cast_settings.wake.7c664747", "Wake", "点亮", isZh)) else (packText("ui.dex_display_cast_settings.off.519a8e71", "Off", "息屏", isZh)),
                 accent = if (status.hostScreenOff) OpalPalette.AccentEmerald else OpalPalette.AccentAmber,
                 onClick = { io.github.lengsukq.opaldesk.ui.toggleHostScreenPowerWithToast(ctx, screenOn = status.hostScreenOff) },
             )

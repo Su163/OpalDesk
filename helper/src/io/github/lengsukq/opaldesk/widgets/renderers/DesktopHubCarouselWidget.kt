@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -246,9 +248,9 @@ private fun HubOverviewPage(
     val connAccent = if (status.isConnected) colors.accentEmerald else colors.accentAmber
     val connLabel = status.connectionLabel.ifBlank {
         if (status.isConnected) {
-            if (isZh) "已连接" else "Connected"
+            packText("ui.desktop_hub_carousel_widget.connected.62823851", "Connected", "已连接", isZh)
         } else {
-            if (isZh) "离线" else "Offline"
+            packText("ui.desktop_hub_carousel_widget.offline.cc21796a", "Offline", "离线", isZh)
         }
     }
     val batteryColor = when {
@@ -313,7 +315,7 @@ private fun HubOverviewPage(
                         },
                     )
                     WidgetGlassBadge(
-                        text = if (isZh) "${status.activeWindowCount} 窗口" else "${status.activeWindowCount} Win",
+                        text = packText("ui.desktop_hub_carousel_widget.arg1_win.6d7172ab", "{arg1} Win", "{arg1} 窗口", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(status.activeWindowCount))),
                     )
                 }
             }
@@ -417,11 +419,11 @@ private fun HubQuickControlsPage(
             horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
             HubControlTile(
-                label = if (isZh) "手机息屏" else "Screen Off",
+                label = packText("ui.desktop_hub_carousel_widget.screen_off.ace7b87d", "Screen Off", "手机息屏", isZh),
                 sublabel = if (status.isPhoneScreenOff) {
-                    if (isZh) "已息屏" else "Off"
+                    packText("ui.desktop_hub_carousel_widget.off.48b62c12", "Off", "已息屏", isZh)
                 } else {
-                    if (isZh) "省电开关" else "Display"
+                    packText("ui.desktop_hub_carousel_widget.display.825b43d9", "Display", "省电开关", isZh)
                 },
                 active = status.isPhoneScreenOff,
                 accent = colors.accentCyan,
@@ -431,8 +433,8 @@ private fun HubQuickControlsPage(
                 icon = { tint -> OpalGlyphIcon(ChromeGlyph.SCREEN_OFF, tint = tint, size = 17.dp) },
             )
             HubControlTile(
-                label = if (isZh) "虚拟触控板" else "Trackpad",
-                sublabel = if (isZh) "手势光标" else "Touch",
+                label = packText("ui.desktop_hub_carousel_widget.trackpad.ea5179e1", "Trackpad", "虚拟触控板", isZh),
+                sublabel = packText("ui.desktop_hub_carousel_widget.touch.6a3a168d", "Touch", "手势光标", isZh),
                 active = false,
                 accent = colors.accentBlue,
                 compact = isCompact,
@@ -441,11 +443,11 @@ private fun HubQuickControlsPage(
                 icon = { tint -> WidgetGlyphIcon(WidgetGlyph.TRACKPAD, tint = tint, size = 17.dp) },
             )
             HubControlTile(
-                label = if (isZh) "静音" else "Mute",
+                label = packText("ui.desktop_hub_carousel_widget.mute.ef607ce8", "Mute", "静音", isZh),
                 sublabel = if (status.isMuted) {
-                    if (isZh) "已静音" else "Muted"
+                    packText("ui.desktop_hub_carousel_widget.muted.8e68c078", "Muted", "已静音", isZh)
                 } else {
-                    if (isZh) "媒体音量" else "Audio"
+                    packText("ui.desktop_hub_carousel_widget.audio.bf17b53b", "Audio", "媒体音量", isZh)
                 },
                 active = status.isMuted,
                 accent = colors.accentAmber,
@@ -468,8 +470,8 @@ private fun HubQuickControlsPage(
             horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
             HubControlTile(
-                label = if (isZh) "控制中心" else "Control",
-                sublabel = if (isZh) "显示与平铺" else "System",
+                label = packText("ui.desktop_hub_carousel_widget.control.5f994e97", "Control", "控制中心", isZh),
+                sublabel = packText("ui.desktop_hub_carousel_widget.system.4d6ca003", "System", "显示与平铺", isZh),
                 active = false,
                 accent = colors.accentBlue,
                 compact = isCompact,
@@ -478,8 +480,8 @@ private fun HubQuickControlsPage(
                 icon = { tint -> OpalGlyphIcon(ChromeGlyph.CONTROL_CENTER, tint = tint, size = 17.dp) },
             )
             HubControlTile(
-                label = if (isZh) "组件商店" else "Widgets",
-                sublabel = if (isZh) "添加插件" else "Store",
+                label = packText("ui.desktop_hub_carousel_widget.widgets.d15a93a5", "Widgets", "组件商店", isZh),
+                sublabel = packText("ui.desktop_hub_carousel_widget.store.3b7bea25", "Store", "添加插件", isZh),
                 active = false,
                 accent = Color(0xFFBF5AF2),
                 compact = isCompact,
@@ -488,8 +490,8 @@ private fun HubQuickControlsPage(
                 icon = { tint -> OpalGlyphIcon(ChromeGlyph.APPS_GRID, tint = tint, size = 17.dp) },
             )
             HubControlTile(
-                label = if (isZh) "设置与更多" else "Settings",
-                sublabel = if (isZh) "工作站台" else "Console",
+                label = packText("ui.desktop_hub_carousel_widget.settings.93ea2993", "Settings", "设置与更多", isZh),
+                sublabel = packText("ui.desktop_hub_carousel_widget.console.96bfa15e", "Console", "工作站台", isZh),
                 active = false,
                 accent = colors.accentEmerald,
                 compact = isCompact,

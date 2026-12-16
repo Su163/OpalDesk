@@ -18,12 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
 internal fun PerAppRenderResolutionEditor(pkg: String, isOpen: Boolean) {
@@ -55,7 +56,7 @@ internal fun PerAppRenderResolutionEditor(pkg: String, isOpen: Boolean) {
         BridgeClient.setAppRenderResolutionAsync(pkg, w, h) { ok ->
             busy = false
             if (ok) load(w to h)
-            else android.widget.Toast.makeText(ctx, ctx.getString(R.string.app_render_resolution_failed), android.widget.Toast.LENGTH_SHORT).show()
+            else android.widget.Toast.makeText(ctx, ctx.packString(R.string.app_render_resolution_failed), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OpalPalette.ChipFill).padding(12.dp),

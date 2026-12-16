@@ -3,6 +3,11 @@ package io.github.lengsukq.opaldesk.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.lengsukq.opaldesk.l10n.AndroidPackLocale
+import io.github.lengsukq.opaldesk.widgets.CommunityTheme
+import io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -202,7 +207,9 @@ fun OpalTheme(content: @Composable () -> Unit) {
             withContext(Dispatchers.IO) { runCatching { DesktopAccent.fromWallpaper(wallpaperPath) }.getOrNull() }
         } else null
     }
-    val accent by animateColorAsState((extracted ?: customization.accent).color(isDark, wallpaperPreset), tween(200), label = "desktopAccent")
+    val appearance = CommunityTheme.active()
+    val accent by animateColorAsState((appearance?.accent ?: extracted ?: customization.accent).color(isDark, wallpaperPreset),
+        tween(200), label = "desktopAccent")
     val colors = if (customization.accent == DesktopAccent.DEFAULT && accent == base.accentBlue) base else base.copy(
         accentBlue = accent,
         chipActiveFill = accent.copy(alpha = if (isDark) 0.24f else 0.15f),
@@ -212,8 +219,15 @@ fun OpalTheme(content: @Composable () -> Unit) {
     val selectedChrome = preview ?: customization.chrome
     val systemScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val chrome = (if (lowRam) selectedChrome.copy(glass = 0) else selectedChrome).forSystemMotion(systemScale)
+    val language = AndroidPackLocale.current()?.state?.collectAsState()?.value
+    val direction = when (language?.isRightToLeft) {
+        true -> LayoutDirection.Rtl
+        false -> LayoutDirection.Ltr
+        null -> LocalLayoutDirection.current
+    }
     CompositionLocalProvider(LocalOpalColors provides colors, LocalDesktopIconStyle provides customization.iconStyle,
-        LocalDesktopChromeAppearance provides chrome) {
+        LocalDesktopChromeAppearance provides chrome, LocalCommunityAppearance provides appearance,
+        LocalLayoutDirection provides direction) {
         content()
     }
 }

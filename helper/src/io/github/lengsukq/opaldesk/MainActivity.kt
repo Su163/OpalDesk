@@ -41,6 +41,8 @@ import io.github.lengsukq.opaldesk.ui.OpalTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.lengsukq.opaldesk.ui.packText
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * OpalDesk v1.0.0 macOS Liquid Glass Control Console.
@@ -147,8 +149,7 @@ class MainActivity : ComponentActivity() {
                         val zh = resources.configuration.locales[0].language == "zh"
                         val detail = updates.joinToString(" · ")
                         Toast.makeText(this@MainActivity,
-                            if (zh) "插件有新版本：$detail，请前往官方插件中心更新"
-                            else "Plugin updates: $detail. Open Official plugins to update.",
+                            packText("ui.main_activity.plugin_updates_arg1_open_official.96c247d3", "Plugin updates: {arg1}. Open Official plugins to update.", "插件有新版本：{arg1}，请前往官方插件中心更新", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(detail))),
                             Toast.LENGTH_LONG).show()
                     }
                 }
@@ -329,7 +330,7 @@ class MainActivity : ComponentActivity() {
         if (!DesktopSessionCoordinator.canEnterLocal()) {
             Toast.makeText(
                 this,
-                getString(R.string.toast_cast_locks_local_desktop),
+                packString(R.string.toast_cast_locks_local_desktop),
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -356,7 +357,7 @@ class MainActivity : ComponentActivity() {
 
     private fun launchRemoteTrackpad() {
         if (!ExternalTrackpadLauncher.openPhoneTrackpad(this)) {
-            Toast.makeText(this, getString(R.string.toast_not_in_external_or_cast), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.toast_not_in_external_or_cast), Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,12 +61,12 @@ internal fun VehicleUsbPrompt(versions: Map<Id, Long>, enabled: Boolean, zh: Boo
                     } else {
                         if (zh) "发现 USB 网络。确认连接的是车机，并已在 CarPlay 设置中填写车机 IP 后再继续。" else "USB network detected. Confirm this is your receiver and its IP is saved in CarPlay settings."
                     })
-                    OpalButton(if (zh) "连接" else "Connect", {
+                    OpalButton(packText("ui.vehicle_usb_prompt.connect.747e67db", "Connect", "连接", zh), {
                         handled = candidate
                         if (!iccoa && Build.VERSION.SDK_INT >= 37) permission.launch("android.permission.ACCESS_LOCAL_NETWORK")
                         else connect(candidate)
                     }, Modifier.fillMaxWidth())
-                    OpalButton(if (zh) "暂不连接" else "Dismiss", { handled = candidate }, filled = false)
+                    OpalButton(packText("ui.vehicle_usb_prompt.dismiss.4fc5bd38", "Dismiss", "暂不连接", zh), { handled = candidate }, filled = false)
                 }
             }
         }

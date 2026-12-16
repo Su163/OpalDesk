@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.Dialog
 import android.content.Intent
@@ -82,19 +84,19 @@ internal class RemoteAppPickerDialog(
         }
         val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(activity).apply {
-            text = activity.getString(R.string.picker_title)
+            text = activity.packString(R.string.picker_title)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         })
         titleCol.addView(TextView(activity).apply {
-            text = activity.getString(R.string.picker_subtitle_fmt, peerLabel)
+            text = activity.packString(R.string.picker_subtitle_fmt, peerLabel)
             setTextColor(pal.inkSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         })
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(
-            OpalCastTheme.buildPillButton(activity, activity.getString(R.string.common_close), pal.chipBg, pal.inkSecondary, pal.border, bold = false) {
+            OpalCastTheme.buildPillButton(activity, activity.packString(R.string.common_close), pal.chipBg, pal.inkSecondary, pal.border, bold = false) {
                 dlg.dismiss()
             },
         )
@@ -102,7 +104,7 @@ internal class RemoteAppPickerDialog(
 
         // Search input
         val searchBox = EditText(activity).apply {
-            hint = activity.getString(R.string.picker_search_hint)
+            hint = activity.packString(R.string.picker_search_hint)
             setHintTextColor(pal.inkMuted)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
@@ -126,9 +128,9 @@ internal class RemoteAppPickerDialog(
         // Status hint
         val statusTv = TextView(activity).apply {
             text = if (allApps.isEmpty()) {
-                activity.getString(R.string.picker_loading_list)
+                activity.packString(R.string.picker_loading_list)
             } else {
-                activity.getString(R.string.picker_count_fmt, allApps.size)
+                activity.packString(R.string.picker_count_fmt, allApps.size)
             }
             setTextColor(pal.inkSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -178,7 +180,7 @@ internal class RemoteAppPickerDialog(
     fun updateApps(apps: List<OpalCastClient.RemoteAppEntry>) {
         if (dialog?.isShowing != true) return
         allApps = apps
-        statusTextView?.text = activity.getString(R.string.picker_remote_count_fmt, apps.size)
+        statusTextView?.text = activity.packString(R.string.picker_remote_count_fmt, apps.size)
         renderApps()
         maybeQuickLaunch()
     }
@@ -200,7 +202,7 @@ internal class RemoteAppPickerDialog(
         handoverToken = ""
         allApps = emptyList()
         listContainer?.removeAllViews()
-        statusTextView?.text = activity.getString(R.string.picker_loading_list)
+        statusTextView?.text = activity.packString(R.string.picker_loading_list)
     }
 
     private fun createCatalogClient(): OpalCastClient {
@@ -228,17 +230,17 @@ internal class RemoteAppPickerDialog(
             sessionRole = OpalCastClient.SESSION_ROLE_APP_CATALOG,
             audioEnabled = false,
             targetNetwork = boundNet,
-            defaultDisconnectReason = activity.getString(R.string.client_disconnected),
-            defaultRejectedMessage = activity.getString(R.string.client_rejected),
+            defaultDisconnectReason = activity.packString(R.string.client_disconnected),
+            defaultRejectedMessage = activity.packString(R.string.client_rejected),
             listener = object : OpalCastClient.Listener {
                 override fun onWaitingForApproval() {
-                    postIfCurrent { statusTextView?.text = activity.getString(R.string.viewer_waiting_approval) }
+                    postIfCurrent { statusTextView?.text = activity.packString(R.string.viewer_waiting_approval) }
                 }
 
                 override fun onAuthenticated(peerName: String, authToken: String, permanent: Boolean, certFingerprint: String) {
                     postIfCurrent {
                         handoverToken = if (permanent) "" else authToken
-                        statusTextView?.text = activity.getString(R.string.picker_connected_loading_fmt, peerName)
+                        statusTextView?.text = activity.packString(R.string.picker_connected_loading_fmt, peerName)
                         client.requestAppList()
                     }
                 }
@@ -250,13 +252,13 @@ internal class RemoteAppPickerDialog(
                 override fun onVideoSizeChanged(width: Int, height: Int, fps: Int) = Unit
 
                 override fun onError(message: String) {
-                    postIfCurrent { statusTextView?.text = activity.getString(R.string.picker_load_failed_fmt, message) }
+                    postIfCurrent { statusTextView?.text = activity.packString(R.string.picker_load_failed_fmt, message) }
                 }
 
                 override fun onDisconnected(reason: String) {
                     postIfCurrent {
                         pauseCatalog()
-                        statusTextView?.text = activity.getString(R.string.picker_load_failed_fmt, reason)
+                        statusTextView?.text = activity.packString(R.string.picker_load_failed_fmt, reason)
                     }
                 }
             },
@@ -270,7 +272,7 @@ internal class RemoteAppPickerDialog(
         pendingQuickLaunch = null
         val entry = allApps.firstOrNull { it.appKey == key }
         if (entry != null) launchFloatingApp(entry)
-        else statusTextView?.text = activity.getString(R.string.picker_no_match)
+        else statusTextView?.text = activity.packString(R.string.picker_no_match)
     }
 
     private fun renderApps() {
@@ -301,9 +303,9 @@ internal class RemoteAppPickerDialog(
         if (filtered.isEmpty()) {
             container.addView(TextView(activity).apply {
                 text = if (allApps.isEmpty()) {
-                    activity.getString(R.string.picker_waiting_catalog)
+                    activity.packString(R.string.picker_waiting_catalog)
                 } else {
-                    activity.getString(R.string.picker_no_match)
+                    activity.packString(R.string.picker_no_match)
                 }
                 setTextColor(pal.inkMuted)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -391,7 +393,7 @@ internal class RemoteAppPickerDialog(
 
     private fun launchFloatingApp(entry: OpalCastClient.RemoteAppEntry) {
         if (!AndroidApiCompat.canDrawOverlays(activity)) {
-            Toast.makeText(activity, activity.getString(R.string.perm_overlay_required), Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, activity.packString(R.string.perm_overlay_required), Toast.LENGTH_LONG).show()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 runCatching {
                     activity.startActivity(
@@ -424,16 +426,16 @@ internal class RemoteAppPickerDialog(
             onLaunched()
             dialog?.dismiss()
         } else {
-            Toast.makeText(activity, activity.getString(R.string.picker_launch_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.packString(R.string.picker_launch_failed), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun formatProfileBadge(userId: Int, profileType: String): String =
         when (ReceiverPolicy.normalizeProfileType(profileType, userId)) {
-            ReceiverPolicy.PROFILE_CLONE -> activity.getString(R.string.profile_badge_clone)
-            ReceiverPolicy.PROFILE_WORK -> activity.getString(R.string.profile_badge_work)
-            ReceiverPolicy.PROFILE_PRIVATE -> activity.getString(R.string.profile_badge_private)
-            else -> activity.getString(R.string.profile_badge_secondary_fmt, userId)
+            ReceiverPolicy.PROFILE_CLONE -> activity.packString(R.string.profile_badge_clone)
+            ReceiverPolicy.PROFILE_WORK -> activity.packString(R.string.profile_badge_work)
+            ReceiverPolicy.PROFILE_PRIVATE -> activity.packString(R.string.profile_badge_private)
+            else -> activity.packString(R.string.profile_badge_secondary_fmt, userId)
         }
 
     private fun resolveProfileBadgeColors(userId: Int, profileType: String): Triple<Int, Int, Int> =

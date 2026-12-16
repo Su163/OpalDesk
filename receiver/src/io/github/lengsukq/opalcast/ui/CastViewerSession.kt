@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.os.SystemClock
 import android.view.View
 import android.widget.Toast
@@ -26,7 +28,7 @@ internal fun CastViewerActivity.startPeerSession() {
     displayMode = initialDisplayMode
     remoteBlackout = false
     chrome.overlayTitle.text = peerName
-    chrome.overlaySubtitle.text = getString(R.string.viewer_connecting_tls)
+    chrome.overlaySubtitle.text = packString(R.string.viewer_connecting_tls)
     chrome.overlayRetryBtn.visibility = View.GONE
     chrome.overlayCard.visibility = View.VISIBLE
 
@@ -59,12 +61,12 @@ internal fun CastViewerActivity.startPeerSession() {
         targetNetwork = boundNet,
         preferredCodec = AndroidApiCompat.resolvePreferredCastCodec(ReceiverPrefs.getVideoCodecPref(this)),
         preferredBitrateKbps = selectedBitrateKbps,
-        defaultDisconnectReason = getString(R.string.client_disconnected),
-        defaultRejectedMessage = getString(R.string.client_rejected),
+        defaultDisconnectReason = packString(R.string.client_disconnected),
+        defaultRejectedMessage = packString(R.string.client_rejected),
         listener = object : OpalCastClient.Listener {
             override fun onWaitingForApproval() {
                 updateSession {
-                    chrome.overlaySubtitle.text = getString(R.string.viewer_waiting_approval)
+                    chrome.overlaySubtitle.text = packString(R.string.viewer_waiting_approval)
                 }
             }
 
@@ -77,8 +79,8 @@ internal fun CastViewerActivity.startPeerSession() {
                     refreshCastControlsIndicators()
                     refreshPerformanceHud()
                     chrome.overlayTitle.text = resolvedName
-                    chrome.overlaySubtitle.text = getString(R.string.viewer_connected_waiting_frame)
-                    chrome.statusLabel.text = getString(R.string.viewer_status_connected_fmt, resolvedName)
+                    chrome.overlaySubtitle.text = packString(R.string.viewer_connected_waiting_frame)
+                    chrome.statusLabel.text = packString(R.string.viewer_status_connected_fmt, resolvedName)
                     refreshToolbarStates(imeVis = imeBridgeView.isImeVisible)
                     scheduleAutoCollapse(2_400L)
                 }
@@ -162,8 +164,8 @@ internal fun CastViewerActivity.startPeerSession() {
                     val entered = remoteFullscreenTitle.isEmpty() && windowTitle.isNotEmpty()
                     remoteFullscreenTitle = windowTitle
                     if (windowTitle.isNotEmpty()) {
-                        chrome.fullscreenExitChip.text = getString(R.string.viewer_exit_fullscreen)
-                        chrome.fullscreenExitChip.contentDescription = getString(R.string.viewer_exit_fullscreen_fmt, windowTitle)
+                        chrome.fullscreenExitChip.text = packString(R.string.viewer_exit_fullscreen)
+                        chrome.fullscreenExitChip.contentDescription = packString(R.string.viewer_exit_fullscreen_fmt, windowTitle)
                         chrome.fullscreenExitChip.visibility = View.VISIBLE
                         if (entered && connected) revealToolbarForRemoteFullscreen()
                     } else {
@@ -202,7 +204,7 @@ internal fun CastViewerActivity.startPeerSession() {
             override fun onError(message: String) {
                 updateSession {
                     chrome.resetSecondaryControls()
-                    chrome.overlayTitle.text = getString(R.string.viewer_error_title)
+                    chrome.overlayTitle.text = packString(R.string.viewer_error_title)
                     chrome.overlaySubtitle.text = message
                     chrome.overlayRetryBtn.visibility = View.VISIBLE
                     chrome.overlayCard.visibility = View.VISIBLE
@@ -241,7 +243,7 @@ internal fun CastViewerActivity.startPeerSession() {
                     cameraEnabled = false
                     refreshToolbarStates(imeVis = false)
                     if (chrome.overlayCard.visibility != View.VISIBLE) {
-                        chrome.overlayTitle.text = getString(R.string.viewer_disconnected_title)
+                        chrome.overlayTitle.text = packString(R.string.viewer_disconnected_title)
                         chrome.overlaySubtitle.text = reason
                         chrome.overlayRetryBtn.visibility = View.VISIBLE
                         chrome.overlayCard.visibility = View.VISIBLE

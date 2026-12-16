@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.view.Display
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -152,7 +154,7 @@ fun QuickNotesWidgetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 WidgetGlassBadge(
-                    text = instance.options().optString("customTitle").ifBlank { if (isZh) "速记便签" else "Quick Note" },
+                    text = instance.options().optString("customTitle").ifBlank { packText("ui.productivity_widgets.quick_note.d5c19803", "Quick Note", "速记便签", isZh) },
                     accent = accent,
                     dotColor = accent,
                 )
@@ -205,7 +207,7 @@ fun QuickNotesWidgetContent(
             ) {
                 if (noteText.isEmpty()) {
                     OpalText(
-                        text = if (isZh) "记录灵感、临时片段或剪贴内容…" else "Jot down a quick note or snippet…",
+                        text = packText("ui.productivity_widgets.jot_down_a_quick_note.c153a12a", "Jot down a quick note or snippet…", "记录灵感、临时片段或剪贴内容…", isZh),
                         color = colors.textMuted,
                         fontSize = 12.5.sp,
                         maxLines = 2,
@@ -250,7 +252,7 @@ fun QuickNotesWidgetContent(
                         }
                     },
                     label = if (showLabels) {
-                        if (copiedFeedback) (if (isZh) "已复制" else "Copied") else (if (isZh) "复制" else "Copy")
+                        if (copiedFeedback) (packText("ui.productivity_widgets.copied.f7c263e3", "Copied", "已复制", isZh)) else (packText("ui.productivity_widgets.copy.4c7bafbe", "Copy", "复制", isZh))
                     } else {
                         null
                     },
@@ -259,7 +261,7 @@ fun QuickNotesWidgetContent(
                     circular = !showLabels,
                     size = 28.dp,
                     enabled = noteText.isNotEmpty(),
-                    contentDescription = if (isZh) "复制" else "Copy",
+                    contentDescription = packText("ui.productivity_widgets.copy.4c7bafbe", "Copy", "复制", isZh),
                     icon = { tint ->
                         WidgetGlyphIcon(
                             glyph = if (copiedFeedback) WidgetGlyph.CHECK else WidgetGlyph.COPY,
@@ -277,11 +279,11 @@ fun QuickNotesWidgetContent(
                             persistNow(updated, tintIndex)
                         }
                     },
-                    label = if (showLabels) (if (isZh) "粘贴" else "Paste") else null,
+                    label = if (showLabels) (packText("ui.productivity_widgets.paste.8acf2725", "Paste", "粘贴", isZh)) else null,
                     accent = accent,
                     circular = !showLabels,
                     size = 28.dp,
-                    contentDescription = if (isZh) "粘贴剪贴板" else "Paste Clipboard",
+                    contentDescription = packText("ui.productivity_widgets.paste_clipboard.42b09d49", "Paste Clipboard", "粘贴剪贴板", isZh),
                     icon = { tint -> WidgetGlyphIcon(WidgetGlyph.PASTE, tint, 12.5.dp) },
                 )
                 Spacer(Modifier.weight(1f))
@@ -351,7 +353,7 @@ fun AppGroupLauncherWidgetContent(
         )
         if (visibleApps.isEmpty()) {
             WidgetEmptyState(
-                title = if (isZh) "暂无常用应用" else "No Pinned Apps",
+                title = packText("ui.productivity_widgets.no_pinned_apps.8fc50bc9", "No Pinned Apps", "暂无常用应用", isZh),
                 subtitle = if (isZh) "添加常用应用即可一键启动或分屏" else "Pin favorite apps for quick launch",
                 accent = colors.accentBlue,
                 icon = { tint -> OpalGlyphIcon(ChromeGlyph.APPS_GRID, tint = tint, size = 16.dp) },
@@ -368,7 +370,7 @@ fun AppGroupLauncherWidgetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         WidgetGlassBadge(
-                            text = config.optString("groupName").ifBlank { if (isZh) "常用应用" else "Quick Launch" },
+                            text = config.optString("groupName").ifBlank { packText("ui.productivity_widgets.quick_launch.a8ee1b9a", "Quick Launch", "常用应用", isZh) },
                             accent = colors.accentBlue,
                             leadingIcon = { tint -> OpalGlyphIcon(ChromeGlyph.APPS_GRID, tint = tint, size = 11.dp) },
                         )
@@ -377,7 +379,7 @@ fun AppGroupLauncherWidgetContent(
                                 onClick = {
                                     callbacks.onSplitLaunchApps(configuredApps[0].packageName, configuredApps[1].packageName)
                                 },
-                                label = if (isZh) "一键左右分屏" else "Split Screen",
+                                label = packText("ui.productivity_widgets.split_screen.7ab92cc8", "Split Screen", "一键左右分屏", isZh),
                                 accent = colors.accentCyan,
                                 active = true,
                                 circular = false,

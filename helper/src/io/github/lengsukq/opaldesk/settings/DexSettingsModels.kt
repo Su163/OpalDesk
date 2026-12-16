@@ -47,8 +47,10 @@ data class DexSettingsCategoryMeta(
     val badgeColor: Color,
     val glyph: ChromeGlyph,
 ) {
-    fun title(isZh: Boolean): String = if (isZh) titleZh else titleEn
-    fun subtitle(isZh: Boolean): String = if (isZh) subtitleZh else subtitleEn
+    fun title(isZh: Boolean): String = io.github.lengsukq.opaldesk.ui.packText(
+        "settings.group." + category.name.lowercase(java.util.Locale.ROOT) + ".title", titleEn, titleZh, isZh)
+    fun subtitle(isZh: Boolean): String = io.github.lengsukq.opaldesk.ui.packText(
+        "settings.group." + category.name.lowercase(java.util.Locale.ROOT) + ".subtitle", subtitleEn, subtitleZh, isZh)
 }
 
 object DexSettingsCatalog {

@@ -25,7 +25,7 @@ public struct MenuBarView: View {
     }
 
     public var body: some View {
-        let _ = model.preferences.appLanguage
+        let _ = model.preferences.localizationRevision
         let favoriteApps = model.favoriteAppItems()
 
         return VStack(alignment: .leading, spacing: OpalSpacing.md) {

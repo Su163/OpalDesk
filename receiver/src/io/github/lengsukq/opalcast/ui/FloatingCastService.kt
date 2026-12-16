@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
@@ -141,7 +142,7 @@ class FloatingCastService : Service() {
                 putExtra(EXTRA_PEER_LABEL, displayPeer)
                 putExtra(EXTRA_APP_PACKAGE, MIRROR_SENTINEL_PKG)
                 putExtra(EXTRA_APP_ACTIVITY, "")
-                putExtra(EXTRA_APP_LABEL, ctx.getString(R.string.float_mirror_label_fmt, displayPeer))
+                putExtra(EXTRA_APP_LABEL, ctx.packString(R.string.float_mirror_label_fmt, displayPeer))
                 putExtra(EXTRA_HANDOVER_TOKEN, handoverToken)
                 putExtra(EXTRA_IS_MIRROR, true)
             }
@@ -230,7 +231,7 @@ class FloatingCastService : Service() {
         val nextCls = if (nextIsMirror) "" else intent?.getStringExtra(EXTRA_APP_ACTIVITY).orEmpty().trim()
         val nextPeerLabel = intent?.getStringExtra(EXTRA_PEER_LABEL).orEmpty().ifBlank { nextHost }
         val nextAppLabel = intent?.getStringExtra(EXTRA_APP_LABEL).orEmpty().ifBlank {
-            if (nextIsMirror) getString(R.string.float_mirror_label_fmt, nextPeerLabel) else nextPkg
+            if (nextIsMirror) packString(R.string.float_mirror_label_fmt, nextPeerLabel) else nextPkg
         }
         val nextUserId = if (nextIsMirror) 0 else (intent?.getIntExtra(EXTRA_APP_USER_ID, 0) ?: 0).coerceAtLeast(0)
         val nextHandover = intent?.getStringExtra(EXTRA_HANDOVER_TOKEN).orEmpty().trim()
@@ -242,12 +243,12 @@ class FloatingCastService : Service() {
             appName = nextAppLabel.ifBlank {
                 getString(if (nextIsMirror) R.string.float_default_mirror_name else R.string.float_default_app_name)
             },
-            peerName = nextPeerLabel.ifBlank { getString(R.string.float_default_peer_name) },
+            peerName = nextPeerLabel.ifBlank { packString(R.string.float_default_peer_name) },
             isMirror = nextIsMirror,
         )
 
         if (!AndroidApiCompat.canDrawOverlays(this)) {
-            Toast.makeText(this, getString(R.string.perm_overlay_required), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.perm_overlay_required), Toast.LENGTH_SHORT).show()
             stopForegroundAndSelf()
             return START_NOT_STICKY
         }
@@ -311,7 +312,7 @@ class FloatingCastService : Service() {
     }
 
     private fun connectRemoteSession() {
-        updateOverlayStatus(getString(R.string.float_connecting_peer_fmt, peerLabel), dotColor = 0xFFF59E0B.toInt(), showRetry = false)
+        updateOverlayStatus(packString(R.string.float_connecting_peer_fmt, peerLabel), dotColor = 0xFFF59E0B.toInt(), showRetry = false)
         val dm = resources.displayMetrics
         val (streamW, streamH, reqDpi) = if (isMirrorMode) {
             val maxEdge = max(dm.widthPixels, dm.heightPixels).coerceIn(1280, 2400)
@@ -350,12 +351,12 @@ class FloatingCastService : Service() {
             initialDisplayMode = if (isMirrorMode) OpalCastClient.DISPLAY_MODE_MIRROR else OpalCastClient.DISPLAY_MODE_DEX,
             preferredCodec = AndroidApiCompat.resolvePreferredCastCodec(ReceiverPrefs.getVideoCodecPref(this)),
             preferredBitrateKbps = ReceiverPrefs.getPreferredBitrateKbps(this),
-            defaultDisconnectReason = getString(R.string.client_disconnected),
-            defaultRejectedMessage = getString(R.string.client_rejected),
+            defaultDisconnectReason = packString(R.string.client_disconnected),
+            defaultRejectedMessage = packString(R.string.client_rejected),
             listener = object : OpalCastClient.Listener {
                 override fun onWaitingForApproval() {
                     mainHandler.post {
-                        updateOverlayStatus(getString(R.string.float_waiting_approval), dotColor = 0xFFF59E0B.toInt(), showRetry = false)
+                        updateOverlayStatus(packString(R.string.float_waiting_approval), dotColor = 0xFFF59E0B.toInt(), showRetry = false)
                     }
                 }
 
@@ -368,14 +369,14 @@ class FloatingCastService : Service() {
                     mainHandler.post {
                         peerLabel = peerName.ifBlank { peerLabel }
                         if (isMirrorMode) {
-                            appLabel = getString(R.string.float_mirror_label_fmt, peerLabel)
+                            appLabel = packString(R.string.float_mirror_label_fmt, peerLabel)
                             titleTextView?.text = peerLabel
                         }
                         updateActiveInfo(ActiveFloatingInfo(host, port, peerLabel, appPackage, appLabel, appUserId = appUserId, isMirror = isMirrorMode))
                         val hint = if (isMirrorMode) {
-                            getString(R.string.float_mirroring_peer_fmt, peerLabel)
+                            packString(R.string.float_mirroring_peer_fmt, peerLabel)
                         } else {
-                            getString(R.string.float_launching_app_fmt, appLabel)
+                            packString(R.string.float_launching_app_fmt, appLabel)
                         }
                         updateOverlayStatus(hint, dotColor = 0xFF14B8A6.toInt(), showRetry = false)
                     }
@@ -425,7 +426,7 @@ class FloatingCastService : Service() {
                         }
                         if (overlayBanner?.visibility != View.VISIBLE || overlayRetryBtn?.visibility != View.VISIBLE) {
                             updateOverlayStatus(
-                                reason.ifBlank { getString(R.string.float_disconnected) },
+                                reason.ifBlank { packString(R.string.float_disconnected) },
                                 dotColor = 0xFFEF4444.toInt(),
                                 showRetry = true,
                             )
@@ -558,14 +559,14 @@ class FloatingCastService : Service() {
             floatingDock = FloatingCastDock(
                 container, views.textureView, views.header, views.resizeGrip,
                 scope = if (isMirrorMode) "mirror_overlay" else "app_overlay",
-                restoreLabel = getString(R.string.cast_edge_restore_window), windowManager = { wm },
+                restoreLabel = packString(R.string.cast_edge_restore_window), windowManager = { wm },
                 params = { layoutParams }, update = ::safeUpdateViewLayout,
                 canStartDrag = { !contentPointer.forwarding }, onBeforeDock = { if (isImeBarVisible) hideImeBar() },
                 onNormalPosition = { savedX = it.x; savedY = it.y }, onRestored = ::reconcileMirrorFrameIfExpanded,
             ).also { it.onDisplayChanged() }
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to attach overlay", t)
-            Toast.makeText(this, getString(R.string.float_create_failed_fmt, t.message ?: t.javaClass.simpleName), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.float_create_failed_fmt, t.message ?: t.javaClass.simpleName), Toast.LENGTH_SHORT).show()
             stopSelf()
         }
     }
@@ -719,9 +720,9 @@ class FloatingCastService : Service() {
 
         val windowManager = wm ?: return
         val initial = if (isMirrorMode) {
-            getString(R.string.float_bubble_mirror_char)
+            packString(R.string.float_bubble_mirror_char)
         } else {
-            appLabel.trim().take(1).ifEmpty { getString(R.string.float_bubble_app_fallback_char) }
+            appLabel.trim().take(1).ifEmpty { packString(R.string.float_bubble_app_fallback_char) }
         }
         val pill = FloatingCastChromeHelper.buildBubblePill(this, initial, isMirrorMode)
         val bLp = WindowManager.LayoutParams(

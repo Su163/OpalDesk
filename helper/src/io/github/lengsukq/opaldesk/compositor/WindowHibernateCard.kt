@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.provider.Settings
@@ -106,10 +108,10 @@ internal fun WindowWakeSnapshotOverlay(
     }
     Box(Modifier.fillMaxSize(), contentAlignment = if (showSnapshot) Alignment.Center else Alignment.TopCenter) {
         val label = when (readiness) {
-            WindowRestoreReadiness.WAITING_DISPLAY -> if (zh) "正在恢复窗口资源…" else "Restoring window resources…"
+            WindowRestoreReadiness.WAITING_DISPLAY -> packText("ui.window_hibernate_card.restoring_window_resources.57cd94e2", "Restoring window resources…", "正在恢复窗口资源…", zh)
             WindowRestoreReadiness.WAITING_TASK -> if (zh) "正在确认应用任务…" else "Confirming app task…"
             WindowRestoreReadiness.TIMED_OUT -> if (zh) "恢复尚未确认 · 可从窗口菜单重试" else "Restore not confirmed · retry from window menu"
-            else -> if (zh) "正在等待应用首帧…" else "Waiting for first frame…"
+            else -> packText("ui.window_hibernate_card.waiting_for_first_frame.a4641568", "Waiting for first frame…", "正在等待应用首帧…", zh)
         }
         OpalText(label, fontSize = 12.sp, color = OpalPalette.TextPrimary,
             modifier = Modifier.background(OpalPalette.SolidPopoverFill, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp))
@@ -178,7 +180,7 @@ internal fun MultitaskPassivePreview(window: CompositorWindow, snapshot: Bitmap?
         }
         if (window.isHibernated) {
             val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
-            OpalText(if (zh) "休眠" else "Asleep", color = Color.White, fontSize = 10.sp, maxLines = 1,
+            OpalText(packText("ui.window_hibernate_card.asleep.5b72f8c2", "Asleep", "休眠", zh), color = Color.White, fontSize = 10.sp, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(3.dp)
                     .clip(CircleShape).background(Color.Black.copy(alpha = .64f))
                     .padding(horizontal = 6.dp, vertical = 2.dp))

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,14 +69,14 @@ fun QuickActionTilesWidgetContent(
         QuickTileAction(
             id = "screen_blackout",
             title = if (workstation.isPhoneScreenOff) {
-                if (isZh) "已息屏" else "Blackout"
+                packText("ui.quick_action_tiles_widget.blackout.042ee14a", "Blackout", "已息屏", isZh)
             } else {
-                if (isZh) "亮屏中" else "Screen On"
+                packText("ui.quick_action_tiles_widget.screen_on.8446486c", "Screen On", "亮屏中", isZh)
             },
             subtitle = if (workstation.isPhoneScreenOff) {
-                if (isZh) "点按唤醒" else "Tap wake"
+                packText("ui.quick_action_tiles_widget.tap_wake.50f8b95d", "Tap wake", "点按唤醒", isZh)
             } else {
-                if (isZh) "本机息屏" else "Dim phone"
+                packText("ui.quick_action_tiles_widget.dim_phone.70b0550f", "Dim phone", "本机息屏", isZh)
             },
             accent = colors.accentBlue,
             active = workstation.isPhoneScreenOff,
@@ -84,14 +86,14 @@ fun QuickActionTilesWidgetContent(
         QuickTileAction(
             id = "split_layout",
             title = if (canQuickSplit) {
-                if (isZh) "一键分屏" else "Split View"
+                packText("ui.quick_action_tiles_widget.split_view.2887500b", "Split View", "一键分屏", isZh)
             } else {
-                if (isZh) "窗口布局" else "Layouts"
+                packText("ui.quick_action_tiles_widget.layouts.ad1f4e84", "Layouts", "窗口布局", isZh)
             },
             subtitle = if (canQuickSplit) {
-                if (isZh) "左右双开" else "Dual pane"
+                packText("ui.quick_action_tiles_widget.dual_pane.7cd7f610", "Dual pane", "左右双开", isZh)
             } else {
-                if (isZh) "控制中心" else "Arrange"
+                packText("ui.quick_action_tiles_widget.arrange.6efbfcf0", "Arrange", "控制中心", isZh)
             },
             accent = colors.accentCyan,
             active = false,
@@ -106,8 +108,8 @@ fun QuickActionTilesWidgetContent(
         ),
         QuickTileAction(
             id = "trackpad",
-            title = if (isZh) "触控板" else "Trackpad",
-            subtitle = if (isZh) "虚拟指针" else "Pointer",
+            title = packText("ui.quick_action_tiles_widget.trackpad.e878215d", "Trackpad", "触控板", isZh),
+            subtitle = packText("ui.quick_action_tiles_widget.pointer.e1a1e832", "Pointer", "虚拟指针", isZh),
             accent = Color(0xFF5E5CE6),
             active = false,
             onClick = callbacks.onOpenTrackpad,
@@ -116,14 +118,14 @@ fun QuickActionTilesWidgetContent(
         QuickTileAction(
             id = "mute",
             title = if (workstation.isMuted) {
-                if (isZh) "已静音" else "Muted"
+                packText("ui.quick_action_tiles_widget.muted.976bd00a", "Muted", "已静音", isZh)
             } else {
-                if (isZh) "声音开" else "Sound"
+                packText("ui.quick_action_tiles_widget.sound.5d86f0de", "Sound", "声音开", isZh)
             },
             subtitle = if (workstation.isMuted) {
-                if (isZh) "点按恢复" else "Tap unmute"
+                packText("ui.quick_action_tiles_widget.tap_unmute.9fbb9daf", "Tap unmute", "点按恢复", isZh)
             } else {
-                if (isZh) "一键静音" else "Tap mute"
+                packText("ui.quick_action_tiles_widget.tap_mute.97cbe982", "Tap mute", "一键静音", isZh)
             },
             accent = if (workstation.isMuted) colors.accentDanger else colors.accentAmber,
             active = workstation.isMuted,
@@ -138,8 +140,8 @@ fun QuickActionTilesWidgetContent(
         ),
         QuickTileAction(
             id = "spotlight",
-            title = if (isZh) "全局搜索" else "Spotlight",
-            subtitle = if (isZh) "快捷启动" else "Search",
+            title = packText("ui.quick_action_tiles_widget.spotlight.c49db383", "Spotlight", "全局搜索", isZh),
+            subtitle = packText("ui.quick_action_tiles_widget.search.3b56cbbd", "Search", "快捷启动", isZh),
             accent = colors.accentBlue,
             active = false,
             onClick = callbacks.onOpenSpotlight,
@@ -147,8 +149,8 @@ fun QuickActionTilesWidgetContent(
         ),
         QuickTileAction(
             id = "control_center",
-            title = if (isZh) "控制中心" else "Control",
-            subtitle = if (isZh) "系统开关" else "Toggles",
+            title = packText("ui.quick_action_tiles_widget.control.39769cb2", "Control", "控制中心", isZh),
+            subtitle = packText("ui.quick_action_tiles_widget.toggles.b2ab9a28", "Toggles", "系统开关", isZh),
             accent = colors.accentEmerald,
             active = false,
             onClick = callbacks.onOpenControlCenter,
@@ -156,8 +158,8 @@ fun QuickActionTilesWidgetContent(
         ),
         QuickTileAction(
             id = "widget_store",
-            title = if (isZh) "组件商店" else "Store",
-            subtitle = if (isZh) "添加组件" else "Widgets",
+            title = packText("ui.quick_action_tiles_widget.store.ef4d08a8", "Store", "组件商店", isZh),
+            subtitle = packText("ui.quick_action_tiles_widget.widgets.185dd86d", "Widgets", "添加组件", isZh),
             accent = Color(0xFFBF5AF2),
             active = false,
             onClick = callbacks.onOpenWidgetStore,
@@ -165,8 +167,8 @@ fun QuickActionTilesWidgetContent(
         ),
         QuickTileAction(
             id = "edit_layout",
-            title = if (isZh) "编辑布局" else "Edit Grid",
-            subtitle = if (isZh) "排版整理" else "Customize",
+            title = packText("ui.quick_action_tiles_widget.edit_grid.6c170b18", "Edit Grid", "编辑布局", isZh),
+            subtitle = packText("ui.quick_action_tiles_widget.customize.8af4a656", "Customize", "排版整理", isZh),
             accent = Color(0xFFFF6B6B),
             active = false,
             onClick = callbacks.onToggleWidgetEditMode,

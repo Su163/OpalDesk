@@ -7,6 +7,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import io.github.lengsukq.opaldesk.prefs.SavedTaskLayoutPreset
 import io.github.lengsukq.opaldesk.prefs.WorkspaceMemoryState
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal object WorkspaceHomeShortcuts {
     const val ACTION = "io.github.lengsukq.opaldesk.OPEN_SAVED_WORKSPACE"
@@ -30,7 +31,7 @@ internal object WorkspaceHomeShortcuts {
             val template = templates[shortcut.id]
             when {
                 template == null && shortcut.isEnabled -> manager.disableShortcuts(
-                    listOf(shortcut.id), context.getString(R.string.wm_shortcut_missing))
+                    listOf(shortcut.id), context.packString(R.string.wm_shortcut_missing))
                 template != null && shortcut.shortLabel?.toString() != label(template) ->
                     manager.updateShortcuts(listOf(info(context, template)))
             }

@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +39,7 @@ import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 private data class PendingExternalRevert(
     val displayId: Int,
@@ -148,7 +149,7 @@ fun OutputResolutionSectionContent(
                 0f,
                 scalingMode = guard.revertScalingMode,
             ) { _ ->
-                Toast.makeText(ctx, ctx.getString(R.string.res_auto_reverted_toast), Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, ctx.packString(R.string.res_auto_reverted_toast), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -196,7 +197,7 @@ fun OutputResolutionSectionContent(
                             )
                             Toast.makeText(
                                 ctx,
-                                ctx.getString(R.string.res_forced_confirm_toast, spec.width, spec.height),
+                                ctx.packString(R.string.res_forced_confirm_toast, spec.width, spec.height),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else {
@@ -211,14 +212,14 @@ fun OutputResolutionSectionContent(
                             }
                             Toast.makeText(
                                 ctx,
-                                ctx.getString(R.string.res_switched_ext_toast, spec.displayText),
+                                ctx.packString(R.string.res_switched_ext_toast, spec.displayText),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
                     } else {
                         Toast.makeText(
                             ctx,
-                            ctx.getString(R.string.res_rejected_ext_toast),
+                            ctx.packString(R.string.res_rejected_ext_toast),
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -240,13 +241,13 @@ fun OutputResolutionSectionContent(
                             autoCustomResolutionEnabled = true,
                         )
                     }
-                    val msg = if (ok) ctx.getString(R.string.res_switched_cast_toast, spec.displayText) else ctx.getString(R.string.res_switch_cast_failed)
+                    val msg = if (ok) ctx.packString(R.string.res_switched_cast_toast, spec.displayText) else ctx.packString(R.string.res_switch_cast_failed)
                     Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                 }
             }
             else -> {
                 if (editingLocalSlot) {
-                    Toast.makeText(ctx, ctx.getString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
                     return
                 }
                 val updated = ProfileConfigStore.persistSlotResolutionConfig(
@@ -257,7 +258,7 @@ fun OutputResolutionSectionContent(
                 )
                 Toast.makeText(
                     ctx,
-                    ctx.getString(R.string.res_set_default_slot_toast, updated.id + 1, updated.name, spec.displayText),
+                    ctx.packString(R.string.res_set_default_slot_toast, updated.id + 1, updated.name, spec.displayText),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -327,7 +328,7 @@ fun OutputResolutionSectionContent(
                     BridgeClient.switchProfileSlotAndApplyDisplayAsync(ctx, targetId) { loaded ->
                         Toast.makeText(
                             ctx,
-                            ctx.getString(R.string.slot_switched_toast, loaded.id + 1, loaded.name),
+                            ctx.packString(R.string.slot_switched_toast, loaded.id + 1, loaded.name),
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -463,7 +464,7 @@ fun OutputResolutionSectionContent(
                             }
                             Toast.makeText(
                                 ctx,
-                                ctx.getString(R.string.res_kept_toast, guard.appliedSpec.width, guard.appliedSpec.height),
+                                ctx.packString(R.string.res_kept_toast, guard.appliedSpec.width, guard.appliedSpec.height),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         },
@@ -572,7 +573,7 @@ fun OutputResolutionSectionContent(
                             customResolution = labeled,
                         )
                     }
-                    Toast.makeText(ctx, ctx.getString(R.string.res_saved_preset_toast, labeled.displayText), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.res_saved_preset_toast, labeled.displayText), Toast.LENGTH_SHORT).show()
                 },
             )
         }
@@ -584,7 +585,7 @@ fun OutputResolutionSectionContent(
             checked = native1To1Enabled,
             onCheckedChange = { enabled ->
                 if (isLocalSlot) {
-                    Toast.makeText(ctx, ctx.getString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
                     return@OpalSwitchRow
                 }
                 val editingSlotId = activeSlotId
@@ -612,7 +613,7 @@ fun OutputResolutionSectionContent(
                                 )
                                 Toast.makeText(
                                     ctx,
-                                    ctx.getString(R.string.res_native_1to1_confirm_toast, nativeW, nativeH),
+                                    ctx.packString(R.string.res_native_1to1_confirm_toast, nativeW, nativeH),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             } else {
@@ -621,7 +622,7 @@ fun OutputResolutionSectionContent(
                                     slotId = editingSlotId,
                                     externalNative1To1 = false,
                                 )
-                                Toast.makeText(ctx, ctx.getString(R.string.res_rejected_ext_toast), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, ctx.packString(R.string.res_rejected_ext_toast), Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else {
@@ -664,7 +665,7 @@ fun OutputResolutionSectionContent(
             checked = autoCustomEnabled,
             onCheckedChange = { enabled ->
                 if (isLocalSlot) {
-                    Toast.makeText(ctx, ctx.getString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.res_local_slot_immutable_toast), Toast.LENGTH_SHORT).show()
                     return@OpalSwitchRow
                 }
                 val nextSpec = if (enabled && activeSlot.customResolution == null) defaultCustom else null

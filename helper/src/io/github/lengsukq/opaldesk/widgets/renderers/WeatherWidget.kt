@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -154,7 +156,7 @@ fun WeatherWidgetContent(
                 OpalGlassCard(modifier = Modifier.padding(12.dp).widthIn(max = 440.dp).fillMaxWidth()
                     .heightIn(max = (maxHeight - 24.dp).coerceIn(1.dp, 450.dp)).pointerInput(Unit) { detectTapGestures {} },
                     fillColor = OpalPalette.GlassPopover.copy(alpha = 1f), contentPadding = PaddingValues(14.dp)) {
-                    OpalText(if (isZh) "选择天气城市" else "Choose weather city", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    OpalText(packText("ui.weather_widget.choose_weather_city.17b642d6", "Choose weather city", "选择天气城市", isZh), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     WeatherCityPickerOverlay(
                 isZh = isZh,
@@ -253,9 +255,9 @@ private fun WeatherMainView(
                     ) {
                         OpalText(
                             text = if (showDaily) {
-                                if (isZh) "4天" else "4D"
+                                packText("ui.weather_widget.4d.7375fcc3", "4D", "4天", isZh)
                             } else {
-                                if (isZh) "逐时" else "4H"
+                                packText("ui.weather_widget.4h.fd2a1fc1", "4H", "逐时", isZh)
                             },
                             color = accent,
                             fontSize = 10.sp,
@@ -269,7 +271,7 @@ private fun WeatherMainView(
                     size = 26.dp,
                     accent = accent,
                     active = snapshot.isLoading,
-                    contentDescription = if (isZh) "刷新天气" else "Refresh weather",
+                    contentDescription = packText("ui.weather_widget.refresh_weather.cdc5d276", "Refresh weather", "刷新天气", isZh),
                 ) { tint ->
                     WidgetGlyphIcon(WidgetGlyph.RESET, tint = tint, size = 12.dp)
                 }
@@ -279,7 +281,7 @@ private fun WeatherMainView(
         if (snapshot.isPlaceholder) {
             Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 OpalText("—°$unit", fontSize = 28.sp, color = colors.textPrimary)
-                OpalText(if (snapshot.isLoading) (if (isZh) "正在更新天气…" else "Updating weather…") else (if (isZh) "天气不可用，点击刷新" else "Weather unavailable · Retry"), color = colors.textSecondary, fontSize = 11.sp, maxLines = 2)
+                OpalText(if (snapshot.isLoading) (packText("ui.weather_widget.updating_weather.89a0edb8", "Updating weather…", "正在更新天气…", isZh)) else (packText("ui.weather_widget.weather_unavailable_retry.15cb6f42", "Weather unavailable · Retry", "天气不可用，点击刷新", isZh)), color = colors.textSecondary, fontSize = 11.sp, maxLines = 2)
             }
             return@Column
         }
@@ -310,9 +312,9 @@ private fun WeatherMainView(
                     }
                     OpalText(
                         text = if (snapshot.isLoading) {
-                            if (isZh) "更新中…" else "Updating…"
+                            packText("ui.weather_widget.updating.46613a86", "Updating…", "更新中…", isZh)
                         } else {
-                            if (snapshot.failed) (if (isZh) "$conditionText · 缓存" else "$conditionText · Cached") else conditionText
+                            if (snapshot.failed) (packText("ui.weather_widget.arg1_cached.c4277058", "{arg1} · Cached", "{arg1} · 缓存", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(conditionText)))) else conditionText
                         },
                         color = colors.textSecondary,
                         fontSize = if (isCompact) 10.5.sp else 12.sp,
@@ -328,22 +330,22 @@ private fun WeatherMainView(
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     WeatherMetricCapsule(
-                        label = if (isZh) "高/低" else "H/L",
+                        label = packText("ui.weather_widget.h_l.f81fd953", "H/L", "高/低", isZh),
                         value = "${snapshot.highC}° / ${snapshot.lowC}°",
                         accent = accent,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         WeatherMetricCapsule(
-                            label = if (isZh) "体感" else "Feels",
+                            label = packText("ui.weather_widget.feels.b999d79b", "Feels", "体感", isZh),
                             value = "${snapshot.apparentTempC}°",
                         )
                         WeatherMetricCapsule(
-                            label = if (isZh) "湿度" else "Hum",
+                            label = packText("ui.weather_widget.hum.54e9a9aa", "Hum", "湿度", isZh),
                             value = "${snapshot.humidityPercent}%",
                         )
                         if (isExpanded) {
                             WeatherMetricCapsule(
-                                label = if (isZh) "风速" else "Wind",
+                                label = packText("ui.weather_widget.wind.0051269d", "Wind", "风速", isZh),
                                 value = "${snapshot.windKmh}km/h",
                             )
                         }
@@ -364,7 +366,7 @@ private fun WeatherMainView(
                     accent = accent,
                 )
                 WeatherMetricCapsule(
-                    label = if (isZh) "湿" else "H",
+                    label = packText("ui.weather_widget.h.c13ffe14", "H", "湿", isZh),
                     value = "${snapshot.humidityPercent}%",
                 )
             }
@@ -560,7 +562,7 @@ private fun WeatherCityPickerOverlay(
             OpalTextInput(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = if (isZh) "搜索城市…" else "Search city…",
+                placeholder = packText("ui.weather_widget.search_city.a59737bf", "Search city…", "搜索城市…", isZh),
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -578,8 +580,8 @@ private fun WeatherCityPickerOverlay(
 
         if (query.trim().isEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OpalText(if (isZh) "跟随全局" else "Shared city", modifier = Modifier.clip(CircleShape).clickable(onClick = onUseGlobal).padding(6.dp), fontSize = 11.sp, color = accent)
-                OpalText(if (isZh) "IP 自动定位" else "Auto (IP)", modifier = Modifier.clip(CircleShape).clickable(onClick = onAutomatic).padding(6.dp), fontSize = 11.sp, color = accent)
+                OpalText(packText("ui.weather_widget.shared_city.f5f4b0f6", "Shared city", "跟随全局", isZh), modifier = Modifier.clip(CircleShape).clickable(onClick = onUseGlobal).padding(6.dp), fontSize = 11.sp, color = accent)
+                OpalText(packText("ui.weather_widget.auto_ip.5184c302", "Auto (IP)", "IP 自动定位", isZh), modifier = Modifier.clip(CircleShape).clickable(onClick = onAutomatic).padding(6.dp), fontSize = 11.sp, color = accent)
                 OpalText(if (fahrenheit) "°F → °C" else "°C → °F", modifier = Modifier.clip(CircleShape).clickable(onClick = onToggleUnit).padding(6.dp), fontSize = 11.sp, color = accent)
             }
             Row(
@@ -622,14 +624,14 @@ private fun WeatherCityPickerOverlay(
             ) {
                 when {
                     searching -> OpalText(
-                        text = if (isZh) "正在搜索城市…" else "Searching cities…",
+                        text = packText("ui.weather_widget.searching_cities.1b154fed", "Searching cities…", "正在搜索城市…", isZh),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     )
                     results.isEmpty() -> OpalText(
-                        text = if (isZh) "未找到匹配城市" else "No matching cities",
+                        text = packText("ui.weather_widget.no_matching_cities.2048da6b", "No matching cities", "未找到匹配城市", isZh),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                         textAlign = TextAlign.Center,

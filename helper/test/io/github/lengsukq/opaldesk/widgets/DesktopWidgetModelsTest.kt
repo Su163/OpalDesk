@@ -35,7 +35,8 @@ class DesktopWidgetModelsTest {
     @Test
     fun catalogCoversAllBuiltInWidgetTypesOnceWithValidSpansAndBilingualCopy() {
         val registered = DesktopWidgetCatalog.specs.map { it.type }
-        assertEquals(DesktopWidgetType.entries.toSet() - DesktopWidgetType.SYSTEM_APP_WIDGET, registered.toSet())
+        val externalHosts = setOf(DesktopWidgetType.SYSTEM_APP_WIDGET, DesktopWidgetType.COMMUNITY_COMPONENT)
+        assertEquals(DesktopWidgetType.entries.toSet() - externalHosts, registered.toSet())
         assertEquals(registered.size, registered.toSet().size)
 
         for (type in DesktopWidgetType.entries) {

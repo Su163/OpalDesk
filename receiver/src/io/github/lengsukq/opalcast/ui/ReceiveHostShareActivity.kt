@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -32,7 +34,7 @@ class ReceiveHostShareActivity : Activity() {
             return
         }
         dialog = AlertDialog.Builder(this).setTitle(offer.device)
-            .setMessage(getString(R.string.incoming_share_confirm, offer.invitation.name,
+            .setMessage(packString(R.string.incoming_share_confirm, offer.invitation.name,
                 android.text.format.Formatter.formatFileSize(this, offer.invitation.size)))
             .setPositiveButton(R.string.incoming_share_accept) { _, _ -> download(offer) }
             .setNegativeButton(R.string.incoming_share_reject) { _, _ -> reject(); finish() }

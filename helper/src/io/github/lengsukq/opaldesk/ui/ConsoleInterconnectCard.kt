@@ -41,7 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +58,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.TrustedPeerEntry
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal const val DEFAULT_OPAL_CAST_PORT = CastPort.DEFAULT
 
@@ -290,7 +291,7 @@ private fun InterconnectConnectTab(
                 Ipv6TlsPinStore.stageInvite(link)
                 onConnectPeerCast(link.host, link.port, link.host)
             } else {
-                Toast.makeText(ctx, ctx.getString(R.string.interconnect_ipv6_invalid_qr), Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, ctx.packString(R.string.interconnect_ipv6_invalid_qr), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -301,8 +302,8 @@ private fun InterconnectConnectTab(
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             qrScanner.launch(Intent(ctx, Ipv6QrScanActivity::class.java).apply {
-                putExtra(Ipv6QrScanActivity.EXTRA_HINT, ctx.getString(R.string.interconnect_ipv6_scan_hint))
-                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, ctx.getString(R.string.interconnect_ipv6_camera_error))
+                putExtra(Ipv6QrScanActivity.EXTRA_HINT, ctx.packString(R.string.interconnect_ipv6_scan_hint))
+                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, ctx.packString(R.string.interconnect_ipv6_camera_error))
             })
         },
     )
@@ -316,7 +317,7 @@ private fun InterconnectConnectTab(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.choose(usbActivity,
-                    ctx.getString(R.string.usb_adb_forward_title), ctx.getString(R.string.usb_adb_forward_empty),
+                    ctx.packString(R.string.usb_adb_forward_title), ctx.packString(R.string.usb_adb_forward_empty),
                     object : io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.Callback {
                         override fun connected(host: String, label: String) {
                             if (!usbActivity.isFinishing && !usbActivity.isDestroyed)

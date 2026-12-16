@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal object WiredRotationPolicy {
     val degrees = listOf(0, 90, 180, 270)
@@ -54,7 +55,7 @@ internal fun WiredDisplayRotationEffect(isExternalMonitor: Boolean, session: Ext
             io.github.lengsukq.opaldesk.BridgeService.requestExternalDisplayRescan(0L)
             io.github.lengsukq.opaldesk.BridgeService.requestExternalDisplayRescan(350L)
         } else if (degrees != 0) {
-            Toast.makeText(ctx, ctx.getString(R.string.display_wired_rotation_failed), Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, ctx.packString(R.string.display_wired_rotation_failed), Toast.LENGTH_LONG).show()
         }
     }
 }

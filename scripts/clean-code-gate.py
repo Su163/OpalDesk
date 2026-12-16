@@ -16,7 +16,7 @@ QUICK = ("check-file-lines.py", "verify-architecture.py")
 FULL = (
     "check-file-lines.py", "test-file-lines.py", "verify-architecture.py",
     "verify-opalcast-wire.py", "plugin-policy.py", "test-build-plugins.py",
-    "test-release-isolation.py", "test-cast-soak.py", "test-clean-code-gate.py",
+    "test-release-isolation.py", "test-cast-soak.py", "test-clean-code-gate.py", "test-resource-language-keys.py",
 )
 
 

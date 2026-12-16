@@ -125,6 +125,8 @@ android {
         targetSdk = 37
         versionCode = 10043
         versionName = "1.0.43"
+        buildConfigField("String", "RESOURCE_PACK_PUBLIC_ANCHOR", receiverConfigString(providers.gradleProperty("opalResourcePackPublicAnchor").orNull.orEmpty()))
+        buildConfigField("String", "RESOURCE_PACK_CATALOG_ORIGIN", receiverConfigString(providers.gradleProperty("opalResourcePackOrigin").orNull.orEmpty()))
         buildConfigField("String", "RECEIVER_CERT_SHA256", "\"$receiverCertSha256\"")
         buildConfigField("String", "SENTRY_DSN", receiverConfigString(resolveReceiverFeedbackConfig("sentryDsn", "opaldesk.sentry.dsn", "OPALDESK_SENTRY_DSN", "SENTRY_DSN")))
         buildConfigField("String", "SENTRY_TUNNEL_URL", receiverConfigString(resolveReceiverFeedbackConfig("sentryTunnelUrl", "opaldesk.sentry.tunnelUrl", "OPALDESK_SENTRY_TUNNEL_URL", "SENTRY_TUNNEL_URL")))
@@ -145,11 +147,14 @@ android {
             kotlin.directories.clear()
             kotlin.directories.add("src")
             kotlin.directories.add("../shared/feedback/src")
+            kotlin.directories.add("../shared/resourcepacks/src")
+            kotlin.directories.add("../shared/localization/src")
             kotlin.directories.add("../shared/network/src")
             kotlin.directories.add("../shared/window/src")
             res.directories.clear()
             res.directories.add("res")
             assets.directories.clear()
+            assets.directories.add("../shared/resourcepacks/assets")
             assets.directories.add("assets")
         }
         named("test") {
@@ -222,6 +227,8 @@ android {
 }
 
 dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    testImplementation("org.json:json:20240303")
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
 }

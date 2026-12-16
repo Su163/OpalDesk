@@ -1,0 +1,51 @@
+.language-center {
+  color: var(--text-primary);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-rim);
+  border-radius: 1.5rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  width: min(36rem, 90vi);
+  max-block-size: 85vb;
+  box-shadow: 0 1.5rem 6rem #0006;
+}
+.language-center::backdrop {
+  background: #080e1790;
+  backdrop-filter: blur(8px);
+}
+.language-center h2, .language-center h3 {
+  margin-block: .25rem .75rem;
+}
+.language-center h3 {
+  margin-block-start: 1.5rem;
+}
+.language-center p {
+  line-height: 1.55;
+}
+.language-priority-fields, .language-pack-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-block: .85rem;
+}
+.language-pack-row { align-items: center; }
+.language-pack-row > span { flex: 1 1 12rem; }
+.language-priority-fields label {
+  display: grid;
+  gap: .35rem;
+  flex: 1 1 8rem;
+}
+.language-priority-fields input {
+  color: inherit;
+  font: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+  border-radius: .65rem;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  padding: .55rem .7rem;
+  min-inline-size: 0;
+}
+.language-center-status:empty { display: none; }
+.language-center :focus-visible { outline: 2px solid #75aaff; outline-offset: 3px; }
+
+@media (max-width: 720px) {
+  #langSelect:has(+ [aria-haspopup="dialog"]) { display: none; }
+}

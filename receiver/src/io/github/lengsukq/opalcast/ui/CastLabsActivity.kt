@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -81,7 +83,7 @@ class CastLabsActivity : Activity() {
         shell.addView(scroll, FrameLayout.LayoutParams(px(contentWidth), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         scroll.addView(content)
         content.addView(labHeader(pal), margins())
-        val intro = buildCastSectionCard(this, pal, getString(R.string.labs_intro), getString(R.string.labs_scope)) { row ->
+        val intro = buildCastSectionCard(this, pal, packString(R.string.labs_intro), packString(R.string.labs_scope)) { row ->
             row.addView(OpalCastTheme.buildBadge(this, "Beta", pal.amberSoft, pal.inkPrimary, pal.amber))
         }
         content.addView(intro, margins())
@@ -103,10 +105,10 @@ class CastLabsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(OpalCastTheme.buildIconButton(
                 this@CastLabsActivity, pal, OpalCastTheme.CastIcon.BACK,
-                getString(R.string.labs_back), sizeDp = 48, iconDp = 18, onClick = { finish() },
+                packString(R.string.labs_back), sizeDp = 48, iconDp = 18, onClick = { finish() },
             ))
             addView(TextView(this@CastLabsActivity).apply {
-                text = getString(R.string.labs_title)
+                text = packString(R.string.labs_title)
                 textSize = 28f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(pal.inkPrimary)
@@ -121,7 +123,7 @@ class CastLabsActivity : Activity() {
         scroll: ScrollView,
         target: CastLabTarget,
     ): View? {
-        val reset = OpalCastTheme.buildPillButton(this, getString(R.string.labs_restore), pal.chipBg, pal.inkPrimary, pal.border) {
+        val reset = OpalCastTheme.buildPillButton(this, packString(R.string.labs_restore), pal.chipBg, pal.inkPrimary, pal.border) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.labs_restore)
                 .setMessage(R.string.labs_restore_hint)

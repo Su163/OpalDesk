@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +49,7 @@ import io.github.lengsukq.opaldesk.ui.OpalSegmentedRow
 import io.github.lengsukq.opaldesk.ui.OpalSwitchRow
 import io.github.lengsukq.opaldesk.ui.OpalText
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 private data class QuickBentoSpec(
     val title: String,
@@ -637,14 +638,14 @@ private fun RemotePeripheralsAccordionCard(
                     onCheckedChange = { enabled ->
                         if (enabled && !rootEnhanced) {
                             if (remoteCameraEnabled) AppPrefs.setRemoteCameraEnabled(ctx, false)
-                            Toast.makeText(ctx, ctx.getString(R.string.settings_cam_toast_no_root), Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, ctx.packString(R.string.settings_cam_toast_no_root), Toast.LENGTH_LONG).show()
                             return@OpalSwitchRow
                         }
                         BridgeClient.setRemoteMediaConfigAsync(ctx, remoteMicEnabled, enabled) { ok ->
                             val msg = when {
-                                !enabled -> ctx.getString(R.string.settings_cam_toast_off)
-                                ok -> ctx.getString(R.string.settings_cam_toast_on)
-                                else -> ctx.getString(R.string.settings_cam_toast_no_root)
+                                !enabled -> ctx.packString(R.string.settings_cam_toast_off)
+                                ok -> ctx.packString(R.string.settings_cam_toast_on)
+                                else -> ctx.packString(R.string.settings_cam_toast_no_root)
                             }
                             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                         }

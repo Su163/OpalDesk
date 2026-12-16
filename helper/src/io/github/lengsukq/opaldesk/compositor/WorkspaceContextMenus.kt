@@ -35,6 +35,7 @@ import io.github.lengsukq.opaldesk.ui.OpalSpotlightController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 // Keep only the anchor for drawing after dismissal, not a stale menu action.
 @Composable
@@ -90,7 +91,7 @@ internal fun WorkspaceContextMenusHost(
                     AppPrefs.setDesktopGuideIconVisible(ctx, false)
                     Toast.makeText(
                         ctx,
-                        ctx.getString(R.string.workspace_guide_hidden_toast),
+                        ctx.packString(R.string.workspace_guide_hidden_toast),
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
@@ -168,7 +169,7 @@ internal fun WorkspaceContextMenusHost(
                 onPickCustomWallpaper = onPickCustomWallpaper,
                 onClearCustomWallpaper = {
                     WallpaperStorage.clearCustomWallpaper(ctx)
-                    Toast.makeText(ctx, ctx.getString(R.string.display_wallpaper_restored_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.display_wallpaper_restored_toast), Toast.LENGTH_SHORT).show()
                 },
                 onOpenTilingMenu = {
                     ui.controlCenterAnchor = PopoverAnchorSource.DOCK
@@ -182,7 +183,7 @@ internal fun WorkspaceContextMenusHost(
                 onOpenFeatureGuide = { ui.showFeatureGuide = true },
                 onRestoreDesktopGuideIcon = {
                     AppPrefs.setDesktopGuideIconVisible(ctx, true)
-                    Toast.makeText(ctx, ctx.getString(R.string.workspace_guide_restored_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.workspace_guide_restored_toast), Toast.LENGTH_SHORT).show()
                 },
                 onToggleLightDark = {
                     val next = if (isCurrentlyDark) AppPrefs.THEME_LIGHT else AppPrefs.THEME_DARK
@@ -319,9 +320,9 @@ internal fun WorkspaceContextMenusHost(
             onToggleDockPin = {
                 when (AppPrefs.toggleDockPin(ctx, appKey)) {
                     AppPrefs.DockPinResult.ADDED ->
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_dock_pinned), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_dock_pinned), Toast.LENGTH_SHORT).show()
                     AppPrefs.DockPinResult.REMOVED ->
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_dock_unpinned), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_dock_unpinned), Toast.LENGTH_SHORT).show()
                 }
             },
             onCloseWindow = {

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -435,7 +437,7 @@ private fun DexSettingsDesktopIconTile(
                 .padding(horizontal = 6.dp, vertical = 1.5.dp),
         ) {
             OpalText(
-                text = if (isZh) "DeX 设置" else "DeX Settings",
+                text = packText("ui.desktop_grid_shortcuts.dex_settings.4e4d7800", "DeX Settings", "DeX 设置", isZh),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = OpalPalette.TextPrimary,

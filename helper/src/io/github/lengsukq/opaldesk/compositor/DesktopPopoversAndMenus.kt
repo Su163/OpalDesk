@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
 import io.github.lengsukq.opaldesk.ui.desktopPanelEntrance
@@ -35,7 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -394,20 +396,20 @@ fun DesktopWallpaperContextMenu(
                 .background(OpalPalette.DividerColor),
         )
         ContextMenuRow(
-            title = if (isZh) "全局搜索 / 全部应用" else "Search / All Apps",
+            title = packText("ui.desktop_popovers_and_menus.search_all_apps.5f316105", "Search / All Apps", "全局搜索 / 全部应用", isZh),
             textColor = OpalPalette.AccentBlue,
         ) {
             onDismiss()
             onOpenSpotlight()
         }
         ContextMenuRow(
-            title = if (isZh) "控制中心" else "Control Center",
+            title = packText("ui.desktop_popovers_and_menus.control_center.c190b3d5", "Control Center", "控制中心", isZh),
         ) {
             onDismiss()
             onOpenControlCenter()
         }
         ContextMenuRow(
-            title = if (isZh) "通知中心" else "Notifications",
+            title = packText("ui.desktop_popovers_and_menus.notifications.eb7080ca", "Notifications", "通知中心", isZh),
         ) {
             onDismiss()
             onOpenNotifications()
@@ -420,7 +422,7 @@ fun DesktopWallpaperContextMenu(
                 .background(OpalPalette.DividerColor),
         )
         ContextMenuRow(
-            title = if (isZh) "组件商店" else "Widget Store",
+            title = packText("ui.desktop_popovers_and_menus.widget_store.b2385041", "Widget Store", "组件商店", isZh),
             textColor = OpalPalette.AccentBlue,
         ) {
             onDismiss()
@@ -449,7 +451,7 @@ fun DesktopWallpaperContextMenu(
             onDismiss()
         }
         ContextMenuRow(
-            title = if (isZh) "DeX 设置" else "DeX Settings",
+            title = packText("ui.desktop_popovers_and_menus.dex_settings.9382478d", "DeX Settings", "DeX 设置", isZh),
             textColor = OpalPalette.AccentBlue,
         ) {
             onDismiss()
@@ -478,7 +480,7 @@ fun DesktopWallpaperContextMenu(
                 .background(OpalPalette.DividerColor),
         )
         ContextMenuRow(
-            title = if (isZh) "退出桌面" else "Exit Desktop",
+            title = packText("ui.desktop_popovers_and_menus.exit_desktop.85f51d3e", "Exit Desktop", "退出桌面", isZh),
             textColor = OpalPalette.AccentDanger,
         ) {
             onDismiss()

@@ -13,6 +13,7 @@ import io.github.lengsukq.opaldesk.prefs.SavedStageWorkspace
 import io.github.lengsukq.opaldesk.prefs.StageTemplateCodec
 import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /** A system document picker with explicit confirmation before restoring an imported layout. */
 class StageTemplateActivity : Activity() {
@@ -97,10 +98,10 @@ class StageTemplateActivity : Activity() {
             if (options.isEmpty()) { next(index + 1); return }
             val labels = options.map { app ->
                 app.label + " · " + AppCatalogRepository.formatProfileBadge(this, app.profileType, app.userId)
-                    .ifBlank { getString(R.string.stage_template_primary) } + " (${app.userId})"
+                    .ifBlank { packString(R.string.stage_template_primary) } + " (${app.userId})"
             }.toTypedArray()
             AlertDialog.Builder(this)
-                .setTitle(getString(R.string.stage_template_choose_profile_desc, entry.pkg, entry.userId))
+                .setTitle(packString(R.string.stage_template_choose_profile_desc, entry.pkg, entry.userId))
                 .setItems(labels) { _, chosen ->
                     mapping[entry.pkg to entry.userId] = options[chosen]
                     next(index + 1)
@@ -117,11 +118,11 @@ class StageTemplateActivity : Activity() {
             apps.none { it.pkg == entry.pkg && it.userId == entry.userId }
         }.distinctBy { it.pkg to it.userId }
         val details = if (unavailable.isEmpty()) "" else "\n\n" +
-            getString(R.string.stage_template_missing, unavailable.size) + "\n" +
+            packString(R.string.stage_template_missing, unavailable.size) + "\n" +
             unavailable.take(8).joinToString("\n") { "${it.pkg} (${it.userId})" }
         AlertDialog.Builder(this)
             .setTitle(R.string.stage_template_import)
-            .setMessage(getString(R.string.stage_template_confirm, snapshot.groups.size, snapshot.windowCount, groups) + details)
+            .setMessage(packString(R.string.stage_template_confirm, snapshot.groups.size, snapshot.windowCount, groups) + details)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 if (!BridgeClient.statusFlow.value.connected || !ProfileConfigStore.requestStageTemplateRestore(snapshot)) fail()
                 else finish()

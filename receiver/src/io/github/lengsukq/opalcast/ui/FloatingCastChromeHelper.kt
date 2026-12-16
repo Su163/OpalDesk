@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -299,11 +301,11 @@ internal object FloatingCastChromeHelper {
         }
         val btnW = OpalCastTheme.dp(ctx, 46)
         val btnH = OpalCastTheme.dp(ctx, 26)
-        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.BACK, ctx.getString(R.string.common_back), isDark, onBack), LinearLayout.LayoutParams(btnW, btnH))
+        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.BACK, ctx.packString(R.string.common_back), isDark, onBack), LinearLayout.LayoutParams(btnW, btnH))
         addSep()
-        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.HOME, ctx.getString(R.string.common_home), isDark, onHome), LinearLayout.LayoutParams(btnW, btnH))
+        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.HOME, ctx.packString(R.string.common_home), isDark, onHome), LinearLayout.LayoutParams(btnW, btnH))
         addSep()
-        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.RECENTS, ctx.getString(R.string.common_recents), isDark, onRecents), LinearLayout.LayoutParams(btnW, btnH))
+        navCapsule.addView(buildDockNavIconButton(ctx, FloatingGlyph.RECENTS, ctx.packString(R.string.common_recents), isDark, onRecents), LinearLayout.LayoutParams(btnW, btnH))
         bottomFrame.addView(navCapsule, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, OpalCastTheme.dp(ctx, 30), Gravity.CENTER))
         bottomFrame.addView(resizeGrip, FrameLayout.LayoutParams(OpalCastTheme.dp(ctx, 34), OpalCastTheme.dp(ctx, 34), Gravity.BOTTOM or Gravity.END))
         return bottomFrame
@@ -508,21 +510,21 @@ internal object FloatingCastChromeHelper {
         var imeBtn: FrameLayout? = null
         var imeIcon: FloatingGlyphIconView? = null
         if (isMirrorMode) {
-            val (bBtn, bIcon) = buildChromeIconButton(ctx, FloatingGlyph.SCREEN_OFF, ctx.getString(R.string.viewer_chip_screen_off), 13.5f, isDark, callbacks.onToggleBlackout)
+            val (bBtn, bIcon) = buildChromeIconButton(ctx, FloatingGlyph.SCREEN_OFF, ctx.packString(R.string.viewer_chip_screen_off), 13.5f, isDark, callbacks.onToggleBlackout)
             blackoutBtn = bBtn
             blackoutIcon = bIcon
             header.addView(bBtn, LinearLayout.LayoutParams(dp(30), dp(26)).apply { rightMargin = dp(5) })
 
-            val (iBtn, iIcon) = buildChromeIconButton(ctx, FloatingGlyph.KEYBOARD, ctx.getString(R.string.viewer_chip_keyboard), 14f, isDark, callbacks.onToggleImeBar)
+            val (iBtn, iIcon) = buildChromeIconButton(ctx, FloatingGlyph.KEYBOARD, ctx.packString(R.string.viewer_chip_keyboard), 14f, isDark, callbacks.onToggleImeBar)
             imeBtn = iBtn
             imeIcon = iIcon
             header.addView(iBtn, LinearLayout.LayoutParams(dp(30), dp(26)))
         } else {
             header.addView(
-                buildHeaderPill(ctx, ctx.getString(R.string.common_back), pillBg, pillBorder, pillInk, callbacks.onBack),
+                buildHeaderPill(ctx, ctx.packString(R.string.common_back), pillBg, pillBorder, pillInk, callbacks.onBack),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(5) },
             )
-            header.addView(buildHeaderPill(ctx, ctx.getString(R.string.viewer_chip_keyboard), pillBg, pillBorder, pillInk, callbacks.onToggleImeBar))
+            header.addView(buildHeaderPill(ctx, ctx.packString(R.string.viewer_chip_keyboard), pillBg, pillBorder, pillInk, callbacks.onToggleImeBar))
         }
 
         container.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
@@ -536,7 +538,7 @@ internal object FloatingCastChromeHelper {
             visibility = View.GONE
         }
         val edit = EditText(ctx).apply {
-            hint = ctx.getString(R.string.float_ime_hint_fmt, appLabel)
+            hint = ctx.packString(R.string.float_ime_hint_fmt, appLabel)
             setHintTextColor(pal.inkMuted)
             setTextColor(titleInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -554,7 +556,7 @@ internal object FloatingCastChromeHelper {
                 }
             }
         }
-        val sendBtn = OpalCastTheme.buildPillButton(ctx, ctx.getString(R.string.common_send), pal.accent, Color.WHITE, onClick = callbacks.onSendImeText)
+        val sendBtn = OpalCastTheme.buildPillButton(ctx, ctx.packString(R.string.common_send), pal.accent, Color.WHITE, onClick = callbacks.onSendImeText)
         imeBar.addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         imeBar.addView(sendBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         container.addView(imeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -583,12 +585,12 @@ internal object FloatingCastChromeHelper {
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         val bannerTv = TextView(ctx).apply {
-            text = ctx.getString(R.string.float_connecting)
+            text = ctx.packString(R.string.float_connecting)
             setTextColor(titleInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
         }
-        val retryBtn = OpalCastTheme.buildPillButton(ctx, ctx.getString(R.string.common_reconnect), pal.accent, Color.WHITE, onClick = callbacks.onReconnect)
+        val retryBtn = OpalCastTheme.buildPillButton(ctx, ctx.packString(R.string.common_reconnect), pal.accent, Color.WHITE, onClick = callbacks.onReconnect)
             .apply { visibility = View.GONE }
         banner.addView(bannerTv)
         banner.addView(retryBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })

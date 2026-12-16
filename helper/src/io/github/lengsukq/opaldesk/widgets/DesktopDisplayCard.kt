@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
@@ -40,7 +42,7 @@ internal data class DesktopDisplayInfo(
     }
     val density: String? get() = densityDpi.takeIf { it > 0 }?.let { "$it dpi" }
     fun summary(isZh: Boolean) = listOfNotNull(
-        name.ifBlank { if (isZh) "当前显示器" else "Current display" }, resolution, refresh, density,
+        name.ifBlank { packText("ui.desktop_display_card.current_display.0d013c79", "Current display", "当前显示器", isZh) }, resolution, refresh, density,
     ).joinToString(" · ")
 }
 
@@ -97,8 +99,8 @@ internal fun DisplayCardContent(
 ) {
     val info = rememberDesktopDisplay()
     val colors = LocalOpalColors.current
-    val title = if (isZh) "显示器名片" else "Display Card"
-    val copyLabel = if (isZh) "复制" else "Copy"
+    val title = packText("ui.desktop_display_card.display_card.1d2cd56c", "Display Card", "显示器名片", isZh)
+    val copyLabel = packText("ui.desktop_display_card.copy.c31785eb", "Copy", "复制", isZh)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tight = compact || maxWidth < 185.dp || maxHeight < 110.dp
         val details = if (tight) {
@@ -111,11 +113,11 @@ internal fun DisplayCardContent(
                 OpalText(text = if (tight) title else info?.name?.takeIf { it.isNotBlank() } ?: title,
                     modifier = Modifier.weight(1f), color = colors.textSecondary, fontSize = 12.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1)
-                WidgetGlassActionButton(label = copyLabel, contentDescription = if (isZh) "复制显示器信息" else "Copy display details",
+                WidgetGlassActionButton(label = copyLabel, contentDescription = packText("ui.desktop_display_card.copy_display_details.5ef807ce", "Copy display details", "复制显示器信息", isZh),
                     size = if (tight) 26.dp else 30.dp, enabled = info != null && copyEnabled,
                     onClick = { info?.let { onCopy(it.summary(isZh)) } })
             }
-            OpalText(info?.resolution ?: if (isZh) "暂无显示信息" else "Display unavailable",
+            OpalText(info?.resolution ?: packText("ui.desktop_display_card.display_unavailable.481d04c1", "Display unavailable", "暂无显示信息", isZh),
                 fontSize = if (tight) 17.sp else 27.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (!details.isNullOrEmpty()) OpalText(details, color = colors.textSecondary,
                 fontSize = if (tight) 11.sp else 13.sp, maxLines = 1)

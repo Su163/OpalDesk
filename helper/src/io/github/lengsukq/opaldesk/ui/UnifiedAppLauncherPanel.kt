@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -266,7 +268,7 @@ fun UnifiedAppLauncherPanel(
                     }
                 } else {
                     OpalText(
-                        text = if (isZh) "全部应用" else "All Apps",
+                        text = packText("ui.unified_app_launcher_panel.all_apps.052f4a2c", "All Apps", "全部应用", isZh),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = OpalPalette.TextSecondary,

@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,13 +34,13 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.cast.BleNearbyService
 import io.github.lengsukq.opaldesk.notifications.OpalCallControlBridge
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic
 import io.github.lengsukq.opaldesk.update.AppUpdateManager
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Host settings are grouped by the user's task. Section IDs stay stable for Spotlight.
@@ -87,9 +87,9 @@ fun ConsoleEngineSettingsTab(
         val hasPhone = OpalCallControlBridge.hasReadPhoneStatePermission(ctx)
         val hasAnswer = OpalCallControlBridge.hasAnswerPhoneCallsPermission(ctx)
         val msg = when {
-            hasPhone && hasAnswer -> ctx.getString(R.string.settings_call_toast_full)
-            hasPhone -> ctx.getString(R.string.settings_call_toast_partial)
-            else -> ctx.getString(R.string.settings_call_toast_fallback)
+            hasPhone && hasAnswer -> ctx.packString(R.string.settings_call_toast_full)
+            hasPhone -> ctx.packString(R.string.settings_call_toast_partial)
+            else -> ctx.packString(R.string.settings_call_toast_fallback)
         }
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     }
@@ -102,11 +102,11 @@ fun ConsoleEngineSettingsTab(
         if (granted) {
             AppPrefs.setBleNearbyEnabled(ctx, true)
             BleNearbyService.start(ctx)
-            Toast.makeText(ctx, ctx.getString(R.string.settings_ble_toast_on), Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.packString(R.string.settings_ble_toast_on), Toast.LENGTH_SHORT).show()
         } else {
             AppPrefs.setBleNearbyEnabled(ctx, false)
             BleNearbyService.stop()
-            Toast.makeText(ctx, ctx.getString(R.string.settings_ble_toast_denied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.packString(R.string.settings_ble_toast_denied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -124,14 +124,8 @@ fun ConsoleEngineSettingsTab(
     val effectiveCameraEnabled = canUseRootCamera && remoteCameraEnabled
     val splitAudioOn = audioRouteMode == BridgeProtocol.AudioRoute.SPLIT_BY_APP
 
-    val languageOptions = listOf(OpalLocalePolicy.LANG_SYSTEM, OpalLocalePolicy.LANG_ZH_CN, OpalLocalePolicy.LANG_EN)
-    val languageNames = listOf(
-        stringResource(R.string.lang_option_system),
-        stringResource(R.string.lang_option_zh_cn),
-        stringResource(R.string.lang_option_en),
-    )
-    val selectedLanguage = languageOptions.indexOf(OpalLocalePolicy.normalizeLanguagePref(languagePref)).coerceAtLeast(0)
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(languagePref)
+    val languageSummary = LanguagePrioritySummary(zh)
     fun text(cn: String, en: String) = if (zh) cn else en
     fun open(page: Page) = navController.openSettingsLink(2, page.sections.first())
     val fps = if (status.connected) status.targetFps else profileState.workingConfig.targetFps
@@ -141,7 +135,7 @@ fun ConsoleEngineSettingsTab(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (page == null) {
             MacGlassSectionCard(contentPadding = PaddingValues(5.dp)) {
-                SettingsLink(ChromeGlyph.SEARCH, text("搜索设置", "Search settings"), onClick = onSearch)
+                SettingsLink(ChromeGlyph.SEARCH, packText("ui.console_settings_tab.search_settings.ea0f6b69", "Search settings", "搜索设置", zh), onClick = onSearch)
             }
             ConsoleSectionTitle(stringResource(R.string.console_group_engine))
             DashboardBentoTile(
@@ -165,30 +159,30 @@ fun ConsoleEngineSettingsTab(
                 )
             }
 
-            ConsoleSectionTitle(text("常用设置", "Essentials"))
+            ConsoleSectionTitle(packText("ui.console_settings_tab.essentials.b75a2dd9", "Essentials", "常用设置", zh))
             MacGlassSectionCard(contentPadding = PaddingValues(6.dp)) {
-                SettingsLink(ChromeGlyph.EXTERNAL_MONITOR, text("显示与画质", "Display & quality"),
+                SettingsLink(ChromeGlyph.EXTERNAL_MONITOR, packText("ui.console_settings_tab.display_quality.4249c51d", "Display & quality", "显示与画质", zh),
                     "$refreshLabel · DPI $dpiScale%") { navController.openSettingsLink(1, Keys.FPS_DPI) }
                 SettingsLink(ChromeGlyph.HOME_DESKTOP, Page.DESKTOP.title(zh),
-                    if (autoEnterDex) text("自动进入桌面", "Automatic desktop startup") else text("手动进入桌面", "Manual startup")) { open(Page.DESKTOP) }
-                SettingsLink(ChromeGlyph.KEYBOARD, text("输入与控制", "Input & controls"),
-                    text("快捷键、输入法", "Shortcuts and keyboard")) { navController.openSettingsLink(1, Keys.KEYBOARD_SHORTCUTS) }
+                    if (autoEnterDex) packText("ui.console_settings_tab.automatic_desktop_startup.2581fddf", "Automatic desktop startup", "自动进入桌面", zh) else packText("ui.console_settings_tab.manual_startup.a83412c8", "Manual startup", "手动进入桌面", zh)) { open(Page.DESKTOP) }
+                SettingsLink(ChromeGlyph.KEYBOARD, packText("ui.console_settings_tab.input_controls.b75ed81f", "Input & controls", "输入与控制", zh),
+                    packText("ui.console_settings_tab.shortcuts_and_keyboard.c76cfc80", "Shortcuts and keyboard", "快捷键、输入法", zh)) { navController.openSettingsLink(1, Keys.KEYBOARD_SHORTCUTS) }
             }
             ConsoleSectionTitle(stringResource(R.string.console_group_connectivity))
             MacGlassSectionCard(contentPadding = PaddingValues(6.dp)) {
-                SettingsLink(ChromeGlyph.WIFI, text("投屏与互联", "Casting & connections"),
-                    text("共享本机、连接设备", "Share or connect to a device")) { navController.openSettingsLink(0, Keys.INTERCONNECT) }
+                SettingsLink(ChromeGlyph.WIFI, packText("ui.console_settings_tab.casting_connections.3274db17", "Casting & connections", "投屏与互联", zh),
+                    packText("ui.console_settings_tab.share_or_connect_to_a.2118bd6d", "Share or connect to a device", "共享本机、连接设备", zh)) { navController.openSettingsLink(0, Keys.INTERCONNECT) }
                 SettingsLink(ChromeGlyph.MIC, Page.MEDIA.title(zh),
-                    if (splitAudioOn) text("按应用分流", "Per-app routing") else text("声音、麦克风、相机", "Sound, microphone, camera")) { open(Page.MEDIA) }
+                    if (splitAudioOn) packText("ui.console_settings_tab.per_app_routing.8b77899e", "Per-app routing", "按应用分流", zh) else packText("ui.console_settings_tab.sound_microphone_camera.7c69fa13", "Sound, microphone, camera", "声音、麦克风、相机", zh)) { open(Page.MEDIA) }
                 SettingsLink(ChromeGlyph.NOTIFICATIONS, Page.COMPANION.title(zh),
                     if (notifAccessGranted) text("已授权通知访问", "Notification access granted") else text("未授权通知访问", "Notification access off")) { open(Page.COMPANION) }
             }
-            ConsoleSectionTitle(text("个性化", "Personalization"))
+            ConsoleSectionTitle(packText("ui.console_settings_tab.personalization.21e9c1f6", "Personalization", "个性化", zh))
             MacGlassSectionCard(contentPadding = PaddingValues(6.dp)) {
-                SettingsLink(ChromeGlyph.APPS_GRID, text("外观与壁纸", "Appearance & wallpaper")) { navController.openSettingsLink(1, Keys.APPEARANCE) }
-                SettingsLink(ChromeGlyph.ORIENTATION, Page.LANGUAGE.title(zh), languageNames[selectedLanguage]) { open(Page.LANGUAGE) }
+                SettingsLink(ChromeGlyph.APPS_GRID, packText("ui.console_settings_tab.appearance_wallpaper.5a097f44", "Appearance & wallpaper", "外观与壁纸", zh)) { navController.openSettingsLink(1, Keys.APPEARANCE) }
+                SettingsLink(ChromeGlyph.ORIENTATION, Page.LANGUAGE.title(zh), languageSummary) { open(Page.LANGUAGE) }
             }
-            ConsoleSectionTitle(text("系统", "System"))
+            ConsoleSectionTitle(packText("ui.console_settings_tab.system.3dbdcb80", "System", "系统", zh))
             MacGlassSectionCard(contentPadding = PaddingValues(6.dp)) {
                 SettingsLink(ChromeGlyph.CONTROL_CENTER, Page.LABS.title(zh), stringResource(R.string.labs_link_hint)) { open(Page.LABS) }
                 SettingsLink(ChromeGlyph.CONSOLE, Page.ADVANCED.title(zh)) { open(Page.ADVANCED) }
@@ -257,18 +251,9 @@ fun ConsoleEngineSettingsTab(
                 title = stringResource(R.string.lang_section_title),
                 sectionKey = Keys.LANGUAGE,
                 controller = navController,
-                summaryText = languageNames[selectedLanguage],
+                summaryText = languageSummary,
             ) {
-                OpalSegmentedRow(
-                    options = languageNames,
-                    selectedIndex = selectedLanguage,
-                    onSelect = { index ->
-                        val chosen = languageOptions.getOrElse(index) { OpalLocalePolicy.LANG_SYSTEM }
-                        if (chosen != OpalLocalePolicy.normalizeLanguagePref(languagePref)) {
-                            OpalLocalePolicy.applyRuntimeLocale(ctx, chosen)
-                        }
-                    },
-                )
+                LanguagePriorityPanel(zh)
             }
         }
         if (page == Page.COMPANION) {
@@ -490,7 +475,7 @@ fun ConsoleEngineSettingsTab(
             )
         }
         if (page == Page.MAINTENANCE) {
-            SettingsLink(ChromeGlyph.CONSOLE, text("诊断日志", "Diagnostic logs")) {
+            SettingsLink(ChromeGlyph.CONSOLE, packText("ui.console_settings_tab.diagnostic_logs.b2ea84c8", "Diagnostic logs", "诊断日志", zh)) {
                 navController.openSettingsLink(3, Keys.DIAGNOSTICS_LOGS)
             }
             ConsoleSessionMaintenanceCard(status = status, navController = navController, onStopEngine = onStopEngine)

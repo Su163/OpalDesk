@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.bar
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,13 +38,13 @@ internal data class BatteryReading(val percent: Int?, val charging: Boolean) {
     val inside = percent?.toString() ?: "—"
 
     fun description(zh: Boolean): String {
-        val level = if (percent != null) outside else if (zh) "未知" else "unknown"
+        val level = if (percent != null) outside else packText("ui.top_bar_battery.unknown.0b1ba129", "unknown", "未知", zh)
         val state = when {
-            charging -> if (zh) "，正在充电" else ", charging"
-            low -> if (zh) "，电量低" else ", low"
+            charging -> packText("ui.top_bar_battery.charging.c2e40ae3", ", charging", "，正在充电", zh)
+            low -> packText("ui.top_bar_battery.low.d8913239", ", low", "，电量低", zh)
             else -> ""
         }
-        return if (zh) "电池 $level$state" else "Battery $level$state"
+        return packText("ui.top_bar_battery.battery_arg1_arg2.9c381596", "Battery {arg1}{arg2}", "电池 {arg1}{arg2}", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(level), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(state)))
     }
 
     companion object {

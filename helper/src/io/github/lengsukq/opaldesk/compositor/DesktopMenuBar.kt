@@ -45,7 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +58,7 @@ import io.github.lengsukq.opaldesk.ui.OpalBrandIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.desktopMenuBarFilm
 import io.github.lengsukq.opaldesk.ui.OpalText
+import io.github.lengsukq.opaldesk.l10n.packString
 
 data class TrayNetworkState(
     val wifiEnabled: Boolean = false,
@@ -120,7 +121,7 @@ object TopMenuBarPolicy {
         if (migratedTopDock) {
             Toast.makeText(
                 ctx,
-                ctx.getString(R.string.topbar_migrated_top_dock_toast),
+                ctx.packString(R.string.topbar_migrated_top_dock_toast),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -241,7 +242,8 @@ fun MacDesktopMenuBar(
     val ctx = LocalContext.current
     val layouts by BarLayoutStore.observe(ctx).collectAsState()
     val appearance by TopBarAppearanceStore.observe(ctx).collectAsState()
-    val icons = appearance.icons
+    val icons = io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance.current
+        ?.let { io.github.lengsukq.opaldesk.bar.BarIconPreferences(it.icons) } ?: appearance.icons
     val custom = layouts[BarKind.TOP] ?: BarComponentRegistry.default(BarKind.TOP)
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current

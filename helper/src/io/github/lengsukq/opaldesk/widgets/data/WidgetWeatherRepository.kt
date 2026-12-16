@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.data
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
@@ -213,7 +215,7 @@ object WidgetWeatherRepository {
                 .appendEncodedPath("v1/search")
                 .appendQueryParameter("name", trimmed)
                 .appendQueryParameter("count", "8")
-                .appendQueryParameter("language", if (isZh) "zh" else "en")
+                .appendQueryParameter("language", packText("ui.widget_weather_repository.en.5672e17b", "en", "zh", isZh))
                 .appendQueryParameter("format", "json")
                 .build()
                 .toString()
@@ -440,8 +442,8 @@ object WidgetWeatherRepository {
         for (i in 0 until count) {
             val dateStr = times.optString(i)
             val label = when (i) {
-                0 -> if (isZh) "今天" else "Today"
-                1 -> if (isZh) "明天" else "Tmrw"
+                0 -> packText("ui.widget_weather_repository.today.7cf95368", "Today", "今天", isZh)
+                1 -> packText("ui.widget_weather_repository.tmrw.c85263f9", "Tmrw", "明天", isZh)
                 else -> formatWeekday(sdf, dateStr, isZh)
             }
             out.add(
@@ -460,13 +462,13 @@ object WidgetWeatherRepository {
         val date = runCatching { sdf.parse(dateStr) }.getOrNull() ?: return dateStr.takeLast(5)
         val cal = Calendar.getInstance().apply { time = date }
         return when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.SUNDAY -> if (isZh) "周日" else "Sun"
-            Calendar.MONDAY -> if (isZh) "周一" else "Mon"
-            Calendar.TUESDAY -> if (isZh) "周二" else "Tue"
-            Calendar.WEDNESDAY -> if (isZh) "周三" else "Wed"
-            Calendar.THURSDAY -> if (isZh) "周四" else "Thu"
-            Calendar.FRIDAY -> if (isZh) "周五" else "Fri"
-            Calendar.SATURDAY -> if (isZh) "周六" else "Sat"
+            Calendar.SUNDAY -> packText("ui.widget_weather_repository.sun.7ae80f60", "Sun", "周日", isZh)
+            Calendar.MONDAY -> packText("ui.widget_weather_repository.mon.98d7ea6d", "Mon", "周一", isZh)
+            Calendar.TUESDAY -> packText("ui.widget_weather_repository.tue.8232469a", "Tue", "周二", isZh)
+            Calendar.WEDNESDAY -> packText("ui.widget_weather_repository.wed.588f02a8", "Wed", "周三", isZh)
+            Calendar.THURSDAY -> packText("ui.widget_weather_repository.thu.5a1cfd55", "Thu", "周四", isZh)
+            Calendar.FRIDAY -> packText("ui.widget_weather_repository.fri.342e9c31", "Fri", "周五", isZh)
+            Calendar.SATURDAY -> packText("ui.widget_weather_repository.sat.723de9bf", "Sat", "周六", isZh)
             else -> dateStr.takeLast(5)
         }
     }
@@ -523,7 +525,7 @@ object WidgetWeatherRepository {
         Locale.getDefault().language.equals("zh", ignoreCase = true)
 
     private fun defaultPlaceholder(isZh: Boolean): WeatherSnapshot = WeatherSnapshot(
-        cityName = if (isZh) "上海" else "Shanghai",
+        cityName = packText("ui.widget_weather_repository.shanghai.86151b77", "Shanghai", "上海", isZh),
         temperatureC = 22,
         apparentTempC = 21,
         highC = 25,
@@ -539,10 +541,10 @@ object WidgetWeatherRepository {
             HourlyWeatherPoint("17:00", 21, 1),
         ),
         daily = listOf(
-            DailyWeatherPoint(if (isZh) "今天" else "Today", 1, 25, 17),
-            DailyWeatherPoint(if (isZh) "明天" else "Tmrw", 2, 24, 16),
-            DailyWeatherPoint(if (isZh) "后天" else "Day 3", 61, 21, 15),
-            DailyWeatherPoint(if (isZh) "大后天" else "Day 4", 0, 26, 17),
+            DailyWeatherPoint(packText("ui.widget_weather_repository.today.7cf95368", "Today", "今天", isZh), 1, 25, 17),
+            DailyWeatherPoint(packText("ui.widget_weather_repository.tmrw.c85263f9", "Tmrw", "明天", isZh), 2, 24, 16),
+            DailyWeatherPoint(packText("ui.widget_weather_repository.day_3.fa08333c", "Day 3", "后天", isZh), 61, 21, 15),
+            DailyWeatherPoint(packText("ui.widget_weather_repository.day_4.c42a0f57", "Day 4", "大后天", isZh), 0, 26, 17),
         ),
         isLoading = false,
         isPlaceholder = true,

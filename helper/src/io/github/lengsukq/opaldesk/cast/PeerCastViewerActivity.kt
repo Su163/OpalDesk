@@ -33,6 +33,7 @@ import io.github.lengsukq.opaldesk.window.CastDockPreferences
 import io.github.lengsukq.opaldesk.window.castToolbarVisibility
 import io.github.lengsukq.opaldesk.ui.OpalTheme
 import io.github.lengsukq.opaldesk.ui.rememberNativeImeHostController
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Fullscreen hardware-accelerated Android <-> Android OpalCast v1.1 Peer Receiver Workstation.
@@ -120,7 +121,7 @@ class PeerCastViewerActivity : ComponentActivity() {
         if (granted) {
             enableRemoteMic()
         } else {
-            Toast.makeText(this, getString(R.string.peercast_need_mic_perm), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.peercast_need_mic_perm), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -130,7 +131,7 @@ class PeerCastViewerActivity : ComponentActivity() {
         if (granted) {
             enableRemoteCamera()
         } else {
-            Toast.makeText(this, getString(R.string.peercast_need_cam_perm), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.peercast_need_cam_perm), Toast.LENGTH_SHORT).show()
         }
     }
 

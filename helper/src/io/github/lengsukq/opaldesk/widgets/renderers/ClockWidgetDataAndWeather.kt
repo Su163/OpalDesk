@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.content.Context
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -83,7 +85,7 @@ internal object HitokotoRepository {
         val cachedText = prefs?.getString(KEY_TEXT, null)?.trim().orEmpty()
         val cachedSrc = prefs?.getString(KEY_SOURCE, null)?.trim().orEmpty()
         if (cachedText.isNotBlank()) {
-            return HitokotoQuote(cachedText, cachedSrc.ifBlank { if (isZh) "一言" else "Hitokoto" })
+            return HitokotoQuote(cachedText, cachedSrc.ifBlank { packText("ui.clock_widget_data_and_weather.hitokoto.e72d3c47", "Hitokoto", "一言", isZh) })
         }
         return nextFallback(isZh)
     }
@@ -112,7 +114,7 @@ internal object HitokotoRepository {
                     val fromWho = json.optString("from_who").trim().takeIf { it.isNotEmpty() && it != "null" }
                     val fromWork = json.optString("from").trim().takeIf { it.isNotEmpty() && it != "null" }
                     val src = listOfNotNull(fromWho, fromWork).distinct().joinToString(" · ")
-                        .ifBlank { if (isZh) "一言" else "Hitokoto" }
+                        .ifBlank { packText("ui.clock_widget_data_and_weather.hitokoto.e72d3c47", "Hitokoto", "一言", isZh) }
                     if (text.isNotBlank()) HitokotoQuote(text, src) else null
                 } else {
                     null
@@ -248,8 +250,8 @@ internal fun HubWeatherMiniCard(
             accent.copy(alpha = 0.28f),
         ),
     )
-    val cityLabel = weather.cityName.ifBlank { if (isZh) "本地天气" else "Local" }
-    val condLabel = if (weather.isPlaceholder) (if (isZh) "天气未更新" else "Unavailable") else WidgetWeatherRepository.describeWeatherCode(weather.weatherCode, isZh)
+    val cityLabel = weather.cityName.ifBlank { packText("ui.clock_widget_data_and_weather.local.20cbe49b", "Local", "本地天气", isZh) }
+    val condLabel = if (weather.isPlaceholder) (packText("ui.clock_widget_data_and_weather.unavailable.df3678f0", "Unavailable", "天气未更新", isZh)) else WidgetWeatherRepository.describeWeatherCode(weather.weatherCode, isZh)
 
     Row(
         modifier = modifier

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -71,7 +73,7 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
     if (granted && scanning && !dismissed) {
         OpalText(if (zh) "正在查找附近车机，请打开车机互联配对页…" else "Searching nearby. Open the receiver pairing screen…")
     } else {
-        OpalButton(if (zh) "查找附近车机" else "Find nearby receivers", {
+        OpalButton(packText("ui.nearby_vehicles.find_nearby_receivers.32d58db6", "Find nearby receivers", "查找附近车机", zh), {
             dismissed = false
             if (granted) attempt++ else permission.launch(projectionPermissions())
         }, compact = true)
@@ -81,7 +83,7 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
         Box(Modifier.fillMaxSize().background(OpalPalette.ScrimColor).padding(20.dp), contentAlignment = Alignment.Center) {
             MacGlassSectionCard(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OpalText(if (zh) "发现可能的车机" else "Possible receivers nearby")
+                    OpalText(packText("ui.nearby_vehicles.possible_receivers_nearby.8af11235", "Possible receivers nearby", "发现可能的车机", zh))
                     OpalText(if (zh) "请在驻车时确认设备。蓝牙音响也可能出现在这里，CarPlay 需要验证车机身份。"
                         else "Confirm while parked. Car audio may also appear. CarPlay requires receiver identity verification.")
                     candidates.values.forEach { peer ->
@@ -97,7 +99,7 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
                             }
                         }, Modifier.fillMaxWidth())
                     }
-                    OpalButton(if (zh) "暂不连接" else "Dismiss", { dismissed = true }, filled = false)
+                    OpalButton(packText("ui.nearby_vehicles.dismiss.8c06992b", "Dismiss", "暂不连接", zh), { dismissed = true }, filled = false)
                 }
             }
         }

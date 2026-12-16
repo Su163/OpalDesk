@@ -51,7 +51,7 @@ public struct DisplayWindowView: View {
     }
 
     public var body: some View {
-        let _ = model.preferences.appLanguage
+        let _ = model.preferences.localizationRevision
         canvasStage
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea(.container, edges: windowDock.isPreview ? .all : [])

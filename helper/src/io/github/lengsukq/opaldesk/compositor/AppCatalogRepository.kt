@@ -29,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
+import io.github.lengsukq.opaldesk.l10n.packString
 
 data class InstalledAppEntry(
     val pkg: String,
@@ -114,10 +115,10 @@ object AppCatalogRepository {
     fun formatProfileBadge(ctx: Context, profileType: String, userId: Int): String {
         if (userId <= 0) return ""
         return when (AppProfileKey.normalizeProfileType(profileType, userId)) {
-            AppProfileKey.PROFILE_CLONE -> ctx.getString(R.string.profile_badge_clone)
-            AppProfileKey.PROFILE_WORK -> ctx.getString(R.string.profile_badge_work)
-            AppProfileKey.PROFILE_PRIVATE -> ctx.getString(R.string.profile_badge_private)
-            else -> ctx.getString(R.string.profile_badge_secondary, userId)
+            AppProfileKey.PROFILE_CLONE -> ctx.packString(R.string.profile_badge_clone)
+            AppProfileKey.PROFILE_WORK -> ctx.packString(R.string.profile_badge_work)
+            AppProfileKey.PROFILE_PRIVATE -> ctx.packString(R.string.profile_badge_private)
+            else -> ctx.packString(R.string.profile_badge_secondary, userId)
         }
     }
 

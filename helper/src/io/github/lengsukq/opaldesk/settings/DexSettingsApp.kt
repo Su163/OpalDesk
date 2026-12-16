@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 
 import androidx.compose.animation.AnimatedContent
@@ -261,7 +263,7 @@ internal fun DexSettingsOverlay(
                 ) {
                     OpalGlyphIcon(glyph = ChromeGlyph.CONTROL_CENTER, tint = OpalPalette.TextSecondary, size = 14.dp)
                     Spacer(Modifier.width(7.dp))
-                    OpalText(text = if (isZh) "DeX 设置" else "DeX Settings",
+                    OpalText(text = packText("ui.dex_settings_app.dex_settings.86582beb", "DeX Settings", "DeX 设置", isZh),
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 WindowTrafficLightCluster(
@@ -393,7 +395,7 @@ private fun DexSettingsDualPaneLayout(
                 DexSettingResultList(searchResults, isZh, onSelectResult)
                 if (categories.isEmpty() && searchResults.isEmpty()) {
                     OpalText(
-                        text = if (isZh) "未找到匹配设置" else "No matching settings",
+                        text = packText("ui.dex_settings_app.no_matching_settings.c0860de4", "No matching settings", "未找到匹配设置", isZh),
                         fontSize = 12.sp,
                         color = OpalPalette.TextMuted,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
@@ -503,7 +505,7 @@ private fun DexSettingsPhoneLayout(
                     DexSettingResultList(searchResults, isZh, onSelectResult)
                     if (categories.isEmpty() && searchResults.isEmpty()) {
                         OpalText(
-                            text = if (isZh) "未找到匹配设置，试试其他关键词" else "No matching settings found",
+                            text = packText("ui.dex_settings_app.no_matching_settings_found.aff0ed1b", "No matching settings found", "未找到匹配设置，试试其他关键词", isZh),
                             fontSize = 13.sp,
                             color = OpalPalette.TextMuted,
                             modifier = Modifier.padding(vertical = 20.dp),
@@ -561,8 +563,9 @@ private fun DexSettingsCategoryContent(
         DexSettingsCategory.ABOUT -> DexAboutSettingsSection()
         DexSettingsCategory.PLUGINS -> {
             val status by bridge.statusFlow.collectAsState()
-            io.github.lengsukq.opaldesk.ui.OfficialPluginsSection(status.connected, isZh,
-                onOpenMoonlightLab = { onSelectSetting(SettingId.MOONLIGHT) })
+            io.github.lengsukq.opaldesk.ui.ExtensionCenter(status.connected, isZh,
+                onOpenMoonlightLab = { onSelectSetting(SettingId.MOONLIGHT) },
+                onOpenWidgets = { onDismiss(); onOpenWidgetStore() })
         }
         DexSettingsCategory.LABS -> DexLabsSettingsSection(bridge, isZh, onSelectSetting)
         DexSettingsCategory.DOCK -> DexDockSettingsSection(uiState, isZh)

@@ -1,12 +1,14 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
@@ -31,8 +33,7 @@ internal fun MediaSettingsControls() {
         busy = false
         if (ok) return
         rollback()
-        Toast.makeText(ctx, if (zh) "引擎未能应用设置，请检查连接后重试。" else
-            "Could not apply settings. Check the engine connection and retry.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, packText("ui.media_settings_controls.could_not_apply_settings_check.02ada8b5", "Could not apply settings. Check the engine connection and retry.", "引擎未能应用设置，请检查连接后重试。", zh), Toast.LENGTH_SHORT).show()
     }
 
     fun changeMedia(nextMic: Boolean, nextCamera: Boolean) {
@@ -56,7 +57,7 @@ internal fun MediaSettingsControls() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!status.connected || busy) {
             val message = when {
-                busy -> if (zh) "正在应用…" else "Applying…"
+                busy -> packText("ui.media_settings_controls.applying.a357d9ce", "Applying…", "正在应用…", zh)
                 zh -> "引擎未连接，音频偏好将保存在本机。"
                 else -> "Engine offline. Audio preferences are saved locally."
             }

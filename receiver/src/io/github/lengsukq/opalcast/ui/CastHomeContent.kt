@@ -1,5 +1,9 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
+import io.github.lengsukq.opaldesk.l10n.packText
+
 import io.github.lengsukq.opaldesk.net.Ipv6QrScanActivity
 import android.content.Intent
 import android.graphics.Color
@@ -71,13 +75,13 @@ internal fun CastHomeActivity.buildContent() {
     }
     val headerTitleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val headerTitleText = TextView(this).apply {
-        text = getString(R.string.app_name)
+        text = packString(R.string.app_name)
         setTextColor(pal.inkPrimary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     val headerSubtitleText = TextView(this).apply {
-        text = getString(R.string.home_subtitle)
+        text = packString(R.string.home_subtitle)
         setTextColor(pal.inkSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     }
@@ -100,15 +104,15 @@ internal fun CastHomeActivity.buildContent() {
     val hwSummary = AndroidApiCompat.probeLocalHardwareDecoders()
     val abiInfo = AndroidApiCompat.primaryAbiInfo()
     val abiLabel = when {
-        abiInfo == null -> getString(R.string.home_abi_unknown)
-        abiInfo.is64Bit -> getString(R.string.home_abi_64_fmt, abiInfo.abi)
-        else -> getString(R.string.home_abi_32_fmt, abiInfo.abi)
+        abiInfo == null -> packString(R.string.home_abi_unknown)
+        abiInfo.is64Bit -> packString(R.string.home_abi_64_fmt, abiInfo.abi)
+        else -> packString(R.string.home_abi_32_fmt, abiInfo.abi)
     }
-    val apiLabel = getString(R.string.home_api_badge_fmt, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+    val apiLabel = packString(R.string.home_api_badge_fmt, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
     val codecTag = when {
-        hwSummary.hasHardwareHevc -> getString(R.string.home_codec_badge_hevc_h264)
-        hwSummary.hasHardwareAvc -> getString(R.string.home_codec_badge_h264_fallback)
-        else -> getString(R.string.home_codec_badge_sw)
+        hwSummary.hasHardwareHevc -> packString(R.string.home_codec_badge_hevc_h264)
+        hwSummary.hasHardwareAvc -> packString(R.string.home_codec_badge_h264_fallback)
+        else -> packString(R.string.home_codec_badge_sw)
     }
 
     val headerPillsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -116,7 +120,7 @@ internal fun CastHomeActivity.buildContent() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    val qqPill = OpalCastTheme.buildStatusPill(this, pal, getString(R.string.home_join_qq_badge), pal.accent) {
+    val qqPill = OpalCastTheme.buildStatusPill(this, pal, packString(R.string.home_join_qq_badge), pal.accent) {
         joinCastCommunityQqChannel(this@buildContent)
     }
     val hwPills = listOf(
@@ -153,14 +157,14 @@ internal fun CastHomeActivity.buildContent() {
     }
     localNetBanner.addView(
         TextView(this).apply {
-            text = getString(R.string.home_local_net_banner)
+            text = packString(R.string.home_local_net_banner)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) },
     )
     localNetBanner.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_local_net_grant), pal.amber, Color.WHITE) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_local_net_grant), pal.amber, Color.WHITE) {
             AndroidApiCompat.requestRuntimePermissions(
                 this,
                 arrayOf(AndroidApiCompat.PERMISSION_ACCESS_LOCAL_NETWORK),
@@ -185,7 +189,7 @@ internal fun CastHomeActivity.buildContent() {
     }
     activeFloatingBanner.addView(activeFloatingTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     activeFloatingBanner.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_floating_close), pal.dangerSoft, pal.danger, pal.danger) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_floating_close), pal.dangerSoft, pal.danger, pal.danger) {
             FloatingCastService.stop(this)
         },
     )
@@ -220,9 +224,9 @@ internal fun CastHomeActivity.buildContent() {
     contentColumn.addView(deviceDetail)
 
     val navSpecs = listOf(
-        OpalCastTheme.CastIcon.DISCOVER to (if (chinese) "发现" else "Discover"),
-        OpalCastTheme.CastIcon.SETTINGS to (if (chinese) "设置" else "Settings"),
-        OpalCastTheme.CastIcon.LOGS to (if (chinese) "日志" else "Logs"),
+        OpalCastTheme.CastIcon.DISCOVER to (packText("ui.cast_home_content.discover.6baebc87", "Discover", "发现", chinese)),
+        OpalCastTheme.CastIcon.SETTINGS to (packText("ui.cast_home_content.settings.b274d785", "Settings", "设置", chinese)),
+        OpalCastTheme.CastIcon.LOGS to (packText("ui.cast_home_content.logs.f33fc4af", "Logs", "日志", chinese)),
     )
     val tabViews = navSpecs.map { (icon, label) ->
         val iconHolder = LinearLayout(this).apply {
@@ -243,14 +247,14 @@ internal fun CastHomeActivity.buildContent() {
     fun selectWorkspacePage(page: Int) {
         workspacePage = page
         headerTitleText.text = when (page) {
-            0 -> getString(R.string.app_name)
-            1 -> getString(R.string.home_settings_title)
-            else -> getString(R.string.feedback_title)
+            0 -> packString(R.string.app_name)
+            1 -> packString(R.string.home_settings_title)
+            else -> packString(R.string.feedback_title)
         }
         headerSubtitleText.text = when (page) {
-            0 -> getString(R.string.home_subtitle)
-            1 -> getString(R.string.home_settings_subtitle)
-            else -> if (chinese) "诊断、问题反馈与处理进度" else "Diagnostics, feedback & tracking"
+            0 -> packString(R.string.home_subtitle)
+            1 -> packString(R.string.home_settings_subtitle)
+            else -> packText("ui.cast_home_content.diagnostics_feedback_tracking.3be48ba5", "Diagnostics, feedback & tracking", "诊断、问题反馈与处理进度", chinese)
         }
         hwPills.forEach { it.visibility = if (page == 1) View.VISIBLE else View.GONE }
         headerBlock.visibility = if (page == 0 && selectedDevice != null) View.GONE else View.VISIBLE
@@ -307,13 +311,13 @@ internal fun CastHomeActivity.buildContent() {
     selectWorkspacePage(workspacePage)
 
     // ---- Discovered Nearby Host Devices Section ----
-    val discoverCard = buildSectionCard(pal, getString(R.string.home_discover_title), getString(R.string.home_discover_subtitle)) { headerRow ->
+    val discoverCard = buildSectionCard(pal, packString(R.string.home_discover_title), packString(R.string.home_discover_subtitle)) { headerRow ->
         headerRow.addView(
             OpalCastTheme.buildIconButton(
                 this,
                 pal,
                 OpalCastTheme.CastIcon.REFRESH,
-                getString(R.string.common_refresh),
+                packString(R.string.common_refresh),
                 bgColor = pal.chipBg,
                 tintColor = pal.inkSecondary,
                 borderColor = pal.border,
@@ -321,13 +325,13 @@ internal fun CastHomeActivity.buildContent() {
                 iconDp = 15,
             ) {
                 PeerDiscoveryManager.restartBrowsing(this)
-                Toast.makeText(this, getString(R.string.home_discover_rescan_toast), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, packString(R.string.home_discover_rescan_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
 
     discoverCard.addView(EditText(this).apply {
-        hint = getString(R.string.workspace_device_search)
+        hint = packString(R.string.workspace_device_search)
         setTextColor(pal.inkPrimary)
         setHintTextColor(pal.inkMuted)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -349,9 +353,9 @@ internal fun CastHomeActivity.buildContent() {
     })
 
     val layoutItems = listOf(
-        0 to getString(R.string.workspace_list),
-        1 to getString(R.string.workspace_grid),
-        2 to getString(R.string.workspace_large),
+        0 to packString(R.string.workspace_list),
+        1 to packString(R.string.workspace_grid),
+        2 to packString(R.string.workspace_large),
     )
     discoverCard.addView(
         OpalCastTheme.buildSegmentedTrack(this, pal, layoutItems, deviceLayout) { mode ->
@@ -375,10 +379,10 @@ internal fun CastHomeActivity.buildContent() {
     })
     deviceColumn.addView(discoverCard, tightCardMargins())
 
-    val usbAdbCard = buildSectionCard(pal, getString(R.string.usb_adb_forward_title), getString(R.string.usb_adb_forward_hint)) { row ->
-        row.addView(OpalCastTheme.buildPillButton(this, if (chinese) "连接" else "Connect", pal.accentSoft, pal.accent, bold = true) {
+    val usbAdbCard = buildSectionCard(pal, packString(R.string.usb_adb_forward_title), packString(R.string.usb_adb_forward_hint)) { row ->
+        row.addView(OpalCastTheme.buildPillButton(this, packText("ui.cast_home_content.connect.f9835d9c", "Connect", "连接", chinese), pal.accentSoft, pal.accent, bold = true) {
         io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.choose(this,
-            getString(R.string.usb_adb_forward_title), getString(R.string.usb_adb_forward_empty),
+            packString(R.string.usb_adb_forward_title), packString(R.string.usb_adb_forward_empty),
             object : io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.Callback {
                 override fun connected(host: String, label: String) {
                     if (!isFinishing && !isDestroyed) showDeviceWorkspace(label, host, 19878, "usb-adb")
@@ -392,13 +396,13 @@ internal fun CastHomeActivity.buildContent() {
     deviceColumn.addView(usbAdbCard, cardMargins())
 
     // ---- Optional USB Tethering Beta Card ----
-    usbSectionCard = buildSectionCard(pal, getString(R.string.home_usb_title), getString(R.string.home_usb_disclaimer)) { headerRow ->
+    usbSectionCard = buildSectionCard(pal, packString(R.string.home_usb_title), packString(R.string.home_usb_disclaimer)) { headerRow ->
         headerRow.addView(
             OpalCastTheme.buildIconButton(
                 this,
                 pal,
                 OpalCastTheme.CastIcon.REFRESH,
-                getString(R.string.home_usb_probe),
+                packString(R.string.home_usb_probe),
                 bgColor = pal.chipBg,
                 tintColor = pal.inkSecondary,
                 borderColor = pal.border,
@@ -424,13 +428,13 @@ internal fun CastHomeActivity.buildContent() {
     deviceColumn.addView(usbSectionCard, cardMargins())
 
     // ---- Manual IP:Port Connect Section (Clear Primary / Secondary Hierarchy) ----
-    val manualCard = buildSectionCard(pal, getString(R.string.home_manual_title), getString(R.string.home_manual_subtitle))
+    val manualCard = buildSectionCard(pal, packString(R.string.home_manual_title), packString(R.string.home_manual_subtitle))
     val manualInputRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
     manualInput = EditText(this).apply {
-        hint = getString(R.string.home_manual_hint)
+        hint = packString(R.string.home_manual_hint)
         setHintTextColor(pal.inkMuted)
         setTextColor(pal.inkPrimary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -448,7 +452,7 @@ internal fun CastHomeActivity.buildContent() {
             this,
             pal,
             OpalCastTheme.CastIcon.QR_SCAN,
-            getString(R.string.home_ipv6_scan_qr),
+            packString(R.string.home_ipv6_scan_qr),
             bgColor = pal.secondarySoft,
             tintColor = pal.secondaryAccent,
             borderColor = pal.secondaryAccent,
@@ -456,8 +460,8 @@ internal fun CastHomeActivity.buildContent() {
             iconDp = 18,
         ) {
             startActivityForResult(Intent(this, Ipv6QrScanActivity::class.java).apply {
-                putExtra(Ipv6QrScanActivity.EXTRA_HINT, getString(R.string.home_ipv6_scan_hint))
-                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, getString(R.string.home_ipv6_camera_error))
+                putExtra(Ipv6QrScanActivity.EXTRA_HINT, packString(R.string.home_ipv6_scan_hint))
+                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, packString(R.string.home_ipv6_camera_error))
             }, REQ_IPV6_QR)
         },
     )
@@ -466,13 +470,13 @@ internal fun CastHomeActivity.buildContent() {
     })
 
     val manualActions = OpalCastTheme.buildActionStrip(this,
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_action_cast_desktop), pal.accentSoft, pal.accent) {
             connectManual(OpalCastClient.DISPLAY_MODE_DEX)
         },
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_action_mirror), pal.chipBg, pal.inkPrimary, bold = false) {
             connectManual(OpalCastClient.DISPLAY_MODE_MIRROR)
         },
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_action_app_window), pal.chipBg, pal.inkPrimary, bold = false) {
             openManualAppPicker()
         },
     )
@@ -482,19 +486,19 @@ internal fun CastHomeActivity.buildContent() {
     connectionColumn.addView(manualCard, tightCardMargins())
 
     // ---- All Devices Tools Card (2-per-row) ----
-    val allDevicesCard = buildSectionCard(pal, getString(R.string.cast_all_devices), getString(R.string.cast_all_devices_hint))
+    val allDevicesCard = buildSectionCard(pal, packString(R.string.cast_all_devices), packString(R.string.cast_all_devices_hint))
     val allDevicesBtns = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
     allDevicesBtns.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, bold = false) {
             startActivity(Intent(this, RemoteTransfersActivity::class.java))
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
     )
     allDevicesBtns.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.device_notifications), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.device_notifications), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
             startActivity(Intent(this, DeviceNotificationsActivity::class.java))
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -506,7 +510,7 @@ internal fun CastHomeActivity.buildContent() {
 
     // ---- Settings Tab: Grouped OpalDesk-Style Glass Sections ----
     settingsSearch = EditText(this).apply {
-        hint = getString(R.string.workspace_settings_search)
+        hint = packString(R.string.workspace_settings_search)
         setTextColor(pal.inkPrimary)
         setHintTextColor(pal.inkMuted)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -521,7 +525,7 @@ internal fun CastHomeActivity.buildContent() {
     val videoSectionTitle = OpalCastTheme.buildSectionTitle(
         this,
         pal,
-        if (chinese) "画质与性能" else "Quality & performance",
+        packText("ui.cast_home_content.quality_performance.775460b1", "Quality & performance", "画质与性能", chinese),
     )
     val videoCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -540,10 +544,9 @@ internal fun CastHomeActivity.buildContent() {
         topMargin = dp(8)
     })
     val rate = ReceiverPrefs.getPreferredBitrateKbps(this)
-    val value = if (rate == 0) getString(R.string.workspace_auto) else "${rate / 1000} Mbps"
+    val value = if (rate == 0) packString(R.string.workspace_auto) else "${rate / 1000} Mbps"
     val bitrateLabel = TextView(this).apply {
-        text = if (chinese) "默认码率 · $value\n下次投屏生效。网络不稳定时可降低码率。"
-            else "Default bitrate · $value\nApplies next session. Lower it on unstable networks."
+        text = packText("ui.cast_home_content.default_bitrate_arg1_applies_next.0d067a56", "Default bitrate · {arg1}\nApplies next session. Lower it on unstable networks.", "默认码率 · {arg1}\n下次投屏生效。网络不稳定时可降低码率。", chinese, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(value)))
         setTextColor(pal.inkSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
     }
@@ -557,7 +560,7 @@ internal fun CastHomeActivity.buildContent() {
     val appearanceSectionTitle = OpalCastTheme.buildSectionTitle(
         this,
         pal,
-        if (chinese) "外观与语言" else "Appearance & Language",
+        packText("ui.cast_home_content.appearance_language.67ce452d", "Appearance & Language", "外观与语言", chinese),
     )
     val appearanceCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -566,7 +569,7 @@ internal fun CastHomeActivity.buildContent() {
         setPadding(dp(16), dp(14), dp(16), dp(14))
     }
     val themeLabel = TextView(this).apply {
-        text = getString(R.string.home_theme_label)
+        text = packString(R.string.home_theme_label)
         setTextColor(pal.inkSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
     }
@@ -576,7 +579,7 @@ internal fun CastHomeActivity.buildContent() {
         topMargin = dp(6)
     })
     val languageLabel = TextView(this).apply {
-        text = getString(R.string.home_language_label)
+        text = packString(R.string.home_language_label)
         setTextColor(pal.inkSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
     }
@@ -588,14 +591,14 @@ internal fun CastHomeActivity.buildContent() {
 
     val toolbarPrefs = io.github.lengsukq.opaldesk.window.CastDockPreferences(this)
     val toolbarToggle = android.widget.Switch(this).apply {
-        text = getString(R.string.cast_tools_title)
+        text = packString(R.string.cast_tools_title)
         setTextColor(pal.inkPrimary)
         minHeight = dp(48)
         isChecked = toolbarPrefs.toolbarVisible
         setOnCheckedChangeListener { _, shown -> toolbarPrefs.toolbarVisible = shown }
     }
     val toolbarHint = TextView(this).apply {
-        text = getString(R.string.cast_tools_hint)
+        text = packString(R.string.cast_tools_hint)
         setTextColor(pal.inkMuted)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
     }
@@ -606,7 +609,7 @@ internal fun CastHomeActivity.buildContent() {
     val securitySectionTitle = OpalCastTheme.buildSectionTitle(
         this,
         pal,
-        "${getString(R.string.workspace_connection_category)} · ${getString(R.string.workspace_security_category)}",
+        "${packString(R.string.workspace_connection_category)} · ${packString(R.string.workspace_security_category)}",
     )
     val securityCard = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -621,14 +624,14 @@ internal fun CastHomeActivity.buildContent() {
     val shortCert = BuildConfig.RECEIVER_CERT_SHA256.take(12).uppercase().ifBlank { "LOCAL" }
     footerRow.addView(
         TextView(this).apply {
-            text = getString(R.string.home_footer_cert_fmt, BuildConfig.VERSION_NAME, shortCert)
+            text = packString(R.string.home_footer_cert_fmt, BuildConfig.VERSION_NAME, shortCert)
             setTextColor(pal.inkMuted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         },
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) },
     )
     footerRow.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.home_clear_trusted), pal.chipBg, pal.inkSecondary, pal.border, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.home_clear_trusted), pal.chipBg, pal.inkSecondary, pal.border, bold = false) {
             android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.home_clear_trusted)
                 .setMessage(if (chinese) "将断开全部后台连接，停止悬浮投屏，并清除所有配对。下次连接需要重新授权。"
@@ -638,7 +641,7 @@ internal fun CastHomeActivity.buildContent() {
                     BackgroundDevicePool.disconnectAll()
                     FloatingCastService.stop(this)
                     val n = ReceiverPrefs.clearAllPeerAuthTokens(this)
-                    val msg = if (n > 0) getString(R.string.home_clear_trusted_done_fmt, n) else getString(R.string.home_clear_trusted_empty)
+                    val msg = if (n > 0) packString(R.string.home_clear_trusted_done_fmt, n) else packString(R.string.home_clear_trusted_empty)
                     Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                     refreshDevices()
                 }.show()
@@ -649,10 +652,10 @@ internal fun CastHomeActivity.buildContent() {
     })
 
     // 4. About & Updates Card
-    val aboutSectionTitle = OpalCastTheme.buildSectionTitle(this, pal, getString(R.string.home_about_title))
+    val aboutSectionTitle = OpalCastTheme.buildSectionTitle(this, pal, packString(R.string.home_about_title))
     val aboutCard = buildCastProjectAboutCard(this, pal)
     aboutCard.addView(
-        OpalCastTheme.buildPillButton(this, getString(R.string.feedback_title), pal.chipBg, pal.inkSecondary, pal.border) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.feedback_title), pal.chipBg, pal.inkSecondary, pal.border) {
             pageScroll[workspacePage] = rootScroll.scrollY
             selectWorkspacePage(2)
             rootScroll.post { rootScroll.scrollTo(0, pageScroll[2]) }
@@ -676,7 +679,7 @@ internal fun CastHomeActivity.buildContent() {
     settingsColumn.addView(aboutCard, tightCardMargins())
 
     val settingsEmpty = TextView(this).apply {
-        text = getString(R.string.workspace_no_settings)
+        text = packString(R.string.workspace_no_settings)
         setTextColor(pal.inkMuted)
         visibility = View.GONE
     }

@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,6 +66,7 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.protocol.TrustedPeerEntry
 import io.github.lengsukq.opaldesk.web.WebActivationPolicy
+import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
 internal fun InterconnectShareTab(
@@ -207,7 +208,7 @@ private fun ReversePairingScanButton(ctx: Context) {
                 }
                 busy = false
                 if (request != null) scanned = request to proof
-                else Toast.makeText(ctx, ctx.getString(R.string.interconnect_reverse_invalid), Toast.LENGTH_LONG).show()
+                else Toast.makeText(ctx, ctx.packString(R.string.interconnect_reverse_invalid), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -219,8 +220,8 @@ private fun ReversePairingScanButton(ctx: Context) {
         onClick = {
             scanner.launch(Intent(ctx, Ipv6QrScanActivity::class.java).apply {
                 putExtra(Ipv6QrScanActivity.EXTRA_REVERSE, true)
-                putExtra(Ipv6QrScanActivity.EXTRA_HINT, ctx.getString(R.string.interconnect_reverse_scan_hint))
-                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, ctx.getString(R.string.interconnect_ipv6_camera_error))
+                putExtra(Ipv6QrScanActivity.EXTRA_HINT, ctx.packString(R.string.interconnect_reverse_scan_hint))
+                putExtra(Ipv6QrScanActivity.EXTRA_ERROR, ctx.packString(R.string.interconnect_ipv6_camera_error))
             })
         },
     )
@@ -461,7 +462,7 @@ private fun UsbTetherSenderChannelCard(
                     if (enableUsbOnly && !latest.isUsbTetherOnlyMode) {
                         Toast.makeText(
                             ctx,
-                            ctx.getString(R.string.interconnect_usb_bind_failed),
+                            ctx.packString(R.string.interconnect_usb_bind_failed),
                             Toast.LENGTH_LONG,
                         ).show()
                     }
@@ -562,7 +563,7 @@ private fun TrustedPeersCollapsible(
                                     compact = true,
                                     onClick = {
                                         BridgeClient.revokeTrustedPeerAsync("*") {
-                                            Toast.makeText(ctx, ctx.getString(R.string.interconnect_revoked_all_toast), Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, ctx.packString(R.string.interconnect_revoked_all_toast), Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                 )
@@ -596,7 +597,7 @@ private fun TrustedPeersCollapsible(
                                     compact = true,
                                     onClick = {
                                         BridgeClient.revokeTrustedPeerAsync(peer.clientId) {
-                                            Toast.makeText(ctx, ctx.getString(R.string.interconnect_revoked_one_toast, peer.clientName), Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, ctx.packString(R.string.interconnect_revoked_one_toast, peer.clientName), Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                 )

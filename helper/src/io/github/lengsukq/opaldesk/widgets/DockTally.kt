@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,7 +87,7 @@ internal fun DockTallyBody(vertical: Boolean, isZh: Boolean, interactive: Boolea
     }
     val number: @Composable () -> Unit = {
         OpalText(value.toString(), modifier = Modifier.semantics {
-            contentDescription = if (isZh) "当前计数：$value" else "Tally: $value"
+            contentDescription = packText("ui.dock_tally.tally_arg1.9be6071d", "Tally: {arg1}", "当前计数：{arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(value)))
         }, fontSize = if (value >= 1000) 13.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
     if (vertical) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -108,7 +110,7 @@ internal fun TallyResetRow(isZh: Boolean) {
                 if (confirming) { TallyCounter.adjust(ctx, -TallyCounter.MAX); confirming = false }
                 else confirming = true
             })
-        if (confirming) OpalButton(label = if (isZh) "取消" else "Cancel", compact = true,
+        if (confirming) OpalButton(label = packText("ui.dock_tally.cancel.52bac2f6", "Cancel", "取消", isZh), compact = true,
             filled = false, onClick = { confirming = false })
     }
 }

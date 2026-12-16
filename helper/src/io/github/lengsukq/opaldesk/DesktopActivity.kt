@@ -54,6 +54,7 @@ import io.github.lengsukq.opaldesk.ui.OpalTheme
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import io.github.lengsukq.opaldesk.ui.rememberNativeImeHostController
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Primary on-device Fullscreen Immersive Multi-Window Workstation Host (Display 0).
@@ -169,7 +170,7 @@ class DesktopActivity : ComponentActivity() {
             return
         }
         if (!DesktopSessionCoordinator.claimLocal(this)) {
-            Toast.makeText(this, getString(R.string.toast_cast_locks_local_desktop), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.toast_cast_locks_local_desktop), Toast.LENGTH_SHORT).show()
             finish()
             return
         }

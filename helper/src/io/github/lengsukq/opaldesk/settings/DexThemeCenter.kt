@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -44,10 +46,9 @@ internal fun DexThemeCenter(
     val extracted by produceState<DesktopAccent?>(null, customPath) {
         value = withContext(Dispatchers.IO) { runCatching { DesktopAccent.fromWallpaper(customPath) }.getOrNull() }
     }
-    val names = if (isZh) listOf("默认蓝", "紫罗兰", "青绿", "玫瑰", "琥珀", "石墨", "随壁纸") else
-        listOf("Blue", "Violet", "Teal", "Rose", "Amber", "Graphite", "Wallpaper")
+    val names = listOf(packText("ui.dex_theme_center.blue.7a49c606", "Blue", "默认蓝", isZh), packText("ui.dex_theme_center.violet.3e7fdd44", "Violet", "紫罗兰", isZh), packText("ui.dex_theme_center.teal.9e768d70", "Teal", "青绿", isZh), packText("ui.dex_theme_center.rose.2cc9bf70", "Rose", "玫瑰", isZh), packText("ui.dex_theme_center.amber.57128bac", "Amber", "琥珀", isZh), packText("ui.dex_theme_center.graphite.8f15688c", "Graphite", "石墨", isZh), packText("ui.dex_theme_center.wallpaper.447d76a1", "Wallpaper", "随壁纸", isZh))
     DexSettingsGroupCard(settingId = SettingId.ACCENT, title = SettingId.ACCENT.title(isZh),
-        subtitle = if (isZh) "应用到按钮、选中状态与窗口边框" else "Applied to controls, selections and window borders") {
+        subtitle = packText("ui.dex_theme_center.applied_to_controls_selections_and.0aa43148", "Applied to controls, selections and window borders", "应用到按钮、选中状态与窗口边框", isZh)) {
         DesktopAccent.entries.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { option ->
@@ -70,8 +71,8 @@ internal fun DexThemeCenter(
         })
     }
     DexSettingsGroupCard(settingId = SettingId.ICON_STYLE, title = SettingId.ICON_STYLE.title(isZh),
-        subtitle = if (isZh) "桌面、Dock 与应用列表实时同步" else "Live across desktop, Dock and launcher") {
-        val iconLabels = if (isZh) listOf("原生", "统一圆角", "单色") else listOf("Native", "Rounded", "Monochrome")
+        subtitle = packText("ui.dex_theme_center.live_across_desktop_dock_and.def1f52e", "Live across desktop, Dock and launcher", "桌面、Dock 与应用列表实时同步", isZh)) {
+        val iconLabels = listOf(packText("ui.dex_theme_center.native.5077bb9f", "Native", "原生", isZh), packText("ui.dex_theme_center.rounded.dacba4f6", "Rounded", "统一圆角", isZh), packText("ui.dex_theme_center.monochrome.abbaecdf", "Monochrome", "单色", isZh))
         val sampleApps = remember(uiState.allApps) { uiState.allApps.filter { it.userId == 0 }.take(3) }
         val sampleIcons = sampleApps.mapNotNull { rememberCatalogAppIcon(it.pkg, it.userId, it.profileType) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,9 +94,9 @@ internal fun DexThemeCenter(
         }
         DexSettingsDivider()
         DexSettingsActionRow(
-            title = if (isZh) "顶栏与 Dock 功能图标" else "Top bar & Dock icons",
-            subtitle = if (isZh) "网络、通知、电量和快捷操作" else "Network, notifications, battery and shortcuts",
-            actionLabel = if (isZh) "自定义" else "Customize",
+            title = packText("ui.dex_theme_center.top_bar_dock_icons.763a969b", "Top bar & Dock icons", "顶栏与 Dock 功能图标", isZh),
+            subtitle = packText("ui.dex_theme_center.network_notifications_battery_and_sh.b68caa74", "Network, notifications, battery and shortcuts", "网络、通知、电量和快捷操作", isZh),
+            actionLabel = packText("ui.dex_theme_center.customize.7fafdaf4", "Customize", "自定义", isZh),
             onClick = onOpenBarIcons,
         )
     }
@@ -109,7 +110,7 @@ internal fun DexThemeCenter(
 internal fun DockFinishPreview(config: DockCustomizationConfig, isZh: Boolean, onSelect: (DockGlassStyle) -> Unit) {
     val preset by AppPrefs.wallpaperPresetFlow.collectAsState()
     val dark = OpalPalette.isDark
-    val names = if (isZh) listOf("通透", "平衡", "磨砂") else listOf("Clear", "Balanced", "Frosted")
+    val names = listOf(packText("ui.dex_theme_center.clear.b8f5f2ea", "Clear", "通透", isZh), packText("ui.dex_theme_center.balanced.df82ee27", "Balanced", "平衡", isZh), packText("ui.dex_theme_center.frosted.6109dc9a", "Frosted", "磨砂", isZh))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DockGlassStyle.entries.forEach { style ->
             val opacity = io.github.lengsukq.opaldesk.compositor.DockAppearancePolicy.effectiveGlassOpacity(config.copy(glassStyle = style).toDockOpacity(), style)
@@ -139,11 +140,10 @@ internal fun DexThemeWallpaperSection(isZh: Boolean, onPickCustomWallpaper: () -
     val custom by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, customPath) {
         value = withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(customPath) }
     }
-    val labels = if (isZh) listOf("海湾晴空", "霞光暮色", "冰川青蓝", "星夜静谧") else
-        listOf("Azure Sky", "Sunset Glow", "Glacier Cyan", "Obsidian Mist")
+    val labels = listOf(packText("ui.dex_theme_center.azure_sky.bf93c17d", "Azure Sky", "海湾晴空", isZh), packText("ui.dex_theme_center.sunset_glow.7a3c0f24", "Sunset Glow", "霞光暮色", isZh), packText("ui.dex_theme_center.glacier_cyan.40dc5e81", "Glacier Cyan", "冰川青蓝", isZh), packText("ui.dex_theme_center.obsidian_mist.e17f16c5", "Obsidian Mist", "星夜静谧", isZh))
     DexSettingsGroupCard(settingId = SettingId.THEME_WALLPAPER, title = SettingId.THEME_WALLPAPER.title(isZh)) {
         OpalSegmentedRow(
-            options = if (isZh) listOf("浅色玻璃", "跟随系统", "深色玻璃") else listOf("Light", "System", "Dark"),
+            options = listOf(packText("ui.dex_theme_center.light.95b81821", "Light", "浅色玻璃", isZh), packText("ui.dex_theme_center.system.e117433d", "System", "跟随系统", isZh), packText("ui.dex_theme_center.dark.c115f205", "Dark", "深色玻璃", isZh)),
             selectedIndex = themeMode.coerceIn(AppPrefs.THEME_LIGHT, AppPrefs.THEME_DARK),
             onSelect = { AppPrefs.setThemeMode(ctx, it) },
         )
@@ -166,11 +166,11 @@ internal fun DexThemeWallpaperSection(isZh: Boolean, onPickCustomWallpaper: () -
                 }
             }
         }
-        DexSettingsActionRow(settingId = SettingId.CUSTOM_WALLPAPER, title = SettingId.CUSTOM_WALLPAPER.title(isZh), subtitle = if (isZh) "选择图片或视频（60 秒 / 100 MB 内）" else "Choose an image or video (up to 60 s / 100 MB)",
-            actionLabel = if (isZh) "选择" else "Choose", onClick = onPickCustomWallpaper)
+        DexSettingsActionRow(settingId = SettingId.CUSTOM_WALLPAPER, title = SettingId.CUSTOM_WALLPAPER.title(isZh), subtitle = packText("ui.dex_theme_center.choose_an_image_or_video.afd164b6", "Choose an image or video (up to 60 s / 100 MB)", "选择图片或视频（60 秒 / 100 MB 内）", isZh),
+            actionLabel = packText("ui.dex_theme_center.choose.dffdf901", "Choose", "选择", isZh), onClick = onPickCustomWallpaper)
         if (customPath.isNotBlank()) {
             custom?.let { Image(it, null, Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
-            DexSettingsActionRow(title = if (video != null) { if (isZh) "动态视频壁纸使用中" else "Video wallpaper active" } else { if (isZh) "自定义壁纸使用中" else "Custom wallpaper active" }, subtitle = "", actionLabel = if (isZh) "恢复默认" else "Clear",
+            DexSettingsActionRow(title = if (video != null) { packText("ui.dex_theme_center.video_wallpaper_active.c086abdd", "Video wallpaper active", "动态视频壁纸使用中", isZh) } else { packText("ui.dex_theme_center.custom_wallpaper_active.203fdcbd", "Custom wallpaper active", "自定义壁纸使用中", isZh) }, subtitle = "", actionLabel = if (isZh) "恢复默认" else "Clear",
                 accent = OpalPalette.AccentAmber, onClick = { AppPrefs.clearCustomWallpaper(ctx) })
         }
     }

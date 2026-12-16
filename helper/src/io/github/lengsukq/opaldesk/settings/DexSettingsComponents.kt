@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.rotate
@@ -52,7 +54,7 @@ import io.github.lengsukq.opaldesk.ui.settingSearchHighlight
 @Composable
 internal fun DexSettingResultList(results: List<SettingId>, isZh: Boolean, onSelect: (SettingId) -> Unit) {
     if (results.isEmpty()) return
-    OpalText(text = if (isZh) "设置项" else "Matching settings", color = OpalPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.padding(6.dp))
+    OpalText(text = packText("ui.dex_settings_components.matching_settings.ebc019ab", "Matching settings", "设置项", isZh), color = OpalPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.padding(6.dp))
     results.forEach { result ->
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(OpalPalette.GlassSurface)
             .desktopMotionClick { onSelect(result) }.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -236,17 +238,17 @@ internal fun DexSettingsInlineChip(
 internal fun settingsNavigationGroups(
     categories: List<DexSettingsCategory>, isZh: Boolean, customOrder: Boolean = false,
 ): List<Pair<String, List<DexSettingsCategory>>> =
-    if (customOrder && categories.isNotEmpty()) listOf((if (isZh) "分类" else "Categories") to categories)
+    if (customOrder && categories.isNotEmpty()) listOf((packText("ui.dex_settings_components.categories.97e0e19c", "Categories", "分类", isZh)) to categories)
     else listOf(
-        (if (isZh) "桌面" else "Desktop") to listOf(DexSettingsCategory.APPEARANCE, DexSettingsCategory.THEME, DexSettingsCategory.DOCK, DexSettingsCategory.WINDOWS),
-        (if (isZh) "连接与输入" else "Connections & input") to listOf(DexSettingsCategory.DISPLAY_CAST, DexSettingsCategory.INPUT_IME, DexSettingsCategory.AUDIO),
-        (if (isZh) "系统" else "System") to listOf(DexSettingsCategory.LABS, DexSettingsCategory.PLUGINS, DexSettingsCategory.SYSTEM_DIAG, DexSettingsCategory.ABOUT),
+        (packText("ui.dex_settings_components.desktop.89c05ec0", "Desktop", "桌面", isZh)) to listOf(DexSettingsCategory.APPEARANCE, DexSettingsCategory.THEME, DexSettingsCategory.DOCK, DexSettingsCategory.WINDOWS),
+        (packText("ui.dex_settings_components.connections_input.133bfdf5", "Connections & input", "连接与输入", isZh)) to listOf(DexSettingsCategory.DISPLAY_CAST, DexSettingsCategory.INPUT_IME, DexSettingsCategory.AUDIO),
+        (packText("ui.dex_settings_components.system.6a4eb8f6", "System", "系统", isZh)) to listOf(DexSettingsCategory.LABS, DexSettingsCategory.PLUGINS, DexSettingsCategory.SYSTEM_DIAG, DexSettingsCategory.ABOUT),
     ).map { (heading, entries) -> heading to entries.filter { it in categories } }.filter { it.second.isNotEmpty() }
 
 @Composable
 internal fun SettingsSearchField(query: String, onChange: (String) -> Unit, isZh: Boolean) {
     OpalTextInput(value = query, onValueChange = onChange,
-        placeholder = if (isZh) "搜索设置" else "Search settings", modifier = Modifier.fillMaxWidth(),
+        placeholder = packText("ui.dex_settings_components.search_settings.3673f6c8", "Search settings", "搜索设置", isZh), modifier = Modifier.fillMaxWidth(),
         leading = { OpalGlyphIcon(ChromeGlyph.SEARCH, tint = OpalPalette.TextMuted, size = 15.dp) },
         trailing = if (query.isEmpty()) null else ({
             Box(Modifier.size(32.dp).clip(CircleShape)
@@ -281,7 +283,7 @@ internal fun SettingsPageHeader(category: DexSettingsCategory, isZh: Boolean, on
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         if (onBack != null) {
-            OpalButton(if (isZh) "← 设置" else "← Settings", onClick = onBack, compact = true, filled = false)
+            OpalButton(packText("ui.dex_settings_components.settings.8bad9b63", "← Settings", "← 设置", isZh), onClick = onBack, compact = true, filled = false)
         } else DexSettingsCategoryIconBadge(meta.glyph, meta.badgeColor, 36.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             OpalText(meta.title(isZh), Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)

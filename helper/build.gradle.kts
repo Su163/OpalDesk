@@ -71,6 +71,8 @@ android {
         versionCode = 10043
         versionName = "1.0.43"
         providers.gradleProperty("gameStreamPreviewVersion").orNull?.let { versionName = it }
+        buildConfigField("String", "RESOURCE_PACK_PUBLIC_ANCHOR", escapeBuildConfigString(providers.gradleProperty("opalResourcePackPublicAnchor").orNull.orEmpty()))
+        buildConfigField("String", "RESOURCE_PACK_CATALOG_ORIGIN", escapeBuildConfigString(providers.gradleProperty("opalResourcePackOrigin").orNull.orEmpty()))
         buildConfigField("String", "OFFICIAL_PLUGIN_PUBLIC_KEY", escapeBuildConfigString(officialPluginKey))
         buildConfigField("String", "SENTRY_DSN", escapeBuildConfigString(resolvedSentryDsn))
         buildConfigField("String", "OPAL_BUILD_BATCH", escapeBuildConfigString(providers.gradleProperty("opalBuildBatch").orNull.orEmpty()))
@@ -94,6 +96,8 @@ android {
             kotlin.directories.clear()
             kotlin.directories.add("src")
             kotlin.directories.add("../shared/feedback/src")
+            kotlin.directories.add("../shared/resourcepacks/src")
+            kotlin.directories.add("../shared/localization/src")
             kotlin.directories.add("../shared/network/src")
             kotlin.directories.add("../shared/window/src")
             res.directories.clear()
@@ -101,6 +105,7 @@ android {
             jniLibs.directories.clear()
             jniLibs.directories.add("jniLibs")
             assets.directories.clear()
+            assets.directories.add("../shared/resourcepacks/assets")
             assets.directories.add(layout.buildDirectory.dir("generated/opaldeskAssets").get().asFile.absolutePath)
         }
         named("test") {
@@ -112,6 +117,7 @@ android {
             if (officialPluginBuild) java.directories.add("../plugins/ipv6/helper/src")
             kotlin.directories.clear()
             kotlin.directories.add("test")
+            kotlin.directories.add("../shared/resourcepacks/test")
             kotlin.directories.add("../plugins/carplay/src")
             kotlin.directories.add("../plugins/carplay/vendor/core")
             kotlin.directories.add("../plugins/carplay/vendor/test")

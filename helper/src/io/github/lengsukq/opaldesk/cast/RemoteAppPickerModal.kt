@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +48,7 @@ import io.github.lengsukq.opaldesk.ui.UnifiedAppItem
 import io.github.lengsukq.opaldesk.ui.UnifiedAppLauncherPanel
 import kotlinx.coroutines.delay
 import kotlin.math.max
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Liquid Glass modal letting the receiver user browse installed apps on a paired remote Android
@@ -69,7 +70,7 @@ fun RemoteAppPickerModal(
     val localLaunchCounts by AppPrefs.appLaunchCountsFlow.collectAsState()
     var remoteAppList by remember { mutableStateOf(preloadedApps ?: emptyList()) }
     var resolvedPeerName by remember { mutableStateOf(peerLabel.ifBlank { host }) }
-    var statusText by remember { mutableStateOf(if (preloadedApps != null) "" else ctx.getString(R.string.picker_connecting, peerLabel)) }
+    var statusText by remember { mutableStateOf(if (preloadedApps != null) "" else ctx.packString(R.string.picker_connecting, peerLabel)) }
     var errorText by remember { mutableStateOf("") }
     var handoverToken by remember { mutableStateOf("") }
     var retryNonce by remember { mutableIntStateOf(0) }
@@ -91,7 +92,7 @@ fun RemoteAppPickerModal(
     if (preloadedApps == null) {
         DisposableEffect(host, port, retryNonce) {
             val mainHandler = Handler(Looper.getMainLooper())
-            statusText = ctx.getString(R.string.picker_connecting, peerLabel)
+            statusText = ctx.packString(R.string.picker_connecting, peerLabel)
             errorText = ""
             var clientRef: OpalCastPeerClient? = null
             val boundNet = if (AppPrefs.isUsbTetherCastEnabled(ctx)) {
@@ -115,7 +116,7 @@ fun RemoteAppPickerModal(
                 listener = object : OpalCastPeerClient.Listener {
                     override fun onWaitingForApproval() {
                         mainHandler.post {
-                            statusText = ctx.getString(R.string.picker_waiting_approval, resolvedPeerName)
+                            statusText = ctx.packString(R.string.picker_waiting_approval, resolvedPeerName)
                         }
                     }
 
@@ -131,7 +132,7 @@ fun RemoteAppPickerModal(
                                 // Single-use in-memory handover token for launching 1 chosen floating app
                                 handoverToken = authToken
                             }
-                            statusText = ctx.getString(R.string.picker_loading_apps)
+                            statusText = ctx.packString(R.string.picker_loading_apps)
                         }
                         clientRef?.requestAppList()
                     }
@@ -199,7 +200,7 @@ fun RemoteAppPickerModal(
             }
             ctx.startActivity(intent)
         } catch (_: Throwable) {
-            Toast.makeText(ctx, ctx.getString(R.string.picker_overlay_manual_toast), Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, ctx.packString(R.string.picker_overlay_manual_toast), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -257,7 +258,7 @@ fun RemoteAppPickerModal(
                                 handoverToken = handoverToken,
                             )
                             if (started) {
-                                Toast.makeText(ctx, ctx.getString(R.string.picker_opening_mirror_toast, resolvedPeerName), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, ctx.packString(R.string.picker_opening_mirror_toast, resolvedPeerName), Toast.LENGTH_SHORT).show()
                                 onFloatingLaunched()
                             }
                         },
@@ -322,7 +323,7 @@ fun RemoteAppPickerModal(
                     handoverToken = handoverToken,
                 )
                 if (started) {
-                    Toast.makeText(ctx, ctx.getString(R.string.picker_opening_app_toast, displayLabel), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.picker_opening_app_toast, displayLabel), Toast.LENGTH_SHORT).show()
                     onFloatingLaunched()
                 }
             },

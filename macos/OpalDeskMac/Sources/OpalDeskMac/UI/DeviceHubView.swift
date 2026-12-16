@@ -102,7 +102,7 @@ public struct DeviceHubView: View {
     }
 
     public var body: some View {
-        let _ = model.preferences.appLanguage
+        let _ = model.preferences.localizationRevision
         ZStack(alignment: .bottom) {
             HStack(alignment: .top, spacing: 0) {
                 floatingSidebarRail

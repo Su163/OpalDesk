@@ -27,7 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +47,7 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
 internal fun ConsoleExternalDisplayCard(
@@ -377,7 +378,7 @@ internal fun ConsolePerAppDpiCard(
                                 accent = OpalPalette.AccentDanger,
                                 onClick = {
                                     BridgeClient.setAppCustomDpiAsync(ctx, pkg, 0)
-                                    Toast.makeText(ctx, ctx.getString(R.string.display_dpi_reset_toast, appLabel), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, ctx.packString(R.string.display_dpi_reset_toast, appLabel), Toast.LENGTH_SHORT).show()
                                 },
                             )
                         }
@@ -445,9 +446,9 @@ internal fun ConsolePeripheralsWallpaperCard(
                 val activeExtId = resolveActiveExternalDisplayId(extDisplay)
                 BridgeClient.setMouseTargetAsync(nextMode, activeExtId) { bound ->
                     val msg = when {
-                        nextMode == AppPrefs.MOUSE_TARGET_LOCAL -> ctx.getString(R.string.display_mouse_toast_local)
-                        bound > 0 -> ctx.getString(R.string.display_mouse_toast_ext_bound)
-                        else -> ctx.getString(R.string.display_mouse_toast_ext_pending)
+                        nextMode == AppPrefs.MOUSE_TARGET_LOCAL -> ctx.packString(R.string.display_mouse_toast_local)
+                        bound > 0 -> ctx.packString(R.string.display_mouse_toast_ext_bound)
+                        else -> ctx.packString(R.string.display_mouse_toast_ext_pending)
                     }
                     Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -518,7 +519,7 @@ internal fun ConsolePeripheralsWallpaperCard(
                         filled = false,
                         onClick = {
                             WallpaperStorage.clearCustomWallpaper(ctx)
-                            Toast.makeText(ctx, ctx.getString(R.string.display_wallpaper_restored_toast), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, ctx.packString(R.string.display_wallpaper_restored_toast), Toast.LENGTH_SHORT).show()
                         },
                     )
                 }

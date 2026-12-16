@@ -45,3 +45,34 @@
 | 问题反馈 | Report Issue |
 
 以下名称保持原样：OpalDesk、OpalCast、DeX、Wayland、WebCodecs、VirtualDisplay、ADB、Shizuku、mDNS、H.264、HEVC、AAC、APK、USB-C 和 HDMI。
+
+## Web / Windows downloadable language resources
+
+The Cast console **Languages…** dialog imports approved signed plain-text language
+packs and can install offline Traditional Chinese and Japanese examples. Adding
+a pack does not change language selection. Each browser/WebView stores its own
+up-to-three priorities; on first use, the previous explicit language selection
+remains first. Blank priorities follow the operating environment. Deleting or
+disabling a pack does not delete its language tag from the ordered list.
+
+At each priority, try exact and script-compatible dictionary keys, then applicable
+built-in translations before advancing. No Hans/Hant crossover for community
+languages. Missing, blank, or argument-incompatible terms fall back per key.
+The view carries BCP 47 `lang`, display direction, and isolated substituted names.
+Plural branches use platform Intl rules and require a validated numeric binding.
+Only permitted descriptive terms can be replaced; confirmations, passwords,
+permissions and trust text stay built-in. The native Windows tray may receive four validated plain-text labels from the
+main window: show console, show toolbar, phone files and storage analyzer. IDs,
+accelerators, connection/dial/quit controls, live status and security dialogs
+keep compiled trusted text; the presentation patch is not persisted.
+Run `node scripts/resource-packs-web-schema.mjs` to export every known eligible
+Web/Windows term (including its English source and named argument types). The
+policy is generated from the actual dictionaries and excludes protected
+actions/prompts rather than gating on a pilot namespace list.
+
+Use `web.<existing semantic key>` and `windows.<existing semantic key>` targets in
+the [resource-pack schema](../shared/resourcepacks/README.md). Add an independently
+approved verification key at build time to `site/cast/js/resource_language_trust.js`
+to enable local signed-file import. The default build does not allow arbitrary
+author keys or fetch remote language catalogs on either of these two clients.
+The offline sample public key only permits the exact app-bundled byte hashes.

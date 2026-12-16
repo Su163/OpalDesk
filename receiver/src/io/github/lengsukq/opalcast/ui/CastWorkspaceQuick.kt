@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -144,7 +146,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         val target = content ?: return
         target.removeAllViews()
         target.setPadding(dp(16), dp(12), dp(16), dp(20))
-        target.addView(text(activity.getString(R.string.quick_title), 20f))
+        target.addView(text(activity.packString(R.string.quick_title), 20f))
         val mode = snapshot?.optString("mode")
         val modeLabel = when (mode) {
             "stage" -> R.string.quick_mode_stage
@@ -155,11 +157,11 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         target.addView(text(listOfNotNull(header, modeLabel, snapshot?.optString("slotLabel"))
             .filter(String::isNotBlank).joinToString(" · "), 13f))
         status?.let { target.addView(text(activity.getString(it), 13f)) }
-        target.addView(action(activity.getString(R.string.common_refresh)) { request(Operation.SNAPSHOT) })
+        target.addView(action(activity.packString(R.string.common_refresh)) { request(Operation.SNAPSHOT) })
         if (awaiting != null) return
         val state = snapshot ?: return
         if (listOf("windows", "apps", "groups", "layouts").none { (state.optJSONArray(it)?.length() ?: 0) > 0 }) {
-            target.addView(text(activity.getString(R.string.quick_empty), 13f))
+            target.addView(text(activity.packString(R.string.quick_empty), 13f))
             return
         }
         addSection(target, state, "windows", R.string.quick_windows, Operation.FOCUS)
@@ -171,11 +173,11 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
     private fun addAppSearch(parent: LinearLayout, state: JSONObject) {
         val rows = state.optJSONArray("apps") ?: return
         if (rows.length() == 0) return
-        parent.addView(text(activity.getString(R.string.quick_apps), 14f))
+        parent.addView(text(activity.packString(R.string.quick_apps), 14f))
         val results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         if (rows.length() > QUICK_APP_COUNT) {
             parent.addView(EditText(activity).apply {
-                hint = activity.getString(R.string.quick_search)
+                hint = activity.packString(R.string.quick_search)
                 setSingleLine(true)
                 minHeight = dp(48)
                 addTextChangedListener(object : TextWatcher {
@@ -201,7 +203,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
                 it.optString("detail").contains(search, ignoreCase = true) }
             .take(limit)
             .forEach { addRow(parent, it, Operation.LAUNCH) }
-        if (parent.childCount == 0) parent.addView(text(activity.getString(R.string.quick_no_results), 13f))
+        if (parent.childCount == 0) parent.addView(text(activity.packString(R.string.quick_no_results), 13f))
     }
 
     private fun addSection(parent: LinearLayout, state: JSONObject, key: String, title: Int, op: Operation) {
@@ -233,7 +235,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
         val scope = snapshot?.optString("scope")
         confirmation = AlertDialog.Builder(activity)
             .setTitle(R.string.quick_restore)
-            .setMessage(activity.getString(R.string.quick_restore_message, label))
+            .setMessage(activity.packString(R.string.quick_restore_message, label))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.quick_restore) { _, _ ->
                 if (snapshot?.optString("scope") == scope) request(Operation.RESTORE, id)

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.AnimatedVisibility
 import io.github.lengsukq.opaldesk.ui.desktopMotionClick
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
@@ -51,7 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +70,9 @@ import io.github.lengsukq.opaldesk.prefs.DockGlassStyle
 import io.github.lengsukq.opaldesk.prefs.DockPosition
 import io.github.lengsukq.opaldesk.protocol.AppProfileKey
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
-import io.github.lengsukq.opaldesk.widgets.DockWidgetType
+import io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance
+import io.github.lengsukq.opaldesk.widgets.rememberCommunityWidgets
+import io.github.lengsukq.opaldesk.widgets.resolveDockStack
 import io.github.lengsukq.opaldesk.widgets.DockWidgetsStripHost
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
@@ -145,7 +149,9 @@ fun DexMacTaskbar(
     val desktopDrag = io.github.lengsukq.opaldesk.ui.LocalDesktopShortcutDrag.current
     val desktopDragActive by remember(desktopDrag) { androidx.compose.runtime.derivedStateOf { desktopDrag?.isTransferActive == true } }
     val storedDockCustom by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
-    val dockCustom = stageAutoHideOverride?.let { storedDockCustom.copy(autoHide = it) } ?: storedDockCustom
+    val theme = LocalCommunityAppearance.current
+    val dockCustom = storedDockCustom.copy(autoHide = stageAutoHideOverride ?: storedDockCustom.autoHide,
+        glassStyle = theme?.glass ?: storedDockCustom.glassStyle)
     val customLayout = layouts[BarKind.DOCK] ?: BarComponentRegistry.default(BarKind.DOCK)
 
     val taskbarEntries = remember(dockPinnedPkgs, windows, allApps, dockCustom.showRunningApps) {
@@ -192,8 +198,9 @@ fun DexMacTaskbar(
         topBarVisible = topBarVisible,
     )
     val isVertical = dockPos.isVertical
-    val activeDockWidgets = remember(dockCustom.dockWidgetIds) {
-        DockWidgetType.resolveActive(dockCustom.dockWidgetIds)
+    val communityWidgets = rememberCommunityWidgets()
+    val activeDockWidgets = remember(dockCustom.dockWidgetIds, communityWidgets) {
+        resolveDockStack(dockCustom.dockWidgetIds, communityWidgets)
     }
     val dockShape = if (isFloating) {
         RoundedCornerShape(metrics.cornerRadiusDp.dp)
@@ -442,13 +449,13 @@ fun DexMacTaskbar(
             val renderTool: @Composable (String) -> Unit = { id ->
                 val tool = when (id) {
                     BarComponentId.APPS -> DockTool(stringResource(R.string.taskbar_apps), showAppDrawer, onToggleAppDrawer)
-                    BarComponentId.SEARCH -> DockTool(if (zh) "搜索" else "Search", showSpotlight, onOpenSearch)
+                    BarComponentId.SEARCH -> DockTool(packText("ui.desktop_taskbar.search.76064fa2", "Search", "搜索", zh), showSpotlight, onOpenSearch)
                     BarComponentId.CONTROL -> DockTool(stringResource(R.string.taskbar_cc_title), showControlCenter, onToggleControlCenter)
                     BarComponentId.SETTINGS -> DockTool(stringResource(R.string.taskbar_cc_dex_settings), dexSettingsActive, onToggleDexSettings)
                     BarComponentId.SHELF -> DockTool(stringResource(R.string.file_shelf_title), showFileShelf, onToggleFileShelf)
-                    BarComponentId.KEYBOARD -> DockTool(if (zh) "屏幕键盘" else "On-screen keyboard", imeActive, onToggleSoftKeyboard)
+                    BarComponentId.KEYBOARD -> DockTool(packText("ui.desktop_taskbar.on_screen_keyboard.41329e71", "On-screen keyboard", "屏幕键盘", zh), imeActive, onToggleSoftKeyboard)
                     BarComponentId.NOTIFICATION -> DockTool(
-                        if (zh) "通知中心" else "Notification Center", showNotificationCenter, onToggleNotificationCenter, unreadNotificationCount)
+                        packText("ui.desktop_taskbar.notification_center.a0aa43e5", "Notification Center", "通知中心", zh), showNotificationCenter, onToggleNotificationCenter, unreadNotificationCount)
                     BarComponentId.TILE -> DockTool(stringResource(R.string.taskbar_tiling_title), showTiling, onToggleTiling)
                     BarComponentId.DESKTOP -> DockTool(stringResource(R.string.dash_hero_show_desktop), false, onShowDesktopToggle)
                     BarComponentId.EXPOSE -> DockTool(
@@ -583,8 +590,7 @@ fun DexAppDrawerPopover(
         },
         headerContent = if (multitaskMode) ({
             val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
-            OpalText(if (zh) "轻点在主区打开 · 长按选位置 · 拖到主区或预览栏"
-                else "Tap to focus · Hold to choose a pane · Drag to place",
+            OpalText(packText("ui.desktop_taskbar.tap_to_focus_hold_to.72c10de9", "Tap to focus · Hold to choose a pane · Drag to place", "轻点在主区打开 · 长按选位置 · 拖到主区或预览栏", zh),
                 fontSize = 12.sp, color = OpalPalette.TextSecondary)
         }) else if (stageAddMode || stageDragEnabled) ({
             if (stageAddMode) OpalText(stringResource(if (stageNewGroupMode) R.string.stage_new_group_title else R.string.stage_add_app_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

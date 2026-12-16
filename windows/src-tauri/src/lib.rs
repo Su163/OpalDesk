@@ -7,6 +7,7 @@ pub mod feedback;
 pub mod file_io;
 pub mod fingerprint;
 pub mod i18n;
+mod native_tray_words;
 pub mod logs;
 pub mod mdns;
 pub mod prefs;
@@ -147,13 +148,19 @@ fn dispatch_secondary_instance_args(app_handle: &tauri::AppHandle, args: Vec<Str
 pub(crate) fn build_tray_menu(
     app: &tauri::AppHandle,
     locale: i18n::Locale,
+    presentation: Option<&native_tray_words::TrayPresentation>,
 ) -> tauri::Result<Menu<tauri::Wry>> {
     let labels = i18n::tray_labels(locale);
-    let show_item = MenuItem::with_id(app, "show_main", labels.show_main, true, None::<&str>)?;
-    let toolbar_item = MenuItem::with_id(app, "show_cast_toolbar", labels.show_cast_toolbar, true, None::<&str>)?;
+    let show_main = presentation.and_then(|labels| labels.show_main.as_deref()).unwrap_or(labels.show_main);
+    let toolbar = presentation.and_then(|labels| labels.show_cast_toolbar.as_deref())
+        .unwrap_or(labels.show_cast_toolbar);
+    let files = presentation.and_then(|labels| labels.open_files.as_deref()).unwrap_or(labels.open_files);
+    let storage = presentation.and_then(|labels| labels.open_storage.as_deref()).unwrap_or(labels.open_storage);
+    let show_item = MenuItem::with_id(app, "show_main", show_main, true, None::<&str>)?;
+    let toolbar_item = MenuItem::with_id(app, "show_cast_toolbar", toolbar, true, None::<&str>)?;
     let companion_item = MenuItem::with_id(app, "connect_companion", labels.connect_companion, true, None::<&str>)?;
-    let files_item = MenuItem::with_id(app, "open_files", labels.open_files, true, None::<&str>)?;
-    let storage_item = MenuItem::with_id(app, "open_storage", labels.open_storage, true, None::<&str>)?;
+    let files_item = MenuItem::with_id(app, "open_files", files, true, None::<&str>)?;
+    let storage_item = MenuItem::with_id(app, "open_storage", storage, true, None::<&str>)?;
     let dialer_item = MenuItem::with_id(app, "open_dialer", labels.open_dialer, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit_app", labels.quit_app, true, None::<&str>)?;
     Menu::with_items(
@@ -173,7 +180,7 @@ pub(crate) fn build_tray_menu(
 fn setup_system_tray(app: &tauri::App, language_pref: &str) -> tauri::Result<()> {
     let locale = i18n::resolve_active_locale(language_pref);
     let labels = i18n::tray_labels(locale);
-    let menu = build_tray_menu(app.handle(), locale)?;
+    let menu = build_tray_menu(app.handle(), locale, None)?;
 
     let mut tray = TrayIconBuilder::with_id(MAIN_TRAY_ID)
         .menu(&menu)

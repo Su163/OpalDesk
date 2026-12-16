@@ -100,7 +100,8 @@ object ReceiverLocalePolicy {
      */
     fun wrapContext(base: Context): Context {
         val pref = ReceiverPrefs.getLanguagePref(base)
-        val effectiveTag = resolveEffectiveLanguageTag(pref, readSystemLanguageTags())
+        val effectiveTag = io.github.lengsukq.opaldesk.l10n.AndroidPackLocale.savedBuiltin(base)
+            ?: resolveEffectiveLanguageTag(pref, readSystemLanguageTags())
         val targetLocale = toLocale(effectiveTag)
         Locale.setDefault(targetLocale)
         val config = Configuration(base.resources.configuration)
@@ -108,6 +109,9 @@ object ReceiverLocalePolicy {
             config.setLocales(LocaleList(targetLocale))
         }
         config.setLocale(targetLocale)
+        io.github.lengsukq.opaldesk.l10n.AndroidPackLocale.current()?.state?.value?.lookup?.primaryTag?.let {
+            config.setLayoutDirection(Locale.forLanguageTag(it))
+        }
         return base.createConfigurationContext(config)
     }
 }

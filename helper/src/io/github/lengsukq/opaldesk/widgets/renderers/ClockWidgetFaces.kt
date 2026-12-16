@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -227,7 +229,7 @@ internal fun LiquidDigitalClockFace(
                     )
                     if (!compactQuote) {
                         OpalText(
-                            text = if (isZh) "轻触切模拟表盘" else "Tap for analog",
+                            text = packText("ui.clock_widget_faces.tap_for_analog.c0edd7a3", "Tap for analog", "轻触切模拟表盘", isZh),
                             color = colors.textMuted,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -496,10 +498,10 @@ internal fun PomodoroRingTimerFace(
 ) {
     val colors = LocalOpalColors.current
     val phaseLabel = when {
-        isRunning && isBreakPhase -> if (isZh) "休息中" else "Resting"
-        isRunning -> if (isZh) "专注中" else "Focusing"
-        isBreakPhase -> if (isZh) "准备休息" else "Break Ready"
-        else -> if (isZh) "准备专注" else "Focus Ready"
+        isRunning && isBreakPhase -> packText("ui.clock_widget_faces.resting.6928eb6d", "Resting", "休息中", isZh)
+        isRunning -> packText("ui.clock_widget_faces.focusing.bda3409f", "Focusing", "专注中", isZh)
+        isBreakPhase -> packText("ui.clock_widget_faces.break_ready.b1eb19ef", "Break Ready", "准备休息", isZh)
+        else -> packText("ui.clock_widget_faces.focus_ready.dc6fa435", "Focus Ready", "准备专注", isZh)
     }
 
     if (sizeClass == WidgetSizeClass.COMPACT) {
@@ -524,7 +526,7 @@ internal fun PomodoroRingTimerFace(
             ) {
                 WidgetGlassActionButton(
                     onClick = onToggleRun,
-                    label = if (isRunning) (if (isZh) "暂停" else "Pause") else (if (isZh) "开始" else "Start"),
+                    label = if (isRunning) (packText("ui.clock_widget_faces.pause.6005653f", "Pause", "暂停", isZh)) else (packText("ui.clock_widget_faces.start.a14a3dbe", "Start", "开始", isZh)),
                     accent = accent,
                     filled = true,
                     circular = false,
@@ -575,8 +577,8 @@ internal fun PomodoroRingTimerFace(
                 horizontalAlignment = Alignment.Start,
             ) {
                 OpalText(
-                    text = if (isBreakPhase) (if (isZh) "短暂休整 · 5 分钟" else "Short Break · 5 min")
-                    else (if (isZh) "深度专注 · 25 分钟" else "Deep Focus · 25 min"),
+                    text = if (isBreakPhase) (packText("ui.clock_widget_faces.short_break_5_min.034e0d88", "Short Break · 5 min", "短暂休整 · 5 分钟", isZh))
+                    else (packText("ui.clock_widget_faces.deep_focus_25_min.40e8e4ea", "Deep Focus · 25 min", "深度专注 · 25 分钟", isZh)),
                     color = colors.textPrimary,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -597,7 +599,7 @@ internal fun PomodoroRingTimerFace(
                 ) {
                     WidgetGlassActionButton(
                         onClick = onToggleRun,
-                        label = if (isRunning) (if (isZh) "暂停" else "Pause") else (if (isZh) "开始" else "Start"),
+                        label = if (isRunning) (packText("ui.clock_widget_faces.pause.6005653f", "Pause", "暂停", isZh)) else (packText("ui.clock_widget_faces.start.a14a3dbe", "Start", "开始", isZh)),
                         accent = accent,
                         filled = true,
                         circular = false,
@@ -616,8 +618,8 @@ internal fun PomodoroRingTimerFace(
                 Spacer(Modifier.height(7.dp))
                 WidgetGlassActionButton(
                     onClick = onTogglePhase,
-                    label = if (isBreakPhase) (if (isZh) "切回 25m 专注" else "Switch to 25m Focus")
-                    else (if (isZh) "切换 5m 休息" else "Switch to 5m Break"),
+                    label = if (isBreakPhase) (packText("ui.clock_widget_faces.switch_to_25m_focus.fb656e75", "Switch to 25m Focus", "切回 25m 专注", isZh))
+                    else (packText("ui.clock_widget_faces.switch_to_5m_break.be79b7e7", "Switch to 5m Break", "切换 5m 休息", isZh)),
                     circular = false,
                     size = 28.dp,
                     modifier = Modifier.fillMaxWidth(),

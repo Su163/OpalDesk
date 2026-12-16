@@ -1,4 +1,5 @@
 import OpalDeskCore
+import CryptoKit
 import Foundation
 import Observation
 
@@ -155,12 +156,64 @@ public final class PreferencesStore {
     public var appLanguage: AppLanguage {
         didSet {
             defaults.set(appLanguage.rawValue, forKey: Key.appLanguage)
-            OpalL10n.currentPreference = appLanguage
+            languagePriorities = appLanguage == .system ? [] : [appLanguage.rawValue]
         }
     }
 
+    public private(set) var localizationRevision = 0
+
+    public var languagePriorities: [String] {
+        didSet {
+            defaults.set(languagePriorities, forKey: "opaldesk.pref.languagePriorities")
+            applyLanguagePriorities()
+        }
+    }
+
+    public var traditionalChineseInstalled: Bool {
+        didSet {
+            defaults.set(traditionalChineseInstalled, forKey: "opaldesk.pref.traditionalChineseInstalled")
+            applyLanguagePriorities()
+        }
+    }
+
+    public private(set) var reviewedLanguageData: Data?
+
+    public var reviewedLanguage: MacLanguagePacks.ReviewedMetadata? {
+        reviewedLanguageData.flatMap(MacLanguagePacks.inspectReviewed)
+    }
+
+    func installReviewedLanguage(_ bytes: Data) -> Bool {
+        guard let approved = MacLanguagePacks.inspectReviewed(bytes) else { return false }
+        let floorKey = "opaldesk.pref.languageVersion." + approved.id
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let previous = defaults.dictionary(forKey: floorKey)
+        let version = previous?["version"] as? Int ?? 0
+        guard approved.version > version || (approved.version == version && previous?["digest"] as? String == digest)
+        else { return false }
+        defaults.set(["version": approved.version, "digest": digest], forKey: floorKey)
+        defaults.set(bytes, forKey: "opaldesk.pref.reviewedLanguage")
+        reviewedLanguageData = bytes
+        applyLanguagePriorities()
+        return true
+    }
+
+    func removeReviewedLanguage() {
+        defaults.removeObject(forKey: "opaldesk.pref.reviewedLanguage")
+        reviewedLanguageData = nil
+        applyLanguagePriorities()
+    }
+
+    private func applyLanguagePriorities() {
+        MacLanguagePacks.update(priorities: languagePriorities, traditionalChinese: traditionalChineseInstalled, reviewed: reviewedLanguageData)
+        OpalL10n.currentPreference = MacLanguagePacks.displayLocale.map {
+            $0.language.languageCode?.identifier == "zh" ? .zhHans : .en
+        } ?? appLanguage
+        localizationRevision &+= 1
+    }
+
     public var resolvedLocale: Locale {
-        OpalL10n.resolveLanguage(preference: appLanguage).locale
+        let _ = localizationRevision
+        return MacLanguagePacks.displayLocale ?? OpalL10n.resolveLanguage(preference: appLanguage).locale
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -221,6 +274,10 @@ public final class PreferencesStore {
         let langRaw = defaults.string(forKey: Key.appLanguage) ?? AppLanguage.system.rawValue
         let resolvedPref = AppLanguage(rawValue: langRaw) ?? .system
         self.appLanguage = resolvedPref
-        OpalL10n.currentPreference = resolvedPref
+        self.languagePriorities = MacLanguagePacks.normalized(defaults.stringArray(forKey: "opaldesk.pref.languagePriorities")
+            ?? (resolvedPref == .system ? [] : [resolvedPref.rawValue]))
+        self.traditionalChineseInstalled = defaults.bool(forKey: "opaldesk.pref.traditionalChineseInstalled")
+        self.reviewedLanguageData = defaults.data(forKey: "opaldesk.pref.reviewedLanguage")
+        self.applyLanguagePriorities()
     }
 }

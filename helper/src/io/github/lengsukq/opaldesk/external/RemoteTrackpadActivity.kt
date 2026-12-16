@@ -32,6 +32,7 @@ import io.github.lengsukq.opaldesk.ui.OpalImeFocusTracker
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalTheme
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Display 0 Precision Multi-Touch Trackpad & Control Deck supporting BOTH:
@@ -66,7 +67,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
         )
         when (initialTarget) {
             TrackpadTargetMode.NONE -> {
-                Toast.makeText(this, getString(R.string.toast_not_in_external_or_cast), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, packString(R.string.toast_not_in_external_or_cast), Toast.LENGTH_SHORT).show()
                 finish()
                 return
             }

@@ -1,6 +1,6 @@
 import { fileWorkspaceChannel } from './native_file_workspace.js';
 import { DEFAULT_REMOTE_ROOT, getParentRemotePath, formatBytes } from './file_browser_client.js';
-import { t, applyDocumentI18n } from './i18n.js';
+import { t, applyDocumentI18n, onLocaleChange, watchLanguageResources } from './i18n.js';
 import { inferApkFormat } from './protocol.js';
 
 const $ = id => document.getElementById(id);
@@ -146,6 +146,13 @@ $('apkFile').onchange=event=>{const file=event.target.files?.[0];event.target.va
 $('retryFile').onchange=event=>{const file=event.target.files?.[0],id=retryId;retryId=null;event.target.value='';if(file&&id)void operate('retry',{id,file},true);};
 $('search').oninput=renderEntries;
 $('tasksPanel').ontoggle=()=>void refreshTasks();
+onLocaleChange(() => {
+  applyDocumentI18n();
+  $('search').placeholder = t('fm.searchPlaceholder');
+  renderEntries();
+  controls();
+});
+watchLanguageResources();
 controls();void ping();
 const timer=setInterval(()=>void ping(),2500);
 window.addEventListener('pagehide',()=>{

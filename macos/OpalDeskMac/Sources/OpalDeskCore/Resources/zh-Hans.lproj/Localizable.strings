@@ -6,7 +6,7 @@
 "lang.system" = "跟随系统";
 "lang.zh_hans" = "简体中文";
 "lang.en" = "English";
-"lang.footer" = "默认跟随 macOS 系统语言（中文系统显示简体中文，其他语言自动回退为 English）。";
+"lang.footer" = "最多选择三种语言。找不到翻译时，按列表顺序使用下一种语言。";
 
 /* Common Actions */
 "common.cancel" = "取消";

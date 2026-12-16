@@ -203,7 +203,11 @@ export function renderInCastAppListView({
   const sorted = prefsStore.sortAppsWithFavorites(baseSorted, target.deviceKey);
   const filtered = sorted.filter((a) => matchesAppSearch(a, q));
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="hint-text" style="padding:10px;text-align:center">${t('standalone.noMatch')}</div>`;
+    const hint = document.createElement('div');
+    hint.className = 'hint-text';
+    hint.style.cssText = 'padding:10px;text-align:center';
+    hint.textContent = t('standalone.noMatch');
+    listEl.append(hint);
     return;
   }
 
@@ -308,7 +312,11 @@ export function renderLobbyAppPickerListView({
   const sorted = prefsStore.sortAppsWithFavorites(baseSorted, deviceKey);
   const filtered = sorted.filter((a) => matchesAppSearch(a, q));
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="hint-text" style="padding:10px;text-align:center">${t('standalone.noMatch')}</div>`;
+    const hint = document.createElement('div');
+    hint.className = 'hint-text';
+    hint.style.cssText = 'padding:10px;text-align:center';
+    hint.textContent = t('standalone.noMatch');
+    listEl.append(hint);
     return;
   }
 

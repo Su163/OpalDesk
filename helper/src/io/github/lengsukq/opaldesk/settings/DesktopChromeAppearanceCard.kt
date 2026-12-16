@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -36,20 +38,20 @@ internal fun DesktopChromeAppearanceCard(isZh: Boolean, appearance: DesktopChrom
     DisposableEffect(Unit) {
         onDispose { DesktopThemePrefs.previewChrome(null) }
     }
-    DexSettingsGroupCard(title = if (isZh) "窗口动效与玻璃" else "Window motion & glass",
-        subtitle = if (isZh) "拖动实时预览，松开自动保存。动画速度应用于下一次窗口操作。" else "Live preview while dragging; release to save. Motion speed applies to the next window action.") {
+    DexSettingsGroupCard(title = packText("ui.desktop_chrome_appearance_card.window_motion_glass.57b9cdc1", "Window motion & glass", "窗口动效与玻璃", isZh),
+        subtitle = packText("ui.desktop_chrome_appearance_card.live_preview_while_dragging_release.1c83af09", "Live preview while dragging; release to save. Motion speed applies to the next window action.", "拖动实时预览，松开自动保存。动画速度应用于下一次窗口操作。", isZh)) {
         ChromeValue(isZh, SettingId.CHROME_SPEED,
-            if (isZh) "三种模式共用，包含窗口缩放、开关、吸附、Dock 和面板。0% 关闭动效；关闭淡出有时长上限。" else "All three modes: window transitions, snapping, Dock and panels. 0% turns motion off; close fades are time-limited.",
+            packText("ui.desktop_chrome_appearance_card.all_three_modes_window_transitions.45ea3ff4", "All three modes: window transitions, snapping, Dock and panels. 0% turns motion off; close fades are time-limited.", "三种模式共用，包含窗口缩放、开关、吸附、Dock 和面板。0% 关闭动效；关闭淡出有时长上限。", isZh),
             appearance.speed, 200, 25,
             preview = { v -> DesktopThemePrefs.previewChrome(v?.let { n -> { a: DesktopChromeAppearance -> a.copy(speed = n) } }) }
         ) { v -> update { it.copy(speed = v) } }
         ChromeValue(isZh, SettingId.CHROME_SHRINK,
-            if (isZh) "仅普通浮动窗口。0% 仅淡出，不影响分屏、全屏或台前调度。" else "Floating windows only. 0% fades without scaling. Tiled, fullscreen and Stage windows never shrink.",
+            packText("ui.desktop_chrome_appearance_card.floating_windows_only_0_fades.3527f41f", "Floating windows only. 0% fades without scaling. Tiled, fullscreen and Stage windows never shrink.", "仅普通浮动窗口。0% 仅淡出，不影响分屏、全屏或台前调度。", isZh),
             appearance.shrink, 6, 1,
             preview = { v -> DesktopThemePrefs.previewChrome(v?.let { n -> { a: DesktopChromeAppearance -> a.copy(shrink = n) } }) }
         ) { v -> update { it.copy(shrink = v) } }
         ChromeValue(isZh, SettingId.CHROME_GLASS,
-            if (isZh) "顶栏、菜单和标题栏。100% 跟随主题，0% 为实色；低内存设备使用实色。" else "Menu bar, menus and title bars. 100% uses the theme; 0% is opaque. Low-memory devices use opaque chrome.",
+            packText("ui.desktop_chrome_appearance_card.menu_bar_menus_and_title.78138d44", "Menu bar, menus and title bars. 100% uses the theme; 0% is opaque. Low-memory devices use opaque chrome.", "顶栏、菜单和标题栏。100% 跟随主题，0% 为实色；低内存设备使用实色。", isZh),
             appearance.glass, 125, 5,
             preview = { v -> DesktopThemePrefs.previewChrome(v?.let { n -> { a: DesktopChromeAppearance -> a.copy(glass = n) } }) }
         ) { v -> update { it.copy(glass = v) } }
@@ -89,12 +91,12 @@ private fun DesktopChromePreview(isZh: Boolean) {
             alpha = 1f - close.value
         }.clip(shape).background(fill).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OpalText(if (isZh) "窗口预览" else "Window preview", fontSize = 13.sp)
+            OpalText(packText("ui.desktop_chrome_appearance_card.window_preview.51a30af5", "Window preview", "窗口预览", isZh), fontSize = 13.sp)
             Box(Modifier.fillMaxWidth().height(3.dp).clip(shape).background(colors.accentBlue.copy(alpha = .28f)))
             Box(Modifier.fillMaxWidth(.72f).height(3.dp).clip(shape).background(colors.textSecondary.copy(alpha = .24f)))
         }
     }
-    OpalButton(label = if (isZh) "预览关闭与恢复动效" else "Preview close and restore",
+    OpalButton(label = packText("ui.desktop_chrome_appearance_card.preview_close_and_restore.cdd6e668", "Preview close and restore", "预览关闭与恢复动效", isZh),
         onClick = { run++ }, filled = false, modifier = Modifier.fillMaxWidth())
 }
 
@@ -113,7 +115,7 @@ private fun ChromeValue(isZh: Boolean, id: SettingId, detail: String, value: Int
         OpalText(detail, fontSize = 11.sp, color = OpalPalette.TextSecondary)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OpalButton(label = "−", filled = false, compact = true, enabled = value > 0, modifier = Modifier.semantics {
-                contentDescription = if (isZh) "减小$title" else "Decrease $title"
+                contentDescription = packText("ui.desktop_chrome_appearance_card.decrease_arg1.f9c90428", "Decrease {arg1}", "减小{arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(title)))
             }, onClick = { onChange((value - step).coerceAtLeast(0)) })
             OpalGlassSlider(value = (value / step).toFloat(), valueRange = 0f..(max / step).toFloat(),
                 modifier = Modifier.weight(1f).semantics {
@@ -122,7 +124,7 @@ private fun ChromeValue(isZh: Boolean, id: SettingId, detail: String, value: Int
                 },
                 onDraft = { draft = it?.let(::snapped); preview(draft) }, onCommit = { onChange(snapped(it)) })
             OpalButton(label = "+", filled = false, compact = true, enabled = value < max, modifier = Modifier.semantics {
-                contentDescription = if (isZh) "增加$title" else "Increase $title"
+                contentDescription = packText("ui.desktop_chrome_appearance_card.increase_arg1.8bb408b8", "Increase {arg1}", "增加{arg1}", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(title)))
             }, onClick = { onChange((value + step).coerceAtMost(max)) })
         }
     }

@@ -6,7 +6,7 @@
 "lang.system" = "Follow System";
 "lang.zh_hans" = "简体中文";
 "lang.en" = "English";
-"lang.footer" = "Follows macOS system language by default (Chinese → 简体中文, all other locales → English).";
+"lang.footer" = "Choose up to three languages. Missing translations use the next language in the list.";
 
 /* Common Actions */
 "common.cancel" = "Cancel";

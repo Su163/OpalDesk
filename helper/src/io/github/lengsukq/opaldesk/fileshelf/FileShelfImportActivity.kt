@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /** Explicit file selection or a user-confirmed Android share destination. */
 class FileShelfImportActivity : Activity() {
@@ -35,12 +36,12 @@ class FileShelfImportActivity : Activity() {
                             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                                 if (it.moveToFirst()) it.getString(0) else null
                             }
-                        }.getOrNull()?.let(FileShelfPolicy::safeName) ?: getString(R.string.file_shelf_unknown_file)
+                        }.getOrNull()?.let(FileShelfPolicy::safeName) ?: packString(R.string.file_shelf_unknown_file)
                     }
                 }
                 AlertDialog.Builder(this@FileShelfImportActivity)
                     .setTitle(R.string.file_shelf_title)
-                    .setMessage(getString(R.string.file_shelf_import_confirm, uris.size) + "\n\n" + names.joinToString("\n") +
+                    .setMessage(packString(R.string.file_shelf_import_confirm, uris.size) + "\n\n" + names.joinToString("\n") +
                         if (uris.size > names.size) "\n…" else "")
                     .setPositiveButton(android.R.string.ok) { _, _ -> import(uris, false) }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
@@ -75,7 +76,7 @@ class FileShelfImportActivity : Activity() {
         @Suppress("DEPRECATION")
         val progress = ProgressDialog(this).apply {
             setTitle(R.string.file_shelf_title)
-            setMessage(getString(R.string.file_shelf_import_progress, 1, uris.size, 0L))
+            setMessage(packString(R.string.file_shelf_import_progress, 1, uris.size, 0L))
             setCancelable(true)
             setCanceledOnTouchOutside(false)
             setOnCancelListener { importJob?.cancel(); finish() }
@@ -93,13 +94,13 @@ class FileShelfImportActivity : Activity() {
                     FileShelfStore.add(this@FileShelfImportActivity, uris, persistable) { index, bytes ->
                         runOnUiThread {
                             if (!isFinishing && progress.isShowing)
-                                progress.setMessage(getString(R.string.file_shelf_import_progress, index, uris.size, bytes / 1024 / 1024))
+                                progress.setMessage(packString(R.string.file_shelf_import_progress, index, uris.size, bytes / 1024 / 1024))
                         }
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { 0 }
                 Toast.makeText(this@FileShelfImportActivity,
-                    getString(R.string.file_shelf_import_result, added, uris.size), Toast.LENGTH_LONG).show()
+                    packString(R.string.file_shelf_import_result, added, uris.size), Toast.LENGTH_LONG).show()
                 finish()
             } finally {
                 protection.cancel()

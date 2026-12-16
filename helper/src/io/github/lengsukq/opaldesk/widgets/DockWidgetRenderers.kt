@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -57,8 +59,8 @@ import java.util.Locale
  * between all stacked Dock widgets.
  */
 @Composable
-fun DockWidgetsStripHost(
-    activeWidgets: List<DockWidgetType>,
+internal fun DockWidgetsStripHost(
+    activeWidgets: List<DockStackPage>,
     vertical: Boolean,
     tileSizeDp: Float,
     spacingDp: Float,
@@ -172,7 +174,14 @@ fun DockWidgetsStripHost(
                 if (vertical) translationY = dragOffsetPx
                 else translationX = dragOffsetPx
             },
-        ) { widgetType ->
+        ) { page ->
+            val widgetType = page.builtin
+            if (widgetType == null) {
+                val widget = page.component
+                if (widget == null) MissingCommunityWidget(isZh)
+                else CommunityWidgetBody(widget, isZh, dock = true)
+                return@AnimatedContent
+            }
             // Subscribe only for a visible page (including a page animating out), not the whole stack.
             val telemetry = when (widgetType) {
                 DockWidgetType.PERF_POWER -> rememberWidgetReading(WidgetFeed.PERFORMANCE).dock
@@ -278,7 +287,7 @@ fun DockWidgetStorePreview(
     val sampleTelemetry = remember { DockTelemetrySnapshot.previewSample() }
     val sampleWeather = remember(isZh) {
         WeatherSnapshot(
-            cityName = if (isZh) "上海" else "Shanghai",
+            cityName = packText("ui.dock_widget_renderers.shanghai.fe7a0be5", "Shanghai", "上海", isZh),
             temperatureC = 23,
             apparentTempC = 22,
             highC = 26,
@@ -334,7 +343,7 @@ fun DockWidgetStorePreview(
                 height = 44.dp,
                 telemetry = sampleTelemetry,
                 weather = sampleWeather,
-                mediaTitle = if (isZh) "晴天 · 周杰伦" else "Midnight City",
+                mediaTitle = packText("ui.dock_widget_renderers.midnight_city.cba6c65a", "Midnight City", "晴天 · 周杰伦", isZh),
                 mediaPlaying = true,
                 mediaArtworkBase64 = "",
                 isZh = isZh,

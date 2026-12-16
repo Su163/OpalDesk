@@ -124,7 +124,18 @@ public enum OpalL10n {
 
     /// Looks up a localized string for `key` using the specified `language` override or `currentPreference`.
     public static func text(_ key: String, language: AppLanguage? = nil) -> String {
+        if language == nil, let translated = MacLanguagePacks.text(key, builtinText: { bundledText(key, $0) }) {
+            return translated
+        }
+        return trustedText(key, language: language)
+    }
+
+    public static func trustedText(_ key: String, language: AppLanguage? = nil) -> String {
         let resolved = resolveLanguage(preference: language ?? currentPreference)
+        return bundledText(key, resolved) ?? bundledText(key, .en) ?? key
+    }
+
+    private static func bundledText(_ key: String, _ resolved: ResolvedLanguage) -> String? {
         let bundle = localizationBundle(for: resolved)
         let table: String? = if key.hasPrefix("cast.edge.") {
             "EdgeDock"
@@ -137,17 +148,7 @@ public enum OpalL10n {
         }
         let missingSentinel = "__OPAL_L10N_MISSING__"
         let value = bundle.localizedString(forKey: key, value: missingSentinel, table: table)
-        if value != missingSentinel {
-            return value
-        }
-        if resolved != .en {
-            let fallbackBundle = localizationBundle(for: .en)
-            let fallbackValue = fallbackBundle.localizedString(forKey: key, value: missingSentinel, table: table)
-            if fallbackValue != missingSentinel {
-                return fallbackValue
-            }
-        }
-        return key
+        return value == missingSentinel ? nil : value
     }
 
     /// Looks up a localized format string and formats it with `args` under the active language.
@@ -166,7 +167,10 @@ public enum OpalL10n {
         arguments: [CVarArg]
     ) -> String {
         let resolved = resolveLanguage(preference: language ?? currentPreference)
-        let template = text(key, language: language)
+        if language == nil, let translated = MacLanguagePacks.formatted(key, args: arguments, trusted: { locale in
+            bundledText(key, locale).map { String(format: $0, locale: locale.locale, arguments: arguments) }
+        }) { return translated }
+        let template = trustedText(key, language: language)
         return String(format: template, locale: resolved.locale, arguments: arguments)
     }
 }

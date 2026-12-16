@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.view.Display
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,14 +155,14 @@ fun TodoChecklistWidgetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 WidgetGlassBadge(
-                    text = todoConfig.optString("customTitle").ifBlank { if (isZh) "待办" else "Tasks" } + " $doneCount/$totalCount",
+                    text = todoConfig.optString("customTitle").ifBlank { packText("ui.todo_checklist_widget.tasks.be17390c", "Tasks", "待办", isZh) } + " $doneCount/$totalCount",
                     accent = progressAccent,
                     dotColor = progressAccent,
                 )
                 if (doneCount > 0) {
                     WidgetGlassActionButton(
                         onClick = { updateItems(items.filterNot { it.done }) },
-                        label = if (isZh) "清理已完成" else "Clear Done",
+                        label = packText("ui.todo_checklist_widget.clear_done.a6f7a3e5", "Clear Done", "清理已完成", isZh),
                         accent = colors.accentEmerald,
                         circular = false,
                         size = 26.dp,
@@ -172,8 +174,8 @@ fun TodoChecklistWidgetContent(
             if (visibleItems.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     WidgetEmptyState(
-                        title = if (isZh) "暂无待办事项" else "No Tasks Yet",
-                        subtitle = if (isZh) "在下方输入并点击 + 快速添加" else "Add a task below to get started",
+                        title = packText("ui.todo_checklist_widget.no_tasks_yet.aa2c925b", "No Tasks Yet", "暂无待办事项", isZh),
+                        subtitle = packText("ui.todo_checklist_widget.add_a_task_below_to.18ec435f", "Add a task below to get started", "在下方输入并点击 + 快速添加", isZh),
                         accent = colors.accentBlue,
                         icon = { tint -> WidgetGlyphIcon(WidgetGlyph.CHECK, tint, 16.dp) },
                     )
@@ -221,7 +223,7 @@ fun TodoChecklistWidgetContent(
                 ) {
                     if (draftText.isEmpty()) {
                         OpalText(
-                            text = if (isZh) "添加待办事项…" else "Add a task…",
+                            text = packText("ui.todo_checklist_widget.add_a_task.b27c20b0", "Add a task…", "添加待办事项…", isZh),
                             color = colors.textMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -261,7 +263,7 @@ fun TodoChecklistWidgetContent(
                     active = draftDue > 0L,
                     circular = false,
                     size = 32.dp,
-                    contentDescription = if (isZh) "选择截止日期和时间" else "Choose deadline",
+                    contentDescription = packText("ui.todo_checklist_widget.choose_deadline.334f675e", "Choose deadline", "选择截止日期和时间", isZh),
                     icon = { tint -> WidgetGlyphIcon(WidgetGlyph.CLOCK, tint, 15.dp) },
                 )
                 WidgetGlassActionButton(
@@ -271,7 +273,7 @@ fun TodoChecklistWidgetContent(
                     circular = false,
                     size = 32.dp,
                     enabled = draftText.isNotBlank(),
-                    contentDescription = if (isZh) "添加待办" else "Add Task",
+                    contentDescription = packText("ui.todo_checklist_widget.add_task.46f2b790", "Add Task", "添加待办", isZh),
                     modifier = Modifier.width(34.dp),
                     icon = { tint -> WidgetGlyphIcon(WidgetGlyph.PLUS, tint, 14.dp) },
                 )
@@ -298,14 +300,14 @@ private fun TodoTaskEditor(widgetId: String, item: TodoItemConfig, isZh: Boolean
             OpalGlassCard(modifier = Modifier.padding(12.dp).widthIn(max = 400.dp).fillMaxWidth().heightIn(max = (maxHeight - 24.dp).coerceAtLeast(1.dp))
                 .pointerInput(Unit) { detectTapGestures {} }, cornerRadius = 18.dp, fillColor = OpalPalette.GlassPopover.copy(alpha = 1f), contentPadding = PaddingValues(14.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OpalText(if (isZh) "编辑待办" else "Edit task", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    OpalTextInput(text, { text = it.take(500) }, if (isZh) "待办内容" else "Task title", Modifier.fillMaxWidth())
-                    OpalButton(label = if (due > 0L) formatWidgetDeadline(due, isZh) else if (isZh) "选择截止时间" else "Choose deadline",
+                    OpalText(packText("ui.todo_checklist_widget.edit_task.d17138c9", "Edit task", "编辑待办", isZh), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    OpalTextInput(text, { text = it.take(500) }, packText("ui.todo_checklist_widget.task_title.600e2317", "Task title", "待办内容", isZh), Modifier.fillMaxWidth())
+                    OpalButton(label = if (due > 0L) formatWidgetDeadline(due, isZh) else packText("ui.todo_checklist_widget.choose_deadline.334f675e", "Choose deadline", "选择截止时间", isZh),
                         filled = false, onClick = { picking = true }, modifier = Modifier.fillMaxWidth())
                     if (due > 0L) OpalButton(label = if (isZh) "清除截止时间" else "Remove deadline", compact = true, filled = false, onClick = { due = 0L })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OpalButton(label = if (isZh) "取消" else "Cancel", filled = false, onClick = onDismiss, modifier = Modifier.weight(1f))
-                        OpalButton(label = if (isZh) "保存" else "Save", enabled = text.isNotBlank(), onClick = {
+                        OpalButton(label = packText("ui.todo_checklist_widget.cancel.7068e043", "Cancel", "取消", isZh), filled = false, onClick = onDismiss, modifier = Modifier.weight(1f))
+                        OpalButton(label = packText("ui.todo_checklist_widget.save.39ed569e", "Save", "保存", isZh), enabled = text.isNotBlank(), onClick = {
                             if (due != item.dueAtMs && due != 0L && due <= System.currentTimeMillis()) picking = true
                             else onSave(item.copy(text = text.trim(), dueAtMs = due))
                         }, modifier = Modifier.weight(1f))
@@ -364,8 +366,8 @@ private fun TodoRowItem(
         )
         if (item.dueAtMs > 0L) {
             val overdue = !item.done && item.dueAtMs <= nowMs
-            OpalText((if (overdue) if (isZh) "已逾期 · " else "Overdue · " else "") + formatWidgetDeadline(item.dueAtMs, isZh), fontSize = 10.sp, maxLines = 1, color = if (overdue) colors.accentAmber else colors.textMuted)
-        } else if (!compact && !item.done) OpalText(if (isZh) "点击编辑时间" else "Tap to edit", fontSize = 10.sp, color = colors.textMuted)
+            OpalText((if (overdue) packText("ui.todo_checklist_widget.overdue.b59faa81", "Overdue · ", "已逾期 · ", isZh) else "") + formatWidgetDeadline(item.dueAtMs, isZh), fontSize = 10.sp, maxLines = 1, color = if (overdue) colors.accentAmber else colors.textMuted)
+        } else if (!compact && !item.done) OpalText(packText("ui.todo_checklist_widget.tap_to_edit.d5c54b3d", "Tap to edit", "点击编辑时间", isZh), fontSize = 10.sp, color = colors.textMuted)
         }
         Box(
             modifier = Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onDelete),

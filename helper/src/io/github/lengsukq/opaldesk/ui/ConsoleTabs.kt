@@ -36,7 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +46,7 @@ import io.github.lengsukq.opaldesk.requestHostPowerFeedback
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Shared Liquid Glass cards, Bento tiles, diagnostic banners, and clipboard/settings helpers
@@ -102,7 +103,7 @@ internal fun CopyableInfoLine(ctx: Context, label: String, value: String) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(OpalPalette.ChipFill)
-                .clickable { copyTextWithToast(ctx, value, ctx.getString(R.string.common_copied, label)) }
+                .clickable { copyTextWithToast(ctx, value, ctx.packString(R.string.common_copied, label)) }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
         ) {
             OpalText(text = stringResource(R.string.common_copy), fontSize = 11.sp, color = OpalPalette.AccentCyan, fontWeight = FontWeight.Medium)
@@ -136,7 +137,7 @@ internal fun openDeveloperSettings(ctx: Context) {
         try {
             ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Throwable) {
-            Toast.makeText(ctx, ctx.getString(R.string.toast_open_dev_settings_manual), Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.packString(R.string.toast_open_dev_settings_manual), Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -154,7 +155,7 @@ internal fun openTetherSettings(ctx: Context) {
         } catch (_: Throwable) {
         }
     }
-    Toast.makeText(ctx, ctx.getString(R.string.toast_open_tether_settings_manual), Toast.LENGTH_SHORT).show()
+    Toast.makeText(ctx, ctx.packString(R.string.toast_open_tether_settings_manual), Toast.LENGTH_SHORT).show()
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
@@ -85,18 +87,18 @@ internal fun WidgetFutureDateTimePicker(
                     .heightIn(max = (maxHeight - 24.dp).coerceAtLeast(1.dp)).pointerInput(Unit) { detectTapGestures {} },
                 cornerRadius = 20.dp, fillColor = OpalPalette.GlassPopover.copy(alpha = 1f), contentPadding = PaddingValues(14.dp),
             ) {
-                OpalText(tr("选择日期和时间", "Choose date and time"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                OpalText(tr("只能选择未来时间", "Only future times are available"), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+                OpalText(packText("ui.widget_future_date_time_picker.choose_date_and_time.fb90f202", "Choose date and time", "选择日期和时间", isZh), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                OpalText(packText("ui.widget_future_date_time_picker.only_future_times_are_available.03ca6ae3", "Only future times are available", "只能选择未来时间", isZh), fontSize = 11.sp, color = OpalPalette.TextSecondary)
                 Column(Modifier.weight(1f, fill = false).desktopVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         OpalButton(label = "‹", compact = true, filled = false, enabled = month > YearMonth.from(today), onClick = { month = month.minusMonths(1) })
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            OpalText(month.format(DateTimeFormatter.ofPattern(tr("yyyy年M月", "MMM yyyy"), if (isZh) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            OpalText(month.format(DateTimeFormatter.ofPattern(if (isZh) "yyyy年M月" else "MMM yyyy", if (isZh) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                         OpalButton(label = "›", compact = true, filled = false, onClick = { month = month.plusMonths(1) })
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        (if (isZh) listOf("一","二","三","四","五","六","日") else listOf("M","T","W","T","F","S","S")).forEach { d ->
+                        (listOf(packText("ui.widget_future_date_time_picker.m.69373aca", "M", "一", isZh), packText("ui.widget_future_date_time_picker.t.1a0e689d", "T", "二", isZh), packText("ui.widget_future_date_time_picker.w.e04b58e2", "W", "三", isZh), packText("ui.widget_future_date_time_picker.t.1a0e689d", "T", "四", isZh), packText("ui.widget_future_date_time_picker.f.53428cd9", "F", "五", isZh), packText("ui.widget_future_date_time_picker.s.022c6928", "S", "六", isZh), packText("ui.widget_future_date_time_picker.s.022c6928", "S", "日", isZh))).forEach { d ->
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { OpalText(d, color = OpalPalette.TextSecondary, fontSize = 10.sp) }
                         }
                     }
@@ -121,11 +123,11 @@ internal fun WidgetFutureDateTimePicker(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OpalButton(label = tr("今天", "Today"), compact = true, filled = false,
+                        OpalButton(label = packText("ui.widget_future_date_time_picker.today.4de521ab", "Today", "今天", isZh), compact = true, filled = false,
                             enabled = WidgetFutureTimePolicy.nextMinute(now, zone).toLocalDate() == today, onClick = { selectDate(today) }, modifier = Modifier.weight(1f))
-                        OpalButton(label = tr("明天", "Tomorrow"), compact = true, filled = false, onClick = { selectDate(today.plusDays(1)) }, modifier = Modifier.weight(1f))
+                        OpalButton(label = packText("ui.widget_future_date_time_picker.tomorrow.fea4f53d", "Tomorrow", "明天", isZh), compact = true, filled = false, onClick = { selectDate(today.plusDays(1)) }, modifier = Modifier.weight(1f))
                     }
-                    OpalText(tr("小时", "Hour") + " · " + "%02d".format(hour), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    OpalText(packText("ui.widget_future_date_time_picker.hour.aab7a184", "Hour", "小时", isZh) + " · " + "%02d".format(hour), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     val hoursState = rememberLazyListState(initialFirstVisibleItemIndex = hour)
                     LaunchedEffect(date, hour) { if (hoursState.layoutInfo.visibleItemsInfo.none { it.index == hour }) hoursState.scrollToItem(hour) }
                     LazyRow(state = hoursState, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -134,14 +136,14 @@ internal fun WidgetFutureDateTimePicker(
                             if (minute !in validity[h]) minute = validity[h].first()
                         }) }
                     }
-                    OpalText(tr("分钟", "Minute") + " · " + "%02d".format(minute), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    OpalText(packText("ui.widget_future_date_time_picker.minute.449eef2d", "Minute", "分钟", isZh) + " · " + "%02d".format(minute), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     val minutesState = rememberLazyListState(initialFirstVisibleItemIndex = minute)
                     LaunchedEffect(date, hour, minute) { if (minutesState.layoutInfo.visibleItemsInfo.none { it.index == minute }) minutesState.scrollToItem(minute) }
                     LazyRow(state = minutesState, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(60) { m -> OpalButton(label = "%02d".format(m), compact = true, filled = minute == m, enabled = m in validity[hour], onClick = { minute = m }) }
                     }
                 }
-                OpalText(chosen?.let { formatWidgetDeadline(it.toEpochMilli(), isZh) } ?: tr("请选择未来时间", "Select a future time"), fontSize = 12.sp, color = if (chosen != null) OpalPalette.AccentBlue else OpalPalette.AccentDanger)
+                OpalText(chosen?.let { formatWidgetDeadline(it.toEpochMilli(), isZh) } ?: packText("ui.widget_future_date_time_picker.select_a_future_time.a4efb2b0", "Select a future time", "请选择未来时间", isZh), fontSize = 12.sp, color = if (chosen != null) OpalPalette.AccentBlue else OpalPalette.AccentDanger)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OpalButton(label = tr("取消", "Cancel"), compact = true, filled = false, onClick = onDismiss, modifier = Modifier.weight(1f))
                     OpalButton(label = tr("确定", "Confirm"), compact = true, enabled = chosen != null, onClick = {

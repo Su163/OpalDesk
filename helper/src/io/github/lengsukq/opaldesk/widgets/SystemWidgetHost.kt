@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetHost
@@ -200,7 +202,7 @@ internal fun SystemWidgetContent(instance: DesktopWidgetInstance, isEditMode: Bo
     if (id == null || info == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             OpalText(if (info == null) (if (isZh) "组件不可用 · 可移除后重新添加" else "Widget unavailable · remove and add again")
-                else label.ifBlank { if (isZh) "系统小组件" else "System widget" },
+                else label.ifBlank { packText("ui.system_widget_host.system_widget.5f15c40f", "System widget", "系统小组件", isZh) },
                 color = OpalPalette.TextSecondary, fontSize = 12.sp)
         }
         return
@@ -222,7 +224,7 @@ internal fun SystemWidgetContent(instance: DesktopWidgetInstance, isEditMode: Bo
     }
     if (!ownsView) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            OpalText(if (isZh) "组件在其他桌面使用中" else "Widget is active on another desktop", fontSize = 12.sp, color = OpalPalette.TextSecondary)
+            OpalText(packText("ui.system_widget_host.widget_is_active_on_another.917641d4", "Widget is active on another desktop", "组件在其他桌面使用中", isZh), fontSize = 12.sp, color = OpalPalette.TextSecondary)
         }
         return
     }
@@ -234,7 +236,7 @@ internal fun SystemWidgetContent(instance: DesktopWidgetInstance, isEditMode: Bo
     }
     if (view == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            OpalText(if (isZh) "组件暂不可用" else "Widget unavailable", fontSize = 12.sp)
+            OpalText(packText("ui.system_widget_host.widget_unavailable.954bd090", "Widget unavailable", "组件暂不可用", isZh), fontSize = 12.sp)
         }
         return
     }
@@ -287,7 +289,7 @@ class SystemWidgetPickerActivity : Activity() {
         }
         val providers = runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase() } }.getOrDefault(emptyList())
         if (providers.isEmpty()) {
-            Toast.makeText(this, if (zh) "没有可用的系统小组件" else "No system widgets available", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packText("ui.system_widget_host.no_system_widgets_available.dd1149b6", "No system widgets available", "没有可用的系统小组件", zh), Toast.LENGTH_SHORT).show()
             finish(); return
         }
         val requested = intent.getStringExtra("provider")
@@ -297,7 +299,7 @@ class SystemWidgetPickerActivity : Activity() {
             return
         }
         val names = providers.map { it.loadLabel(packageManager) + " · " + it.provider.packageName }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(if (zh) "添加系统小组件" else "Add system widget")
+        AlertDialog.Builder(this).setTitle(packText("ui.system_widget_host.add_system_widget.b28c157a", "Add system widget", "添加系统小组件", zh))
             .setItems(names) { _, index -> select(providers[index]) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }.show()
@@ -332,7 +334,7 @@ class SystemWidgetPickerActivity : Activity() {
         if (added == null) return fail()
         SystemWidgetHost.finishPending(this, pendingId)
         SystemWidgetHost.added.value = added.id
-        Toast.makeText(this, if (zh) "已添加 · 长按小组件可调整位置和大小" else "Added · hold widget to move or resize", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, packText("ui.system_widget_host.added_hold_widget_to_move.1b48a6df", "Added · hold widget to move or resize", "已添加 · 长按小组件可调整位置和大小", zh), Toast.LENGTH_SHORT).show()
         pendingId = -1
         finish()
     }
@@ -368,7 +370,7 @@ class SystemWidgetPickerActivity : Activity() {
             }
         } else {
             val message = android.widget.TextView(this).apply {
-                text = if (zh) "此组件暂未提供可用的实时预览" else "Live preview is not available for this widget"
+                text = packText("ui.system_widget_host.live_preview_is_not_available.2fde77cc", "Live preview is not available for this widget", "此组件暂未提供可用的实时预览", zh)
                 gravity = android.view.Gravity.CENTER
             }
             frame.addView(message, android.widget.FrameLayout.LayoutParams(width, height, android.view.Gravity.CENTER))
@@ -376,7 +378,7 @@ class SystemWidgetPickerActivity : Activity() {
         previewDialog = AlertDialog.Builder(this)
             .setTitle(info.loadLabel(packageManager))
             .setView(frame)
-            .setPositiveButton(if (zh) "添加到桌面" else "Add to desktop") { _, _ ->
+            .setPositiveButton(packText("ui.system_widget_host.add_to_desktop.3dbd92af", "Add to desktop", "添加到桌面", zh)) { _, _ ->
                 previewing = false
                 releasePreview()
                 commit()
@@ -401,7 +403,7 @@ class SystemWidgetPickerActivity : Activity() {
             SystemWidgetHost.finishPending(this, pendingId)
         }
         pendingId = -1
-        Toast.makeText(this, if (zh) "未添加小组件" else "Widget not added", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, packText("ui.system_widget_host.widget_not_added.c4cae33d", "Widget not added", "未添加小组件", zh), Toast.LENGTH_SHORT).show()
         finish()
     }
     @Deprecated("Platform activity result")

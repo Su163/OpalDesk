@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.graphics.Color
 import android.os.Handler
 import android.view.Gravity
@@ -40,7 +42,7 @@ internal class CastReceiverControlsController(
     private val mode get() = castToolbarVisibility(shown, expanded, recovery)
 
     private val mediaStatus = TextView(root.context).apply {
-        text = context.getString(R.string.cast_tools_media_active)
+        text = context.packString(R.string.cast_tools_media_active)
         setTextColor(Color.WHITE)
         textSize = 11f
         val horizontal = OpalCastTheme.dp(context, 10)

@@ -1,5 +1,9 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
+import io.github.lengsukq.opaldesk.l10n.packText
+
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,7 +22,6 @@ import android.widget.Toast
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
 import io.github.lengsukq.opalcast.policy.ReceiverPolicy
-import io.github.lengsukq.opalcast.prefs.ReceiverLocalePolicy
 import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 
 /**
@@ -75,9 +78,9 @@ internal fun buildCastCodecSelectorRow(
 ): LinearLayout {
     val cur = ReceiverPrefs.getVideoCodecPref(context)
     val items = listOf(
-        ReceiverPolicy.CODEC_PREF_AUTO to context.getString(R.string.home_codec_auto),
-        ReceiverPolicy.CODEC_PREF_H264 to context.getString(R.string.home_codec_h264),
-        ReceiverPolicy.CODEC_PREF_HEVC to context.getString(R.string.home_codec_hevc),
+        ReceiverPolicy.CODEC_PREF_AUTO to context.packString(R.string.home_codec_auto),
+        ReceiverPolicy.CODEC_PREF_H264 to context.packString(R.string.home_codec_h264),
+        ReceiverPolicy.CODEC_PREF_HEVC to context.packString(R.string.home_codec_hevc),
     )
     return OpalCastTheme.buildSegmentedTrack(context, pal, items, cur) { pref ->
         if (ReceiverPrefs.getVideoCodecPref(context) != pref) {
@@ -94,7 +97,7 @@ internal fun buildCastBitrateSelectorRow(
 ): LinearLayout {
     val cur = ReceiverPrefs.getPreferredBitrateKbps(context)
     val items = ReceiverPrefs.BITRATE_PRESETS_KBPS.map { kbps ->
-        kbps to if (kbps == 0) context.getString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
+        kbps to if (kbps == 0) context.packString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
     }
     val config = context.resources.configuration
     val availableDp = config.screenWidthDp / config.fontScale.coerceAtLeast(1f)
@@ -121,9 +124,9 @@ internal fun buildCastThemeSelectorRow(
 ): LinearLayout {
     val cur = ReceiverPrefs.getThemeMode(context)
     val items = listOf(
-        ReceiverPrefs.THEME_SYSTEM to context.getString(R.string.home_theme_system),
-        ReceiverPrefs.THEME_LIGHT to context.getString(R.string.home_theme_light),
-        ReceiverPrefs.THEME_DARK to context.getString(R.string.home_theme_dark),
+        ReceiverPrefs.THEME_SYSTEM to context.packString(R.string.home_theme_system),
+        ReceiverPrefs.THEME_LIGHT to context.packString(R.string.home_theme_light),
+        ReceiverPrefs.THEME_DARK to context.packString(R.string.home_theme_dark),
     )
     return OpalCastTheme.buildSegmentedTrack(context, pal, items, cur) { mode ->
         if (ReceiverPrefs.getThemeMode(context) != mode) {
@@ -137,18 +140,7 @@ internal fun buildCastLanguageSelectorRow(
     activity: Activity,
     pal: OpalCastPalette,
 ): LinearLayout {
-    val cur = ReceiverPrefs.getLanguagePref(activity)
-    val items = listOf(
-        ReceiverLocalePolicy.LANG_SYSTEM to activity.getString(R.string.lang_follow_system),
-        ReceiverLocalePolicy.LANG_ZH_CN to activity.getString(R.string.lang_zh_cn),
-        ReceiverLocalePolicy.LANG_EN to activity.getString(R.string.lang_en),
-    )
-    return OpalCastTheme.buildSegmentedTrack(activity, pal, items, cur) { pref ->
-        if (ReceiverPrefs.getLanguagePref(activity) != pref) {
-            ReceiverPrefs.setLanguagePref(activity, pref)
-            activity.recreate()
-        }
-    }
+    return buildReceiverLanguagePacksView(activity, pal)
 }
 
 internal fun buildCastProjectAboutCard(
@@ -159,8 +151,8 @@ internal fun buildCastProjectAboutCard(
     val card = buildCastSectionCard(
         activity,
         pal,
-        activity.getString(R.string.home_about_title),
-        activity.getString(R.string.home_about_subtitle),
+        activity.packString(R.string.home_about_title),
+        activity.packString(R.string.home_about_subtitle),
     )
 
     // OpalCast receiver version & in-app update box
@@ -176,7 +168,7 @@ internal fun buildCastProjectAboutCard(
     }
     updateTitleRow.addView(
         TextView(activity).apply {
-            text = activity.getString(R.string.app_name)
+            text = activity.packString(R.string.app_name)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -200,7 +192,7 @@ internal fun buildCastProjectAboutCard(
     updateBtnRow.addView(
         OpalCastTheme.buildPillButton(
             activity,
-            if (chinese) "检查更新" else "Check for updates",
+            packText("ui.cast_home_cards.check_for_updates.eefa2e9d", "Check for updates", "检查更新", chinese),
             pal.accent,
             Color.WHITE,
         ) { CastUpdate.check(activity) },
@@ -242,7 +234,7 @@ internal fun buildCastProjectAboutCard(
     }
     hostTitleRow.addView(
         TextView(activity).apply {
-            text = activity.getString(R.string.home_about_host_title)
+            text = activity.packString(R.string.home_about_host_title)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -252,7 +244,7 @@ internal fun buildCastProjectAboutCard(
     hostTitleRow.addView(
         OpalCastTheme.buildBadge(
             activity,
-            activity.getString(R.string.home_about_host_badge),
+            activity.packString(R.string.home_about_host_badge),
             pal.accentSoft,
             pal.accent,
             pal.accentBorder,
@@ -262,7 +254,7 @@ internal fun buildCastProjectAboutCard(
 
     hostBox.addView(
         TextView(activity).apply {
-            text = activity.getString(R.string.home_about_host_desc)
+            text = activity.packString(R.string.home_about_host_desc)
             setTextColor(pal.inkSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -273,7 +265,7 @@ internal fun buildCastProjectAboutCard(
     )
     hostBox.addView(
         TextView(activity).apply {
-            text = activity.getString(R.string.home_about_host_tip)
+            text = activity.packString(R.string.home_about_host_tip)
             setTextColor(pal.inkMuted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         },
@@ -293,9 +285,9 @@ internal fun buildCastProjectAboutCard(
         buildCastProjectLinkBlock(
             activity = activity,
             pal = pal,
-            title = activity.getString(R.string.home_about_intro_title),
+            title = activity.packString(R.string.home_about_intro_title),
             url = ReceiverPolicy.PROJECT_INTRO_URL,
-            openLabel = activity.getString(R.string.home_about_intro_open),
+            openLabel = activity.packString(R.string.home_about_intro_open),
             openBg = pal.accent,
             openText = Color.WHITE,
             openBorder = Color.TRANSPARENT,
@@ -310,9 +302,9 @@ internal fun buildCastProjectAboutCard(
         buildCastProjectLinkBlock(
             activity = activity,
             pal = pal,
-            title = activity.getString(R.string.home_about_github_title),
+            title = activity.packString(R.string.home_about_github_title),
             url = ReceiverPolicy.PROJECT_GITHUB_URL,
-            openLabel = activity.getString(R.string.home_about_github_open),
+            openLabel = activity.packString(R.string.home_about_github_open),
             openBg = pal.secondarySoft,
             openText = pal.secondaryAccent,
             openBorder = pal.secondaryAccent,
@@ -329,14 +321,14 @@ internal fun buildCastProjectAboutCard(
         setPadding(dp(12), dp(10), dp(12), dp(10))
     }
     qqBox.addView(TextView(activity).apply {
-        text = activity.getString(R.string.home_about_qq_title_fmt)
+        text = activity.packString(R.string.home_about_qq_title_fmt)
         setTextColor(pal.inkPrimary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     })
     qqBox.addView(
         TextView(activity).apply {
-            text = activity.getString(R.string.home_about_qq_subtitle)
+            text = activity.packString(R.string.home_about_qq_subtitle)
             setTextColor(pal.inkMuted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         },
@@ -351,7 +343,7 @@ internal fun buildCastProjectAboutCard(
     qqBtnRow.addView(
         OpalCastTheme.buildPillButton(
             activity,
-            activity.getString(R.string.home_about_qq_join),
+            activity.packString(R.string.home_about_qq_join),
             pal.secondarySoft,
             pal.secondaryAccent,
             pal.secondaryAccent,
@@ -365,7 +357,7 @@ internal fun buildCastProjectAboutCard(
             activity,
             pal,
             OpalCastTheme.CastIcon.COPY,
-            activity.getString(R.string.home_about_qq_copy),
+            activity.packString(R.string.home_about_qq_copy),
             bgColor = pal.chipBg,
             tintColor = pal.inkSecondary,
             borderColor = pal.border,
@@ -403,9 +395,9 @@ internal fun joinCastCommunityQqChannel(activity: Activity) {
         activity.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
     val msg = if (launched) {
-        activity.getString(R.string.home_about_qq_opening_fmt)
+        activity.packString(R.string.home_about_qq_opening_fmt)
     } else {
-        activity.getString(R.string.home_about_qq_copied_fmt)
+        activity.packString(R.string.home_about_qq_copied_fmt)
     }
     Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
 }
@@ -459,7 +451,7 @@ private fun buildCastProjectLinkBlock(
             activity,
             pal,
             OpalCastTheme.CastIcon.COPY,
-            activity.getString(R.string.home_about_copy_url),
+            activity.packString(R.string.home_about_copy_url),
             bgColor = pal.chipBg,
             tintColor = pal.inkSecondary,
             borderColor = pal.border,
@@ -486,8 +478,8 @@ private fun openCastExternalUrl(activity: Activity, url: String) {
         }
         activity.startActivity(intent)
     } catch (_: Throwable) {
-        copyCastTextToClipboard(activity, activity.getString(R.string.home_about_link_label), url)
-        Toast.makeText(activity, activity.getString(R.string.home_about_no_browser_toast), Toast.LENGTH_LONG).show()
+        copyCastTextToClipboard(activity, activity.packString(R.string.home_about_link_label), url)
+        Toast.makeText(activity, activity.packString(R.string.home_about_no_browser_toast), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -495,7 +487,7 @@ private fun copyCastTextToClipboard(context: Context, label: String, text: Strin
     try {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, context.getString(R.string.common_copied_fmt, text), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.packString(R.string.common_copied_fmt, text), Toast.LENGTH_SHORT).show()
     } catch (_: Throwable) {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }

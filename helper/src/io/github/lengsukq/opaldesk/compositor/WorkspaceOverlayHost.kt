@@ -495,6 +495,10 @@ internal fun BoxScope.WorkspaceOverlayHost(
             },
             onDismiss = { ui.showWidgetStore = false },
             modifier = Modifier.zIndex(10_029f),
+            onOpenExtensionCenter = {
+                ui.showWidgetStore = false
+                ui.openDexSettings(io.github.lengsukq.opaldesk.settings.DexSettingsCategory.PLUGINS)
+            },
         )
     }
 

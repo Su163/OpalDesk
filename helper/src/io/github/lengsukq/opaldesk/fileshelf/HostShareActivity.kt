@@ -17,6 +17,7 @@ import io.github.lengsukq.opaldesk.offerHostLink
 import kotlinx.coroutines.*
 import java.io.File
 import java.io.IOException
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /** A share target only stages user-selected content; the receiver must explicitly accept it. */
 class HostShareActivity : Activity() {
@@ -62,15 +63,15 @@ class HostShareActivity : Activity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 scope.launch {
                     val sent = withContext(Dispatchers.IO) { BridgeClient.offerHostLink(target, link) }
-                    Toast.makeText(this@HostShareActivity, if (sent) getString(R.string.host_share_result, 1, 1)
-                        else getString(R.string.host_share_invalid), Toast.LENGTH_LONG).show(); finish()
+                    Toast.makeText(this@HostShareActivity, if (sent) packString(R.string.host_share_result, 1, 1)
+                        else packString(R.string.host_share_invalid), Toast.LENGTH_LONG).show(); finish()
                 }
             }.setNegativeButton(android.R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show()
     }
 
     private fun confirm(target: HostShareTarget, uris: List<Uri>) {
         dialog = AlertDialog.Builder(this).setTitle(target.name)
-            .setMessage(getString(R.string.host_share_confirm, uris.size))
+            .setMessage(packString(R.string.host_share_confirm, uris.size))
             .setPositiveButton(android.R.string.ok) { _, _ -> stage(target, uris) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }.show()
@@ -81,7 +82,7 @@ class HostShareActivity : Activity() {
         if (task?.isActive == true) return
         val progress = ProgressDialog(this).apply {
             setTitle(R.string.host_share_title)
-            setMessage(getString(R.string.host_share_preparing, 1, uris.size))
+            setMessage(packString(R.string.host_share_preparing, 1, uris.size))
             setCancelable(true); setCanceledOnTouchOutside(false)
             setOnCancelListener { task?.cancel(); finish() }; show()
         }
@@ -90,7 +91,7 @@ class HostShareActivity : Activity() {
             var offered = 0
             try {
                 for ((index, uri) in uris.withIndex()) {
-                    progress.setMessage(getString(R.string.host_share_preparing, index + 1, uris.size))
+                    progress.setMessage(packString(R.string.host_share_preparing, index + 1, uris.size))
                     val ok = withContext(Dispatchers.IO) {
                         var temp: File? = null
                         try {
@@ -120,7 +121,7 @@ class HostShareActivity : Activity() {
                     }
                     if (ok) offered++ else break
                 }
-                Toast.makeText(this@HostShareActivity, getString(R.string.host_share_result, offered, uris.size), Toast.LENGTH_LONG).show()
+                Toast.makeText(this@HostShareActivity, packString(R.string.host_share_result, offered, uris.size), Toast.LENGTH_LONG).show()
                 finish()
             } finally { progress.dismiss() }
         }

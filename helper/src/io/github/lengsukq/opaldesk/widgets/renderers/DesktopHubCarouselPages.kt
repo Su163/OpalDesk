@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,22 +67,22 @@ internal fun HubNowPlayingPage(
     }
     val title = media.title.ifBlank {
         if (needsAccess) {
-            if (isZh) "需要通知使用权" else "Notification Access Needed"
+            packText("ui.desktop_hub_carousel_pages.notification_access_needed.ecce737f", "Notification Access Needed", "需要通知使用权", isZh)
         } else {
-            if (isZh) "暂无媒体播放" else "Nothing Playing"
+            packText("ui.desktop_hub_carousel_pages.nothing_playing.ba0f3d18", "Nothing Playing", "暂无媒体播放", isZh)
         }
     }
     val artist = when {
         media.artist.isNotBlank() -> media.artist
-        media.hasSession -> if (isZh) "未知艺术家" else "Unknown Artist"
+        media.hasSession -> packText("ui.desktop_hub_carousel_pages.unknown_artist.912a6b8d", "Unknown Artist", "未知艺术家", isZh)
         needsAccess -> if (isZh) "授权后即可同步播放状态与封面" else "Grant access to sync tracks & artwork"
-        else -> if (isZh) "在手机播放音乐即可在此实时控制" else "Play audio on phone to sync controls"
+        else -> packText("ui.desktop_hub_carousel_pages.play_audio_on_phone_to.fc047bc7", "Play audio on phone to sync controls", "在手机播放音乐即可在此实时控制", isZh)
     }
     val sourceLabel = media.appName.ifBlank {
         if (needsAccess) {
             if (isZh) "未授权" else "Permission"
         } else {
-            if (isZh) "正在播放" else "Now Playing"
+            packText("ui.desktop_hub_carousel_pages.now_playing.df2a195b", "Now Playing", "正在播放", isZh)
         }
     }
     val artSize = if (isCompact) 72.dp else 94.dp
@@ -161,7 +163,7 @@ internal fun HubNowPlayingPage(
                 if (needsAccess) {
                     WidgetGlassActionButton(
                         onClick = callbacks.onOpenNotificationAccess,
-                        label = if (isZh) "开启通知使用权" else "Grant Access",
+                        label = packText("ui.desktop_hub_carousel_pages.grant_access.864b8c39", "Grant Access", "开启通知使用权", isZh),
                         accent = accent,
                         filled = true,
                         circular = false,
@@ -176,7 +178,7 @@ internal fun HubNowPlayingPage(
                             onClick = callbacks.onMediaPrev,
                             size = 34.dp,
                             accent = accent,
-                            contentDescription = if (isZh) "上一首" else "Previous",
+                            contentDescription = packText("ui.desktop_hub_carousel_pages.previous.f30921c3", "Previous", "上一首", isZh),
                             icon = { tint -> WidgetGlyphIcon(WidgetGlyph.PREV, tint, 14.dp) },
                         )
                         WidgetGlassActionButton(
@@ -185,9 +187,9 @@ internal fun HubNowPlayingPage(
                             accent = accent,
                             filled = true,
                             contentDescription = if (media.isPlaying) {
-                                if (isZh) "暂停" else "Pause"
+                                packText("ui.desktop_hub_carousel_pages.pause.6e5260dd", "Pause", "暂停", isZh)
                             } else {
-                                if (isZh) "播放" else "Play"
+                                packText("ui.desktop_hub_carousel_pages.play.41e34a06", "Play", "播放", isZh)
                             },
                             icon = { tint ->
                                 WidgetGlyphIcon(
@@ -201,7 +203,7 @@ internal fun HubNowPlayingPage(
                             onClick = callbacks.onMediaNext,
                             size = 34.dp,
                             accent = accent,
-                            contentDescription = if (isZh) "下一首" else "Next",
+                            contentDescription = packText("ui.desktop_hub_carousel_pages.next.0c9e31a4", "Next", "下一首", isZh),
                             icon = { tint -> WidgetGlyphIcon(WidgetGlyph.NEXT, tint, 14.dp) },
                         )
                     }
@@ -276,7 +278,7 @@ internal fun HubAlertsOtpPage(
                         callbacks.onCopyText(code)
                         copiedCode = code
                     },
-                    label = if (copied) (if (isZh) "已复制" else "Copied") else (if (isZh) "一键复制" else "Copy"),
+                    label = if (copied) (packText("ui.desktop_hub_carousel_pages.copied.5f4d47ab", "Copied", "已复制", isZh)) else (packText("ui.desktop_hub_carousel_pages.copy.8ffa7937", "Copy", "一键复制", isZh)),
                     accent = colors.accentEmerald,
                     filled = true,
                     circular = false,
@@ -342,13 +344,13 @@ internal fun HubAlertsOtpPage(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             OpalText(
-                text = if (isZh) "共 ${sorted.size} 条通知" else "${sorted.size} alerts",
+                text = packText("ui.desktop_hub_carousel_pages.arg1_alerts.3605aa75", "{arg1} alerts", "共 {arg1} 条通知", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(sorted.size))),
                 color = colors.textMuted,
                 fontSize = 10.5.sp,
             )
             WidgetGlassActionButton(
                 onClick = callbacks.onOpenNotifications,
-                label = if (isZh) "打开通知中心" else "Open Alerts",
+                label = packText("ui.desktop_hub_carousel_pages.open_alerts.8470377c", "Open Alerts", "打开通知中心", isZh),
                 accent = colors.accentBlue,
                 active = true,
                 circular = false,

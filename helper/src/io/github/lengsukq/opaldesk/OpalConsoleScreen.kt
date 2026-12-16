@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -27,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.adb.ShizukuBootstrap
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
@@ -282,8 +284,8 @@ internal fun OpalConsoleScreen(
                         val zh = ctx.resources.configuration.locales[0].language == "zh"
                         io.github.lengsukq.opaldesk.ui.SettingsLink(
                             io.github.lengsukq.opaldesk.ui.ChromeGlyph.BACK,
-                            if (returnToSearch) { if (zh) "返回搜索结果" else "Back to results" }
-                            else if (zh) "返回设置" else "Back to settings",
+                            if (returnToSearch) { packText("ui.opal_console_screen.back_to_results.1eeb1544", "Back to results", "返回搜索结果", zh) }
+                            else packText("ui.opal_console_screen.back_to_settings.b7f40b3f", "Back to settings", "返回设置", zh),
                             navController.settingsPage?.takeIf { inSettingsDetail && !isLabsPage }?.title(zh).orEmpty(),
                             ::navigateUp,
                         )
@@ -381,7 +383,7 @@ internal fun OpalConsoleScreen(
                             onStopEngine = onStopEngine,
                             navController = navController,
                         )
-                        4 -> io.github.lengsukq.opaldesk.ui.OfficialPluginsSection(
+                        4 -> io.github.lengsukq.opaldesk.ui.ExtensionCenter(
                             status.connected, ctx.resources.configuration.locales[0].language == "zh",
                             navController = navController,
                         )

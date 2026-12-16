@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +38,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
 internal fun ConsoleNotificationAndCompanionCard(
@@ -89,7 +90,7 @@ internal fun ConsoleNotificationAndCompanionCard(
                     } else {
                         OpalCallControlBridge.syncEnabledState(ctx)
                         onBumpPermTick()
-                        Toast.makeText(ctx, ctx.getString(R.string.settings_call_toast_full), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.settings_call_toast_full), Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     AppPrefs.setCallControlSyncEnabled(ctx, false)
@@ -157,7 +158,7 @@ internal fun ConsoleNotificationAndCompanionCard(
             onCheckedChange = { enabled ->
                 if (enabled) {
                     if (!bleSupported) {
-                        Toast.makeText(ctx, ctx.getString(R.string.settings_ble_toast_unsupported), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.settings_ble_toast_unsupported), Toast.LENGTH_SHORT).show()
                         return@OpalSwitchRow
                     }
                     val needed = BleNearbyService.requiredRuntimePermissions()
@@ -169,9 +170,9 @@ internal fun ConsoleNotificationAndCompanionCard(
                         BleNearbyService.start(ctx)
                         onBumpPermTick()
                         val hint = if (BleNearbyService.isBluetoothEnabled(ctx)) {
-                            ctx.getString(R.string.settings_ble_toast_on)
+                            ctx.packString(R.string.settings_ble_toast_on)
                         } else {
-                            ctx.getString(R.string.settings_ble_toast_bt_off)
+                            ctx.packString(R.string.settings_ble_toast_bt_off)
                         }
                         Toast.makeText(ctx, hint, Toast.LENGTH_SHORT).show()
                     }

@@ -35,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +60,7 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.update.AppUpdateManager
 import kotlinx.coroutines.delay
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Liquid Glass manual issue, diagnostic log & feature request modal.
@@ -223,19 +224,19 @@ fun ReportIssueModal(
     fun submitReport(forceOutdated: Boolean = false) {
         if (!submitAllowed) return
         if (reporterName.trim().isEmpty()) {
-            validationError = ctx.getString(R.string.report_err_name)
+            validationError = ctx.packString(R.string.report_err_name)
             return
         }
         if (!isFeature && usageScene == null) {
-            validationError = ctx.getString(R.string.report_scene_required)
+            validationError = ctx.packString(R.string.report_scene_required)
             return
         }
         val trimmedDesc = problemDescription.trim()
         if (trimmedDesc.isEmpty()) {
             validationError = if (isFeature) {
-                ctx.getString(R.string.report_err_desc_feature)
+                ctx.packString(R.string.report_err_desc_feature)
             } else {
-                ctx.getString(R.string.report_err_desc_bug)
+                ctx.packString(R.string.report_err_desc_bug)
             }
             return
         }
@@ -672,8 +673,8 @@ private fun copyEventIdToClipboard(ctx: Context, eventId: String, shortCode: Str
     try {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("OpalDesk Sentry Event ID", eventId))
-        Toast.makeText(ctx, ctx.getString(R.string.feedback_copied_code, shortCode), Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, ctx.packString(R.string.feedback_copied_code, shortCode), Toast.LENGTH_SHORT).show()
     } catch (_: Throwable) {
-        Toast.makeText(ctx, ctx.getString(R.string.common_copy_failed), Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, ctx.packString(R.string.common_copy_failed), Toast.LENGTH_SHORT).show()
     }
 }

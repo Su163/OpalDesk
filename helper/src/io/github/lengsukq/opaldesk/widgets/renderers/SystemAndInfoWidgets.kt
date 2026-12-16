@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets.renderers
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -73,12 +75,12 @@ fun WorkstationStatusWidgetContent(
 
     val connLabel = status.connectionLabel.ifBlank {
         if (status.isConnected) {
-            if (isZh) "已连接" else "Connected"
+            packText("ui.system_and_info_widgets.connected.95c44db7", "Connected", "已连接", isZh)
         } else {
-            if (isZh) "未连接" else "Offline"
+            packText("ui.system_and_info_widgets.offline.2e0b78b4", "Offline", "未连接", isZh)
         }
     }
-    val windowLabel = if (isZh) "${status.activeWindowCount} 窗口" else "${status.activeWindowCount} Win"
+    val windowLabel = packText("ui.system_and_info_widgets.arg1_win.1fa9b8be", "{arg1} Win", "{arg1} 窗口", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(status.activeWindowCount)))
     val batteryLabel = if (status.batteryPercent in 0..100) "${status.batteryPercent}%" else "—"
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -150,7 +152,7 @@ fun WorkstationStatusWidgetContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     WorkstationQuickTile(
-                        label = if (isZh) "息屏" else "Screen",
+                        label = packText("ui.system_and_info_widgets.screen.9a17cf2e", "Screen", "息屏", isZh),
                         sublabel = null,
                         active = status.isPhoneScreenOff,
                         accent = colors.accentCyan,
@@ -160,7 +162,7 @@ fun WorkstationStatusWidgetContent(
                         icon = { tint -> OpalGlyphIcon(ChromeGlyph.SCREEN_OFF, tint = tint, size = 16.dp) },
                     )
                     WorkstationQuickTile(
-                        label = if (isZh) "触控板" else "Pad",
+                        label = packText("ui.system_and_info_widgets.pad.20c2d5a2", "Pad", "触控板", isZh),
                         sublabel = null,
                         active = false,
                         accent = colors.accentBlue,
@@ -170,7 +172,7 @@ fun WorkstationStatusWidgetContent(
                         icon = { tint -> WidgetGlyphIcon(WidgetGlyph.TRACKPAD, tint = tint, size = 16.dp) },
                     )
                     WorkstationQuickTile(
-                        label = if (isZh) "静音" else "Mute",
+                        label = packText("ui.system_and_info_widgets.mute.981ba27a", "Mute", "静音", isZh),
                         sublabel = null,
                         active = status.isMuted,
                         accent = colors.accentAmber,
@@ -186,7 +188,7 @@ fun WorkstationStatusWidgetContent(
                         },
                     )
                     WorkstationQuickTile(
-                        label = if (isZh) "控制" else "Center",
+                        label = packText("ui.system_and_info_widgets.center.def92966", "Center", "控制", isZh),
                         sublabel = null,
                         active = false,
                         accent = colors.accentBlue,
@@ -211,12 +213,12 @@ fun WorkstationStatusWidgetContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WorkstationQuickTile(
-                            label = if (isZh) "手机息屏" else "Screen Off",
+                            label = packText("ui.system_and_info_widgets.screen_off.5b452801", "Screen Off", "手机息屏", isZh),
                             sublabel = if (showSublabel) {
                                 if (status.isPhoneScreenOff) {
-                                    if (isZh) "已息屏省电" else "Display off"
+                                    packText("ui.system_and_info_widgets.display_off.0569f5d2", "Display off", "已息屏省电", isZh)
                                 } else {
-                                    if (isZh) "屏幕常亮" else "Display on"
+                                    packText("ui.system_and_info_widgets.display_on.15b86f88", "Display on", "屏幕常亮", isZh)
                                 }
                             } else {
                                 null
@@ -229,9 +231,9 @@ fun WorkstationStatusWidgetContent(
                             icon = { tint -> OpalGlyphIcon(ChromeGlyph.SCREEN_OFF, tint = tint, size = 17.dp) },
                         )
                         WorkstationQuickTile(
-                            label = if (isZh) "触控板" else "Trackpad",
+                            label = packText("ui.system_and_info_widgets.trackpad.b0a73972", "Trackpad", "触控板", isZh),
                             sublabel = if (showSublabel) {
-                                if (isZh) "手势与光标" else "Touch gestures"
+                                packText("ui.system_and_info_widgets.touch_gestures.11a0e3d3", "Touch gestures", "手势与光标", isZh)
                             } else {
                                 null
                             },
@@ -250,12 +252,12 @@ fun WorkstationStatusWidgetContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WorkstationQuickTile(
-                            label = if (isZh) "媒体静音" else "Mute Audio",
+                            label = packText("ui.system_and_info_widgets.mute_audio.e173b8cf", "Mute Audio", "媒体静音", isZh),
                             sublabel = if (showSublabel) {
                                 if (status.isMuted) {
-                                    if (isZh) "已静音" else "Muted"
+                                    packText("ui.system_and_info_widgets.muted.876b54ef", "Muted", "已静音", isZh)
                                 } else {
-                                    if (isZh) "声音开启" else "Sound on"
+                                    packText("ui.system_and_info_widgets.sound_on.34fab2ff", "Sound on", "声音开启", isZh)
                                 }
                             } else {
                                 null
@@ -274,9 +276,9 @@ fun WorkstationStatusWidgetContent(
                             },
                         )
                         WorkstationQuickTile(
-                            label = if (isZh) "控制中心" else "Control Center",
+                            label = packText("ui.system_and_info_widgets.control_center.71bcfb6c", "Control Center", "控制中心", isZh),
                             sublabel = if (showSublabel) {
-                                if (isZh) "亮度与快捷项" else "Quick toggles"
+                                packText("ui.system_and_info_widgets.quick_toggles.2588361d", "Quick toggles", "亮度与快捷项", isZh)
                             } else {
                                 null
                             },
@@ -453,7 +455,7 @@ fun NotificationOtpWidgetContent(
         )
         if (sorted.isEmpty()) {
             WidgetEmptyState(
-                title = if (isZh) "暂无新通知" else "All Caught Up",
+                title = packText("ui.system_and_info_widgets.all_caught_up.b8a36bdb", "All Caught Up", "暂无新通知", isZh),
                 subtitle = if (isZh) "收到验证码或消息时会自动显示" else "Incoming notifications and OTP codes appear here",
                 accent = colors.accentBlue,
                 icon = { tint -> WidgetGlyphIcon(WidgetGlyph.BELL, tint, 17.dp) },
@@ -518,9 +520,9 @@ fun NotificationOtpWidgetContent(
                                     copiedCode = code
                                 },
                                 label = if (isCopied) {
-                                    if (isZh) "已复制" else "Copied"
+                                    packText("ui.system_and_info_widgets.copied.0a24d6ed", "Copied", "已复制", isZh)
                                 } else {
-                                    if (isZh) "复制" else "Copy"
+                                    packText("ui.system_and_info_widgets.copy.3b9dbda0", "Copy", "复制", isZh)
                                 },
                                 accent = colors.accentEmerald,
                                 filled = true,
@@ -543,12 +545,12 @@ fun NotificationOtpWidgetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         WidgetGlassBadge(
-                            text = if (isZh) "通知中心" else "Notifications",
+                            text = packText("ui.system_and_info_widgets.notifications.879385c8", "Notifications", "通知中心", isZh),
                             accent = colors.accentBlue,
                             leadingIcon = { tint -> WidgetGlyphIcon(WidgetGlyph.BELL, tint, 11.dp) },
                         )
                         OpalText(
-                            text = if (isZh) "${sorted.size} 条" else "${sorted.size}",
+                            text = packText("ui.system_and_info_widgets.arg1.50007968", "{arg1}", "{arg1} 条", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(sorted.size))),
                             color = colors.textMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -602,7 +604,7 @@ private fun NotificationRowCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             OpalText(
-                text = item.appName.ifBlank { if (isZh) "系统通知" else "System" },
+                text = item.appName.ifBlank { packText("ui.system_and_info_widgets.system.edeb313a", "System", "系统通知", isZh) },
                 color = colors.accentBlue,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -642,21 +644,21 @@ private fun formatOtpDisplay(code: String): String =
     if (code.length == 6) "${code.substring(0, 3)} ${code.substring(3)}" else code
 
 private fun formatRelativeTime(timestampMs: Long, isZh: Boolean): String {
-    if (timestampMs <= 0L) return if (isZh) "刚刚" else "now"
+    if (timestampMs <= 0L) return packText("ui.system_and_info_widgets.now.629514f8", "now", "刚刚", isZh)
     val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
     return when {
-        diffSec < 60L -> if (isZh) "刚刚" else "now"
+        diffSec < 60L -> packText("ui.system_and_info_widgets.now.629514f8", "now", "刚刚", isZh)
         diffSec < 3600L -> {
             val m = diffSec / 60L
-            if (isZh) "${m}分钟前" else "${m}m"
+            packText("ui.system_and_info_widgets.arg1_m.c7e155e1", "{arg1}m", "{arg1}分钟前", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(m)))
         }
         diffSec < 86400L -> {
             val h = diffSec / 3600L
-            if (isZh) "${h}小时前" else "${h}h"
+            packText("ui.system_and_info_widgets.arg1_h.3c153716", "{arg1}h", "{arg1}小时前", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(h)))
         }
         else -> {
             val d = diffSec / 86400L
-            if (isZh) "${d}天前" else "${d}d"
+            packText("ui.system_and_info_widgets.arg1_d.aceb8ef4", "{arg1}d", "{arg1}天前", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(d)))
         }
     }
 }

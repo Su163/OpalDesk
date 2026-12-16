@@ -37,6 +37,7 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal data class FloatingSessionCallbacks(
     val onWaitingForApproval: () -> Unit,
@@ -188,7 +189,7 @@ internal fun buildFloatingImeInputBar(
         visibility = View.GONE
     }
     val edit = EditText(ctx).apply {
-        hint = ctx.getString(R.string.floating_ime_hint, appLabel)
+        hint = ctx.packString(R.string.floating_ime_hint, appLabel)
         setHintTextColor(if (isDark) 0x88CBD5E1.toInt() else 0x8864748B.toInt())
         setTextColor(titleInk)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -207,7 +208,7 @@ internal fun buildFloatingImeInputBar(
         }
     }
     val sendBtn = TextView(ctx).apply {
-        text = ctx.getString(R.string.common_send)
+        text = ctx.packString(R.string.common_send)
         setTextColor(Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = Typeface.DEFAULT_BOLD

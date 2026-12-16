@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -34,11 +36,11 @@ class RemoteTransfersActivity : Activity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         headerCard.addView(TextView(this).apply {
-            text = getString(R.string.remote_files_all_tasks); textSize = 20f; setTextColor(pal.inkPrimary)
+            text = packString(R.string.remote_files_all_tasks); textSize = 20f; setTextColor(pal.inkPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         })
         headerCard.addView(TextView(this).apply {
-            text = getString(R.string.remote_files_all_hint); setTextColor(pal.inkSecondary); textSize = 12.5f
+            text = packString(R.string.remote_files_all_hint); setTextColor(pal.inkSecondary); textSize = 12.5f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         root.addView(headerCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         list = ListView(this).apply {

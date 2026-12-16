@@ -12,7 +12,7 @@ internal fun vehicleBluetoothFailureMessage(code: String, zh: Boolean): String? 
     fun text(cn: String, en: String) = if (zh) cn else en
     val status = BLE_STATUS.matchEntire(code)
     val number = status?.groupValues?.get(2)?.toIntOrNull()
-    val reported = number?.let { text("（状态 $it）", " (status $it)") }.orEmpty()
+    val reported = number?.let { packText("ui.vehicle_bluetooth_failure.status_arg1.862eadf3", " (status {arg1})", "（状态 {arg1}）", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(it))) }.orEmpty()
     return when (status?.groupValues?.get(1) ?: code) {
         "not_carlink" -> text("未能确认所选设备的 CarLink 蓝牙服务。请在车机打开 ICCOA 配对页，并核对设备名称后重试。",
             "Could not confirm the selected device’s CarLink Bluetooth service. Open ICCOA pairing on the receiver and check the device name.")
@@ -28,8 +28,7 @@ internal fun vehicleBluetoothFailureMessage(code: String, zh: Boolean): String? 
         "ble_notify_local" -> text("手机未能开启车机蓝牙通知监听。请断开后重试。",
             "The phone could not enable Bluetooth notifications. Reconnect and retry.")
         "ble_subscribe", "ble_subscribe_timeout", "ble_cccd_request", "ble_cccd_callback" ->
-            text("未能完成车机蓝牙通知配置（CCCD）$reported。若已开启「写入车机蓝牙通知配置」，可先关闭后重试。",
-                "Bluetooth notification setup (CCCD) did not complete$reported. If writing CCCD is enabled, try disabling it.")
+            packText("ui.vehicle_bluetooth_failure.bluetooth_notification_setup_cccd_di.43ca4b2f", "Bluetooth notification setup (CCCD) did not complete{arg1}. If writing CCCD is enabled, try disabling it.", "未能完成车机蓝牙通知配置（CCCD）{arg1}。若已开启「写入车机蓝牙通知配置」，可先关闭后重试。", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(reported)))
         "ble_write_unsupported" -> text("车机蓝牙通道不支持写入配对请求。请确认所选设备和车机配对模式。",
             "The receiver’s Bluetooth channel does not support writing a pairing request. Check the selected device and pairing mode.")
         "ble_write", "ble_write_request", "ble_write_callback" ->
@@ -66,16 +65,16 @@ private fun iap2FailureMessage(code: String, zh: Boolean): String? {
         "手机系统拒绝了蓝牙操作。请检查 OpalDesk 的「附近设备」权限后重试。",
         "Android refused a Bluetooth operation. Check OpalDesk’s Nearby devices permission and retry.")
     val stage = when (match.groupValues[1]) {
-        "socket" -> text("蓝牙数据通道", "Bluetooth data channel")
-        "link" -> text("iAP2 链路协商", "iAP2 link negotiation")
-        "identify" -> text("iAP2 车机识别", "iAP2 receiver identification")
-        "verify" -> text("iAP2 车机验证", "iAP2 receiver verification")
-        else -> text("iAP2 到 Wi-Fi 的切换", "iAP2-to-Wi-Fi handoff")
+        "socket" -> packText("ui.vehicle_bluetooth_failure.bluetooth_data_channel.f3c8da19", "Bluetooth data channel", "蓝牙数据通道", zh)
+        "link" -> packText("ui.vehicle_bluetooth_failure.iap2_link_negotiation.4b316377", "iAP2 link negotiation", "iAP2 链路协商", zh)
+        "identify" -> packText("ui.vehicle_bluetooth_failure.iap2_receiver_identification.15fdbf03", "iAP2 receiver identification", "iAP2 车机识别", zh)
+        "verify" -> packText("ui.vehicle_bluetooth_failure.iap2_receiver_verification.3827340e", "iAP2 receiver verification", "iAP2 车机验证", zh)
+        else -> packText("ui.vehicle_bluetooth_failure.iap2_to_wi_fi_handoff.751bf917", "iAP2-to-Wi-Fi handoff", "iAP2 到 Wi-Fi 的切换", zh)
     }
     val result = when (match.groupValues[2]) {
-        "closed" -> text("时连接中断", " was interrupted")
-        "timeout" -> text("超时", " timed out")
-        else -> text("未完成", " did not complete")
+        "closed" -> packText("ui.vehicle_bluetooth_failure.was_interrupted.b83b8f3d", " was interrupted", "时连接中断", zh)
+        "timeout" -> packText("ui.vehicle_bluetooth_failure.timed_out.b9472401", " timed out", "超时", zh)
+        else -> packText("ui.vehicle_bluetooth_failure.did_not_complete.b9eb741c", " did not complete", "未完成", zh)
     }
     return stage + result + text("。请在车机上重开无线 CarPlay 配对页后重试。",
         ". Reopen the receiver’s wireless CarPlay pairing screen and retry.")

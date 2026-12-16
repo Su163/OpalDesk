@@ -72,12 +72,14 @@ struct OpalDeskMacApp: App {
 
     var body: some Scene {
         let resolvedLocale = model.preferences.resolvedLocale
+        let resolvedDirection: LayoutDirection = resolvedLocale.language.characterDirection == .rightToLeft ? .rightToLeft : .leftToRight
         Window("OpalCast", id: WindowID.main) {
             MainWindowRootView(model: model, appDelegate: appDelegate)
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
         }
         .defaultSize(width: 1180, height: 740)
-        .onChange(of: model.preferences.appLanguage) { _, _ in
+        .onChange(of: model.preferences.localizationRevision) { _, _ in
             appDelegate.castMenu?.install()
         }
 
@@ -90,6 +92,7 @@ struct OpalDeskMacApp: App {
             }
             .frame(minWidth: 380, minHeight: 430)
             .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
             .background(OpalAmbientBackdrop())
         }
         .defaultSize(width: 920, height: 570)
@@ -104,6 +107,7 @@ struct OpalDeskMacApp: App {
                     }
                 }
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
             }
         }
         .defaultSize(width: 680, height: 545)
@@ -111,6 +115,7 @@ struct OpalDeskMacApp: App {
         Window(OpalL10n.text("window.file_browser"), id: WindowID.fileBrowser) {
             FileBrowserWindowHostView(model: model)
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
         }
         .defaultSize(width: 980, height: 640)
 
@@ -118,6 +123,7 @@ struct OpalDeskMacApp: App {
             if let fingerprint {
                 DeviceFileWorkspaceView(model: model, fingerprint: fingerprint)
                     .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
             }
         }
         .defaultSize(width: 760, height: 540)
@@ -125,12 +131,14 @@ struct OpalDeskMacApp: App {
         Window(OpalL10n.text("hub.device.notifications"), id: "device-notifications") {
             DeviceNotificationsView(model: model)
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
         }
         .defaultSize(width: 560, height: 600)
 
         MenuBarExtra {
             MenuBarHostView(model: model, appDelegate: appDelegate)
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
         } label: {
             Image(systemName: menuBarIconName)
                 .symbolRenderingMode(.hierarchical)
@@ -140,6 +148,7 @@ struct OpalDeskMacApp: App {
         Settings {
             SettingsView(model: model)
                 .environment(\.locale, resolvedLocale)
+                .environment(\.layoutDirection, resolvedDirection)
         }
     }
 

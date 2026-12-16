@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -106,7 +108,7 @@ internal fun StageGroupEditor(group: StageTaskGroup, zh: Boolean, appCount: Int,
 private fun StageGroupButtons(zh: Boolean, label: String, enabled: Boolean, danger: Boolean,
     onCancel: () -> Unit, onConfirm: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OpalButton(if (zh) "取消" else "Cancel", onCancel, Modifier.weight(1f).heightIn(min = 44.dp), filled = false)
+        OpalButton(packText("ui.stage_group_editor.cancel.ef0160a9", "Cancel", "取消", zh), onCancel, Modifier.weight(1f).heightIn(min = 44.dp), filled = false)
         OpalButton(label, onConfirm, Modifier.weight(1f).heightIn(min = 44.dp), enabled = enabled,
             accent = if (danger) OpalPalette.AccentDanger else OpalPalette.AccentBlue)
     }

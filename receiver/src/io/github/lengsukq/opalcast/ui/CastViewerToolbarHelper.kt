@@ -1,5 +1,9 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
+import io.github.lengsukq.opaldesk.l10n.packText
+
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
@@ -90,7 +94,7 @@ internal object CastViewerToolbarHelper {
         }
 
         val dragGrip = CastControlChip(activity, pal, true).apply {
-            setAction(activity.getString(R.string.viewer_drag_toolbar), CastToolbarGlyph.GRIP)
+            setAction(activity.packString(R.string.viewer_drag_toolbar), CastToolbarGlyph.GRIP)
             minWidth = dp(28)
             isFocusable = false
             setPadding(dp(3), 0, dp(3), 0)
@@ -207,18 +211,18 @@ internal object CastViewerToolbarHelper {
             panel.visibility = View.GONE
             moreChip.isSelected = false
             shield.visibility = View.GONE
-            moreChip.setAction(activity.getString(R.string.workspace_more_controls), CastToolbarGlyph.MORE)
+            moreChip.setAction(activity.packString(R.string.workspace_more_controls), CastToolbarGlyph.MORE)
             bitratePickerBar.visibility = View.GONE
             if (hadFocus) moreChip.requestFocus()
             callbacks.onScheduleAutoCollapse(5_000L)
         }
 
         shield.setOnClickListener { resetSecondaryControls() }
-        val back = addToolChip(if (zh) "远端返回" else "Remote back", CastToolbarGlyph.BACK, onClick = callbacks.onBack)
-        val home = addToolChip(activity.getString(R.string.common_home), CastToolbarGlyph.HOME, onClick = callbacks.onHome)
-        val imeBtn = addToolChip(activity.getString(R.string.viewer_chip_keyboard), CastToolbarGlyph.KEYBOARD, onClick = callbacks.onToggleIme)
-        val modeBtn = addToolChip(activity.getString(R.string.viewer_chip_to_mirror), CastToolbarGlyph.MIRROR, onClick = callbacks.onToggleDisplayMode)
-        moreChip = addToolChip(activity.getString(R.string.workspace_more_controls), CastToolbarGlyph.MORE) {
+        val back = addToolChip(packText("ui.cast_viewer_toolbar_helper.remote_back.9f79130a", "Remote back", "远端返回", zh), CastToolbarGlyph.BACK, onClick = callbacks.onBack)
+        val home = addToolChip(activity.packString(R.string.common_home), CastToolbarGlyph.HOME, onClick = callbacks.onHome)
+        val imeBtn = addToolChip(activity.packString(R.string.viewer_chip_keyboard), CastToolbarGlyph.KEYBOARD, onClick = callbacks.onToggleIme)
+        val modeBtn = addToolChip(activity.packString(R.string.viewer_chip_to_mirror), CastToolbarGlyph.MIRROR, onClick = callbacks.onToggleDisplayMode)
+        moreChip = addToolChip(activity.packString(R.string.workspace_more_controls), CastToolbarGlyph.MORE) {
             if (panel.visibility == View.VISIBLE) {
                 resetSecondaryControls()
             } else {
@@ -227,12 +231,12 @@ internal object CastViewerToolbarHelper {
                 panel.scrollTo(0, 0)
                 moreChip.isSelected = true
                 shield.visibility = View.VISIBLE
-                moreChip.setAction(activity.getString(R.string.workspace_fewer_controls), CastToolbarGlyph.MORE)
+                moreChip.setAction(activity.packString(R.string.workspace_fewer_controls), CastToolbarGlyph.MORE)
             }
         }
-        addToolChip(if (zh) "结束投屏" else "End cast", CastToolbarGlyph.DISCONNECT,
+        addToolChip(packText("ui.cast_viewer_toolbar_helper.end_cast.af798671", "End cast", "结束投屏", zh), CastToolbarGlyph.DISCONNECT,
             danger = true, onClick = callbacks.onDisconnect)
-        addToolChip(activity.getString(R.string.viewer_chip_collapse), CastToolbarGlyph.COLLAPSE, onClick = callbacks.onCollapseToolbar)
+        addToolChip(activity.packString(R.string.viewer_chip_collapse), CastToolbarGlyph.COLLAPSE, onClick = callbacks.onCollapseToolbar)
 
         extraControls.addView(statusLabel)
         fun heading(label: String) {
@@ -258,14 +262,14 @@ internal object CastViewerToolbarHelper {
         tool(compactActions, R.string.common_home, CastToolbarGlyph.HOME, action = callbacks.onHome)
         val compactMode = tool(compactActions, R.string.viewer_chip_to_mirror, CastToolbarGlyph.MIRROR, action = callbacks.onToggleDisplayMode)
 
-        heading(if (zh) "显示与画质" else "Display & quality")
+        heading(packText("ui.cast_viewer_toolbar_helper.display_quality.b8b32fcb", "Display & quality", "显示与画质", zh))
         val display = pair()
         val bitrateBtn = tool(display, R.string.workspace_bitrate_auto, CastToolbarGlyph.BITRATE) {
             bitratePickerBar.visibility = if (bitratePickerBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val performanceBtn = tool(display, R.string.workspace_performance, CastToolbarGlyph.PERFORMANCE, action = callbacks.onTogglePerformance)
         extraControls.addView(TextView(activity).apply {
-            text = if (zh) "码率立即生效，并保存为下次投屏的默认值。" else "Bitrate changes apply now and to future casts."
+            text = packText("ui.cast_viewer_toolbar_helper.bitrate_changes_apply_now_and.e8b5e901", "Bitrate changes apply now and to future casts.", "码率立即生效，并保存为下次投屏的默认值。", zh)
             textSize = 12f
             setTextColor(pal.inkSecondary)
             setPadding(dp(6), dp(6), dp(6), dp(4))
@@ -273,20 +277,20 @@ internal object CastViewerToolbarHelper {
         val refresh = pair()
         tool(refresh, R.string.common_refresh, CastToolbarGlyph.REFRESH, action = callbacks.onRefreshKeyFrame)
         val fullscreenExitChip = tool(refresh, R.string.viewer_exit_fullscreen, CastToolbarGlyph.EXIT_FULLSCREEN, action = callbacks.onExitFullscreen).apply { visibility = View.GONE }
-        heading(if (zh) "音视频" else "Audio & video")
+        heading(packText("ui.cast_viewer_toolbar_helper.audio_video.fc106ba4", "Audio & video", "音视频", zh))
         val av = pair()
         val micBtn = tool(av, R.string.viewer_chip_mic, CastToolbarGlyph.MIC, pal.emerald, callbacks.onToggleMic)
         val camBtn = tool(av, R.string.viewer_chip_camera, CastToolbarGlyph.CAMERA, pal.emerald, callbacks.onToggleCamera)
         val flipCamBtn = tool(pair(), R.string.viewer_chip_flip_camera, CastToolbarGlyph.FLIP_CAMERA, action = callbacks.onFlipCamera).apply { visibility = View.GONE }
-        heading(if (zh) "应用与窗口" else "Apps & windows")
+        heading(packText("ui.cast_viewer_toolbar_helper.apps_windows.5c17c7fe", "Apps & windows", "应用与窗口", zh))
         val apps = pair()
         tool(apps, R.string.viewer_chip_app_window, CastToolbarGlyph.APPS, action = callbacks.onOpenAppPicker)
         val quickWorkspaceBtn = tool(apps, R.string.quick_title, CastToolbarGlyph.APPS, action = callbacks.onOpenWorkspaceQuick)
             .apply { visibility = View.GONE }
         val floatMirrorBtn = tool(apps, R.string.viewer_chip_float_window, CastToolbarGlyph.FLOAT, action = callbacks.onPopOutMirror)
-        heading(if (zh) "设备控制" else "Device controls")
+        heading(packText("ui.cast_viewer_toolbar_helper.device_controls.cf337fd4", "Device controls", "设备控制", zh))
         val blackoutBtn = tool(pair(), R.string.viewer_chip_screen_off, CastToolbarGlyph.POWER, pal.amber, callbacks.onToggleBlackout)
-        heading(if (zh) "工具栏位置" else "Toolbar position")
+        heading(packText("ui.cast_viewer_toolbar_helper.toolbar_position.7e3e495c", "Toolbar position", "工具栏位置", zh))
         val dock = CastViewerDock(rootFrame, expandedToolbar, collapsedHandle, dragGrip, callbacks.onScheduleAutoCollapse)
         val dockControls = pair()
         lateinit var edgeToggle: CastControlChip
@@ -325,7 +329,7 @@ internal object CastViewerToolbarHelper {
         ReceiverPrefs.BITRATE_PRESETS_KBPS.forEachIndexed { idx, kbps ->
             val tv = TextView(activity).apply {
                 tag = kbps
-                text = if (kbps == 0) activity.getString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
+                text = if (kbps == 0) activity.packString(R.string.workspace_auto) else "${kbps / 1000} Mbps"
                 setTextColor(pal.inkPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -391,7 +395,7 @@ internal object CastViewerToolbarHelper {
             gravity = Gravity.CENTER
         }
         val overlaySubtitle = TextView(activity).apply {
-            text = activity.getString(R.string.viewer_connecting_tls)
+            text = activity.packString(R.string.viewer_connecting_tls)
             setTextColor(0xFFB8C2D1.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
@@ -402,13 +406,13 @@ internal object CastViewerToolbarHelper {
         }
         val overlayRetryBtn = OpalCastTheme.buildPillButton(
             activity,
-            activity.getString(R.string.common_reconnect),
+            activity.packString(R.string.common_reconnect),
             pal.accent,
             Color.WHITE,
         ) { callbacks.onRetryConnect() }.apply { visibility = View.GONE }
         val backBtn = OpalCastTheme.buildPillButton(
             activity,
-            activity.getString(R.string.viewer_back_home),
+            activity.packString(R.string.viewer_back_home),
             0x22FFFFFF,
             0xFFE6FFFA.toInt(),
             0x33FFFFFF,
@@ -491,7 +495,7 @@ internal object CastViewerToolbarHelper {
         chrome.modeBtn.isSelected = isMirror
         chrome.compactMode.isSelected = isMirror
         chrome.floatMirrorBtn.visibility = if (isMirror) View.VISIBLE else View.GONE
-        chrome.bitrateBtn.setAction(if (bitrateKbps <= 0) activity.getString(R.string.workspace_bitrate_auto) else activity.getString(R.string.workspace_bitrate_value, bitrateKbps / 1000), CastToolbarGlyph.BITRATE)
+        chrome.bitrateBtn.setAction(if (bitrateKbps <= 0) activity.packString(R.string.workspace_bitrate_auto) else activity.packString(R.string.workspace_bitrate_value, bitrateKbps / 1000), CastToolbarGlyph.BITRATE)
         chrome.bitrateBtn.isSelected = bitrateKbps > 0
         val presets = chrome.bitratePickerBar.getChildAt(0) as LinearLayout
         for (index in 0 until presets.childCount) {

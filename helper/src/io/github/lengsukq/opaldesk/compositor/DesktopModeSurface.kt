@@ -37,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -70,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /** Owns desktop-only content, lifecycle and edit operations. Never composed in stage mode. */
 @Composable
@@ -234,6 +235,15 @@ internal fun DesktopModeSurface(
                     BridgeClient.openWindow(pkg2, e2?.activityClass.orEmpty(), userId = e2?.userId ?: 0)
                 }
             },
+            onLaunchCommunityApps = { keys ->
+                val entries = keys.take(2).mapNotNull { key -> ui.allApps.firstOrNull { it.appKey == key } }
+                if (entries.size == keys.size && entries.isNotEmpty()) scope.launch(Dispatchers.IO) {
+                    entries.forEachIndexed { index, entry ->
+                        if (index > 0) delay(180L)
+                        BridgeClient.openWindow(entry.pkg, entry.activityClass, userId = entry.userId)
+                    }
+                }
+            },
             onUpdateWidgetConfig = { id, json -> DesktopWidgetStore.updateWidgetConfig(ctx, id, json) },
             onOpenSpotlight = {
                 ui.dismissAllPopovers()
@@ -301,17 +311,17 @@ internal fun DesktopModeSurface(
                 DesktopGridShortcutItem.BuiltinDexSettings -> {
                     AppPrefs.setDesktopDexSettingsIconVisible(ctx, false)
                     io.github.lengsukq.opaldesk.widgets.DesktopPlacementStore.remove(ctx, activeSlotId, item.stableKey)
-                    Toast.makeText(ctx, ctx.getString(R.string.workspace_dex_settings_hidden_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.workspace_dex_settings_hidden_toast), Toast.LENGTH_SHORT).show()
                 }
                 DesktopGridShortcutItem.BuiltinGuide -> {
                     AppPrefs.setDesktopGuideIconVisible(ctx, false)
                     io.github.lengsukq.opaldesk.widgets.DesktopPlacementStore.remove(ctx, activeSlotId, item.stableKey)
-                    Toast.makeText(ctx, ctx.getString(R.string.workspace_guide_hidden_toast), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.packString(R.string.workspace_guide_hidden_toast), Toast.LENGTH_SHORT).show()
                 }
                 is DesktopGridShortcutItem.App -> {
                     if (AppPrefs.removeDesktopShortcut(ctx, item.entry.appKey)) {
                         io.github.lengsukq.opaldesk.widgets.DesktopPlacementStore.remove(ctx, activeSlotId, item.stableKey)
-                        Toast.makeText(ctx, ctx.getString(R.string.workspace_desktop_unpinned), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.packString(R.string.workspace_desktop_unpinned), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

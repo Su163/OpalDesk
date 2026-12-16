@@ -27,6 +27,7 @@ import io.github.lengsukq.opaldesk.window.CastContentPointer
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal data class FloatingHeaderRefs(
     val headerView: LinearLayout,
@@ -129,7 +130,7 @@ internal fun buildFloatingHeaderBar(
         val (iBtn, iGlyph) = buildFloatingChromeIconButton(
             context = ctx,
             glyph = MirrorGlyph.KEYBOARD,
-            contentDesc = ctx.getString(R.string.taskbar_fs_ime),
+            contentDesc = ctx.packString(R.string.taskbar_fs_ime),
             iconSizeDp = 14f,
             isDark = isDark,
             onClick = onToggleIme,
@@ -139,13 +140,13 @@ internal fun buildFloatingHeaderBar(
         header.addView(iBtn, LinearLayout.LayoutParams(dp(30), dp(26)))
     } else {
         header.addView(
-            buildFloatingHeaderPill(ctx, ctx.getString(R.string.common_back), pillBg, pillBorder, pillInk, onBack),
+            buildFloatingHeaderPill(ctx, ctx.packString(R.string.common_back), pillBg, pillBorder, pillInk, onBack),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 rightMargin = dp(5)
             },
         )
         header.addView(
-            buildFloatingHeaderPill(ctx, ctx.getString(R.string.taskbar_fs_ime), pillBg, pillBorder, pillInk, onToggleIme),
+            buildFloatingHeaderPill(ctx, ctx.packString(R.string.taskbar_fs_ime), pillBg, pillBorder, pillInk, onToggleIme),
         )
     }
 

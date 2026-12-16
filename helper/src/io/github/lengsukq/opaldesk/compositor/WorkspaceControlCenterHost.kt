@@ -26,6 +26,7 @@ import io.github.lengsukq.opaldesk.prefs.WallpaperStorage
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.settings.DexSettingsCategory
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * State-wired host for the 4-Tab Workstation Control Center Popover (`Quick` | `Windows` | `Display` | `Desktop`),
@@ -156,7 +157,7 @@ internal fun WorkspaceControlCenterHost(
             if (!DockCustomizationStore.setPositionIfAllowed(ctx, pos, topBarVisible)) {
                 Toast.makeText(
                     ctx,
-                    ctx.getString(R.string.topbar_blocks_top_dock_toast),
+                    ctx.packString(R.string.topbar_blocks_top_dock_toast),
                     Toast.LENGTH_SHORT,
                 ).show()
             }

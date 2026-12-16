@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
 import java.util.Locale
+import io.github.lengsukq.opaldesk.ui.packText
 
 /** Stable navigation identity. Search text and translations never decide which row to reveal. */
 internal enum class SettingId(
@@ -149,7 +150,7 @@ internal enum class SettingId(
         else -> this
     }
 
-    fun title(isZh: Boolean) = if (isZh) titleZh else titleEn
+    fun title(isZh: Boolean) = packText("settings.item." + name.lowercase(Locale.ROOT), titleEn, titleZh, isZh)
     fun available(connected: Boolean) = !needsConnection || connected
     val searchText = "$titleZh $titleEn $keywords".lowercase(Locale.ROOT)
 }
@@ -165,7 +166,8 @@ internal object DexSettingsSearchIndex {
         if (normalized.isEmpty()) return emptyList()
         val terms = normalized.split(Regex("\\s+"))
         return SettingId.entries.filter { result ->
-            result.available(connected) && terms.all { it in result.searchText }
+            val labels = result.searchText + " " + result.title(false).lowercase(Locale.ROOT)
+            result.available(connected) && terms.all { it in labels }
         }.sortedBy { result ->
             when {
                 result.titleZh.equals(normalized, true) || result.titleEn.equals(normalized, true) -> 0

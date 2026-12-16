@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,6 +29,7 @@ import io.github.lengsukq.opaldesk.ui.WorkstationShortcutCatalog
 import io.github.lengsukq.opaldesk.ui.formatCompactResolutionBadge
 import java.util.Locale
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 @Composable
 internal fun buildConsoleSpotlightState(
@@ -138,7 +139,7 @@ internal fun ConsoleBlackoutWakeOverlay() {
                     onDoubleTap = {
                         BridgeClient.setHostScreenPowerAsync(true) { ok ->
                             if (ok) {
-                                Toast.makeText(ctx, ctx.getString(R.string.toast_host_screen_on), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, ctx.packString(R.string.toast_host_screen_on), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },

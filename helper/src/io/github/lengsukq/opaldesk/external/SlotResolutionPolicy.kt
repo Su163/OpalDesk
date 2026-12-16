@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import kotlin.math.abs
@@ -149,7 +151,7 @@ object SlotResolutionPolicy {
         compact: Boolean = false,
     ): String {
         if (slot.isLocalOnlySlot) {
-            return if (isZh) "本机原生" else "Native"
+            return packText("ui.slot_resolution_policy.native.cc4eb2cd", "Native", "本机原生", isZh)
         }
         val spec = slot.customResolution
         if (slot.autoCustomResolutionEnabled && spec != null) {
@@ -158,7 +160,7 @@ object SlotResolutionPolicy {
             return "${spec.width}×${spec.height}$hzTag$scalingTag"
         }
         if (slot.externalNative1To1) {
-            return if (isZh) "1:1 原生" else "1:1 Native"
+            return packText("ui.slot_resolution_policy.1_1_native.8d09d06f", "1:1 Native", "1:1 原生", isZh)
         }
         if (!compact && spec != null) {
             val hzTag = if (spec.fps > 0) "@${spec.fps}Hz" else ""
@@ -168,6 +170,6 @@ object SlotResolutionPolicy {
                 "Adaptive · Saved ${spec.width}×${spec.height}$hzTag"
             }
         }
-        return if (isZh) "自适应" else "Adaptive"
+        return packText("ui.slot_resolution_policy.adaptive.5a982fce", "Adaptive", "自适应", isZh)
     }
 }

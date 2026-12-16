@@ -53,21 +53,33 @@ pub fn get_client_prefs(state: tauri::State<'_, DesktopState>) -> ClientPrefs {
 pub fn update_client_prefs(
     app: tauri::AppHandle,
     state: tauri::State<'_, DesktopState>,
-    patch: ClientPrefsPatch,
+    window: tauri::WebviewWindow,
+    mut patch: ClientPrefsPatch,
 ) -> Result<ClientPrefs, String> {
+    let presentation = patch.tray_presentation.take();
+    if presentation.is_some() && window.label() != "main" {
+        return Err("Tray presentation can only be changed by the main window".into());
+    }
+    let presentation = presentation.map(crate::prefs::TrayPresentationPatch::validated);
     let adb_changed = patch.custom_adb_path.is_some();
     let lang_changed = patch.language.is_some();
-    let saved = state.prefs_store.update(patch)?;
+    let saved = if patch.contains_saved_settings() {
+        state.prefs_store.update(patch)?
+    } else {
+        state.prefs_store.get()
+    };
     if adb_changed {
         state.adb_manager.set_custom_adb_path(saved.custom_adb_path.clone());
     }
-    if lang_changed {
+    if lang_changed || presentation.is_some() {
         let locale = i18n::resolve_active_locale(&saved.language);
         if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
-            if let Ok(menu) = build_tray_menu(&app, locale) {
+            if let Ok(menu) = build_tray_menu(&app, locale, presentation.as_ref()) {
                 let _ = tray.set_menu(Some(menu));
             }
         }
+    }
+    if lang_changed {
         let _ = app.emit(
             "opaldesk:language-changed",
             serde_json::json!({ "language": saved.language }),

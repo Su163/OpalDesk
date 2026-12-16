@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -60,7 +62,7 @@ class ShareToDeviceActivity : Activity() {
 
     private fun confirm(target: BackgroundDevicePool.ShareTarget, uris: List<Uri>) {
         dialog = AlertDialog.Builder(this).setTitle(target.file.name)
-            .setMessage(getString(R.string.share_confirm_files, uris.size))
+            .setMessage(packString(R.string.share_confirm_files, uris.size))
             .setPositiveButton(android.R.string.ok) { _, _ -> send(target, uris) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }.show()

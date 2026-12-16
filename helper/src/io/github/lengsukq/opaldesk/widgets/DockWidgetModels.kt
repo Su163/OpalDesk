@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 
 /**
  * Built-in 2-icon-slot Dock-dedicated widgets (2x1 horizontal / 1x2 vertical capsule).
@@ -89,9 +91,9 @@ enum class DockWidgetType(
     val hasOwnTapActions: Boolean get() = this == MINI_MEDIA || this == TALLY
     val needsTelemetry: Boolean get() = !hasOwnTapActions
 
-    fun title(isZh: Boolean): String = if (isZh) titleZh else titleEn
-    fun subtitle(isZh: Boolean): String = if (isZh) subtitleZh else subtitleEn
-    fun badge(isZh: Boolean): String = if (isZh) badgeZh else badgeEn
+    fun title(isZh: Boolean): String = packText("dock.$id.title", titleEn, titleZh, isZh)
+    fun subtitle(isZh: Boolean): String = packText("dock.$id.subtitle", subtitleEn, subtitleZh, isZh)
+    fun badge(isZh: Boolean): String = packText("dock.$id.badge", badgeEn, badgeZh, isZh)
 
     companion object {
         fun fromId(rawId: String): DockWidgetType? =

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.net
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,7 +21,7 @@ internal object IncomingShareNotifications {
         val tag = "opal-share:$epoch:$route:${offer.id}"
         runCatching {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL,
-                context.getString(R.string.incoming_shares), NotificationManager.IMPORTANCE_DEFAULT))
+                context.packString(R.string.incoming_shares), NotificationManager.IMPORTANCE_DEFAULT))
             if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return
             val intent = Intent(context, ReceiveHostShareActivity::class.java).apply {
                 putExtra("epoch", epoch); putExtra("route", route); putExtra("id", offer.id)
@@ -28,7 +30,7 @@ internal object IncomingShareNotifications {
             val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             @Suppress("DEPRECATION") val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
             nm.notify(tag, 1, builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(context.getString(R.string.incoming_shares)).setContentText(device.take(100))
+                .setContentTitle(context.packString(R.string.incoming_shares)).setContentText(device.take(100))
                 .setContentIntent(pending).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build())
             tags.getOrPut(route) { linkedSetOf() }.add(tag)
         }

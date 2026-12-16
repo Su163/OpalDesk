@@ -26,6 +26,7 @@ import io.github.lengsukq.opaldesk.search.SpotlightItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal fun togglePhoneTrackpadAction(
     ctx: Context,
@@ -37,7 +38,7 @@ internal fun togglePhoneTrackpadAction(
         if (!closed) {
             onOpenConsole()
         }
-        Toast.makeText(ctx, ctx.getString(R.string.workspace_trackpad_closed), Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, ctx.packString(R.string.workspace_trackpad_closed), Toast.LENGTH_SHORT).show()
     } else {
         val launched = ExternalTrackpadLauncher.openPhoneTrackpad(ctx)
         Toast.makeText(

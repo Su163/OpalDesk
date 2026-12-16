@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.media
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
@@ -95,13 +97,13 @@ internal class CastCameraCapturer(
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
         if (manager == null) {
             stopLocked()
-            onError(context.getString(R.string.cam_err_service))
+            onError(context.packString(R.string.cam_err_service))
             return false
         }
         val cameraId = selectCameraId(manager, currentFacing)
         if (cameraId == null) {
             stopLocked()
-            onError(context.getString(R.string.cam_err_no_camera))
+            onError(context.packString(R.string.cam_err_no_camera))
             return false
         }
         val chars = runCatching { manager.getCameraCharacteristics(cameraId) }.getOrNull()
@@ -160,7 +162,7 @@ internal class CastCameraCapturer(
                             return
                         }
                         stop()
-                        onError(context.getString(R.string.cam_err_disconnected))
+                        onError(context.packString(R.string.cam_err_disconnected))
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
@@ -169,7 +171,7 @@ internal class CastCameraCapturer(
                             return
                         }
                         stop()
-                        onError(context.getString(R.string.cam_err_open_code_fmt, error))
+                        onError(context.packString(R.string.cam_err_open_code_fmt, error))
                     }
                 },
                 handler,
@@ -178,7 +180,7 @@ internal class CastCameraCapturer(
         } catch (t: Throwable) {
             Log.w(TAG, "openCamera failed", t)
             stopLocked()
-            onError(context.getString(R.string.cam_err_start_fmt, t.message ?: t.javaClass.simpleName))
+            onError(context.packString(R.string.cam_err_start_fmt, t.message ?: t.javaClass.simpleName))
             false
         }
     }
@@ -206,7 +208,7 @@ internal class CastCameraCapturer(
                                 session.setRepeatingRequest(builder.build(), null, handler)
                             } catch (_: Throwable) {
                                 stopLocked()
-                                onError(context.getString(R.string.cam_err_preview_start))
+                                onError(context.packString(R.string.cam_err_preview_start))
                             }
                         }
                     }
@@ -214,7 +216,7 @@ internal class CastCameraCapturer(
                     override fun onConfigureFailed(session: CameraCaptureSession) {
                         if (openGen.get() != gen) return
                         stop()
-                        onError(context.getString(R.string.cam_err_session_config))
+                        onError(context.packString(R.string.cam_err_session_config))
                     }
                 },
                 handler,
@@ -222,7 +224,7 @@ internal class CastCameraCapturer(
         } catch (t: Throwable) {
             if (openGen.get() != gen) return
             stopLocked()
-            onError(context.getString(R.string.cam_err_session_create_fmt, t.message ?: t.javaClass.simpleName))
+            onError(context.packString(R.string.cam_err_session_create_fmt, t.message ?: t.javaClass.simpleName))
         }
     }
 

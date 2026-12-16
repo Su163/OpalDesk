@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -515,6 +517,7 @@ private fun DesktopWidgetCardSlot(
         ) {
             when (instance.type) {
                 DesktopWidgetType.SYSTEM_APP_WIDGET -> SystemWidgetContent(instance, isEditMode, isZh)
+                DesktopWidgetType.COMMUNITY_COMPONENT -> CommunityDesktopWidget(instance, appShortcuts, callbacks, isEditMode, isZh)
                 DesktopWidgetType.DESKTOP_HUB -> DesktopHubCarouselWidgetContent(
                     instance = instance,
                     sizeClass = sizeClass,
@@ -739,7 +742,7 @@ private fun WidgetEditActionPill(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         OpalButton(
-            label = if (isZh) "+ 组件商店" else "+ Widget Store",
+            label = packText("ui.desktop_widget_host_layer.widget_store.f4cc1651", "+ Widget Store", "+ 组件商店", isZh),
             onClick = onOpenWidgetStore,
             accent = OpalPalette.AccentCyan,
             filled = false,
@@ -753,7 +756,7 @@ private fun WidgetEditActionPill(
             compact = true,
         )
         OpalButton(
-            label = if (isZh) "完成编辑" else "Done",
+            label = packText("ui.desktop_widget_host_layer.done.7bc6af3c", "Done", "完成编辑", isZh),
             onClick = onDone,
             accent = OpalPalette.AccentBlue,
             filled = true,

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.l10n.packString
+
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -33,7 +35,7 @@ internal class CastDockHandle(context: Context, private val palette: OpalCastPal
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.emerald }
 
     init {
-        contentDescription = context.getString(R.string.viewer_toolbar_handle)
+        contentDescription = context.packString(R.string.viewer_toolbar_handle)
         minWidth = castDockDp(48)
         minHeight = castDockDp(48)
         isFocusable = true
@@ -43,8 +45,8 @@ internal class CastDockHandle(context: Context, private val palette: OpalCastPal
     fun showMediaActive(active: Boolean) {
         if (mediaActive == active) return
         mediaActive = active
-        contentDescription = if (active) context.getString(R.string.viewer_toolbar_handle) + ". " +
-            context.getString(R.string.cast_edge_av_active) else context.getString(R.string.viewer_toolbar_handle)
+        contentDescription = if (active) context.packString(R.string.viewer_toolbar_handle) + ". " +
+            context.packString(R.string.cast_edge_av_active) else context.packString(R.string.viewer_toolbar_handle)
         invalidate()
     }
 

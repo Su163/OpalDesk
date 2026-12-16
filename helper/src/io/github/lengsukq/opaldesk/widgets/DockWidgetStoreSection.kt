@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.widgets
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +62,7 @@ internal fun DockExclusiveStoreSection(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OpalText(
-                text = if (isZh) "Dock 智能堆叠小组件（仅占 2 格 · 左右滑动切换）" else "Dock Smart Stack (2-Slot · Swipe to Switch)",
+                text = packText("ui.dock_widget_store_section.dock_smart_stack_2_slot.cc98fb5d", "Dock Smart Stack (2-Slot · Swipe to Switch)", "Dock 智能堆叠小组件（仅占 2 格 · 左右滑动切换）", isZh),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = OpalPalette.TextPrimary,
@@ -106,7 +108,7 @@ internal fun DockExclusiveStoreSection(
             contentAlignment = Alignment.Center,
         ) {
             OpalText(
-                text = if (isZh) "没有找到匹配的 Dock 小组件" else "No matching Dock widgets",
+                text = packText("ui.dock_widget_store_section.no_matching_dock_widgets.803ad604", "No matching Dock widgets", "没有找到匹配的 Dock 小组件", isZh),
                 color = OpalPalette.TextMuted,
                 fontSize = 13.5.sp,
             )
@@ -301,7 +303,7 @@ private fun DockStoreWidgetCard(
                 label = if (active) {
                     if (isZh) "移出堆叠" else "Remove"
                 } else {
-                    if (isZh) "加入堆叠" else "Add"
+                    packText("ui.dock_widget_store_section.add.3fde8e80", "Add", "加入堆叠", isZh)
                 },
                 onClick = onToggle,
                 accent = if (active) OpalPalette.AccentDanger else accent,

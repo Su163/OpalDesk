@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.settings
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -39,10 +41,10 @@ private val topItems = BarIconPreferences.items(BarKind.TOP).sortedBy {
 private val dockItems = BarIconPreferences.items(BarKind.DOCK)
 
 private fun BarIconStyle.label(zh: Boolean) = when (this) {
-    BarIconStyle.CLASSIC -> if (zh) "经典" else "Classic"
-    BarIconStyle.ROUND -> if (zh) "圆线" else "Round"
-    BarIconStyle.SOLID -> if (zh) "实心" else "Solid"
-    BarIconStyle.DUO -> if (zh) "叠色" else "Duo"
+    BarIconStyle.CLASSIC -> packText("ui.bar_icon_style_editor.classic.08ed80de", "Classic", "经典", zh)
+    BarIconStyle.ROUND -> packText("ui.bar_icon_style_editor.round.c21c691a", "Round", "圆线", zh)
+    BarIconStyle.SOLID -> packText("ui.bar_icon_style_editor.solid.28f31bd5", "Solid", "实心", zh)
+    BarIconStyle.DUO -> packText("ui.bar_icon_style_editor.duo.99f81345", "Duo", "叠色", zh)
 }
 
 @Composable
@@ -64,7 +66,7 @@ internal fun BarIconStyleEditor(
     val selected = if (kind != null && item != null) icons.style(kind, item.id) else icons.preset
     val tabs = listOf(null, BarKind.TOP, BarKind.DOCK)
     OpalSegmentedRow(
-        if (isZh) listOf("整套", "顶栏", "Dock") else listOf("Set", "Top bar", "Dock"),
+        listOf(packText("ui.bar_icon_style_editor.set.3e67fb2a", "Set", "整套", isZh), packText("ui.bar_icon_style_editor.top_bar.881f612e", "Top bar", "顶栏", isZh), packText("ui.bar_icon_style_editor.dock.88447b63", "Dock", "Dock", isZh)),
         tabs.indexOf(kind), onSelect = { target = tabs[it] },
     )
     if (kind != null && item != null) {
@@ -75,13 +77,13 @@ internal fun BarIconStyleEditor(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val summary = when {
             item != null -> item.label(isZh) + "  ·  " + selected.label(isZh)
-            icons.customCount == 0 -> if (isZh) "同时应用到顶栏与 Dock" else "Apply to the top bar and Dock"
+            icons.customCount == 0 -> packText("ui.bar_icon_style_editor.apply_to_the_top_bar.dca20718", "Apply to the top bar and Dock", "同时应用到顶栏与 Dock", isZh)
             isZh -> "${icons.customCount} 处自定义，选套装会全部替换"
             else -> "Choosing a set replaces ${icons.customCount} overrides"
         }
         OpalText(summary, Modifier.weight(1f), fontSize = 12.sp, color = OpalPalette.TextSecondary)
         if (kind != null && item != null && selected != icons.preset) {
-            OpalButton(if (isZh) "跟随整套" else "Use set", compact = true, filled = false, onClick = {
+            OpalButton(packText("ui.bar_icon_style_editor.use_set.0d514d15", "Use set", "跟随整套", isZh), compact = true, filled = false, onClick = {
                 update { it.copy(icons = it.icons.withStyle(kind, item.id, it.icons.preset)) }
             })
         } else if (kind == null && (icons.customCount > 0 || icons.preset != BarIconStyle.CLASSIC)) {
@@ -113,19 +115,18 @@ internal fun BarIconStyleEditor(
     DexSettingsDivider()
     val batteryStyle = icons.style(BarKind.TOP, "battery")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        OpalText(if (isZh) "电量显示" else "Battery", Modifier.weight(1f), fontSize = 12.sp)
+        OpalText(packText("ui.bar_icon_style_editor.battery.339111ce", "Battery", "电量显示", isZh), Modifier.weight(1f), fontSize = 12.sp)
         // Independent of the chosen preview state, inside/outside must survive changing icon sets.
         TopBarBattery(14, false, appearance.battery, batteryStyle)
         Spacer(Modifier.width(12.dp))
         TopBarBattery(87, true, appearance.battery, batteryStyle)
     }
     if (item?.id == "battery" && appearance.battery == BatteryDisplay.PERCENT) {
-        OpalText(if (isZh) "当前只显示文字，选择下方任一图标布局即可显示电池。" else
-            "Text only is on. Choose an icon layout below to show the battery.", fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        OpalText(packText("ui.bar_icon_style_editor.text_only_is_on_choose.97840ed7", "Text only is on. Choose an icon layout below to show the battery.", "当前只显示文字，选择下方任一图标布局即可显示电池。", isZh), fontSize = 11.sp, color = OpalPalette.TextSecondary)
     }
     ChoiceGrid(68.dp) { index ->
         val option = BatteryDisplay.entries[index]
-        val label = if (isZh) listOf("纯文字", "仅图标", "电池内", "电池外") else listOf("Text", "Icon", "Inside", "Outside")
+        val label = listOf(packText("ui.bar_icon_style_editor.text.24f2873b", "Text", "纯文字", isZh), packText("ui.bar_icon_style_editor.icon.d0c93944", "Icon", "仅图标", isZh), packText("ui.bar_icon_style_editor.inside.5c3b8176", "Inside", "电池内", isZh), packText("ui.bar_icon_style_editor.outside.8503c050", "Outside", "电池外", isZh))
         IconChoice(label[index], option == appearance.battery, onSelect = {
             update { it.copy(battery = option) }
         }) {

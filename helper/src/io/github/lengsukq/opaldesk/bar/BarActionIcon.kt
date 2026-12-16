@@ -49,7 +49,8 @@ internal fun dockActionGlyph(id: String, stageMode: Boolean = false): ChromeGlyp
 internal fun rememberDockIcons(): BarIconPreferences {
     val context = LocalContext.current
     val appearance by remember(context) { TopBarAppearanceStore.observe(context) }.collectAsState()
-    return appearance.icons
+    return io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance.current?.let { BarIconPreferences(it.icons) }
+        ?: appearance.icons
 }
 
 @Composable

@@ -76,6 +76,27 @@ impl Default for ClientPrefs {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrayPresentationPatch {
+    show_main: Option<String>,
+    show_cast_toolbar: Option<String>,
+    open_files: Option<String>,
+    open_storage: Option<String>,
+}
+
+impl TrayPresentationPatch {
+    pub(crate) fn validated(self) -> crate::native_tray_words::TrayPresentation {
+        use crate::native_tray_words::{safe_tray_label, TrayPresentation};
+        TrayPresentation {
+            show_main: safe_tray_label(self.show_main),
+            show_cast_toolbar: safe_tray_label(self.show_cast_toolbar),
+            open_files: safe_tray_label(self.open_files),
+            open_storage: safe_tray_label(self.open_storage),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientPrefsPatch {
     pub custom_adb_path: Option<Option<String>>,
@@ -89,6 +110,16 @@ pub struct ClientPrefsPatch {
     pub ble_nearby_enabled: Option<bool>,
     pub language: Option<String>,
     pub direct_open_max_mb: Option<u16>,
+    pub tray_presentation: Option<TrayPresentationPatch>,
+}
+
+impl ClientPrefsPatch {
+    pub(crate) fn contains_saved_settings(&self) -> bool {
+        self.custom_adb_path.is_some() || self.preferred_codec.is_some() || self.target_fps.is_some()
+            || self.bitrate_kbps.is_some() || self.audio_enabled.is_some() || self.hide_local_cursor.is_some()
+            || self.hide_to_tray_on_close.is_some() || self.companion_auto_connect.is_some()
+            || self.ble_nearby_enabled.is_some() || self.language.is_some() || self.direct_open_max_mb.is_some()
+    }
 }
 
 fn sanitize_codec(raw: &str) -> String {
@@ -249,6 +280,20 @@ mod tests {
     }
 
     #[test]
+    fn tray_projection_is_not_a_native_setting_and_rejects_unapproved_items() {
+        let patch: ClientPrefsPatch = serde_json::from_str(
+            r#"{"trayPresentation":{"showMain":"顯示主控台","openFiles":"Phone Files"}}"#,
+        ).expect("tray presentation only");
+        assert!(!patch.contains_saved_settings());
+        let presentation = patch.tray_presentation.unwrap().validated();
+        assert_eq!(presentation.show_main.as_deref(), Some("顯示主控台"));
+        assert!(presentation.show_cast_toolbar.is_none());
+        assert!(serde_json::from_str::<ClientPrefsPatch>(
+            r#"{"trayPresentation":{"quitApp":"Unexpected"}}"#,
+        ).is_err());
+    }
+
+    #[test]
     fn persists_codec_fps_bitrate_adb_and_cursor_across_restart() {
         let path = temp_prefs_path("roundtrip");
         let store = PrefsStore::new(path.clone());
@@ -265,6 +310,7 @@ mod tests {
                 ble_nearby_enabled: Some(false),
                 language: Some("en-US".to_string()),
                 direct_open_max_mb: Some(25),
+                ..ClientPrefsPatch::default()
             })
             .expect("save prefs");
 

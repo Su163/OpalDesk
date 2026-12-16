@@ -94,7 +94,8 @@ object OpalLocalePolicy {
      */
     fun wrapContext(base: Context): Context {
         val pref = AppPrefs.getLanguagePref(base)
-        val effectiveTag = resolveEffectiveLanguageTag(pref, readSystemLanguageTags())
+        val effectiveTag = io.github.lengsukq.opaldesk.l10n.AndroidPackLocale.savedBuiltin(base)
+            ?: resolveEffectiveLanguageTag(pref, readSystemLanguageTags())
         val targetLocale = toLocale(effectiveTag)
         val currentLocale = runCatching {
             base.resources.configuration.locales.takeIf { !it.isEmpty }?.get(0)

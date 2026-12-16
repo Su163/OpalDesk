@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
  * Shared macOS-Styled + Samsung-DeX-Layout Multi-Window Compositor Workspace.
@@ -498,9 +499,9 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
         actualHz to maxHz
     }
     val displaySummary = when {
-        remote.connected -> "${remote.channelLabel} · ${remote.peerName.ifBlank { ctx.getString(R.string.common_peer_device) }} · ${remote.width}×${remote.height} @ ${remote.fpsX100 / 100}Hz"
+        remote.connected -> "${remote.channelLabel} · ${remote.peerName.ifBlank { ctx.packString(R.string.common_peer_device) }} · ${remote.width}×${remote.height} @ ${remote.fpsX100 / 100}Hz"
         externalMonitorSummary.isNotBlank() -> externalMonitorSummary
-        else -> ctx.getString(R.string.workspace_canvas_label, canvasW, canvasH, activeDisplayMetrics.first)
+        else -> ctx.packString(R.string.workspace_canvas_label, canvasW, canvasH, activeDisplayMetrics.first)
     }
 
     val currentTarget = remember(
@@ -561,7 +562,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
                         syncingSlot = null
                         val current = io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.value
                         if (pending == (current.activeSlotId to current.loadRevision))
-                            Toast.makeText(ctx, ctx.getString(R.string.workspace_auto_slot_toast, matched.id + 1, matched.name), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, ctx.packString(R.string.workspace_auto_slot_toast, matched.id + 1, matched.name), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

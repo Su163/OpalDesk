@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.bar
 
+import io.github.lengsukq.opaldesk.ui.packText
+
 enum class BarKind { TOP, WINDOW, DOCK }
 enum class BarRegion { LEFT, CENTER, RIGHT }
 
@@ -29,7 +31,9 @@ data class BarLayout(val zones: Map<BarRegion, BarZone>) {
 }
 
 data class BarComponent(val id: String, val zh: String, val en: String) {
-    fun label(isZh: Boolean) = if (isZh) zh else en
+    fun label(isZh: Boolean) = if (id in setOf("close", "fullscreen", "brand")) {
+        if (isZh) zh else en
+    } else packText("bar.$id.label", en, zh, isZh)
 }
 
 /** Persisted component IDs must remain stable across layout upgrades. */

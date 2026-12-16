@@ -59,12 +59,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.l10n.packString
 
 internal const val OPALDESK_QQ_CHANNEL_URL = "https://pd.qq.com/s/a1lx3pj7ii?b=9"
 
@@ -78,9 +79,9 @@ internal fun joinOpalDeskQqChannel(ctx: Context) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
     val msg = if (launched) {
-        ctx.getString(R.string.nav_qq_copied_opening)
+        ctx.packString(R.string.nav_qq_copied_opening)
     } else {
-        ctx.getString(R.string.nav_qq_copied_manual)
+        ctx.packString(R.string.nav_qq_copied_manual)
     }
     Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 }
