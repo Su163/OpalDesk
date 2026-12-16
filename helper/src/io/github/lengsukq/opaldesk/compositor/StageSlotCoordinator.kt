@@ -90,6 +90,9 @@ internal fun WorkspaceMemoryCoordinator(ui: WorkspaceUiState, profile: ProfileSt
             }
         }
         PublishWorkspace(ctx, memory, binding, scene)
+        if (profile.workingConfig.windowChromeStyle == null) {
+            WorkspaceChromeOnboarding(ui, profile, binding, scene.visibleWindows.any { it.isFullscreen })
+        }
     }
 }
 

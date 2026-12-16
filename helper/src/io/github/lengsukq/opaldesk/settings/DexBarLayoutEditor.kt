@@ -24,6 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.bar.*
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
+import io.github.lengsukq.opaldesk.prefs.WindowChromeStyleStore
+import io.github.lengsukq.opaldesk.prefs.currentWindowChromeStyle
+import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.compositor.AppCatalogRepository
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -99,6 +104,19 @@ internal fun DexBarLayoutEditor(isZh: Boolean) {
             selectedIndex = kind.ordinal,
             onSelect = { selectKind(BarKind.entries[it]) },
         )
+        if (kind == BarKind.WINDOW) {
+            val style = currentWindowChromeStyle()
+            OpalText(stringResource(R.string.window_chrome_style), fontSize = 12.sp)
+            OpalSegmentedRow(
+                options = listOf(stringResource(R.string.window_chrome_standard), stringResource(R.string.window_chrome_minimal)),
+                selectedIndex = style.ordinal,
+                onSelect = {
+                    if (!WindowChromeStyleStore.setCurrentStyle(ctx, WindowChromeStyle.entries[it])) saveFailed()
+                },
+            )
+            OpalText(stringResource(R.string.window_chrome_slot_scope), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+            if (style == WindowChromeStyle.MINIMAL) return@DexSettingsGroupCard
+        }
         DexSettingsActionRow(
             title = if (isZh) "恢复默认布局" else "Restore default layout",
             subtitle = if (isZh) "仅恢复当前工具栏的组件与排列" else "Reset components and ordering of the selected toolbar only",
