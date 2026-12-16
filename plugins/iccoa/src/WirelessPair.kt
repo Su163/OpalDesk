@@ -22,9 +22,7 @@ internal class WirelessPair(val phone:KeyPair, val car:ByteArray) {
 internal class WirelessOffer(json:JSONObject) {
     val ssid = json.getString("ssid")
     val passphrase = json.getString("psk")
-    val address = json.optString("mac").takeUnless {
-        it.isBlank() || it == "00:00:00:00:00:00" || it == "02:00:00:00:00:00"
-    }.orEmpty()
+    val address = carlinkPeerAddress(if (json.isNull("mac")) null else json.getString("mac"))
     val direct = when (json.getInt("type")) {
         1001 -> true
         1002 -> false
