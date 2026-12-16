@@ -164,11 +164,12 @@ def resources(module: str, target: str) -> dict:
     messages = {}
     for path in sorted((ROOT / module / "res" / "values").glob("*.xml")):
         for entry in ElementTree.parse(path).getroot():
-            if entry.tag != "string" or entry.get("translatable") == "false":
+            if entry.tag not in {"string", "plurals"} or entry.get("translatable") == "false":
                 continue
             name = entry.get("name")
-            if name:
-                messages[f"{target}.res.{name}"] = "".join(entry.itertext())
+            source = entry.find("item[@quantity='other']") if entry.tag == "plurals" else entry
+            if name and source is not None:
+                messages[f"{target}.res.{name}"] = "".join(source.itertext())
     return messages
 
 

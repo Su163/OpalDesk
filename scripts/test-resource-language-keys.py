@@ -31,6 +31,15 @@ class ResourceLanguageKeysTest(unittest.TestCase):
         different = 'if (zh) "名称 $name" else "Number $count"'
         self.assertEqual(different, MIGRATE(path, different))
 
+    def test_literal_percent_and_workspace_count_use_native_arguments(self):
+        resources = MODULE["resources"]("helper", "android-host")
+        schema = SCHEMA(resources)["ordinary"]
+        self.assertEqual({"source": "{arg1} windows", "parameters": {"arg1": "integer"}},
+                         schema["android-host.res.wm_apps"])
+        label = schema["android-host.res.display_supersample_balanced_hint"]
+        self.assertIn("40% less", label["source"])
+        self.assertEqual({}, label["parameters"])
+
     def test_compiled_resource_schema_has_typed_arguments_and_trust_exclusions(self):
         schema = SCHEMA({
             "android-host.res.normal_counter": "Items: %1$d, %.2f",

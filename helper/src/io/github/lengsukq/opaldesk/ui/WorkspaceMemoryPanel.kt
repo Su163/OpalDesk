@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -333,7 +332,7 @@ internal fun MemoryPreview(snapshot: WorkspaceSnapshot, label: String, modifier:
             android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)
     }
     val count = snapshot.stage?.let { stringResource(R.string.wm_groups, it.groups.size, it.windowCount) }
-        ?: pluralStringResource(R.plurals.wm_apps, snapshot.windows.size, snapshot.windows.size)
+        ?: packPluralStringResource(R.plurals.wm_apps, snapshot.windows.size, snapshot.windows.size)
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WorkspaceLayoutDiagram(snapshot)

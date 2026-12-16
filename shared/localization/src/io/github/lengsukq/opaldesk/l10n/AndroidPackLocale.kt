@@ -105,23 +105,33 @@ class AndroidPackLocale private constructor(
         currentResources: Resources,
         args: Array<out Any?>,
         snapshot: AndroidLanguageSnapshot = state.value,
+        quantity: Int? = null,
     ): String {
+        // With zero arguments, the vararg overload would parse literal percents as format
+        // directives (e.g. "40% less"). Use the raw Android lookup, including for trusted text.
+        fun Resources.raw() = if (quantity == null) getString(id) else getQuantityString(id, quantity)
+        fun Resources.formatted() = when {
+            args.isEmpty() -> raw()
+            quantity == null -> getString(id, *args)
+            else -> getQuantityString(id, quantity, *args)
+        }
+
         val name = currentResources.getResourceEntryName(id)
-        if (!AndroidPackStrings.permittedResource(name)) return currentResources.getString(id, *args)
+        if (!AndroidPackStrings.permittedResource(name)) return currentResources.formatted()
         val en = trustedResources.getValue("en")
         val zh = trustedResources.getValue("zh-CN")
-        val english = en.getString(id)
-        val chinese = zh.getString(id)
-        val named = AndroidPackStrings.arguments(english, args) ?: return currentResources.getString(id, *args)
+        val english = en.raw()
+        val chinese = zh.raw()
+        val named = AndroidPackStrings.arguments(english, args) ?: return currentResources.formatted()
         return lookup(snapshot, "res.$name", named.template, "", named.values,
             trustedOnly = false) { tag ->
             // If Android fell through to the default text for this *particular* key, allow the
             // next explicit language a chance. Identical strings get the same final result.
             when (tag) {
-                "zh-CN" -> zh.takeUnless { chinese == english }?.getString(id, *args)
-                else -> en.getString(id, *args)
+                "zh-CN" -> zh.takeUnless { chinese == english }?.formatted()
+                else -> en.formatted()
             }
-        } ?: currentResources.getString(id, *args)
+        } ?: currentResources.formatted()
     }
 
     private fun lookup(

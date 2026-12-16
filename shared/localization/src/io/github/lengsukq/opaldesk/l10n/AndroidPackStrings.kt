@@ -80,7 +80,7 @@ internal object AndroidPackStrings {
 fun Context.packString(id: Int, vararg args: Any?): String = resources.packResourceString(id, *args)
 
 fun android.content.res.Resources.packResourceString(id: Int, vararg args: Any?): String =
-    AndroidPackLocale.current()?.resource(id, this, args) ?: getString(id, *args)
+    AndroidPackLocale.current()?.resource(id, this, args) ?: if (args.isEmpty()) getString(id) else getString(id, *args)
 
 fun packText(
     key: String,
