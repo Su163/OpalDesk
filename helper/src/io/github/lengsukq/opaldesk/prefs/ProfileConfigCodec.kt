@@ -138,6 +138,7 @@ internal object ProfileConfigCodec {
             append(",\"keepLayoutOnExit\":").append(p.keepLayoutOnExit)
             append(",\"autoRestoreLayout\":").append(p.autoRestoreLayout)
             append(",\"startupMode\":").append(MiniJson.quote(p.startupMode.name))
+            append(",\"windowChromeStyle\":").append(MiniJson.quote(p.windowChromeStyle?.name ?: "UNSET"))
             appendMultitaskLayouts(p.multitaskLayouts)
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
@@ -335,6 +336,7 @@ internal object ProfileConfigCodec {
                         stageWorkspace = savedStage,
                         startupMode = WorkspaceLaunchMode.fromSaved(po["startupMode"] as? String, savedStage?.enabled == true),
                         multitaskLayouts = parseMultitaskLayouts(po.obj("multitaskLayouts")),
+                        windowChromeStyle = WindowChromeStyle.fromSaved(po["windowChromeStyle"] as? String),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),
                             windowSupersampleMode = po.int("windowSupersampleMode", legacy.windowSupersampleMode ?: -1).takeIf { it in 0..2 },

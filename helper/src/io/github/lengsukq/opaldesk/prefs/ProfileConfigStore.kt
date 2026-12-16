@@ -104,6 +104,7 @@ data class WorkspaceProfileConfig(
     val displayPreferences: SlotDisplayPreferences = SlotDisplayPreferences(),
     val startupMode: WorkspaceLaunchMode = WorkspaceLaunchMode.DESKTOP,
     val multitaskLayouts: MultitaskLayoutBook = MultitaskLayoutBook(),
+    val windowChromeStyle: WindowChromeStyle? = null,
 ) {
     val isLocalOnlySlot: Boolean
         get() = id == 0
@@ -120,33 +121,6 @@ data class WorkspaceProfileConfig(
         appWindowBounds.entries
             .filter { it.key.isNotBlank() }
             .joinToString("\n") { (pkg, b) -> b.toDaemonLine(pkg) }
-}
-
-data class ProfileStoreState(
-    val activeSlotId: Int = 0,
-    val slots: List<WorkspaceProfileConfig> = ProfileConfigStore.defaultSlots(),
-    val workingConfig: WorkspaceProfileConfig = ProfileConfigStore.defaultSlots().first(),
-    val hasUnsavedChanges: Boolean = false,
-    val autoMatchTargetSlot: Boolean = true,
-    val loadRevision: Long = 0L, // in-memory load event; saving is not a load
-    val stageRestoreRequested: Boolean = false,
-    val pendingStageTemplate: SavedStageWorkspace? = null,
-) {
-    val activeSavedSlot: WorkspaceProfileConfig
-        get() = slots.firstOrNull { it.id == activeSlotId } ?: slots.first()
-
-    internal fun withMultitaskLayouts(
-        slotId: Int,
-        expected: MultitaskLayoutBook,
-        next: MultitaskLayoutBook,
-    ): ProfileStoreState? {
-        if (slotId != activeSlotId || slotId != workingConfig.id || workingConfig.multitaskLayouts != expected ||
-            slots.none { it.id == slotId }) return null
-        return copy(
-            slots = slots.map { if (it.id == slotId) it.copy(multitaskLayouts = next) else it },
-            workingConfig = workingConfig.copy(multitaskLayouts = next),
-        )
-    }
 }
 
 /**
@@ -287,6 +261,27 @@ object ProfileConfigStore {
         }
     }
 
+    /** Persist only the window-bar style, without saving work-in-progress layout or switching slots. */
+    internal fun setWindowChromeStyle(
+        ctx: Context, slot: Int, revision: Long, style: WindowChromeStyle, onlyIfUnset: Boolean,
+        verifyOwner: () -> Boolean,
+    ): Boolean {
+        hydrate(ctx)
+        return synchronized(lock) {
+            val next = _stateFlow.value.withWindowChromeStyle(slot, revision, style, onlyIfUnset)
+                ?: return@synchronized false
+            if (!verifyOwner()) return@synchronized false
+            try {
+                persistSlotsLocked(ctx, next) { check(verifyOwner()) }
+                true
+            } catch (_: java.io.IOException) {
+                false
+            } catch (_: IllegalStateException) {
+                false
+            }
+        }
+    }
+
     /** Save just the active slot's layout book, rejecting editors opened on an old slot or book. */
     fun updateMultitaskLayouts(
         ctx: Context,
@@ -391,7 +386,9 @@ object ProfileConfigStore {
             } else {
                 null
             }
-            val inherited = defaultSlots().map { it.copy(displayPreferences = legacy) }
+            val inherited = defaultSlots().map {
+                it.copy(displayPreferences = legacy, windowChromeStyle = WindowChromeStyle.STANDARD.takeIf { file.isFile })
+            }
             val initial = loaded ?: ProfileStoreState(slots = inherited, workingConfig = inherited.first())
             hydrated = true
             // Never overwrite an existing unreadable profile file merely by starting the app.
@@ -764,6 +761,7 @@ object ProfileConfigStore {
                 savedLayout = nextLayout,
                 stageWorkspace = nextStage,
                 startupMode = existingTarget.startupMode,
+                windowChromeStyle = existingTarget.windowChromeStyle,
                 multitaskLayouts = if (preserveSavedWorkspace) existingTarget.multitaskLayouts else cur.workingConfig.multitaskLayouts,
             )
             val nextSlots = cur.slots.map { p ->
