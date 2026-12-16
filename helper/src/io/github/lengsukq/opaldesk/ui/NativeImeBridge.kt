@@ -105,6 +105,7 @@ object WorkstationKeyDispatcher {
         shortcutOwners.clear()
         windowKeyOwners.clear()
         forwardedKeyEvents.clear()
+        windowChromeKeyOwners.clear()
     }
     private fun keySequence(event: KeyEvent) =
         io.github.lengsukq.opaldesk.input.KeySequenceId(event.deviceId, event.keyCode, event.scanCode)
@@ -156,7 +157,28 @@ object WorkstationKeyDispatcher {
     }
 
     fun handleActiveSpotlightKeyEvent(event: KeyEvent): Boolean =
-        activeSpotlightKeyHandler?.invoke(event) == true
+        activeSpotlightKeyHandler?.invoke(event) == true || handleWindowChromeKeyEvent(event)
+
+    @Volatile private var windowChromeKeyHandler: ((KeyEvent) -> Boolean)? = null
+    private val windowChromeKeyOwners = io.github.lengsukq.opaldesk.input.KeySequenceOwners<Unit>()
+
+    internal fun setWindowChromeKeyHandler(handler: (KeyEvent) -> Boolean) { windowChromeKeyHandler = handler }
+    internal fun clearWindowChromeKeyHandler(expected: (KeyEvent) -> Boolean) {
+        if (windowChromeKeyHandler === expected) windowChromeKeyHandler = null
+    }
+
+    private fun handleWindowChromeKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_MENU && event.keyCode != KeyEvent.KEYCODE_F10 &&
+            event.keyCode != KeyEvent.KEYCODE_ESCAPE) return false
+        val id = keySequence(event)
+        if (event.action == KeyEvent.ACTION_UP) return windowChromeKeyOwners.finish(id) != null
+        if (windowChromeKeyOwners.owner(id) != null) return true
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && windowChromeKeyHandler?.invoke(event) == true) {
+            windowChromeKeyOwners.remember(id, Unit)
+            return true
+        }
+        return false
+    }
 
     /**
      * Pure JVM-testable desktop back-button policy:

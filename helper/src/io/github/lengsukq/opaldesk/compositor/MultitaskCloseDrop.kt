@@ -38,6 +38,11 @@ import kotlin.math.roundToInt
 internal data class MultitaskCloseWindow(
     val id: Int, val appKey: String, private val task: Int, private val display: Int, private val uniqueDisplay: String,
 ) {
+    fun verifiedTarget(): io.github.lengsukq.opaldesk.protocol.VerifiedWindowCloseTarget? =
+        uniqueDisplay.takeIf { it.isNotBlank() }?.let {
+            io.github.lengsukq.opaldesk.protocol.VerifiedWindowCloseTarget(display, task, it)
+        }
+
     fun currentIn(scene: CompositorScene): Boolean =
         scene.windows.any { it.windowId == id && forWindow(it) == this }
 
@@ -61,49 +66,52 @@ internal data class MultitaskCloseDrop(
         generation == modeGeneration && profile.activeSlotId == slotId && profile.loadRevision == slotRevision &&
             window.currentIn(scene)
 
-    fun contains(point: Offset): Boolean {
-        if (!point.x.isFinite() || !point.y.isFinite() ||
-            point.x < bounds.left || point.x >= bounds.right || point.y < bounds.top || point.y >= bounds.bottom) return false
-        val radius = bounds.height / 2f
-        val dx = point.x - point.x.coerceIn(bounds.left + radius, bounds.right - radius)
-        val dy = point.y - (bounds.top + radius)
-        return dx * dx + dy * dy <= radius * radius
-    }
+    fun contains(point: Offset): Boolean = windowCloseContains(bounds, point)
 
     companion object {
-        private const val WIDTH_DP = 184f
-        private const val HEIGHT_DP = 48f
-        private const val MIN_WIDTH_DP = 88f
-        private const val INSET_DP = 16f
-        private const val COMPACT_INSET_DP = 8f
-
         fun zone(layout: MultitaskLayout, density: Float): WindowRect? {
-            if (density <= 0f || !density.isFinite()) return null
-            fun px(value: Float) = (value * density).roundToInt()
             val bottomRail = if (layout.railEdge == MultitaskRailEdge.BOTTOM)
                 layout.slots.entries.filterNot { layout.isMain(it.key) }.minOfOrNull { it.value.top } else null
-            // Stay above a bottom preview rail. On very shallow layouts, preserve at
-            // least a touch target rather than scaling down the icon or stealing a row.
-            val bottom = bottomRail ?: layout.canvasBottom
-            val available = bottom - layout.toolbar.bottom
-            val height = px(HEIGHT_DP).coerceAtLeast(1)
-            val inset = px(if (available >= px(HEIGHT_DP + 2 * INSET_DP)) INSET_DP else COMPACT_INSET_DP)
-            val width = minOf(px(WIDTH_DP), layout.toolbar.width - 2 * inset)
-            if (available < height + 2 * inset || width < maxOf(height, px(MIN_WIDTH_DP))) return null
-            val left = (layout.toolbar.width - width) / 2
-            return WindowRect(left, bottom - inset - height, left + width, bottom - inset)
+            return windowCloseBounds(
+                WindowRect(0, layout.toolbar.bottom, layout.toolbar.width, bottomRail ?: layout.canvasBottom),
+                density,
+            )
         }
     }
 }
 
+internal fun windowCloseContains(bounds: WindowRect, point: Offset): Boolean {
+    if (bounds.isEmpty || bounds.width < bounds.height || !point.x.isFinite() || !point.y.isFinite() ||
+        point.x < bounds.left || point.x >= bounds.right || point.y < bounds.top || point.y >= bounds.bottom) return false
+    val radius = bounds.height / 2f
+    val dx = point.x - point.x.coerceIn(bounds.left + radius, bounds.right - radius)
+    val dy = point.y - (bounds.top + radius)
+    return dx * dx + dy * dy <= radius * radius
+}
+
+internal fun windowCloseBounds(area: WindowRect, density: Float): WindowRect? {
+    if (density <= 0f || !density.isFinite() || area.isEmpty) return null
+    fun px(value: Float) = (value * density).roundToInt()
+    val height = px(48f).coerceAtLeast(1)
+    val inset = px(if (area.height >= px(80f)) 16f else 8f)
+    val width = minOf(px(184f), area.width - 2 * inset)
+    if (area.height < height + 2 * inset || width < maxOf(height, px(88f))) return null
+    val left = area.left + (area.width - width) / 2
+    return WindowRect(left, area.bottom - inset - height, left + width, area.bottom - inset)
+}
+
 @Composable
-internal fun MultitaskCloseTarget(drop: MultitaskCloseDrop, armed: Boolean) {
+internal fun MultitaskCloseTarget(drop: MultitaskCloseDrop, armed: Boolean) =
+    WindowCloseDropTarget(armed, Modifier.multitaskSlot(drop.bounds))
+
+@Composable
+internal fun WindowCloseDropTarget(armed: Boolean, modifier: Modifier) {
     val label = stringResource(if (armed) R.string.multitask_close_release else R.string.multitask_close_drop)
     val danger = OpalPalette.AccentDanger
     val shape = OpalShapes.capsule
     val emphasis = animateFloatAsState(if (armed) 1f else 0f,
         DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "multitaskCloseTarget")
-    Row(Modifier.multitaskSlot(drop.bounds).shadow(10.dp, shape)
+    Row(modifier.shadow(10.dp, shape)
         .desktopMenuGlass(shape, elevation = 0.dp, overWindow = true)
         .drawBehind {
             val t = emphasis.value

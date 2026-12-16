@@ -26,7 +26,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -107,6 +109,7 @@ internal fun BoxScope.ResizeHandleZone(
     showGrip: Boolean = false,
     topBarDp: Float = CompositorGeometry.TOP_BAR_DP,
     stageArea: WindowRect? = null,
+    minimalScope: MinimalChromeRenderScope? = null,
 ) {
     val visualGeometry = LocalWindowVisualGeometry.current
     val latestWin by rememberUpdatedState(window)
@@ -127,9 +130,12 @@ internal fun BoxScope.ResizeHandleZone(
             .zIndex(20f)
             .then(sizeModifier)
             .onGloballyPositioned { handleCoords = it }
-            .pointerInput(window.windowId, edge, canvasW, canvasH) {
+            .pointerInput(window.windowId, edge, canvasW, canvasH, minimalScope) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (minimalScope != null && (!minimalScope.isCurrent(window.windowId) ||
+                        currentEvent.changes.size != 1 || down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed))
+                        return@awaitEachGesture
                     // Consume immediately so TextureView underneath never steals corner/edge resize drags;
                     // if the gesture ends without crossing drag slop, forward it as a genuine tap/click
                     // into the underlying VirtualDisplay so bottom-left / bottom-right buttons remain clickable.
@@ -153,6 +159,7 @@ internal fun BoxScope.ResizeHandleZone(
                     try {
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Main)
+                            if (minimalScope != null && (ev.changes.size != 1 || !minimalScope.isCurrent(window.windowId))) break
                             val change = ev.changes.firstOrNull { it.id == down.id }
                                 ?: ev.changes.firstOrNull()
                                 ?: break
@@ -184,6 +191,7 @@ internal fun BoxScope.ResizeHandleZone(
                                     latestOnLive(cur)
                                 }
                             } else {
+                                if (minimalScope != null && (ev.type != PointerEventType.Release || change.isConsumed)) break
                                 change.consume()
                                 if (moved && cur != base) {
                                     committed = true

@@ -82,6 +82,8 @@ data class WindowHeaderMenuRequest(
     val windowId: Int,
     val anchor: Offset,
     val actions: List<WindowHeaderAction>,
+    val valid: (() -> Boolean)? = null,
+    val title: String? = null,
 )
 
 internal enum class WindowHeaderCommand(val id: String, val labelRes: Int, val icon: WindowMenuIcon, val widthDp: Float) {
@@ -210,6 +212,10 @@ internal fun WindowHeaderMenu(
             .desktopVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        request.title?.let {
+            OpalText(it, Modifier.padding(horizontal = 8.dp, vertical = 5.dp), fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, color = OpalPalette.TextSecondary)
+        }
         request.actions.forEach { action ->
             if (action.dividerBefore) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp)

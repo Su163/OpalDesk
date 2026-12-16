@@ -202,14 +202,14 @@ internal fun WorkspaceContextMenusHost(
     // Header menus live above app surfaces, not inside a clipped TextureView/window.
     ui.windowHeaderMenu?.let { request ->
         val menuScene by BridgeClient.sceneFlow.collectAsState()
-        val visible = menuScene.visibleWindows.any { it.windowId == request.windowId }
+        val visible = request.valid?.invoke() != false && menuScene.visibleWindows.any { it.windowId == request.windowId }
         LaunchedEffect(visible, request.windowId) {
             if (!visible && ui.windowHeaderMenu == request) ui.windowHeaderMenu = null
         }
         if (visible) {
             val width = with(density) { canvasW.toDp() }.minus(20.dp).coerceIn(1.dp, 224.dp)
             val maxHeight = with(density) { canvasH.toDp() }.minus(24.dp).coerceAtLeast(1.dp)
-            val height = (request.actions.size * 34 + request.actions.count { it.dividerBefore } * 9 + 12).dp.coerceAtMost(maxHeight)
+            val height = (request.actions.size * 34 + request.actions.count { it.dividerBefore } * 9 + if (request.title == null) 12 else 42).dp.coerceAtMost(maxHeight)
             val (x, y) = CompositorGeometry.computeAnchoredMenuPosition(
                 request.anchor.x.roundToInt(), request.anchor.y.roundToInt(),
                 with(density) { width.roundToPx() }, with(density) { height.roundToPx() },

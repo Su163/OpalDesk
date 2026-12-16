@@ -45,7 +45,9 @@ class ResourceLanguageKeysTest(unittest.TestCase):
         resources.update(MODULE["resources"]("receiver", "android-cast"))
         schema = SCHEMA(resources)["ordinary"]
         for key in ("android-host.res.automation_mcp_capture_grant", "android-host.res.slot_exit_discard",
-                    "android-host.res.wm_discard", "android-cast.res.viewer_chip_mic",
+                    "android-host.res.wm_discard", "android-host.res.multitask_close_drop",
+                    "android-host.res.multitask_close_release", "android-host.res.window_action_close",
+                    "android-cast.res.viewer_chip_mic",
                     "android-cast.res.viewer_exit_fullscreen", "android-cast.res.home_local_net_grant"):
             self.assertIn(key, resources)
             self.assertNotIn(key, schema)

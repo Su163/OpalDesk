@@ -53,6 +53,8 @@ import io.github.lengsukq.opaldesk.bar.BarKind
 import io.github.lengsukq.opaldesk.bar.rememberDockIcons
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
+import io.github.lengsukq.opaldesk.prefs.currentWindowChromeStyle
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -194,6 +196,25 @@ internal fun BoxScope.WorkspaceWindowLayer(
         if (previousKnownIds != knownIds) previousKnownIds = knownIds
     }
     val visualGeometry = remember { WindowVisualGeometryRegistry() }
+    val minimalChrome = currentWindowChromeStyle() == WindowChromeStyle.MINIMAL && !ui.multitaskRequested
+    val headerGrant = LocalDesktopRenderGrant.current
+    val minimalKeys = rememberMinimalWindowKeys(ui, headerGrant, minimalChrome && fullscreenWin == null)
+    val closeArea = if (minimalChrome) with(density) {
+        // Allow an auto-hidden Dock to reveal without covering the destructive target.
+        val inset = DockAppearancePolicy.computeEdgeInsetsDp(dockVisible, dockScale, isCompactWidth,
+            dockCustom.sizePreset, dockCustom.floatingStyle, autoHide = false,
+            orbMode = dockCustom.orbMode, position = effectiveDockPos)
+        val stageArea = stageWorkArea.takeIf { ui.stageRequested }
+        io.github.lengsukq.opaldesk.protocol.WindowRect(
+            maxOf(inset.left.dp.roundToPx(), stageArea?.left ?: 0),
+            maxOf(inset.top.dp.roundToPx(), effectiveTopWorkInsetDp.dp.roundToPx(), stageArea?.top ?: 0),
+            minOf(canvasW - inset.right.dp.roundToPx(), stageArea?.right ?: canvasW),
+            minOf(canvasH - maxOf(inset.bottom, 24f).dp.roundToPx(), stageArea?.bottom ?: canvasH),
+        )
+    } else null
+    val closeHost = rememberMinimalWindowCloseHost(ui, headerGrant,
+        closeArea?.let { minimalCloseArea(it, rail.takeIf { ui.stageRequested }, density.density) },
+        visualGeometry, minimalChrome && fullscreenWin == null && !ui.stage.busy)
     Box(Modifier.fillMaxSize().onGloballyPositioned { visualGeometry.canvasOrigin = it.positionInRoot() })
     val directWindow = scene.visibleWindows.singleOrNull { it.focused }?.takeIf {
         it.isLive && it.focused && it.taskVerified && !it.isMinimized
@@ -237,6 +258,12 @@ internal fun BoxScope.WorkspaceWindowLayer(
                 CompositorWindowFrameNode(
                     window = if (win.title == displayTitle) win else win.copy(title = displayTitle),
                     workspaceMode = ui.workMode,
+                    minimalChromeRequested = minimalChrome,
+                    minimalKeys = minimalKeys,
+                    minimalCloseHost = closeHost,
+                    minimalScope = ui.memory.binding?.takeIf { minimalChrome }?.let {
+                        MinimalChromeRenderScope(it, ui, ui.workspaceModeRevision, ui.stage.groups?.activeId)
+                    },
                     canvasW = canvasW,
                     canvasH = canvasH,
                     dockInsetDp = effectiveDockInsetDp,
@@ -310,6 +337,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
             }
         }
     }
+
+    MinimalWindowCloseOverlay(closeHost)
 
     if (multitask != null) {
         CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry) {
