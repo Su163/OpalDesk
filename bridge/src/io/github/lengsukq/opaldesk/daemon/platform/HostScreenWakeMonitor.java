@@ -87,43 +87,13 @@ public final class HostScreenWakeMonitor {
     private final AtomicBoolean active = new AtomicBoolean(false);
     private volatile int generation = 0;
     private final WakeLauncher launcher;
-    private final BooleanSupplier readableWakeDevice;
 
     public HostScreenWakeMonitor() {
         this(null);
     }
 
     HostScreenWakeMonitor(WakeLauncher launcher) {
-        this(launcher, launcher != null ? () -> true : HostScreenWakeMonitor::probeReadableWakeDevice);
-    }
-
-    HostScreenWakeMonitor(WakeLauncher launcher, BooleanSupplier readableWakeDevice) {
         this.launcher = (launcher != null) ? launcher : this::launchDiscoveryThread;
-        this.readableWakeDevice = readableWakeDevice;
-    }
-
-    /** Check before powering off Display 0: an active discovery thread alone is not a wake path. */
-    boolean hasReadableWakeDevice() {
-        try {
-            return readableWakeDevice.getAsBoolean();
-        } catch (RuntimeException e) {
-            System.err.println("OPALDESK_WAKE_PREFLIGHT_WARN: " + e.getMessage());
-            return false;
-        }
-    }
-
-    private static boolean probeReadableWakeDevice() {
-        List<DeviceSpec> candidates = discoverWakeDevices();
-        int readable = 0;
-        for (DeviceSpec spec : candidates) {
-            try (FileInputStream ignored = new FileInputStream(spec.path)) {
-                readable++;
-            } catch (IOException | SecurityException ignored) {
-                // A discovered node is not necessarily readable by the daemon.
-            }
-        }
-        System.out.println("OPALDESK_WAKE_PREFLIGHT candidates=" + candidates.size() + " readable=" + readable);
-        return readable > 0;
     }
 
     public boolean isActive() {
@@ -181,7 +151,13 @@ public final class HostScreenWakeMonitor {
     }
 
     private void startMonitorsAsync(int gen, BooleanSupplier onWake) {
-        List<DeviceSpec> devices = discoverWakeDevices();
+        List<DeviceSpec> devices;
+        try {
+            devices = discoverWakeDevices();
+        } catch (SecurityException denied) {
+            System.err.println("OPALDESK_WAKE_MONITOR_SKIP reason=discovery_denied");
+            return;
+        }
         if (devices.isEmpty()) {
             System.out.println("OPALDESK_WAKE_MONITOR_SKIP no readable internal touch/volume evdev found (using helper wake fallback)");
             return;
@@ -249,7 +225,7 @@ public final class HostScreenWakeMonitor {
                     }
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             if (active.get() && generation == gen) {
                 System.err.println("OPALDESK_WAKE_MONITOR_IO_WARN dev=" + spec.path + ": " + e.getMessage());
             }

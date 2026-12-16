@@ -130,7 +130,7 @@
     <string name="toast_not_in_external_or_cast">当前未处于外接屏或桌面投屏状态</string>
     <string name="toast_open_dev_settings_manual">请手动打开系统「设置 → 开发者选项」</string>
     <string name="toast_open_tether_settings_manual">请手动前往系统「设置 → 便携式热点 / USB 网络共享」开启</string>
-    <string name="toast_host_screen_unsupported">未能安全执行物理息屏。非镜像模式下可手动选择伪息屏</string>
+    <string name="toast_host_screen_unsupported">物理息屏请求失败。请重试，或在非镜像模式下手动选择伪息屏</string>
     <string name="toast_host_screen_on">已请求恢复本机显示</string>
     <string name="toast_host_screen_off_hint">已发送物理息屏请求。若屏幕仍亮，可手动切换伪息屏</string>
     <string name="toast_host_screen_off_short">已请求物理息屏</string>

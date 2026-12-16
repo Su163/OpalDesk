@@ -78,7 +78,6 @@ final class AndroidDisplayPowerHelper {
     private volatile File blackoutBackupFile;
     private volatile Consumer<Boolean> hostScreenPowerChangeListener;
     private volatile boolean hostScreenOff = false;
-    private boolean isolatedPowerOffUnavailable;
     private volatile Method surfaceControlSetPowerModeMethod;
     private volatile Object iPowerManager;
     private volatile DisplayBrightnessRestorer.BrightnessSnapshot savedBrightness =
@@ -178,7 +177,7 @@ final class AndroidDisplayPowerHelper {
             if (screenOn) return setActualPhysicalDisplayPower(true);
             if (hostScreenOff) return true;
             if (preferPseudoBlackout.getAsBoolean()) {
-                System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=true wakePreflight=skipped");
+                System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=true action=overlay");
                 if (pendingMirrorCaptures > 0 || !allowPseudoBlackout.getAsBoolean()) {
                     System.out.println("OPALDESK_PSEUDO_BLACKOUT_UNAVAILABLE reason="
                             + (pendingMirrorCaptures > 0 ? "mirror_capture" : "session_not_eligible"));
@@ -186,10 +185,10 @@ final class AndroidDisplayPowerHelper {
                 }
                 return setPseudoScreenOff(true);
             }
-            // Never substitute a black overlay for an unsafe or failed physical request.
-            boolean wakeReadable = wakeMonitor.hasReadableWakeDevice();
-            System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=false wakePreflight=" + wakeReadable);
-            return wakeReadable && setActualPhysicalDisplayPower(false);
+            // Gesture discovery is best-effort after acceptance. Input-node visibility
+            // says nothing about Display 0 power control or explicit wake requests.
+            System.out.println("OPALDESK_BLACKOUT_POLICY preferredPseudo=false action=physical");
+            return setActualPhysicalDisplayPower(false);
         }
     }
 
@@ -345,25 +344,37 @@ final class AndroidDisplayPowerHelper {
     }
 
     private void startWakeMonitor() {
-        wakeMonitor.start(() -> setPrimaryPhysicalDisplayPower(true));
+        try {
+            wakeMonitor.start(() -> setPrimaryPhysicalDisplayPower(true));
+        } catch (SecurityException denied) {
+            wakeMonitor.stop();
+            System.err.println("OPALDESK_WAKE_MONITOR_SKIP reason=launch_denied");
+        }
     }
 
     private final class DefaultDisplayPowerBackend implements DisplayPowerBackend {
+        // Avoid a second worker for brightness only within a failed wake, never block a retry.
+        private boolean isolatedWakeFailed;
+
         @Override
         public boolean setSurfaceControlPowerMode(boolean screenOn) {
+            isolatedWakeFailed = false;
             int powerMode = screenOn ? POWER_MODE_NORMAL : POWER_MODE_OFF;
             IBinder token = resolvePrimaryPhysicalDisplayTokenLocked();
             Method setPowerMode = resolveSetDisplayPowerModeLocked();
             if (token == null || setPowerMode == null) {
-                if (Build.VERSION.SDK_INT < 34 || (!screenOn && isolatedPowerOffUnavailable)) return false;
+                if (Build.VERSION.SDK_INT < 34) {
+                    System.err.println("OPALDESK_HOST_SCREEN_POWER_UNAVAILABLE mode=" + powerMode
+                            + " token=" + (token != null) + " method=" + (setPowerMode != null));
+                    return false;
+                }
                 boolean success = IsolatedDisplayControl.execute(queryDefaultPhysicalDisplayId(),
                         "power", Integer.toString(powerMode));
-                if (!success) isolatedPowerOffUnavailable = true;
+                isolatedWakeFailed = screenOn && !success;
                 return success;
             }
             try {
-                setPowerMode.invoke(null, token, powerMode);
-                return true;
+                return IsolatedDisplayControl.invokePowerMode(setPowerMode, token, powerMode);
             } catch (ReflectiveOperationException | RuntimeException e) {
                 System.err.println("OPALDESK_HOST_SCREEN_POWER_ERR mode=" + powerMode + ": " + AndroidServices.unwrapMessage(e));
                 return false;
@@ -396,7 +407,7 @@ final class AndroidDisplayPowerHelper {
         public boolean restoreSurfaceControlBrightness(float brightness) {
             IBinder token = resolvePrimaryPhysicalDisplayTokenLocked();
             if (token == null) {
-                if (Build.VERSION.SDK_INT < 34 || isolatedPowerOffUnavailable) return false;
+                if (Build.VERSION.SDK_INT < 34 || isolatedWakeFailed) return false;
                 return IsolatedDisplayControl.execute(queryDefaultPhysicalDisplayId(),
                         "brightness", Float.toString(brightness));
             }
@@ -512,6 +523,10 @@ final class AndroidDisplayPowerHelper {
                 getTok.setAccessible(true);
                 long[] ids = (long[]) getIds.invoke(null);
                 if (ids != null && ids.length > 0) {
+                    if (!IsolatedDisplayControl.canUseOnlyPanel(preferredPhysicalId, ids)) {
+                        System.err.println("OPALDESK_SC_TOKEN_WARN reason=ambiguous_primary");
+                        return null;
+                    }
                     IBinder tok = (IBinder) getTok.invoke(null, ids[0]);
                     if (tok != null) return tok;
                 }

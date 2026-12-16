@@ -36,6 +36,16 @@ public final class IsolatedDisplayControl {
         return ok;
     }
 
+    // A missing primary token must never redirect an off request to a wired monitor.
+    static boolean canUseOnlyPanel(long preferredId, long[] ids) {
+        return ids != null && ids.length == 1 && (preferredId == 0L || preferredId == ids[0]);
+    }
+
+    static boolean invokePowerMode(Method method, Object token, int mode) throws ReflectiveOperationException {
+        // AOSP returns void; honor an explicit negative result on implementations that report one.
+        return !Boolean.FALSE.equals(method.invoke(null, token, mode));
+    }
+
     public static void main(String[] args) {
         boolean ok = false;
         String stage = "validate_args";
@@ -60,7 +70,7 @@ public final class IsolatedDisplayControl {
                 idsMethod.setAccessible(true);
                 long[] ids = (long[]) idsMethod.invoke(null);
                 // If the main panel is unknown, never accidentally turn off another monitor.
-                if (ids == null || ids.length != 1) throw new IllegalStateException("ambiguous physical display");
+                if (!canUseOnlyPanel(physicalId, ids)) throw new IllegalStateException("ambiguous physical display");
                 physicalId = ids[0];
             }
             IBinder token = (IBinder) tokenMethod.invoke(null, physicalId);
@@ -72,8 +82,8 @@ public final class IsolatedDisplayControl {
                 Method set = Class.forName("android.view.SurfaceControl")
                         .getDeclaredMethod("setDisplayPowerMode", IBinder.class, int.class);
                 set.setAccessible(true);
-                set.invoke(null, token, mode);
-                ok = true;
+                ok = invokePowerMode(set, token, mode);
+                if (!ok) System.err.println("OPALDESK_ISOLATED_DISPLAY_ERROR stage=set_power type=Rejected");
             } else if ("brightness".equals(args[1])) {
                 stage = "set_brightness";
                 ok = DisplayBrightnessRestorer.restoreSurfaceControlBrightness(token, Float.parseFloat(args[2]));
