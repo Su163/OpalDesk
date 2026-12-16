@@ -25,8 +25,10 @@ object GitHubDownloadRoutes {
         }
     }
 
-    // Retain the older ghfast route for explicit update/plugin preferences only.
+    // Raw + release support: https://gh-proxy.com/docs/quick-start/
+    // Retain ghfast only as a legacy, explicit choice for updates/plugins. Never use it as a fallback.
     val wallpaperRoutes: List<Route> = listOf(Route.DIRECT, Route.GH_PROXY_ORG, Route.PROXY_1)
+    val updateRoutes: List<Route> = wallpaperRoutes + Route.PROXY_2
     fun wallpaperRoute(id: String): Route = wallpaperRoutes.firstOrNull { it.id == id } ?: Route.DIRECT
 
     private val wallpaper = Regex(

@@ -14,6 +14,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
 import io.github.lengsukq.opalcast.BuildConfig
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
 import java.lang.ref.WeakReference
 import java.io.File
 import java.net.HttpURLConnection
@@ -67,9 +68,15 @@ internal object CastUpdate {
         var url = URL(raw)
         repeat(6) {
             check(!operation.cancelled.get())
-            require(url.protocol == "https" && url.port in listOf(-1, 443) && url.userInfo == null &&
-                url.host.lowercase(Locale.US) in setOf("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com"))
-            val conn = url.openConnection() as HttpURLConnection
+            // OpalCast stays direct-only. Metadata never uses an asset redirect or an OpalDesk preference.
+            val current = url.toString()
+            val conn = if (raw == API) {
+                require(current == API)
+                url.openConnection() as HttpURLConnection
+            } else {
+                require(GitHubDownloadRoutes.isReleaseHop(current, raw, GitHubDownloadRoutes.Route.DIRECT))
+                GitHubDownloadRoutes.openPublic(current)
+            }
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 15000
             conn.readTimeout = 30000

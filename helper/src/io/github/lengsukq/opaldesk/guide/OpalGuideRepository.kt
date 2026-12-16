@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.guide
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import android.content.Context
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -8,9 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -67,9 +67,8 @@ data class OpalGuideUiState(
 object OpalGuidePolicy {
     const val GITHUB_REPO_URL = "https://github.com/lengsukq/OpalDesk"
     const val GITHUB_PAGES_HOME_URL = "https://lengsukq.github.io/OpalDesk/"
-    const val GITHUB_PAGES_GUIDE_URL = "https://lengsukq.github.io/OpalDesk/guide.json"
-    const val RAW_GITHUB_GUIDE_URL =
-        "https://raw.githubusercontent.com/lengsukq/OpalDesk/main/site/guide.json"
+    const val GITHUB_PAGES_GUIDE_URL = GitHubDownloadRoutes.GUIDE_PAGES
+    const val RAW_GITHUB_GUIDE_URL = GitHubDownloadRoutes.GUIDE_RAW
 
     const val ACTION_OPEN_SHORTCUTS = "open_shortcuts"
     const val ACTION_OPEN_DPI = "open_dpi"
@@ -83,13 +82,6 @@ object OpalGuidePolicy {
     private const val MAX_SECTIONS = 6
     private const val MAX_ITEMS_PER_SECTION = 16
     private const val MAX_LINKS = 6
-
-    private val ALLOWED_FETCH_HOSTS = setOf(
-        "lengsukq.github.io",
-        "raw.githubusercontent.com",
-        "gh-proxy.com",
-        "ghfast.top",
-    )
 
     private val ALLOWED_EXTERNAL_HOSTS = setOf(
         "github.com",
@@ -207,29 +199,14 @@ object OpalGuidePolicy {
         ),
     )
 
-    fun buildFetchUrls(preferredRoute: AppUpdateLogic.DownloadRoute): List<String> {
-        val proxy1 = AppUpdateLogic.DownloadRoute.PROXY_1.proxyPrefix + RAW_GITHUB_GUIDE_URL
-        val proxy2 = AppUpdateLogic.DownloadRoute.PROXY_2.proxyPrefix + RAW_GITHUB_GUIDE_URL
-        return when (preferredRoute) {
-            AppUpdateLogic.DownloadRoute.PROXY_1 ->
-                listOf(proxy1, proxy2, GITHUB_PAGES_GUIDE_URL, RAW_GITHUB_GUIDE_URL)
-            AppUpdateLogic.DownloadRoute.PROXY_2 ->
-                listOf(proxy2, proxy1, GITHUB_PAGES_GUIDE_URL, RAW_GITHUB_GUIDE_URL)
-            AppUpdateLogic.DownloadRoute.DIRECT ->
-                listOf(GITHUB_PAGES_GUIDE_URL, RAW_GITHUB_GUIDE_URL, proxy1, proxy2)
-        }
-    }
+    fun buildFetchUrls(preferredRoute: DownloadRoute): List<String> = GitHubDownloadRoutes.guideUrls(preferredRoute)
 
-    fun isAllowedFetchUrl(url: String): Boolean {
-        val uri = parseHttpsUri(url) ?: return false
-        val host = uri.host?.lowercase(Locale.US) ?: return false
-        return host in ALLOWED_FETCH_HOSTS
-    }
+    fun isAllowedFetchUrl(url: String): Boolean = GitHubDownloadRoutes.isGuideUrl(url)
 
     fun isAllowedExternalLinkUrl(url: String): Boolean {
         val uri = parseHttpsUri(url) ?: return false
         val host = uri.host?.lowercase(Locale.US) ?: return false
-        return host in ALLOWED_EXTERNAL_HOSTS
+        return host in ALLOWED_EXTERNAL_HOSTS && uri.rawUserInfo == null && uri.port in setOf(-1, 443)
     }
 
     fun formatSourceLabel(fromRemote: Boolean, updatedAt: String, refreshing: Boolean): String = when {
@@ -393,7 +370,7 @@ object OpalGuideStore {
 
         ioExec.execute {
             try {
-                val route = AppUpdateLogic.DownloadRoute.fromIndex(AppPrefs.getUpdateDownloadRoute(appCtx))
+                val route = DownloadRoute.fromIndex(AppPrefs.getUpdateDownloadRoute(appCtx))
                 val candidates = OpalGuidePolicy.buildFetchUrls(route)
                 var fetchedRaw: String? = null
                 var fetchedDoc: OpalGuideDocument? = null
@@ -451,17 +428,15 @@ object OpalGuideStore {
     }
 
     private fun fetchUrlText(urlStr: String): Result<String> = runCatching {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
+        val conn = GitHubDownloadRoutes.openPublic(urlStr).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "OpalDesk-Android")
         }
         try {
             val code = conn.responseCode
-            if (code !in 200..299) {
+            if (code != 200) {
                 throw IllegalStateException("HTTP $code")
             }
             if (!OpalGuidePolicy.isAllowedFetchUrl(conn.url.toString())) {

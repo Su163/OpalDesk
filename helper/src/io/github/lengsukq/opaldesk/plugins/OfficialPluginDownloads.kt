@@ -1,12 +1,12 @@
 package io.github.lengsukq.opaldesk.plugins
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
 import android.content.Context
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import java.io.File
 import java.io.IOException
 import java.net.URI
-import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -26,38 +26,24 @@ internal object OfficialPluginDownloads {
         if (OfficialPluginCatalog.find(id) == null) throw IOException("Unknown official plugin")
         return "https://raw.githubusercontent.com/Su163/OpalDesk/plugin-beta/plugins/dist-beta/$id/opaldesk-$id.oplugin"
     }
-    private val repositoryPaths = io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.values().flatMap {
-        listOf(repositoryUrl(it.value), betaUrl(it.value))
-    }.flatMap {
-        listOf(URI(it).rawPath, URI(it + ".manifest").rawPath)
-    }.toSet()
-    private val allowedHosts = setOf("github.com", "release-assets.githubusercontent.com",
-        "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+    private val officialSources = OfficialPluginCatalog.entries.flatMap { plugin ->
+        listOf(repositoryUrl(plugin.id), betaUrl(plugin.id), plugin.legacyReleaseUrl)
+    }.flatMap { listOf(it, "$it.manifest") }.toSet()
 
     internal fun allowed(uri: URI): Boolean =
-        uri.scheme == "https" && uri.userInfo == null &&
-            (uri.port == -1 || uri.port == 443) && uri.fragment == null &&
-            (uri.host in allowedHosts || (uri.host == "raw.githubusercontent.com" &&
-                uri.rawPath in repositoryPaths && uri.rawQuery == null))
+        uri.toString() in officialSources || GitHubDownloadRoutes.isAssetRedirect(uri)
 
-    // Only a selected mirror may wrap an already validated official URL.
     internal fun routedUrl(url: String, route: DownloadRoute): URI {
-        val official = URI(url)
-        if (!allowed(official)) throw IOException("Untrusted plugin source")
-        return if (route == DownloadRoute.DIRECT) official else URI(route.proxyPrefix + url)
+        if (url !in officialSources) throw IOException("Untrusted plugin source")
+        return GitHubDownloadRoutes.pluginUrl(url, route)
     }
 
     internal fun allowedForRoute(uri: URI, route: DownloadRoute, original: String): Boolean {
+        if (original !in officialSources) return false
         val source = URI(original)
-        if (!allowed(source)) return false
-        if (uri == source) return true
-        // Raw files are immutable targets within a request. Only the legacy release
-        // endpoint needs GitHub's temporary asset redirects.
-        if (source.host == "github.com" && uri.host in allowedHosts && allowed(uri)) return true
-        if (route == DownloadRoute.DIRECT) return false
-        return uri.scheme == "https" && uri.host == route.proxyHost && uri.userInfo == null &&
-            (uri.port == -1 || uri.port == 443) && uri.fragment == null &&
-            uri == routedUrl(original, route)
+        if (uri == source || uri == GitHubDownloadRoutes.pluginUrl(original, route)) return true
+        // A raw manifest/payload is immutable for the request. Only legacy releases redirect to GitHub's CDN.
+        return source.host == "github.com" && GitHubDownloadRoutes.isAssetRedirect(uri)
     }
 
     internal class NotPublished : IOException("not_published")
@@ -111,12 +97,10 @@ internal object OfficialPluginDownloads {
             repeat(5) {
                 currentCoroutineContext().ensureActive()
                 if (!allowedForRoute(uri, route, url)) throw IOException("Untrusted plugin redirect")
-                val conn = uri.toURL().openConnection() as HttpsURLConnection
+                val conn = GitHubDownloadRoutes.openPublic(uri.toString())
                 try {
-                    conn.instanceFollowRedirects = false
                     conn.connectTimeout = 15_000
                     conn.readTimeout = 15_000
-                    conn.useCaches = false
                     conn.setRequestProperty("Cache-Control", "no-cache")
                     val status = conn.responseCode
                     if (status in listOf(301, 302, 303, 307, 308)) {

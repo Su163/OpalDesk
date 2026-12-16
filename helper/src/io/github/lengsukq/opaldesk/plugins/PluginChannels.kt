@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.CastAndCompanionPrefs
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
 import io.github.lengsukq.opaldesk.update.AppUpdateManager
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk.plugins
 
 import io.github.lengsukq.opaldesk.plugins.OfficialPluginDownloads.Channel
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel.BETA
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel.STABLE
 import java.io.ByteArrayOutputStream

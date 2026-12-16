@@ -21,10 +21,6 @@ object AppPrefs {
     const val MOUSE_TARGET_LOCAL = 0
     const val MOUSE_TARGET_EXTERNAL = 1
 
-    const val UPDATE_ROUTE_DIRECT = 0
-    const val UPDATE_ROUTE_PROXY_1 = 1
-    const val UPDATE_ROUTE_PROXY_2 = 2
-
     const val MIN_TRACKPAD_SENSITIVITY = 0.10f
     const val MAX_TRACKPAD_SENSITIVITY = 5.00f
     const val DEFAULT_TRACKPAD_SENSITIVITY = 1.45f

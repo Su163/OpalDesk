@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.update
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -177,11 +179,15 @@ object AppUpdateManager {
 
     fun startDownload(ctx: Context, release: AppUpdateLogic.ReleaseInfo) {
         val appCtx = ctx.applicationContext
-        if (release.apkDownloadUrl.isBlank() || !AppUpdateLogic.isAllowedReleaseUrl(release.apkDownloadUrl)) {
+        if (!GitHubDownloadRoutes.isApkSource(release.apkDownloadUrl)) {
             _stateFlow.value = UpdateState.Error("该版本未提供有效的安装包下载链接，请前往 GitHub 页面下载", release)
             return
         }
-        val route = AppUpdateLogic.DownloadRoute.fromIndex(AppPrefs.getUpdateDownloadRoute(appCtx))
+        val route = DownloadRoute.fromIndex(AppPrefs.getUpdateDownloadRoute(appCtx))
+        if (route != DownloadRoute.DIRECT && release.apkSha256.isNullOrBlank()) {
+            _stateFlow.value = UpdateState.Error("GitHub 未提供校验值，请切换直连下载", release)
+            return
+        }
         val effectiveUrl = AppUpdateLogic.buildDownloadUrl(release.apkDownloadUrl, route)
         val cancellation = UpdateDownloadCancellation()
         if (!activeDownload.compareAndSet(null, cancellation)) return
@@ -201,13 +207,14 @@ object AppUpdateManager {
                     urlStr = effectiveUrl,
                     accept = "application/octet-stream",
                     userAgent = "OpalDesk/${getCurrentVersionName(appCtx)}",
-                    allowProxyRoute = route != AppUpdateLogic.DownloadRoute.DIRECT,
+                    originalApk = release.apkDownloadUrl,
+                    route = route,
                     cancellation = cancellation,
                 )
                 val code = conn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("HTTP $code")
-                }
+                if (code != 200) throw IllegalStateException("HTTP $code")
+                val limit = release.apkSizeBytes.takeIf { it > 0 } ?: (256L * 1024 * 1024)
+                if (conn.contentLengthLong > limit) throw IllegalStateException("安装包超过发布大小")
                 val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
@@ -222,6 +229,7 @@ object AppUpdateManager {
                             cancellation.checkActive()
                             if (read < 0) break
                             if (read == 0) continue
+                            if (read > limit - downloaded) throw IllegalStateException("安装包超过发布大小")
                             output.write(buf, 0, read)
                             digest.update(buf, 0, read)
                             downloaded += read
@@ -238,8 +246,7 @@ object AppUpdateManager {
                 cancellation.checkActive()
                 // Verify SHA-256 if GitHub API supplied one
                 if (!release.apkSha256.isNullOrBlank()) {
-                    val actualHex = digest.digest().joinToString("") { b -> "%02x".format(b) }
-                    if (!actualHex.equals(release.apkSha256, ignoreCase = true)) {
+                    if (!AppUpdateLogic.verifiedDigest(release.apkSha256, digest.digest())) {
                         partFile.delete()
                         _stateFlow.value = UpdateState.Error("安装包 SHA-256 校验未通过，请重新下载", release)
                         return@Thread
@@ -405,21 +412,26 @@ object AppUpdateManager {
         urlStr: String,
         accept: String,
         userAgent: String,
-        allowProxyRoute: Boolean = false,
+        originalApk: String? = null,
+        route: DownloadRoute = DownloadRoute.DIRECT,
         cancellation: UpdateDownloadCancellation? = null,
     ): HttpURLConnection {
         var current = urlStr
         for (hop in 0..MAX_REDIRECTS) {
             cancellation?.checkActive()
-            val allowed = if (allowProxyRoute) {
-                current.startsWith("https://", ignoreCase = true)
+            val conn = if (originalApk != null) {
+                if (!GitHubDownloadRoutes.isReleaseHop(current, originalApk, route)) {
+                    throw SecurityException("Unexpected APK redirect")
+                }
+                GitHubDownloadRoutes.openPublic(current)
             } else {
-                AppUpdateLogic.isAllowedReleaseUrl(current)
+                // Release metadata, including the trusted digest, never traverses a mirror.
+                if (current != urlStr || AppUpdateLogic.UpdateChannel.entries.none { it.apiUrl == current }) {
+                    throw SecurityException("Unexpected release API redirect")
+                }
+                URL(current).openConnection() as HttpURLConnection
             }
-            if (!allowed) {
-                throw SecurityException("Blocked non-HTTPS or untrusted host")
-            }
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+            conn.apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
@@ -434,7 +446,7 @@ object AppUpdateManager {
                 runCatching { conn.disconnect() }
                 throw t
             }
-            if (code in 301..308 && code != 304 && code != 305) {
+            if (code in listOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location").orEmpty()
                 conn.disconnect()
                 if (location.isBlank()) throw IllegalStateException("Empty redirect location")
@@ -476,7 +488,7 @@ object AppUpdateManager {
                     digest.update(buffer, 0, count)
                 }
             }
-            if (!digest.digest().joinToString("") { "%02x".format(it) }.equals(release.apkSha256, ignoreCase = true)) {
+            if (!AppUpdateLogic.verifiedDigest(release.apkSha256, digest.digest())) {
                 return "安装包 SHA-256 校验未通过，请重新下载"
             }
         }
@@ -521,7 +533,7 @@ object AppUpdateManager {
         val raw = t.message.orEmpty()
         return when {
             t is java.net.UnknownHostException -> "无法解析服务器域名，可切换下方代理线路后重试"
-            t is java.net.SocketTimeoutException -> "连接超时，可切换下方代理一 / 代理二或用浏览器下载"
+            t is java.net.SocketTimeoutException -> "连接超时，可切换下载线路或用浏览器下载"
             t is SecurityException -> "下载链接安全校验未通过"
             raw.isNotBlank() -> raw.take(80)
             else -> "网络连接异常"

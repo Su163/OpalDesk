@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.prefs
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackQuotaStorage
@@ -63,7 +64,7 @@ internal object CastAndCompanionPrefs {
     private val _autoBlackoutOnCastFlow = MutableStateFlow(false)
     val autoBlackoutOnCastFlow: StateFlow<Boolean> = _autoBlackoutOnCastFlow.asStateFlow()
 
-    private val _updateDownloadRouteFlow = MutableStateFlow(AppPrefs.UPDATE_ROUTE_DIRECT)
+    private val _updateDownloadRouteFlow = MutableStateFlow(DownloadRoute.DIRECT.index)
     val updateDownloadRouteFlow: StateFlow<Int> = _updateDownloadRouteFlow.asStateFlow()
 
     private val _remoteMicEnabledFlow = MutableStateFlow(false)
@@ -102,8 +103,8 @@ internal object CastAndCompanionPrefs {
         _appLaunchCountsFlow.value = parseLaunchCounts(p.getString(KEY_APP_LAUNCH_COUNTS, null))
         _autoCheckUpdateFlow.value = p.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
         _autoBlackoutOnCastFlow.value = p.getBoolean(KEY_AUTO_BLACKOUT_ON_CAST, false)
-        _updateDownloadRouteFlow.value = p.getInt(KEY_UPDATE_DOWNLOAD_ROUTE, AppPrefs.UPDATE_ROUTE_DIRECT)
-            .coerceIn(AppPrefs.UPDATE_ROUTE_DIRECT, AppPrefs.UPDATE_ROUTE_PROXY_2)
+        _updateDownloadRouteFlow.value = p.getInt(KEY_UPDATE_DOWNLOAD_ROUTE, DownloadRoute.DIRECT.index)
+            .let { DownloadRoute.fromIndex(it).index }
         _remoteMicEnabledFlow.value = p.getBoolean(KEY_REMOTE_MIC_ENABLED, false)
         _remoteCameraEnabledFlow.value = p.getBoolean(KEY_REMOTE_CAMERA_ENABLED, false)
         _audioRouteModeFlow.value = p.getInt(
@@ -331,13 +332,13 @@ internal object CastAndCompanionPrefs {
 
     fun getUpdateDownloadRoute(ctx: Context?): Int {
         AppPrefs.hydrateFlows(ctx)
-        return (AppPrefs.sharedPrefs(ctx)?.getInt(KEY_UPDATE_DOWNLOAD_ROUTE, AppPrefs.UPDATE_ROUTE_DIRECT)
-            ?: AppPrefs.UPDATE_ROUTE_DIRECT)
-            .coerceIn(AppPrefs.UPDATE_ROUTE_DIRECT, AppPrefs.UPDATE_ROUTE_PROXY_2)
+        return (AppPrefs.sharedPrefs(ctx)?.getInt(KEY_UPDATE_DOWNLOAD_ROUTE, DownloadRoute.DIRECT.index)
+            ?: DownloadRoute.DIRECT.index)
+            .let { DownloadRoute.fromIndex(it).index }
     }
 
     fun setUpdateDownloadRoute(ctx: Context?, route: Int) {
-        val clamped = route.coerceIn(AppPrefs.UPDATE_ROUTE_DIRECT, AppPrefs.UPDATE_ROUTE_PROXY_2)
+        val clamped = DownloadRoute.fromIndex(route).index
         AppPrefs.sharedPrefs(ctx)?.edit()?.putInt(KEY_UPDATE_DOWNLOAD_ROUTE, clamped)?.apply()
         _updateDownloadRouteFlow.value = clamped
     }

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.update
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import java.net.URI
 import java.util.Locale
 
@@ -37,38 +39,6 @@ object AppUpdateLogic {
     fun isReminderSnoozed(nowMs: Long, untilMs: Long): Boolean =
         untilMs > nowMs && untilMs - nowMs <= REMINDER_SNOOZE_MS
 
-    enum class DownloadRoute(
-        val index: Int,
-        val label: String,
-        val detail: String,
-        val proxyPrefix: String,
-        val proxyHost: String,
-    ) {
-        DIRECT(0, "直连", "GitHub 官方直连", "", "github.com"),
-        PROXY_1(1, "代理一", "国内加速 · gh-proxy.com", "https://gh-proxy.com/", "gh-proxy.com"),
-        PROXY_2(2, "代理二", "国内加速 · ghfast.top", "https://ghfast.top/", "ghfast.top"),
-        ;
-
-        companion object {
-            fun fromIndex(index: Int): DownloadRoute =
-                entries.firstOrNull { it.index == index } ?: DIRECT
-        }
-    }
-
-    private val ALLOWED_HOSTS = setOf(
-        "github.com",
-        "api.github.com",
-        "objects.githubusercontent.com",
-        "release-assets.githubusercontent.com",
-        "github-releases.githubusercontent.com",
-        "codeload.github.com",
-    )
-
-    private val ALLOWED_PROXY_HOSTS = setOf(
-        "gh-proxy.com",
-        "ghfast.top",
-    )
-
     data class ReleaseInfo(
         val tagName: String,
         val versionName: String,
@@ -89,29 +59,23 @@ object AppUpdateLogic {
     fun isNewerVersion(currentVersion: String, candidateVersion: String): Boolean =
         SemanticVersions.isNewerVersion(currentVersion, candidateVersion)
 
-    fun buildDownloadUrl(rawGithubUrl: String, route: DownloadRoute): String {
-        val clean = rawGithubUrl.trim()
-        if (clean.isEmpty() || route == DownloadRoute.DIRECT) return clean
-        return if (clean.startsWith("https://github.com/", ignoreCase = true)) {
-            route.proxyPrefix + clean
-        } else {
-            clean
-        }
+    fun buildDownloadUrl(rawGithubUrl: String, route: DownloadRoute): String =
+        GitHubDownloadRoutes.apkUrl(rawGithubUrl, route)
+
+    fun isAllowedReleaseUrl(url: String): Boolean {
+        if (url.length !in 1..8192) return false
+        if (UpdateChannel.entries.any { channel ->
+                url == channel.apiUrl || url == channel.releasesUrl || url == channel.releasesUrl + "/latest" ||
+                    (url.startsWith(channel.releasesUrl + "/tag/") &&
+                        url.substringAfter("/tag/").matches(Regex("[a-zA-Z0-9._-]{1,96}")))
+            }) return true
+        return GitHubDownloadRoutes.isApkSource(url) ||
+            runCatching { GitHubDownloadRoutes.isAssetRedirect(URI(url)) }.getOrDefault(false)
     }
 
-    fun isAllowedReleaseUrl(url: String, allowProxyHost: Boolean = false): Boolean {
-        val trimmed = url.trim()
-        if (trimmed.isEmpty()) return false
-        val uri = try {
-            URI(trimmed)
-        } catch (_: Exception) {
-            return false
-        }
-        if (!"https".equals(uri.scheme, ignoreCase = true)) return false
-        val host = uri.host?.lowercase(Locale.US) ?: return false
-        if (ALLOWED_HOSTS.contains(host) || host.endsWith(".githubusercontent.com")) return true
-        return allowProxyHost && ALLOWED_PROXY_HOSTS.contains(host)
-    }
+    fun verifiedDigest(expected: String?, actual: ByteArray): Boolean =
+        !expected.isNullOrBlank() && expected.length == 64 && actual.size == 32 &&
+            expected.equals(actual.joinToString("") { "%02x".format(it) }, ignoreCase = true)
 
     /**
      * Parses a GitHub `GET /repos/{owner}/{repo}/releases/latest` JSON payload using a pure-Kotlin
@@ -170,7 +134,7 @@ object AppUpdateLogic {
      * target of `/releases/latest` -> `/releases/tag/<tag>` is available.
      */
     fun buildFallbackReleaseFromTagRedirect(locationUrl: String): ReleaseInfo? {
-        if (!isAllowedReleaseUrl(locationUrl)) return null
+        if (!isAllowedReleaseUrl(locationUrl) || !locationUrl.startsWith("$ALL_RELEASES_WEB_URL/tag/")) return null
         val marker = "/releases/tag/"
         val idx = locationUrl.indexOf(marker)
         if (idx < 0) return null
@@ -178,7 +142,7 @@ object AppUpdateLogic {
             .substringBefore('?')
             .substringBefore('#')
             .trim('/')
-        if (tag.isEmpty()) return null
+        if (!tag.matches(Regex("""v?\d+\.\d+\.\d+"""))) return null
         val ver = normalizeVersion(tag)
         val apkName = "OpalDesk_$tag.apk"
         val apkUrl = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/$tag/$apkName"
@@ -239,7 +203,7 @@ object AppUpdateLogic {
             val name = (map["name"] as? String)?.trim().orEmpty()
             val url = (map["browser_download_url"] as? String)?.trim().orEmpty()
             if (!name.endsWith(".apk", ignoreCase = true)) continue
-            if (!isAllowedReleaseUrl(url) || !url.startsWith("${channel.releasesUrl}/download/$tagName/", ignoreCase = true)) continue
+            if (!GitHubDownloadRoutes.isApkSource(url) || url != "${channel.releasesUrl}/download/$tagName/$name") continue
             val lower = name.lowercase(Locale.US)
             val hostAsset = lower.startsWith("opaldesk") ||
                 (channel == UpdateChannel.BETA && lower == "v${normalizeVersion(tagName)}-opaldesk.apk".lowercase(Locale.US))

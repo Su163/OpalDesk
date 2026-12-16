@@ -48,7 +48,7 @@ internal fun GitHubRoutePicker(
     onSelect: (Route) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    routes: List<Route> = Route.entries,
+    routes: List<Route> = GitHubDownloadRoutes.updateRoutes,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = routes.indexOf(selected).coerceAtLeast(0))
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -67,16 +67,20 @@ internal fun GitHubRoutePicker(
                 val accent = OpalPalette.AccentBlue
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(if (current) accent.copy(alpha = .15f) else OpalPalette.ChipFill)
-                        .border(.8.dp, if (current) accent.copy(alpha = .55f) else OpalPalette.BorderHairline, CircleShape)
+                        .border(.8.dp, if (current) accent.copy(alpha = .28f) else OpalPalette.BorderHairline, CircleShape)
                         .selectable(current, enabled = enabled, role = Role.RadioButton) { if (!current) onSelect(route) }
                         .padding(horizontal = 13.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     OpalText(
-                        text = if (route == Route.DIRECT) stringResource(R.string.update_route_direct) else route.host,
+                        text = when (route) {
+                            Route.DIRECT -> stringResource(R.string.update_route_direct)
+                            Route.PROXY_2 -> stringResource(R.string.github_routes_legacy, route.host)
+                            else -> route.host
+                        },
                         color = if (current) accent else OpalPalette.TextPrimary,
                         fontSize = 12.sp,
                         fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,

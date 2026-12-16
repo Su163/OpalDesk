@@ -2,10 +2,7 @@ package io.github.lengsukq.opaldesk.ui
 
 import io.github.lengsukq.opaldesk.settings.SettingId
 import android.view.Display
-import androidx.compose.ui.res.stringResource
-import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
 import io.github.lengsukq.opaldesk.plugins.PluginChannels
 import kotlinx.coroutines.coroutineScope
@@ -287,23 +284,10 @@ internal fun OfficialPluginsSection(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    OpalText(text = stringResource(R.string.update_route_title), fontSize = 12.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                    OpalText(text = if (isZh) route.detail else if (route == DownloadRoute.DIRECT) "GitHub" else route.proxyHost,
-                        fontSize = 11.sp, color = OpalPalette.TextSecondary)
-                }
-                OpalSegmentedRow(
-                    options = listOf(stringResource(R.string.update_route_direct),
-                        stringResource(R.string.update_route_proxy1), stringResource(R.string.update_route_proxy2)),
-                    selectedIndex = route.index,
-                    disabledIndices = if (busy != null) setOf(0, 1, 2) else emptySet(),
-                    onSelect = { index ->
-                        if (busy == null && index != route.index) {
-                            AppPrefs.setUpdateDownloadRoute(ctx, index)
-                        }
-                    },
+                GitHubRoutePicker(
+                    selected = route,
+                    enabled = busy == null,
+                    onSelect = { AppPrefs.setUpdateDownloadRoute(ctx, it.index) },
                 )
                 OpalText(text = if (isZh) "与应用更新共用线路，用于插件检查和下载。"
                     else "Shared with app updates; used for plugin checks and downloads.",

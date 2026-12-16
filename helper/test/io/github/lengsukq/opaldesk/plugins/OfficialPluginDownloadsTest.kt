@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk.plugins
 
 import java.net.URI
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -12,7 +12,7 @@ class OfficialPluginDownloadsTest {
                 val source = OfficialPluginDownloads.repositoryUrl(id) + suffix
                 for (route in DownloadRoute.entries) {
                     val uri = OfficialPluginDownloads.routedUrl(source, route)
-                    assertEquals(if (route == DownloadRoute.DIRECT) source else route.proxyPrefix + source, uri.toString())
+                    assertEquals(route.proxyPrefix + source, uri.toString())
                     assertTrue(OfficialPluginDownloads.allowedForRoute(uri, route, source))
                     assertFalse(OfficialPluginDownloads.allowedForRoute(URI("https://evil.test/file"), route, source))
                     assertFalse(OfficialPluginDownloads.allowedForRoute(URI("https://ghfast.top/https://evil.test/file"), route, source))
@@ -26,6 +26,19 @@ class OfficialPluginDownloadsTest {
         val proxy = OfficialPluginDownloads.routedUrl(source, DownloadRoute.PROXY_1)
         assertFalse(OfficialPluginDownloads.allowedForRoute(proxy, DownloadRoute.PROXY_2, source))
         assertFalse(OfficialPluginDownloads.allowedForRoute(proxy, DownloadRoute.DIRECT, source))
+    }
+
+    @Test fun onlyListedLegacyPluginsCanReachSignedAssetRedirects() {
+        val legacy = OfficialPluginDownloads.assetUrl("ipv6", OfficialPluginDownloads.Channel.LEGACY)
+        val asset = URI("https://release-assets.githubusercontent.com/file?signature=temporary")
+        for (route in DownloadRoute.entries) {
+            assertTrue(OfficialPluginDownloads.allowedForRoute(asset, route, legacy))
+            assertFalse(OfficialPluginDownloads.allowedForRoute(asset, route, OfficialPluginDownloads.IPV6_URL))
+            assertFalse(OfficialPluginDownloads.allowedForRoute(URI(legacy + "?token=x"), route, legacy))
+            for (bad in listOf(legacy.replace("ipv6", "unknown"), asset.toString(), legacy + "?token=x")) {
+                assertThrows(java.io.IOException::class.java) { OfficialPluginDownloads.routedUrl(bad, route) }
+            }
+        }
     }
 
     @Test fun allRegisteredPluginsShareTheSameRepositoryChannel() {

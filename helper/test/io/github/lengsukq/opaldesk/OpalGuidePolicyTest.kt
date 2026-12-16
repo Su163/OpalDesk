@@ -1,7 +1,7 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import io.github.lengsukq.opaldesk.guide.OpalGuidePolicy
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -126,21 +126,13 @@ class OpalGuidePolicyTest {
 
     @Test
     fun buildFetchUrlsRespectsPreferredDownloadRouteAndAllowlist() {
-        val p1 = OpalGuidePolicy.buildFetchUrls(AppUpdateLogic.DownloadRoute.PROXY_1)
-        assertTrue(p1.first().startsWith("https://gh-proxy.com/"))
-        assertEquals(4, p1.size)
-        assertTrue(p1.all { OpalGuidePolicy.isAllowedFetchUrl(it) })
-
-        val p2 = OpalGuidePolicy.buildFetchUrls(AppUpdateLogic.DownloadRoute.PROXY_2)
-        assertTrue(p2.first().startsWith("https://ghfast.top/"))
-        assertEquals(4, p2.size)
-        assertTrue(p2.all { OpalGuidePolicy.isAllowedFetchUrl(it) })
-
-        val direct = OpalGuidePolicy.buildFetchUrls(AppUpdateLogic.DownloadRoute.DIRECT)
-        assertEquals(OpalGuidePolicy.GITHUB_PAGES_GUIDE_URL, direct.first())
-        assertEquals(OpalGuidePolicy.RAW_GITHUB_GUIDE_URL, direct[1])
-        assertEquals(4, direct.size)
-        assertTrue(direct.all { OpalGuidePolicy.isAllowedFetchUrl(it) })
+        val directSources = listOf(OpalGuidePolicy.GITHUB_PAGES_GUIDE_URL, OpalGuidePolicy.RAW_GITHUB_GUIDE_URL)
+        assertEquals(directSources, OpalGuidePolicy.buildFetchUrls(DownloadRoute.DIRECT))
+        for (route in DownloadRoute.entries.filter { it != DownloadRoute.DIRECT }) {
+            val urls = OpalGuidePolicy.buildFetchUrls(route)
+            assertEquals(listOf(route.proxyPrefix + directSources.last()) + directSources, urls)
+            assertTrue(urls.all { OpalGuidePolicy.isAllowedFetchUrl(it) })
+        }
     }
 
     @Test

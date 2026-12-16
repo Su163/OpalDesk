@@ -3,7 +3,7 @@ package io.github.lengsukq.opaldesk.plugins
 import android.content.Context
 import android.os.SystemClock
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
-import io.github.lengsukq.opaldesk.update.AppUpdateLogic.DownloadRoute
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.officialPluginState
 import io.github.lengsukq.opaldesk.verifyOfficialPluginManifest

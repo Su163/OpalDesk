@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,7 +114,7 @@ fun AppUpdateModal(
     val currentVersion = remember(ctx) { AppUpdateManager.getInstalledVersion(ctx) }
     val state by AppUpdateManager.stateFlow.collectAsState()
     val downloadRouteIdx by AppPrefs.updateDownloadRouteFlow.collectAsState()
-    val activeRoute = AppUpdateLogic.DownloadRoute.fromIndex(downloadRouteIdx)
+    val activeRoute = DownloadRoute.fromIndex(downloadRouteIdx)
     val release = when (val s = state) {
         is AppUpdateManager.UpdateState.UpdateAvailable -> s.release
         is AppUpdateManager.UpdateState.Downloading -> s.release
@@ -383,7 +384,7 @@ fun AppUpdateModal(
                 }
             }
 
-            // Download Route Selector (Direct / China Proxy Mirrors for faster APK downloads)
+            // Shared with official plugins, independent of the wallpaper browser.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -393,36 +394,10 @@ fun AppUpdateModal(
                     .padding(horizontal = 11.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    OpalText(
-                        text = stringResource(R.string.update_route_title),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OpalPalette.TextSecondary,
-                    )
-                    OpalText(
-                        text = activeRoute.detail,
-                        fontSize = 10.5.sp,
-                        color = OpalPalette.AccentCyan,
-                        maxLines = 1,
-                    )
-                }
-                OpalSegmentedRow(
-                    options = listOf(
-                        stringResource(R.string.update_route_direct),
-                        stringResource(R.string.update_route_proxy1),
-                        stringResource(R.string.update_route_proxy2),
-                    ),
-                    selectedIndex = activeRoute.index,
-                    onSelect = { idx ->
-                        if (!isDownloading) {
-                            AppPrefs.setUpdateDownloadRoute(ctx, idx)
-                        }
-                    },
+                GitHubRoutePicker(
+                    selected = activeRoute,
+                    onSelect = { AppPrefs.setUpdateDownloadRoute(ctx, it.index) },
+                    enabled = !isDownloading,
                 )
             }
 
