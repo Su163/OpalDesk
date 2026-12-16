@@ -46,17 +46,17 @@ internal fun dockActionGlyph(id: String, stageMode: Boolean = false): ChromeGlyp
 }
 
 @Composable
-internal fun rememberDockIcons(): BarIconPreferences {
+internal fun rememberDockIcons(useSlotOverride: Boolean = true): BarIconPreferences {
     val context = LocalContext.current
     val appearance by remember(context) { TopBarAppearanceStore.observe(context) }.collectAsState()
-    return workspaceBarIcons(appearance.icons)
+    return workspaceBarIcons(appearance.icons, useSlotOverride)
 }
 
 internal val LocalSlotBarIconStyle = androidx.compose.runtime.compositionLocalOf<BarIconStyle?> { null }
 
 @Composable
-internal fun workspaceBarIcons(shared: BarIconPreferences): BarIconPreferences {
-    val preset = LocalSlotBarIconStyle.current ?: io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance.current?.icons
+internal fun workspaceBarIcons(shared: BarIconPreferences, useSlotOverride: Boolean = true): BarIconPreferences {
+    val preset = LocalSlotBarIconStyle.current.takeIf { useSlotOverride } ?: io.github.lengsukq.opaldesk.widgets.LocalCommunityAppearance.current?.icons
     return remember(preset, shared) { preset?.let(::BarIconPreferences) ?: shared }
 }
 

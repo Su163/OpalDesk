@@ -153,9 +153,10 @@ internal fun DexThemeWallpaperSection(isZh: Boolean, onPickCustomWallpaper: () -
         val slotAppearance = currentWorkspaceSlotAppearance()
         val appearanceSaveFailed = stringResource(R.string.window_chrome_save_failed)
         SlotWallpaperOptions(slotAppearance.wallpaper) { wallpaper ->
-            if (!WindowChromeStyleStore.updateAppearance(ctx) { it.copy(wallpaper = wallpaper) })
+            if (!WindowChromeStyleStore.updateAppearance(ctx) { it.copy(wallpaper = wallpaper, onlineWallpaperId = null) })
                 Toast.makeText(ctx, appearanceSaveFailed, Toast.LENGTH_SHORT).show()
         }
+        SlotOnlineWallpaperSettings(slotAppearance, appearanceSaveFailed)
         OpalText(stringResource(R.string.window_chrome_slot_wallpaper_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
         if (slotAppearance.wallpaper != null) return@DexSettingsGroupCard
         DexSettingsDivider()

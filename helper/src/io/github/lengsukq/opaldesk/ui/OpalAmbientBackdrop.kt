@@ -73,13 +73,19 @@ fun OpalAmbientBackdrop(
     consoleScrim: Boolean = false,
     playVideoWallpaper: Boolean = false,
     slotWallpaper: io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper? = null,
+    slotOnlineWallpaperId: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = OpalPalette.isDark
     val storedPath by AppPrefs.customWallpaperPathFlow.collectAsState()
     val sharedVideo by VideoWallpaperStore.observe(LocalContext.current).collectAsState()
     val video = sharedVideo.takeIf { slotWallpaper == null }
-    val customWallpaperPath = if (slotWallpaper == null) video?.poster?.absolutePath ?: storedPath else ""
+    val customWallpaperPath = when (slotWallpaper) {
+        null -> video?.poster?.absolutePath ?: storedPath
+        io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.ONLINE ->
+            io.github.lengsukq.opaldesk.prefs.OnlineWallpaperFile.path(LocalContext.current, slotOnlineWallpaperId).orEmpty()
+        else -> ""
+    }
     var loadedWallpaper by remember(customWallpaperPath) {
         mutableStateOf(WallpaperStorage.getCachedWallpaperFast(customWallpaperPath))
     }
@@ -291,7 +297,7 @@ internal data class WallpaperGradientSpec(
 internal fun resolveSlotWallpaperSpec(
     slotWallpaper: io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper?, sharedPreset: Int, dark: Boolean,
 ): WallpaperGradientSpec = when (slotWallpaper) {
-    null -> resolveWallpaperGradientSpec(sharedPreset, dark)
+    null, io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.ONLINE -> resolveWallpaperGradientSpec(sharedPreset, dark)
     io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.GLACIER -> resolveWallpaperGradientSpec(2, dark)
     io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper.SOLID -> {
         val fill = Color(if (dark) 0xFF182230 else 0xFFDBE5F1)

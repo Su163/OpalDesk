@@ -10,14 +10,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.bar.BarIconStyle
-import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
+import io.github.lengsukq.opaldesk.bar.BarActionIcon
+import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
+import io.github.lengsukq.opaldesk.ui.OpalButton
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 
 @Composable
@@ -26,7 +29,13 @@ internal fun SlotIconOptions(selected: BarIconStyle?, enabled: Boolean = true, o
         listOf(null to stringResource(R.string.window_chrome_shared_icons),
             BarIconStyle.CLASSIC to stringResource(R.string.window_chrome_classic_icons),
             BarIconStyle.ROUND to stringResource(R.string.window_chrome_round_icons),
-            BarIconStyle.DUO to stringResource(R.string.window_chrome_duo_icons)), onSelect)
+            BarIconStyle.DUO to stringResource(R.string.window_chrome_duo_icons)), onSelect, artwork = { style ->
+            Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val tint = OpalPalette.TextPrimary
+                BarActionIcon(ChromeGlyph.NOTIFICATIONS, style ?: BarIconStyle.CLASSIC, tint, 14.dp)
+                BarActionIcon(ChromeGlyph.SETTINGS, style ?: BarIconStyle.CLASSIC, tint, 14.dp)
+            }
+        })
 
 @Composable
 internal fun SlotWallpaperOptions(selected: WorkspaceWallpaper?, enabled: Boolean = true, onSelect: (WorkspaceWallpaper?) -> Unit) =
@@ -36,14 +45,18 @@ internal fun SlotWallpaperOptions(selected: WorkspaceWallpaper?, enabled: Boolea
             WorkspaceWallpaper.SOLID to stringResource(R.string.window_chrome_solid)), onSelect)
 
 @Composable
-internal fun SlotWindowOptions(selected: WindowChromeStyle, enabled: Boolean, onSelect: (WindowChromeStyle) -> Unit) =
-    SlotAppearanceOptions(stringResource(R.string.window_chrome_style), selected, enabled,
-        listOf(WindowChromeStyle.STANDARD to stringResource(R.string.window_chrome_standard),
-            WindowChromeStyle.MINIMAL to stringResource(R.string.window_chrome_minimal)), onSelect)
+internal fun SlotOnlineWallpaperEntry(selected: Boolean, enabled: Boolean = true, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (selected) OpalText(stringResource(R.string.window_chrome_online_selected), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        else Spacer(Modifier.weight(1f))
+        OpalButton(stringResource(R.string.window_chrome_browse_online), onClick = onOpen, compact = true, filled = false, enabled = enabled)
+    }
+}
 
 @Composable
 private fun <T> SlotAppearanceOptions(
     label: String, selected: T, enabled: Boolean, options: List<Pair<T, String>>, onSelect: (T) -> Unit,
+    artwork: (@Composable (T) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OpalText(label, fontSize = 12.sp, color = OpalPalette.TextSecondary)
@@ -60,7 +73,10 @@ private fun <T> SlotAppearanceOptions(
                                 .border(1.dp, if (active) OpalPalette.AccentBlue else OpalPalette.BorderSubtle, shape)
                                 .selectable(active, enabled, role = Role.RadioButton, onClick = { onSelect(value) })
                                 .padding(horizontal = 4.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-                                OpalText(name, fontSize = 11.sp)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    artwork?.invoke(value)
+                                    OpalText(name, fontSize = 11.sp)
+                                }
                             }
                         }
                     }

@@ -141,6 +141,7 @@ internal object ProfileConfigCodec {
             append(",\"windowChromeStyle\":").append(MiniJson.quote(p.windowChromeStyle?.name ?: "UNSET"))
             p.appearance.barIcons?.let { append(",\"slotBarIcons\":").append(MiniJson.quote(it.name)) }
             p.appearance.wallpaper?.let { append(",\"slotWallpaper\":").append(MiniJson.quote(it.name)) }
+            p.appearance.onlineWallpaperId?.let { append(",\"slotOnlineWallpaper\":").append(MiniJson.quote(it)) }
             appendMultitaskLayouts(p.multitaskLayouts)
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
@@ -339,7 +340,8 @@ internal object ProfileConfigCodec {
                         startupMode = WorkspaceLaunchMode.fromSaved(po["startupMode"] as? String, savedStage?.enabled == true),
                         multitaskLayouts = parseMultitaskLayouts(po.obj("multitaskLayouts")),
                         appearance = WorkspaceSlotAppearance.fromSaved(
-                            po["windowChromeStyle"] as? String, po["slotBarIcons"] as? String, po["slotWallpaper"] as? String,
+                            po["windowChromeStyle"] as? String, po["slotBarIcons"] as? String,
+                            po["slotWallpaper"] as? String, po["slotOnlineWallpaper"] as? String,
                         ),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),

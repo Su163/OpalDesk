@@ -31,19 +31,25 @@ fun currentWindowChromeStyle(): WindowChromeStyle {
     return style
 }
 
-enum class WorkspaceWallpaper { GLACIER, SOLID }
+enum class WorkspaceWallpaper { GLACIER, SOLID, ONLINE }
 
 data class WorkspaceSlotAppearance(
     val windowChrome: WindowChromeStyle? = null,
     val barIcons: BarIconStyle? = null,
     val wallpaper: WorkspaceWallpaper? = null,
+    val onlineWallpaperId: String? = null,
 ) {
     internal companion object {
-        fun fromSaved(windowChrome: String?, icons: String?, wallpaper: String?) = WorkspaceSlotAppearance(
-            WindowChromeStyle.fromSaved(windowChrome),
-            BarIconStyle.entries.firstOrNull { it.name == icons },
-            WorkspaceWallpaper.entries.firstOrNull { it.name == wallpaper },
-        )
+        fun fromSaved(windowChrome: String?, icons: String?, wallpaper: String?, onlineId: String?): WorkspaceSlotAppearance {
+            val kind = WorkspaceWallpaper.entries.firstOrNull { it.name == wallpaper }
+            val validId = onlineId?.takeIf(OnlineWallpaperFile::validId)
+            return WorkspaceSlotAppearance(
+                WindowChromeStyle.fromSaved(windowChrome),
+                BarIconStyle.entries.firstOrNull { it.name == icons },
+                kind.takeUnless { it == WorkspaceWallpaper.ONLINE && validId == null },
+                validId.takeIf { kind == WorkspaceWallpaper.ONLINE },
+            )
+        }
     }
 }
 
