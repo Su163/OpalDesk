@@ -22,6 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import io.github.lengsukq.opaldesk.notifications.OpalNotificationStore
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -71,6 +74,14 @@ internal fun WorkspaceUiState.windowTopCropOverrideDp(win: CompositorWindow): In
     if (workMode != WorkspaceMode.DESKTOP || stage.groups != null || stage.busy ||
         win.stageParked || win.stageFrame == true || win.multitaskFrame == true) return 0
     return appTopCropPreviewFor(win.pkg)
+}
+
+// A progress notification may replace its text every frame. The bar and Dock
+// only render a badge, not the underlying notification text or actions.
+@Composable
+internal fun rememberWorkspaceNotificationCount(): State<Int> {
+    val items = OpalNotificationStore.notificationsFlow
+    return remember(items) { items.map { it.size } }.collectAsState(initial = items.value.size)
 }
 
 @Composable
@@ -136,7 +147,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         ui.stage.workArea = stageWorkArea
         ui.stage.railPlan = rail.takeIf { ui.stageRequested }
     }
-    val notifications by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.notificationsFlow.collectAsState()
+    val notificationCount by rememberWorkspaceNotificationCount()
     val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
     val doNotDisturb by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.doNotDisturbFlow.collectAsState()
     val pinnedWindowIds by io.github.lengsukq.opaldesk.protocol.OpalWindowPinStore.pinnedIdsFlow.collectAsState()
@@ -324,7 +335,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
             showTilingPopover = ui.showTilingPopover,
             showControlCenter = ui.showControlCenter,
             showDpiPopover = ui.showDpiPopover,
-            notificationCount = notifications.size,
+            notificationCount = notificationCount,
             showNotificationCenter = ui.showNotificationCenter,
             doNotDisturb = doNotDisturb,
             showPhoneTrackpadButton = canControlPhoneTrackpad,
@@ -515,7 +526,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                 if (ui.showDexSettings && ui.dexSettingsFocused) ui.minimizeDexSettings(ui.dexSettingsInitialCategory)
                 else ui.openDexSettings(ui.dexSettingsInitialCategory)
             },
-            unreadNotificationCount = notifications.size,
+            unreadNotificationCount = notificationCount,
             hasOpenOverlay = ui.hasAnyOpenOverlay(),
             collapsePulse = ui.orbDockCollapsePulse,
             isCompactWidth = isCompactWidth,
