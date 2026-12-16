@@ -24,4 +24,5 @@
     <string name="window_chrome_browse_online">浏览在线壁纸</string>
     <string name="window_chrome_preview">实时示例</string>
     <string name="window_chrome_setup_subtitle">为这个工作区挑一套外观，随时可在 DeX 设置中修改。</string>
+    <string name="window_chrome_preview_window">工作区示例</string>
 </resources>

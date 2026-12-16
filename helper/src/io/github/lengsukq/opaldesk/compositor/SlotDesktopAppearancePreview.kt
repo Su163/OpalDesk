@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.OpalText
+import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
+import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.bar.BarIconPreferences
 import io.github.lengsukq.opaldesk.bar.BarKind
@@ -95,22 +97,28 @@ private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
     val rim = OpalPalette.BorderSubtle
     val grip = OpalPalette.TextSecondary
     val shape = RoundedCornerShape(7.dp)
-    Canvas(modifier.clip(shape).border(1.dp, rim, shape).background(surface)) {
-        val w = size.width
-        val h = size.height
-        if (minimal) {
-            drawRoundRect(grip, Offset(w * .44f, h * .08f), Size(w * .12f, 2.dp.toPx()), CornerRadius(2.dp.toPx()))
-            drawLine(grip, Offset(w * .93f, h * .90f), Offset(w * .96f, h * .84f), 1.dp.toPx())
-        } else {
-            drawRect(header, size = Size(w, h * .22f))
-            listOf(Color(0xFFFF605C), Color(0xFFFFBD44), Color(0xFF00CA4E)).forEachIndexed { i, color ->
-                drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * .12f))
+    BoxWithConstraints(modifier.clip(shape).border(1.dp, rim, shape).background(surface)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            if (minimal) {
+                drawRoundRect(grip, Offset(w * .44f, h * .08f), Size(w * .12f, 2.dp.toPx()), CornerRadius(2.dp.toPx()))
+                drawLine(grip, Offset(w * .93f, h * .90f), Offset(w * .96f, h * .84f), 1.dp.toPx())
+            } else {
+                drawRect(header, size = Size(w, h * .22f))
+                listOf(Color(0xFFFF605C), Color(0xFFFFBD44), Color(0xFF00CA4E)).forEachIndexed { i, color ->
+                    drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * .12f))
+                }
+            }
+            repeat(2) { i ->
+                drawRoundRect(rim, Offset(w * .08f, h * (.53f + i * .14f)), Size(w * (.74f - i * .13f), h * .07f),
+                    CornerRadius(2.dp.toPx()))
             }
         }
-        drawRoundRect(header, Offset(w * .08f, h * .32f), Size(w * .50f, h * .13f), CornerRadius(3.dp.toPx()))
-        repeat(2) { i ->
-            drawRoundRect(rim, Offset(w * .08f, h * (.53f + i * .14f)), Size(w * (.74f - i * .13f), h * .07f),
-                CornerRadius(2.dp.toPx()))
+        Row(Modifier.padding(start = 9.dp, end = 8.dp, top = maxHeight * .27f), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OpalGlyphIcon(ChromeGlyph.FILE_SHELF, grip, 9.dp)
+            OpalText(stringResource(R.string.window_chrome_preview_window), fontSize = 9.sp, color = grip, maxLines = 1)
         }
     }
 }

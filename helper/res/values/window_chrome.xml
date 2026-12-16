@@ -24,4 +24,5 @@
     <string name="window_chrome_browse_online">Browse online wallpapers</string>
     <string name="window_chrome_preview">Live preview</string>
     <string name="window_chrome_setup_subtitle">Pick a look for this slot. Change it anytime in DeX Settings.</string>
+    <string name="window_chrome_preview_window">Workspace sample</string>
 </resources>
