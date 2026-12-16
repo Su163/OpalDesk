@@ -77,7 +77,10 @@ test('verified packs survive storage restore, and search each locale before the 
   assert.equal(t('quick.restoreHint'), 'This may open and rearrange apps on the cast desktop.');
   assert.equal(t('unexpected.unknown'), 'unexpected.unknown');
   assert.ok(Object.keys(COMMUNITY_LANGUAGE_SCHEMA).length > 500);
-  for (const key of ['tofu.approveBtn', 'fm.deleteConfirmOne', 'fm.nativeInstallConfirm', 'cast.usbForwardHint', 'quick.restoreHint']) {
+  for (const key of ['tofu.approveBtn', 'fm.deleteConfirmOne', 'fm.nativeInstallConfirm', 'cast.usbForwardHint', 'quick.restoreHint',
+    'stage.exitAppFsBtn', 'stage.hiddenExitRemoteFs', 'stage.hiddenExitLocalFs', 'stage.fsExitTitle',
+    'stage.closeWindowBtn', 'stage.camOnTitle', 'stage.micTitle', 'stage.recordTitle', 'cast.localMicActive',
+    'companion.shareAccept', 'companion.openLinkOnHost', 'standalone.reloadFocusBtn', 'common.send']) {
     assert.equal(Object.hasOwn(COMMUNITY_LANGUAGE_SCHEMA, key), false);
   }
   assert.deepEqual(COMMUNITY_LANGUAGE_SCHEMA['diag.unreadCount'].arguments, { count: 'number' });

@@ -61,6 +61,13 @@ final class MacLanguagePackTests: XCTestCase {
         XCTAssertEqual(try inspect("mac.menu.back")?.locale, "ja")
         XCTAssertNil(try inspect("mac.menu.install_apk_ellipsis"))
         XCTAssertNil(try inspect("mac.never_exported"))
+        XCTAssertEqual(try inspect("mac.cast.edge.menu_title")?.locale, "ja")
+        for action in ["cast.edge.menu_close_standalone", "cast.edge.show_fullscreen_exits",
+                       "cast.edge.exit_local_fullscreen", "display.exit_fullscreen", "menu.exit_fullscreen",
+                       "display.mic.on_help", "display.cam.on_help", "call.action.answer_help",
+                       "hub.device.share_receive", "menu.start_recording"] {
+            XCTAssertNil(try inspect("mac." + action), action)
+        }
     }
 
     func testNormalizedPriorityClampsAndRejectsMalformedTags() {

@@ -70,6 +70,18 @@ class LanguagePriorityTest {
         assertFalse(NamedMessages.isPlainTemplate("{missing"))
     }
 
+    @Test fun communityTextCannotRelabelGrantsMediaOrDestructiveActions() {
+        listOf("automation_mcp_capture_grant", "automation_mcp_copy", "home_local_net_grant",
+            "settings_call_sub", "notif_enable_btn", "settings_ble_grant_btn", "peercast_stop_cam",
+            "viewer_chip_mute_mic", "viewer_chip_camera", "viewer_chip_disconnect", "taskbar_fs_exit_app",
+            "cast_exit_local_fullscreen", "slot_exit_discard", "wm_discard", "wm_exit_save_config_only",
+            "multitask_close_release", "interconnect_revoke_all", "activation_pc_copy_btn").forEach { key -> assertFalse(key, AndroidPackStrings.permittedResource(key)) }
+        assertFalse(AndroidPackStrings.permittedSemantic("ui.media_and_clock_widgets.grant_access.a3bcd4f3"))
+        assertFalse(AndroidPackStrings.permittedSemantic("ui.dex_windows_settings.close_all.f9ebaf83"))
+        assertTrue(AndroidPackStrings.permittedResource("wm_apps"))
+        assertTrue(AndroidPackStrings.permittedResource("multitask_split_ratio"))
+    }
+
     @Test fun numberedNativeArgumentsProduceTypedNamedSlots() {
         val arguments = AndroidPackStrings.arguments("From %2\$s · %1\$d%%", arrayOf<Any>(12, "Opal"))!!
         assertEquals("From {arg2} · {arg1}%", arguments.template)

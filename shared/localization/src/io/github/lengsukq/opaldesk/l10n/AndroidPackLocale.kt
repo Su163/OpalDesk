@@ -117,14 +117,16 @@ class AndroidPackLocale private constructor(
         }
 
         val name = currentResources.getResourceEntryName(id)
-        if (!AndroidPackStrings.permittedResource(name)) return currentResources.formatted()
+        // Respect the chosen compiled fallback immediately, not the activity locale from
+        // before the user changed the priority. Sensitive keys never consult a pack.
+        val trustedOnly = !AndroidPackStrings.permittedResource(name)
         val en = trustedResources.getValue("en")
         val zh = trustedResources.getValue("zh-CN")
         val english = en.raw()
         val chinese = zh.raw()
         val named = AndroidPackStrings.arguments(english, args) ?: return currentResources.formatted()
         return lookup(snapshot, "res.$name", named.template, "", named.values,
-            trustedOnly = false) { tag ->
+            trustedOnly = trustedOnly) { tag ->
             // If Android fell through to the default text for this *particular* key, allow the
             // next explicit language a chance. Identical strings get the same final result.
             when (tag) {

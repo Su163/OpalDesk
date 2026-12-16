@@ -40,6 +40,16 @@ class ResourceLanguageKeysTest(unittest.TestCase):
         self.assertIn("40% less", label["source"])
         self.assertEqual({}, label["parameters"])
 
+    def test_protected_host_and_receiver_actions_are_not_exported(self):
+        resources = MODULE["resources"]("helper", "android-host")
+        resources.update(MODULE["resources"]("receiver", "android-cast"))
+        schema = SCHEMA(resources)["ordinary"]
+        for key in ("android-host.res.automation_mcp_capture_grant", "android-host.res.slot_exit_discard",
+                    "android-host.res.wm_discard", "android-cast.res.viewer_chip_mic",
+                    "android-cast.res.viewer_exit_fullscreen", "android-cast.res.home_local_net_grant"):
+            self.assertIn(key, resources)
+            self.assertNotIn(key, schema)
+
     def test_compiled_resource_schema_has_typed_arguments_and_trust_exclusions(self):
         schema = SCHEMA({
             "android-host.res.normal_counter": "Items: %1$d, %.2f",
