@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,9 +23,9 @@ import io.github.lengsukq.opaldesk.plugins.PluginChannels
 import io.github.lengsukq.opaldesk.resourcepacks.AndroidResourcePacks
 import io.github.lengsukq.opaldesk.resourcepacks.InstalledResourcePack
 import io.github.lengsukq.opaldesk.resourcepacks.ResourceCatalogEntry
-import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackVersion
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackDownloads
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackStore
+import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackVersion
 import io.github.lengsukq.opaldesk.update.AppUpdateLogic.UpdateChannel
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -69,7 +70,7 @@ internal fun ResourcePacksSection(page: ExtensionPage, zh: Boolean, onOpenWidget
             OpalText(if (zh) "未能读取已验证的资源目录，原有功能仍可使用。" else
                 "The verified resource catalog could not be read. Built-in features still work.",
                 color = OpalPalette.TextSecondary)
-            OpalButton(if (zh) "重试" else "Retry", { reload++ }, compact = true, filled = false)
+            WorkspaceAction(if (zh) "重试" else "Retry", { reload++ })
         } else OpalText(if (zh) "正在读取资源目录…" else "Loading resource catalog…", fontSize = 12.sp)
         return
     }
@@ -100,20 +101,25 @@ private fun ResourcePacksContent(library: ResourceLibrary, page: ExtensionPage, 
     }
 
     if (page == ExtensionPage.LANGUAGE) {
-        OpalText(packText("extensions.language_priority", "Language order", "语言优先级", zh), fontSize = 14.sp)
-        LanguagePriorityPanel(zh)
+        MacGlassSectionCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel(packText("extensions.language_priority", "Language order", "语言优先级", zh))
+                LanguagePriorityPanel(zh)
+            }
+        }
     }
     if (page == ExtensionPage.COMPONENTS) InstalledAppWidgetsLink(zh, onOpenWidgets)
     val downloads = library.downloads
     if (downloads != null) {
-        OpalButton(if (zh) "刷新目录" else "Refresh catalog",
-            { change { downloads.refresh() } }, compact = true, enabled = !busy, filled = false)
+        WorkspaceAction(if (zh) "刷新目录" else "Refresh catalog",
+            { change { downloads.refresh() } }, enabled = !busy)
     } else OpalText(if (zh) "当前显示应用内置样例。未配置社区目录。" else
         "Showing bundled samples. No community catalog is configured.",
         fontSize = 11.sp, color = OpalPalette.TextSecondary)
 
     OpalTextInput(query, { query = it.take(80) }, if (zh) "搜索扩展或作者" else "Search extensions or authors",
-        Modifier.fillMaxWidth())
+        Modifier.fillMaxWidth().heightIn(min = 46.dp),
+        leading = { OpalGlyphIcon(ChromeGlyph.SEARCH, OpalPalette.TextSecondary, 17.dp) })
     if (busy) OpalText(if (zh) "正在验证资源…" else "Verifying resources…", fontSize = 12.sp)
     if (failure) OpalText(if (zh) "未能完成操作。未通过验证的资源不会启用，原资源保留。" else
         "Couldn't finish. Unverified resources are not activated; existing resources are kept.",
@@ -161,15 +167,15 @@ internal data class BrowsePack(val entry: ResourceCatalogEntry, val bundled: Boo
 
 @Composable
 private fun InstalledAppWidgetsLink(zh: Boolean, onOpen: (() -> Unit)?) {
-    OpalGlassCard(modifier = Modifier.fillMaxWidth()) {
-        OpalText(packText("extensions.community_widgets", "App widgets", "应用小组件", zh), fontSize = 14.sp)
-        OpalText(if (zh) "直接使用 Android 已安装应用提供的小组件。绑定走系统授权，不从这里安装应用。" else
-            "Add widgets from installed Android apps. Binding uses Android permission; this page never installs apps.",
-            fontSize = 12.sp, color = OpalPalette.TextSecondary)
-        if (onOpen != null) OpalButton(if (zh) "打开组件商店" else "Open widget store", onOpen,
-            compact = true, filled = false)
-        else OpalText(if (zh) "位置：DeX 设置 → 桌面小组件 → 组件商店。" else
-            "Find it in DeX Settings → Desktop Widgets → Widget Store.", fontSize = 11.sp,
-            color = OpalPalette.TextMuted)
+    MacGlassSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ResourceHeader("widget", packText("extensions.community_widgets", "App widgets", "应用小组件", zh),
+                if (zh) "直接使用 Android 已安装应用提供的小组件。绑定走系统授权，不从这里安装应用。" else
+                    "Add widgets from installed Android apps. Binding uses Android permission; this page never installs apps.")
+            if (onOpen != null) WorkspaceAction(if (zh) "打开组件商店" else "Open widget store", onOpen)
+            else OpalText(if (zh) "位置：DeX 设置 → 桌面小组件 → 组件商店。" else
+                "Find it in DeX Settings → Desktop Widgets → Widget Store.", fontSize = 12.sp,
+                color = OpalPalette.TextSecondary)
+        }
     }
 }

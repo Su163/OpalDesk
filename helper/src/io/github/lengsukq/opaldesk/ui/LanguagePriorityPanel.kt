@@ -1,15 +1,24 @@
 package io.github.lengsukq.opaldesk.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.l10n.AndroidLanguageSnapshot
@@ -45,10 +54,9 @@ internal fun LanguagePriorityPanel(isZh: Boolean) {
             fontSize = 12.sp,
             color = OpalPalette.TextSecondary,
         )
-        OpalButton(
+        WorkspaceAction(
             label = language.text("language.follow_system", "Follow System", "跟随系统"),
             onClick = { language.setPriority(LanguagePriority.of(emptyList())) },
-            compact = true, filled = priority.followsSystem,
             enabled = !priority.followsSystem,
         )
         ordered.forEachIndexed { index, tag ->
@@ -65,9 +73,11 @@ internal fun LanguagePriorityPanel(isZh: Boolean) {
                 onRemove = { language.setPriority(priority.remove(tag)) })
         }
         if (priority.tags.size < LanguagePriority.MAX) {
-            names.filterKeys { it !in priority.tags }.forEach { (tag, name) ->
-                OpalButton(label = language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name)),
-                    onClick = { language.setPriority(priority.add(tag)) }, compact = true, filled = false)
+            ActionRow {
+                names.filterKeys { it !in priority.tags }.forEach { (tag, name) ->
+                    WorkspaceAction(label = language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name)),
+                        onClick = { language.setPriority(priority.add(tag)) })
+                }
             }
         }
     }
@@ -90,17 +100,17 @@ private fun LanguagePriorityRow(
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
-    OpalGlassCard(modifier = Modifier.fillMaxWidth()) {
-        BoxWithConstraints {
-            if (maxWidth < 420.dp && editable) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PriorityLabel(title, orderName, missing, isZh)
-                    PriorityControls(isZh, index, last, onMove, onRemove)
-                }
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { PriorityLabel(title, orderName, missing, isZh) }
-                if (editable) PriorityControls(isZh, index, last, onMove, onRemove)
+    BoxWithConstraints(Modifier.fillMaxWidth().workspaceGlass(selected = index == 0)
+        .padding(horizontal = 12.dp, vertical = 7.dp)) {
+        val titleWidth = 96.dp * LocalDensity.current.fontScale
+        if (maxWidth < titleWidth + 144.dp && editable) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PriorityLabel(title, orderName, missing, isZh)
+                PriorityControls(isZh, index, last, onMove, onRemove)
             }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { PriorityLabel(title, orderName, missing, isZh) }
+            if (editable) PriorityControls(isZh, index, last, onMove, onRemove)
         }
     }
 }
@@ -108,7 +118,7 @@ private fun LanguagePriorityRow(
 @Composable
 private fun PriorityLabel(title: String, order: String, missing: Boolean, isZh: Boolean) {
     Column {
-        OpalText(title, fontSize = 14.sp)
+        OpalText(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         OpalText(
             if (missing) order + if (isZh) " · 未安装，将继续回退" else " · Not installed; using fallback"
             else order,
@@ -120,9 +130,18 @@ private fun PriorityLabel(title: String, order: String, missing: Boolean, isZh: 
 
 @Composable
 private fun PriorityControls(isZh: Boolean, index: Int, last: Int, onMove: (Int) -> Unit, onRemove: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        OpalButton(if (isZh) "上移" else "Move up", { onMove(-1) }, enabled = index > 0, compact = true, filled = false)
-        OpalButton(if (isZh) "下移" else "Move down", { onMove(1) }, enabled = index < last, compact = true, filled = false)
-        OpalButton(if (isZh) "移除" else "Remove", onRemove, compact = true, filled = false)
+    Row {
+        PriorityIcon(ChromeGlyph.CHEVRON_UP, if (isZh) "上移" else "Move up", index > 0) { onMove(-1) }
+        PriorityIcon(ChromeGlyph.CHEVRON_DOWN, if (isZh) "下移" else "Move down", index < last) { onMove(1) }
+        PriorityIcon(ChromeGlyph.CLOSE, if (isZh) "移除" else "Remove", true, onRemove)
+    }
+}
+
+@Composable
+private fun PriorityIcon(glyph: ChromeGlyph, label: String, enabled: Boolean, click: () -> Unit) {
+    Box(Modifier.size(48.dp).semantics { role = Role.Button; contentDescription = label }
+        .desktopMotionClick(enabled, click), contentAlignment = Alignment.Center) {
+        val ink = if (enabled) OpalPalette.TextPrimary else OpalPalette.TextSecondary.copy(alpha = .40f)
+        OpalGlyphIcon(glyph, ink, 16.dp)
     }
 }
