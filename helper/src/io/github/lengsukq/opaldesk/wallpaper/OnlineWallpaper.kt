@@ -102,7 +102,7 @@ internal enum class OnlineWallpaper(
     MCDONALD(
         "mcdonald", R.string.online_wallpaper_mcdonald, "Glacier National Park / NPS",
         6016, 4000, 11076102, "0bb11365edeb5f4bd19316e0cc1eb88e37289b21610735429a631a9271410cf6",
-        332, 44290, "9215499362d008cf54167e7756f3136846f2783fc0855e2d81c99ba3251cde09",
+        333, 44290, "9215499362d008cf54167e7756f3136846f2783fc0855e2d81c99ba3251cde09",
         "Sunrise_at_Lake_McDonald_(50248930332).jpg",
     ),
     BOREAL(
