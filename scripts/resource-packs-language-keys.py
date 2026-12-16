@@ -13,7 +13,7 @@ NATIVE_OR_PROTECTED = re.compile(
     r"(?:^|/)(?:adb|auth|bootstrap|security|permissions?|notifications?|diagnostics|update|ipc|service|network|"
     r"plugins?|uiinput|interop)(?:/|$)|"
     r"(?:Activation|Pairing|Permission|Trust|Security|Feedback|Diagnostics|Update|OfficialPlugin|PluginSettings|"
-    r"Privacy|Unlock|Confirm|Delete|Reset|Sentry|Adb|Shizuku|RemoteCommand|RemoteAccess|WidgetActionRouter)",
+    r"Privacy|Unlock|Confirm|Delete|Reset|Sentry|Adb|Shizuku|RemoteCommand|RemoteAccess|WidgetActionRouter|GitHubRoutePicker)",
     re.IGNORECASE,
 )
 UNSAFE_TEXT = re.compile(
