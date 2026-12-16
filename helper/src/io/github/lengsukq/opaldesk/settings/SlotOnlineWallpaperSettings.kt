@@ -22,6 +22,8 @@ internal fun SlotOnlineWallpaperSettings(appearance: WorkspaceSlotAppearance, sa
     LaunchedEffect(current) { if (owner != current) owner = null }
     SlotOnlineWallpaperEntry(appearance.wallpaper == WorkspaceWallpaper.ONLINE) { owner = current }
     val target = owner?.takeIf { it == current } ?: return
+    val savedAppearance = profile.workingConfig.appearance
+    val currentId = savedAppearance.onlineWallpaperId.takeIf { savedAppearance.wallpaper == WorkspaceWallpaper.ONLINE }
     OnlineWallpaperPicker(onDismiss = { owner = null }, onPicked = { path ->
         owner = null
         val id = OnlineWallpaperFile.idFromPath(ctx, path)
@@ -33,5 +35,5 @@ internal fun SlotOnlineWallpaperSettings(appearance: WorkspaceSlotAppearance, sa
             }
             if (!success) Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
         }
-    })
+    }, currentId = currentId)
 }

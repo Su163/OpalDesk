@@ -66,7 +66,7 @@ internal fun WorkspaceChromeChoice(
             selected = selected.copy(wallpaper = WorkspaceWallpaper.ONLINE, onlineWallpaperId = it)
         }
         showOnline = false
-    })
+    }, currentId = selected.onlineWallpaperId.takeIf { selected.wallpaper == WorkspaceWallpaper.ONLINE })
     WorkspaceSetupGlassSheet(slotName, selected, saving, onPreview = { selected = it },
         onOpenOnline = { showOnline = true }, onSkip = { onChoose(initial) }, onApply = { onChoose(selected) })
 }
