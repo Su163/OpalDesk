@@ -23,6 +23,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.ui.OpalText
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.bar.BarIconPreferences
 import io.github.lengsukq.opaldesk.bar.BarKind
 import io.github.lengsukq.opaldesk.bar.DockActionIcon
@@ -36,7 +40,6 @@ import kotlinx.coroutines.withContext
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSlotAppearance
 import io.github.lengsukq.opaldesk.prefs.WorkspaceWallpaper
-import io.github.lengsukq.opaldesk.wallpaper.VideoWallpaperStore
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
 
@@ -44,30 +47,34 @@ import io.github.lengsukq.opaldesk.ui.resolveSlotWallpaperSpec
 @Composable
 internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance) {
     val wallpaper by AppPrefs.wallpaperPresetFlow.collectAsState()
-    val stops = resolveSlotWallpaperSpec(appearance.wallpaper, wallpaper, OpalPalette.isDark).stops
+    val spec = resolveSlotWallpaperSpec(appearance.wallpaper, wallpaper, OpalPalette.isDark)
     val sharedIcons = rememberDockIcons(useSlotOverride = false)
     val icons = appearance.barIcons?.let(::BarIconPreferences) ?: sharedIcons
     val frame = RoundedCornerShape(12.dp)
-    val ctx = LocalContext.current
-    val sharedPath by AppPrefs.customWallpaperPathFlow.collectAsState()
-    val sharedVideo by VideoWallpaperStore.observe(ctx).collectAsState()
-    val wallpaperPath = when (appearance.wallpaper) {
-        null -> (sharedVideo?.poster?.absolutePath ?: sharedPath).ifBlank { null }
-        WorkspaceWallpaper.ONLINE -> OnlineWallpaperFile.path(ctx, appearance.onlineWallpaperId)
-        else -> null
-    }
+    // Use the built-in sample for shared wallpaper. Never surface an unrelated private image in setup.
+    val wallpaperPath = OnlineWallpaperFile.path(LocalContext.current, appearance.onlineWallpaperId)
+        .takeIf { appearance.wallpaper == WorkspaceWallpaper.ONLINE }
     val thumbnail by produceState<ImageBitmap?>(null, wallpaperPath) {
         value = wallpaperPath?.let { withContext(Dispatchers.IO) { WallpaperStorage.loadCachedWallpaper(it) } }
     }
     val tint = OpalPalette.TextPrimary
     val glass = OpalPalette.GlassHeaderFocused
-    Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(stops))
+    Box(Modifier.fillMaxWidth().height(136.dp).clip(frame).background(Brush.linearGradient(spec.stops))
         .border(1.dp, OpalPalette.BorderSubtle, frame).clearAndSetSemantics { }) {
+        if (appearance.wallpaper != WorkspaceWallpaper.SOLID) {
+            Canvas(Modifier.matchParentSize()) {
+                val center = Offset(size.width * .28f, size.height * .24f)
+                drawCircle(Brush.radialGradient(listOf(spec.glowA, Color.Transparent), center, size.width * .55f),
+                    radius = size.width * .55f, center = center)
+            }
+        }
         thumbnail?.takeIf { wallpaperPath != null }?.let {
             Image(it, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Row(Modifier.fillMaxWidth().background(glass).padding(horizontal = 9.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OpalText(stringResource(R.string.window_chrome_preview), fontSize = 9.sp, color = OpalPalette.TextSecondary)
+            Spacer(Modifier.weight(1f))
             for (id in listOf("search", "notification", "control")) {
                 TopActionIcon(id, icons.style(BarKind.TOP, id), tint, 12.dp)
             }

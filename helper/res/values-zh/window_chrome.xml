@@ -25,4 +25,5 @@
     <string name="window_chrome_shared_wallpaper_title">全局壁纸</string>
     <string name="window_chrome_online_selected">已选择在线壁纸</string>
     <string name="window_chrome_browse_online">浏览在线壁纸</string>
+    <string name="window_chrome_preview">实时示例</string>
 </resources>
