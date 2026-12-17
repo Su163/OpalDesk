@@ -18,7 +18,7 @@ final class CastVirtualGamepad {
     static void dispatch(ClientSession session, int type, byte[] payload, LongSupplier timestampUs) {
         if (!session.gamepadV1 || !eligible(session) || payload == null) return;
         VirtualGamepadGateway router = VirtualGamepadGateway.INSTANCE;
-        if (type == VirtualGamepadGateway.STATE) {
+        if (type == OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE) {
             router.report(session.sessionId, session.clientId, payload);
             return;
         }
@@ -34,7 +34,7 @@ final class CastVirtualGamepad {
             @Override public String label() { return session.clientName; }
             @Override public boolean current() { return eligible(session) && session.gamepadV1; }
             @Override public void status(int status, int slot) {
-                if (current()) session.enqueue(VirtualGamepadGateway.CONTROL, 0, timestampUs.getAsLong(),
+                if (current()) session.enqueue(OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL, 0, timestampUs.getAsLong(),
                         new byte[]{VirtualGamepadGateway.VERSION, (byte)status, (byte)slot});
             }
         });

@@ -33,8 +33,10 @@ final class VirtualGamepadTransactions {
     }
 
     boolean dispatch(Parcel data, Parcel reply, long generation) {
-        if (reply == null || data.dataAvail() < 4 || data.dataAvail() > 32) return false;
+        if (reply == null || data.dataAvail() < 12 || data.dataAvail() > 32) return false;
         int op = data.readInt();
+        long nonce = data.readLong();
+        if (nonce <= 0) { reply.writeInt(0); return true; }
         if (op == BEGIN && data.dataAvail() == 4) {
             WindowSession window = compositor.getFocusedLiveWindow();
             int selected = data.readInt();
@@ -42,14 +44,13 @@ final class VirtualGamepadTransactions {
             if (window != null && window.windowId == selected && window.displayId > 0 && window.taskId > 0
                     && window.vdUniqueId != null && !window.vdUniqueId.isEmpty() && UhidVirtualGamepad.canAttempt()) {
                 ok = gamepad.begin(new VirtualGamepadSession.Target(selected, window.displayId, window.taskId,
-                        window.vdUniqueId, generation));
+                        window.vdUniqueId, generation), nonce);
             }
             reply.writeInt(ok ? 1 : 0);
             return true;
         }
-        if (!gamepad.owns(generation)) { reply.writeInt(0); return true; }
         if (op == APPROVE && data.dataAvail() == 4) {
-            reply.writeInt(gamepad.approve(data.readInt()));
+            reply.writeInt(gamepad.approve(generation, nonce, data.readInt()));
             return true;
         }
         if (op == STATE && data.dataAvail() == 20) {
@@ -57,21 +58,23 @@ final class VirtualGamepadTransactions {
             data.setDataPosition(data.dataPosition() - 4);
             byte[] payload = new byte[VirtualGamepadReport.SIZE];
             data.readByteArray(payload);
-            reply.writeInt(gamepad.localReport(payload) ? 1 : 0);
+            reply.writeInt(gamepad.localReport(generation, nonce, payload) ? 1 : 0);
             return true;
         }
         if (data.dataAvail() != 0) { reply.writeInt(0); return true; }
         switch (op) {
-            case STATUS: reply.writeInt(1); break;
-            case JOIN_LOCAL: reply.writeInt(gamepad.joinLocal()); break;
+            case STATUS: reply.writeInt(gamepad.owns(generation, nonce) ? 1 : 0); break;
+            case JOIN_LOCAL: reply.writeInt(gamepad.joinLocal(generation, nonce)); break;
             case REQUESTS:
                 SimpleJson.ArrayBuilder waiting = new SimpleJson.ArrayBuilder();
-                for (VirtualGamepadGateway.Request req : gamepad.requests()) {
+                java.util.List<VirtualGamepadGateway.Request> approvedRound = gamepad.requests(generation, nonce);
+                if (approvedRound == null) { reply.writeInt(0); break; }
+                for (VirtualGamepadGateway.Request req : approvedRound) {
                     waiting.addRaw(new SimpleJson.ObjectBuilder().put("sessionId", req.sessionId).put("name", req.name).build());
                 }
                 reply.writeInt(1); reply.writeString(waiting.build()); break;
-            case LEAVE: gamepad.leaveLocal(); reply.writeInt(1); break;
-            case END: gamepad.finish(); reply.writeInt(1); break;
+            case LEAVE: reply.writeInt(gamepad.leaveLocal(generation, nonce) ? 1 : 0); break;
+            case END: reply.writeInt(gamepad.end(generation, nonce) ? 1 : 0); break;
             default: reply.writeInt(0);
         }
         return true;

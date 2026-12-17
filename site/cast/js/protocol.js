@@ -58,6 +58,8 @@ export const TYPE_MEDIA_ACTION = 0x32;
 export const TYPE_FILE_OP_REQUEST = 0x33;
 export const TYPE_APK_INSTALL_REQUEST = 0x34;
 export const TYPE_CALL_ACTION = 0x35;
+export const TYPE_VIRTUAL_GAMEPAD_CONTROL = 0x36;
+export const TYPE_VIRTUAL_GAMEPAD_STATE = 0x37;
 
 export const VIDEO_CODEC_H264 = 1;
 export const VIDEO_CODEC_HEVC = 2;

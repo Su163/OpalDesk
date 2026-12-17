@@ -29,7 +29,9 @@ internal class OpalCastWireCodec {
         const val HEADER_SIZE = 18
         const val MAX_PAYLOAD_LEN = 16 * 1024 * 1024
 
-        const val TYPE_VIDEO_CONFIG = 0x01
+        const val TYPE_VIRTUAL_GAMEPAD_CONTROL = 0x36
+    const val TYPE_VIRTUAL_GAMEPAD_STATE = 0x37
+    const val TYPE_VIDEO_CONFIG = 0x01
         const val TYPE_VIDEO_FRAME = 0x02
         const val TYPE_AUDIO_CONFIG = 0x03
         const val TYPE_AUDIO_FRAME = 0x04

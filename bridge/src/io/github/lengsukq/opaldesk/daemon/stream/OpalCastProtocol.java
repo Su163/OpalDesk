@@ -76,6 +76,8 @@ public final class OpalCastProtocol {
     public static final int TYPE_FILE_OP_REQUEST = 0x33;
     public static final int TYPE_APK_INSTALL_REQUEST = 0x34;
     public static final int TYPE_CALL_ACTION = 0x35;
+    public static final int TYPE_VIRTUAL_GAMEPAD_CONTROL = 0x36;
+    public static final int TYPE_VIRTUAL_GAMEPAD_STATE = 0x37;
 
     // Remote microphone uplink defaults
     public static final String MIC_CODEC_PCM16 = MicrophoneFormat.MIC_CODEC_PCM16;

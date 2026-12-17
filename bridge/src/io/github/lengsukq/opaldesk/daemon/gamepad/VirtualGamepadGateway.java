@@ -9,7 +9,7 @@ import java.util.function.LongSupplier;
 
 /** Trusted transport peers may request an invite, never approve a request or select a target. */
 public final class VirtualGamepadGateway {
-    public static final int CONTROL = 0x36, STATE = 0x37, PING_CAPABILITY = 0x40;
+    public static final int PING_CAPABILITY = 0x40;
     public static final int CLOSED = 0, PENDING = 1, GRANTED = 2, REJECTED = 3;
     public static final byte VERSION = 1;
     private static final int LOCAL_SESSION = 0;
@@ -29,8 +29,7 @@ public final class VirtualGamepadGateway {
         public final String name;
         Request(Peer peer) {
             sessionId = peer.sessionId();
-            String raw = peer.label();
-            name = raw == null ? "" : raw.substring(0, Math.min(100, raw.length()));
+            name = VirtualGamepadPeerLabel.display(peer.label(), peer.authenticatedId());
         }
     }
 
@@ -44,10 +43,10 @@ public final class VirtualGamepadGateway {
     private final Map<Integer, Peer> connected = new LinkedHashMap<>();
     private VirtualGamepadSession session;
     private LongSupplier clock;
-    private long generation;
+    private long generation, roundNonce;
     private boolean scheduled;
 
-    private VirtualGamepadGateway() {}
+    VirtualGamepadGateway() {}
 
     public synchronized void install(VirtualGamepadSession value, LongSupplier clock) {
         if (session != null) finish();
@@ -63,19 +62,23 @@ public final class VirtualGamepadGateway {
         }
     }
 
-    public synchronized boolean begin(VirtualGamepadSession.Target target) {
-        if (session == null) return false;
+    public synchronized boolean begin(VirtualGamepadSession.Target target, long nonce) {
+        if (session == null || nonce <= 0 || target == null || available()) return false;
         finish();
         if (!session.begin(target)) return false;
         generation = target.desktopGeneration;
+        roundNonce = nonce;
         return true;
     }
 
     public synchronized boolean available() { return session != null && session.isOpen(); }
-    public synchronized boolean owns(long callerGeneration) { return callerGeneration > 0 && callerGeneration == generation && available(); }
+    public synchronized boolean owns(long callerGeneration, long nonce) {
+        return callerGeneration > 0 && callerGeneration == generation && nonce > 0 && nonce == roundNonce && available();
+    }
 
     public synchronized void request(Peer peer) {
-        if (peer == null || !peer.current() || peer.sessionId() <= 0) return;
+        if (peer == null || !peer.current() || peer.sessionId() <= 0
+                || peer.authenticatedId() == null || peer.authenticatedId().isEmpty() || peer.authenticatedId().length() > 256) return;
         if (!available()) { peer.status(CLOSED, 0); return; }
         if (pending.containsKey(peer.sessionId()) || connected.containsKey(peer.sessionId())) return;
         if (pending.size() >= VirtualGamepadSession.MAX_PLAYERS) { peer.status(REJECTED, 0); return; }
@@ -83,21 +86,22 @@ public final class VirtualGamepadGateway {
         peer.status(PENDING, 0);
     }
 
-    public int approve(int sessionId) {
+    public int approve(long callerGeneration, long nonce, int sessionId) {
         final Peer peer;
         final VirtualGamepadSession active;
         final String approval;
         synchronized (this) {
+            if (!owns(callerGeneration, nonce)) return 0;
             Waiting request = pending.remove(sessionId);
-            if (request == null || request.expires <= clock.getAsLong() || !request.peer.current() || !available()) return 0;
+            if (request == null || request.expires <= clock.getAsLong() || !request.peer.current()) return 0;
             peer = request.peer;
             active = session;
             approval = active.approve(peer.sessionId(), peer.authenticatedId());
         }
         int slot = approval == null ? 0 : active.join(peer.sessionId(), peer.authenticatedId(), approval);
         synchronized (this) {
-            if (slot <= 0 || !peer.current() || session != active || !available()
-                    || !active.hasPlayer(peer.sessionId(), peer.authenticatedId())) {
+            if (session != active || !owns(callerGeneration, nonce)) return 0;
+            if (slot <= 0 || !peer.current() || !active.hasPlayer(peer.sessionId(), peer.authenticatedId())) {
                 active.leave(peer.sessionId());
                 peer.status(REJECTED, 0);
                 return 0;
@@ -114,23 +118,26 @@ public final class VirtualGamepadGateway {
         return session.report(sessionId, acceptedIdentity, report);
     }
 
-    public int joinLocal() {
+    public int joinLocal(long callerGeneration, long nonce) {
         final VirtualGamepadSession active;
         final String approval;
         synchronized (this) {
-            if (!available()) return 0;
+            if (!owns(callerGeneration, nonce)) return 0;
             active = session;
             approval = active.approve(LOCAL_SESSION, LOCAL_PEER);
         }
-        return approval == null ? 0 : active.join(LOCAL_SESSION, LOCAL_PEER, approval);
+        int slot = approval == null ? 0 : active.join(LOCAL_SESSION, LOCAL_PEER, approval);
+        synchronized (this) { return session == active && owns(callerGeneration, nonce) ? slot : 0; }
     }
 
-    public synchronized boolean localReport(byte[] payload) {
-        return session != null && session.report(LOCAL_SESSION, LOCAL_PEER, payload);
+    public synchronized boolean localReport(long callerGeneration, long nonce, byte[] payload) {
+        return owns(callerGeneration, nonce) && session.report(LOCAL_SESSION, LOCAL_PEER, payload);
     }
 
-    public synchronized void leaveLocal() {
-        if (session != null) session.leave(LOCAL_SESSION);
+    public synchronized boolean leaveLocal(long callerGeneration, long nonce) {
+        if (!owns(callerGeneration, nonce)) return false;
+        session.leave(LOCAL_SESSION);
+        return true;
     }
 
     public synchronized void disconnect(int sessionId) {
@@ -141,16 +148,24 @@ public final class VirtualGamepadGateway {
         else if (request != null) request.peer.status(CLOSED, 0);
     }
 
-    public synchronized ArrayList<Request> requests() {
+    public synchronized ArrayList<Request> requests(long callerGeneration, long nonce) {
+        if (!owns(callerGeneration, nonce)) return null;
         expire();
         ArrayList<Request> requests = new ArrayList<>(pending.size());
         for (Waiting w : pending.values()) requests.add(new Request(w.peer));
         return requests;
     }
 
-    public synchronized void finish() {
+    public synchronized boolean end(long callerGeneration, long nonce) {
+        if (!owns(callerGeneration, nonce)) return false;
+        finish();
+        return true;
+    }
+
+    private synchronized void finish() {
         if (session != null) session.close();
         generation = 0;
+        roundNonce = 0;
         for (Waiting waiting : pending.values()) waiting.peer.status(CLOSED, 0);
         for (Peer peer : connected.values()) peer.status(CLOSED, 0);
         pending.clear();

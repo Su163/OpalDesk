@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
-import io.github.lengsukq.opaldesk.daemon.gamepad.VirtualGamepadGateway;
 import java.io.IOException;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -14,7 +13,7 @@ final class RemoteUplinkFrameDispatcher {
     private RemoteUplinkFrameDispatcher() {}
 
     static boolean permits(String role, int type) {
-        if (type == VirtualGamepadGateway.CONTROL || type == VirtualGamepadGateway.STATE) {
+        if (type == OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL || type == OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE) {
             return OpalCastProtocol.SESSION_ROLE_COMPANION.equals(role)
                     || OpalCastProtocol.SESSION_ROLE_DESKTOP.equals(role);
         }
@@ -57,8 +56,8 @@ final class RemoteUplinkFrameDispatcher {
                         OpalCastProtocol.encodePingPong(pingId));
                 break;
             }
-            case VirtualGamepadGateway.CONTROL:
-            case VirtualGamepadGateway.STATE: {
+            case OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL:
+            case OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE: {
                 CastVirtualGamepad.dispatch(session, f.type, f.payload, timestampUsSupplier);
                 break;
             }

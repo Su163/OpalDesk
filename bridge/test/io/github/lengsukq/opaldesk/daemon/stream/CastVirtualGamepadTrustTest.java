@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
-import io.github.lengsukq.opaldesk.daemon.gamepad.VirtualGamepadGateway;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -17,12 +16,12 @@ public class CastVirtualGamepadTrustTest {
     }
 
     @Test public void companionHasNoSideEffectOnExistingMouseOrKeyboardPaths() {
-        assertTrue(RemoteUplinkFrameDispatcher.permits("companion", VirtualGamepadGateway.CONTROL));
-        assertTrue(RemoteUplinkFrameDispatcher.permits("companion", VirtualGamepadGateway.STATE));
+        assertTrue(RemoteUplinkFrameDispatcher.permits("companion", OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL));
+        assertTrue(RemoteUplinkFrameDispatcher.permits("companion", OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE));
         assertFalse(RemoteUplinkFrameDispatcher.permits("companion", OpalCastProtocol.TYPE_INPUT_KEY));
         assertFalse(RemoteUplinkFrameDispatcher.permits("companion", OpalCastProtocol.TYPE_INPUT_MOUSE));
-        assertFalse(RemoteUplinkFrameDispatcher.permits("app_catalog", VirtualGamepadGateway.STATE));
-        assertFalse(RemoteUplinkFrameDispatcher.permits("standalone_app", VirtualGamepadGateway.STATE));
-        assertTrue(RemoteUplinkFrameDispatcher.permits("desktop", VirtualGamepadGateway.STATE));
+        assertFalse(RemoteUplinkFrameDispatcher.permits("app_catalog", OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE));
+        assertFalse(RemoteUplinkFrameDispatcher.permits("standalone_app", OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE));
+        assertTrue(RemoteUplinkFrameDispatcher.permits("desktop", OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE));
     }
 }

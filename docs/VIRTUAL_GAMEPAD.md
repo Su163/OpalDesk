@@ -37,3 +37,10 @@ ordered full state and heartbeat every 250 ms; disconnect/idle cutoff is
 
 Button mask low to high: A, B, X, Y, LB, RB, View, Menu, left-stick click,
 right-stick click, up, right, down, left. Bits 14 and 15 are reserved.
+
+The signed Android Helper supplies a positive per-round nonce after the
+operation number on Binder transaction 126. Every local controller report,
+approval and closure must match both the active renderer generation and this
+nonce; queued packets from a retired control panel cannot affect a newer
+round on the same renderer. The approval UI receives a sanitized label
+followed by a stable short ID derived from the authenticated device identity.
