@@ -38,6 +38,7 @@ import io.github.lengsukq.opaldesk.daemon.plugin.InputLabPack
 import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.input.InputLabPrefs
 import io.github.lengsukq.opaldesk.input.InputLabStatus
+import io.github.lengsukq.opaldesk.plugins.PluginChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -184,16 +185,17 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var removeConfirmation by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
+    var pickerTicket by remember { mutableStateOf<InputLabPrefs.InstallTicket?>(null) }
     val launcher = if (allowsPicker) rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !busy && InputLabPrefs.status(context).betaSelected) {
+        val ticket = pickerTicket
+        pickerTicket = null
+        if (uri != null && !busy && ticket != null) {
             busy = true
             feedback = ""
             scope.launch {
                 try {
-                    val result = withContext(Dispatchers.IO) {
-                        val bytes = readInputLabFile(context, uri)
-                        bytes != null && InputLabPrefs.install(context, bytes)
-                    }
+                    val bytes = withContext(Dispatchers.IO) { readInputLabFile(context, uri) }
+                    val result = bytes != null && InputLabPrefs.install(context, bytes, ticket)
                     feedback = if (result) label(isZh, "签名已验证，数据包已安装。请按需启用功能。", "Signature verified. Pack installed; enable only the features you want.")
                     else label(isZh, "未安装：文件无效、签名不匹配，或与当前版本不兼容。",
                         "Not installed: invalid file, signature mismatch, or incompatible version.")
@@ -212,6 +214,8 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
                 "先在官方插件中心选择 Beta 渠道，再安装或启用。返回后可切换渠道。",
                 "Choose the Beta channel in Official plugins before installing or enabling features."),
                 fontSize = 12.sp, color = OpalPalette.TextSecondary)
+            if (status.betaSelected) InputLabOnlineActions(status, isZh, busy,
+                onBusy = { busy = it }, onFeedback = { feedback = it })
             if (!allowsPicker) OpalText(label(isZh, "请在手机主屏导入或卸载数据包。",
                 "Import or uninstall the pack on the phone screen."), fontSize = 12.sp, color = OpalPalette.TextSecondary)
             if (launcher != null) {
@@ -220,7 +224,9 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
                     else label(isZh, "导入签名 Beta 包", "Import signed Beta pack"),
                     onClick = {
                         if (!busy && InputLabPrefs.status(context).betaSelected) {
-                            runCatching { launcher.launch(arrayOf("*/*")) }.onFailure {
+                            pickerTicket = InputLabPrefs.ticket(context, PluginChannels.current(context))
+                            if (pickerTicket != null) runCatching { launcher.launch(arrayOf("*/*")) }.onFailure {
+                                pickerTicket = null
                                 feedback = label(isZh, "无法打开文件选择器。", "Unable to open the file picker.")
                             }
                         }

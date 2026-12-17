@@ -29,3 +29,40 @@ handheld controller. Cast players still require a separate invitation and
 explicit Host approval; the Host round lease additionally requires a verified
 pack and regular Host-side state. Timeout is bounded, and no feature negotiates
 over Cast when no Host round is active.
+
+## Online Beta installation
+
+The independent catalog lives in the **Su163** fork, in
+`plugin-beta:plugins/input-lab-beta/` (not `plugins/dist-beta/registry.json`).
+For an existing signed package, prepare:
+
+```sh
+python3 scripts/package-input-lab-catalog.py \
+  --pack opaldesk-input-lab-v1.opinput --output catalog.opim
+```
+
+Provide `OPALDESK_PLUGIN_KEY_FILE` or pass `--key` to select the existing
+official key. The script verifies the exact OPIL input before generating
+catalog metadata. An already published signed Input Lab revision, such as
+the R4 revision 1 package, may be reused **byte-for-byte**. Never re-sign
+or regenerate a revision already published: even signing identical data
+changes the complete package hash. For a new package use
+`package-input-lab.py --version <higher-revision>` and a matching filename.
+
+For an authorized release, add the revision-specific payload to that
+catalog directory before or in the same beta branch commit as `catalog.opim`;
+keep older revisions available for any in-flight reads. Verify the files
+anonymously before advertising online installation or shipping a build
+that depends on it. The release can still carry the same standalone
+`.opinput` for SAF import. This workflow does not change OPB1, the stable
+catalog, or official APK deployment.
+
+OPIM is a compact binary descriptor: `OPIM`, schema 1, beta track 1, required
+Host API, revision, byte count (the last five fields are unsigned single
+bytes), then the complete OPIL's 32-byte SHA-256 and DER ECDSA SHA-256 signature
+of those 41 bytes. The Host only fetches this exact catalog or a derived
+versioned filename through the selected trusted download route. Missing,
+stale, malformed or incompatible metadata does not provide an online
+install and never falls back to Stable; SAF remains available. The signed
+metadata is rechecked before and after download. A different revision under
+the same filename cannot overwrite an existing verified installation.
