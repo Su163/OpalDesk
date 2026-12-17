@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Display
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -16,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
+import io.github.lengsukq.opaldesk.external.MouseCrossingController
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys
@@ -77,7 +79,18 @@ class SystemHomeActivity : ComponentActivity() {
 
     override fun onPause() {
         cancelHandoff()
+        MouseCrossingController.cancelDwell()
         super.onPause()
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        MouseCrossingController.observe(window, event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        MouseCrossingController.cancelDwell()
+        return super.dispatchTouchEvent(event)
     }
 
     private fun cancelHandoff() {

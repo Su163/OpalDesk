@@ -33,8 +33,9 @@ the position of the external monitor. The switch is off by default and only
 applies to this wired desktop session. It does not require enabling the separate
 pen/touch routing option. A manual target change takes priority.
 
-Both screens must be awake. Start inside an OpalDesk window and pause the free
-pointer at the indicated shared edge for 160 ms. On the other display, move
+Both screens must be awake. Start inside an OpalDesk window (including its
+optional Android home screen) and pause the free pointer at the indicated shared
+edge for 160 ms. On the other display, move
 inward before approaching its opposite edge to return. Android places the
 pointer; there is no cursor warp or simulated drag. A system bar or another
 app can intercept the edge. Use the manual target when those edges are hidden.
