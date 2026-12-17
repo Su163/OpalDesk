@@ -112,3 +112,4 @@
   pointer-events: none;
 }
 .virtual-gamepad-mount .virtual-gamepad { pointer-events: auto; }
+.lobby-shell > :is(.virtual-gamepad-entry, .virtual-gamepad-mount) { position: fixed; }

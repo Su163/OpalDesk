@@ -305,6 +305,7 @@ export class OpalCompanionController extends CompanionEvents {
 
   selectDevice(key) {
     if (!this.pool.select(key)) return;
+    this.pool.list().forEach(entry => entry.virtualGamepad?.syncVisibility());
     if (!this.app.authenticated) {
       this.clearCompanionState();
       this.sendEntryFrame(this.selectedEntry, TYPE_NOTIFICATION_ACTION, 0, encodeNotificationAction({ op: 'sync' }));
@@ -314,6 +315,7 @@ export class OpalCompanionController extends CompanionEvents {
   }
 
   onCastOwnerChanged() {
+    this.pool.list().forEach(entry => entry.virtualGamepad?.syncVisibility());
     this.castNotifications.clearAll();
     this.castNotificationRoute = ++this.notificationRouteSequence;
     this.clearCompanionState();
@@ -627,6 +629,8 @@ export class OpalCompanionController extends CompanionEvents {
 
   closeEntry(entry, state = 'offline', { remove = false, retry = false } = {}) {
     if (!this.pool.contains(entry)) return;
+    entry.virtualGamepad?.dispose();
+    entry.virtualGamepad = null;
     ++entry.generation;
     clearInterval(entry.pingTimer);
     clearTimeout(entry.handshakeTimer);

@@ -1,3 +1,4 @@
+import { attachCompanionVirtualGamepad } from './desktop_virtual_gamepad.js';
 import { parseCastPort } from './endpoint.js';
 import { desktopPresence } from './desktop_companion.js';
 import { DesktopHeartbeat } from './desktop_heartbeat.js';
@@ -129,6 +130,7 @@ export class CompanionEvents {
       this.sendEntryFrame(entry, TYPE_NOTIFICATION_ACTION, 0, encodeNotificationAction({ op: 'share_ready' }));
       this.sendEntryFrame(entry, TYPE_NOTIFICATION_ACTION, 0, encodeNotificationAction({ op: 'device_status' }));
       this.startCompanionHeartbeat(entry);
+      attachCompanionVirtualGamepad(this, entry, auth);
       this.renderCompanionHub();
       this._syncTrayStatus();
       return;
@@ -137,6 +139,7 @@ export class CompanionEvents {
     // A PONG or data frame proves this exact socket is live, even for a
     // background peer that isn't selected or while another device casts.
     entry.heartbeat?.received();
+    if (entry.virtualGamepad?.receive(frame)) return;
     if (entry.fileClient?.handleFrame(frame)) return;
     if (frame.type === TYPE_NOTIFICATION_EVENT) {
       // Control acknowledgements are never added to the notification timeline.
