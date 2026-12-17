@@ -6,14 +6,13 @@ import kotlin.math.roundToInt
 internal object CastReceiverDensity {
     val allowedDpi = 80..640
     private const val BASELINE_DPI = 160
-    private const val UNKNOWN_METRICS_DPI = 240
 
     fun forCanvas(
         encodedWidthPx: Int, encodedHeightPx: Int, canvasWidthPx: Int, canvasHeightPx: Int, receiverDensity: Float,
     ): Int {
         if (minOf(encodedWidthPx, encodedHeightPx, canvasWidthPx, canvasHeightPx) <= 0 ||
             !receiverDensity.isFinite() || receiverDensity <= 0f
-        ) return UNKNOWN_METRICS_DPI
+        ) return 0
         val encodedPixelsPerDp = receiverDensity.toDouble() * maxOf(
             encodedWidthPx.toDouble() / canvasWidthPx,
             encodedHeightPx.toDouble() / canvasHeightPx,
@@ -39,14 +38,14 @@ internal object CastReceiverDensity {
     /** HELLO has already advertised the initial geometry for this connection. */
     fun resizeUpdates(
         helloWidthPx: Int, helloHeightPx: Int, helloDpi: Int,
-        send: (Int, Int, Int) -> Unit,
-    ): (Int, Int, Int) -> Unit {
+        send: (Int, Int, Int, Int?) -> Unit,
+    ): (Int, Int, Int, Int?) -> Unit {
         var previous = Triple(helloWidthPx, helloHeightPx, helloDpi)
-        return { width, height, dpi ->
+        return { width, height, dpi, bitrateKbps ->
             val next = Triple(width, height, dpi)
             if (previous != next) {
                 previous = next
-                send(width, height, dpi)
+                send(width, height, dpi, bitrateKbps)
             }
         }
     }

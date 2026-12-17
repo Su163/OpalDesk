@@ -273,7 +273,7 @@ class CastViewerActivity : Activity() {
     internal fun scheduleReceiverGeometry() = geometryFollow.schedule(
         current = { client.takeIf { connected && displayMode == OpalCastClient.DISPLAY_MODE_DEX && !isDestroyed && !isFinishing } },
         read = { readReceiverWindowSpec().let { Triple(it.width, it.height, it.dpi) } },
-        send = { peer, (w, h, dpi) -> peer.sendReceiverGeometry(w, h, dpi) },
+        send = { peer, (w, h, dpi) -> peer.sendReceiverGeometry(w, h, dpi, selectedBitrateKbps) },
     )
 
     override fun onConfigurationChanged(newConfig: Configuration) {

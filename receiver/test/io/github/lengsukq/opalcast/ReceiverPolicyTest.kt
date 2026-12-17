@@ -25,10 +25,12 @@ class ReceiverPolicyTest {
         var current: Any? = original
         var sample = Triple(1152, 2560, 448)
         val sent = mutableListOf<Triple<Int, Int, Int>>()
-        val sendGeometry = io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(1152, 2560, 448) { w, h, d ->
+        val bitrates = mutableListOf<Int?>()
+        val sendGeometry = io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(1152, 2560, 448) { w, h, d, bitrate ->
             sent.add(Triple(w, h, d))
+            bitrates.add(bitrate)
         }
-        val schedule = { follow.schedule({ current }, { sample }) { _, (w, h, dpi) -> sendGeometry(w, h, dpi) } }
+        val schedule = { follow.schedule({ current }, { sample }) { _, (w, h, dpi) -> sendGeometry(w, h, dpi, 24000) } }
         schedule() // Unchanged stable bounds: keyboard/chrome only.
         tasks.removeAt(0).run()
         assertTrue(sent.isEmpty())
@@ -46,20 +48,21 @@ class ReceiverPolicyTest {
         schedule()
         assertTrue(tasks.isEmpty())
         assertEquals(1, sent.size)
+        assertEquals(listOf(24000), bitrates)
     }
 
     @Test
     fun floatingGeometrySendsOnlyChangedSamplesPerHello() {
         val writes = mutableListOf<Triple<Int, Int, Int>>()
-        val start = { io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(544, 1440, 272) { w, h, dpi ->
+        val start = { io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(544, 1440, 272) { w, h, dpi, _ ->
             writes.add(Triple(w, h, dpi))
         } }
         val update = start()
-        update(544, 1440, 272)
-        update(720, 1440, 200)
-        update(720, 1440, 200)
+        update(544, 1440, 272, null)
+        update(720, 1440, 200, null)
+        update(720, 1440, 200, null)
         assertEquals(listOf(Triple(720, 1440, 200)), writes)
-        start()(720, 1440, 200)
+        start()(720, 1440, 200, null)
         assertEquals(2, writes.size)
     }
 
@@ -73,8 +76,8 @@ class ReceiverPolicyTest {
         assertEquals(200, density.forCanvas(900, 600, 900, 600, 1.25f))
         assertEquals(240, density.forCanvas(900, 600, 900, 600, 1.5f))
         assertEquals(288, density.forCanvas(1600, 900, 1000, 500, 1f))
-        assertEquals(240, density.forCanvas(900, 600, 0, 600, 1f))
-        assertEquals(240, density.forCanvas(900, 600, 900, 600, Float.NaN))
+        assertEquals(0, density.forCanvas(900, 600, 0, 600, 1f))
+        assertEquals(0, density.forCanvas(900, 600, 900, 600, Float.NaN))
         assertEquals(80, density.wireDpi(80))
         assertEquals(640, density.wireDpi(640))
         assertEquals(0, density.wireDpi(0))
