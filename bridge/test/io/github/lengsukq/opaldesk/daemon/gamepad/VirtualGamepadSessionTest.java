@@ -5,6 +5,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.Assert.*;
 
@@ -77,6 +82,41 @@ public class VirtualGamepadSessionTest {
         assertFalse(session.report(1, "p1", payload(161, 1)));
         assertTrue(backend.opened.get(0).closed);
         assertFalse(backend.opened.get(1).closed);
+    }
+
+    @Test public void pendingNativeRegistrationCannotBlockFirstPlayerOrSurviveDisconnect() throws Exception {
+        CountDownLatch opening = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        Device a = new Device(), b = new Device();
+        VirtualGamepadSession round = new VirtualGamepadSession(new VirtualGamepadSession.Backend() {
+            public boolean targetStillCurrent(VirtualGamepadSession.Target target) { return true; }
+            public VirtualGamepadSession.Device open(VirtualGamepadSession.Target target, int slot) throws java.io.IOException {
+                if (slot == 1) return a;
+                opening.countDown();
+                try {
+                    if (!resume.await(2, TimeUnit.SECONDS)) throw new java.io.IOException("test exceeded deadline");
+                } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.IOException(e); }
+                return b;
+            }
+        }, now::get);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            assertTrue(round.begin(target));
+            assertEquals(1, round.join(1, "a", round.approve(1, "a")));
+            assertTrue(round.report(1, "a", payload(1, 0)));
+            Future<Integer> second = workers.submit(() -> round.join(2, "b", round.approve(2, "b")));
+            assertTrue(opening.await(1, TimeUnit.SECONDS));
+            assertTrue(workers.submit(() -> round.report(1, "a", payload(2, 1))).get(1, TimeUnit.SECONDS));
+            round.leave(2);
+            resume.countDown();
+            assertEquals(Integer.valueOf(0), second.get(1, TimeUnit.SECONDS));
+            assertTrue(b.closed);
+            assertFalse(a.closed);
+        } finally {
+            resume.countDown();
+            workers.shutdownNow();
+            round.close();
+        }
     }
 
     @Test public void wireRejectsOutOfRangeAndNormalizesOpposedDpad() {
