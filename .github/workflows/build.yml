@@ -33,6 +33,11 @@ on:
         required: false
         default: false
         type: boolean
+      draft_release:
+        description: 'Keep the release private while verifying the signed packages'
+        required: false
+        default: false
+        type: boolean
 
 # Least-privilege default across all jobs (including pull_request)
 permissions:
@@ -715,6 +720,7 @@ jobs:
           body_path: ${{ steps.notes.outputs.body_path }}
           generate_release_notes: ${{ steps.notes.outputs.generate == 'true' }}
           prerelease: ${{ github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.prerelease) == 'true' }}
+          draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release }}
 
       - name: Upload platform assets independently
         id: upload_assets
