@@ -95,6 +95,37 @@ final class CompositorLayoutManager {
         return spec;
     }
 
+    /** Direction can constrain the producer, never the bounds of an expanded desktop window. */
+    private int[] expandedSpecLocked(WindowSession ws, IntRect outer, int direction) {
+        boolean fullscreen = WindowContract.PRES_FULLSCREEN.equals(ws.presentation);
+        int[] nativeSpec = computeWindowSpecLocked(outer, fullscreen, ws.pkg);
+        if (ws.preStageFrame != null || config.hasAppRenderResolution(ws.pkg)
+                || (direction != AppOrientationPolicy.PORTRAIT && direction != AppOrientationPolicy.LANDSCAPE)
+                || (nativeSpec[1] > nativeSpec[0]) == (direction == AppOrientationPolicy.PORTRAIT)) {
+            return nativeSpec;
+        }
+        // Only Display 0 rotates with the player. On a landscape Cast / external desktop
+        // keep the user-selected work area: a portrait callback from the underlying
+        // Activity must not trigger another VD configuration change during playback.
+        // Android can letterbox non-resizable activities inside that same display.
+        if (!config.usesNativeLocalAppDensity() && outer.width() > outer.height()) return nativeSpec;
+
+        int header = fullscreen ? 0 : windowHeaderPxLocked();
+        float aspect = direction == AppOrientationPolicy.PORTRAIT ? 9f / 16f : 16f / 9f;
+        int width = Math.min(outer.width(), Math.round(Math.max(1, outer.height() - header) * aspect));
+        int height = Math.min(outer.height(), Math.round(width / aspect) + header);
+        return computeWindowSpecLocked(new IntRect(0, 0, width, height), fullscreen, ws.pkg);
+    }
+
+    private int[] currentSpecLocked(WindowSession ws) {
+        boolean fullscreen = WindowContract.PRES_FULLSCREEN.equals(ws.presentation);
+        if ((fullscreen || WindowContract.PRES_MAXIMIZED.equals(ws.presentation)) &&
+                ws.preStageFrame == null && config.isFollowAppOrientation() && !ws.manualOrientationOverride) {
+            return expandedSpecLocked(ws, ws.frame, AppOrientationPolicy.direction(ws.orientationRequest));
+        }
+        return computeWindowSpecLocked(ws.frame, fullscreen || ws.multitaskFrame, ws.pkg);
+    }
+
     int responsiveWorkspaceDpiLocked() {
         int w = config.getCanvasWidth();
         int h = config.getCanvasHeight();
@@ -125,8 +156,7 @@ final class CompositorLayoutManager {
         long now = System.currentTimeMillis();
         boolean changed = false;
         for (WindowSession ws : sessions) {
-            boolean isFs = WindowContract.PRES_FULLSCREEN.equals(ws.presentation);
-            int[] spec = computeWindowSpecLocked(ws.frame, isFs || ws.multitaskFrame, ws.pkg);
+            int[] spec = currentSpecLocked(ws);
             if (spec[0] != ws.contentWidth || spec[1] != ws.contentHeight || spec[2] != ws.contentDpi
                     || ws.renderResolutionPinned != config.hasAppRenderResolution(ws.pkg)) {
                 recordDisplaySpecLocked(ws, spec, now, outResizes);
@@ -146,8 +176,7 @@ final class CompositorLayoutManager {
         boolean changed = false;
         for (WindowSession ws : sessions) {
             if (!pkg.equals(ws.pkg)) continue;
-            boolean isFs = WindowContract.PRES_FULLSCREEN.equals(ws.presentation);
-            int[] spec = computeWindowSpecLocked(ws.frame, isFs || ws.multitaskFrame, ws.pkg);
+            int[] spec = currentSpecLocked(ws);
             if (spec[0] != ws.contentWidth || spec[1] != ws.contentHeight || spec[2] != ws.contentDpi
                     || ws.renderResolutionPinned != config.hasAppRenderResolution(ws.pkg)) {
                 recordDisplaySpecLocked(ws, spec, now, outResizes);
@@ -201,6 +230,13 @@ final class CompositorLayoutManager {
             ws.preStageFrame = null;
             ws.preStageRestoreFrame = null;
             ws.preStagePresentation = null;
+            if (WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) {
+                // An outgoing workspace can release its slot while the player owns
+                // fullscreen. Restore the underlying desktop only on explicit exit.
+                ws.preFullscreenFrame = original;
+                ws.preFullscreenPresentation = originalPresentation;
+                return;
+            }
             applyStageFrameLocked(ws, original, originalPresentation, outResizes);
             rememberWindowBoundsLocked(ws);
             return;
@@ -282,7 +318,7 @@ final class CompositorLayoutManager {
 
     boolean applyAppOrientationLocked(WindowSession ws, int direction, long now,
             List<PendingDisplayResize> pending) {
-        if (ws.preStageFrame != null) return false;
+        if (ws.preStageFrame != null && !WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) return false;
         boolean floating = WindowContract.PRES_FLOATING.equals(ws.presentation);
         boolean fullscreen = WindowContract.PRES_FULLSCREEN.equals(ws.presentation);
         boolean maximized = WindowContract.PRES_MAXIMIZED.equals(ws.presentation);
@@ -291,22 +327,10 @@ final class CompositorLayoutManager {
         if (direction == AppOrientationPolicy.KEEP) return false;
         if (!floating) {
             int cw = config.getCanvasWidth(), ch = config.getCanvasHeight(), dpi = config.getCanvasDpi();
-            IntRect base = WindowSnapGeometry.computeSnapFrame(ws.presentation, cw, ch, dpi,
+            IntRect next = WindowSnapGeometry.computeSnapFrame(ws.presentation, cw, ch, dpi,
                     config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
                     config.getDockReservedLeftDp(), config.getDockReservedRightDp());
-            IntRect next = base;
-            int[] baseSpec = computeWindowSpecLocked(base, fullscreen, ws.pkg);
-            if (direction != AppOrientationPolicy.FREE
-                    && (baseSpec[1] > baseSpec[0]) != (direction == AppOrientationPolicy.PORTRAIT)) {
-                int header = fullscreen ? 0 : windowHeaderPxLocked();
-                float aspect = direction == AppOrientationPolicy.PORTRAIT ? 9f / 16f : 16f / 9f;
-                int width = Math.min(base.width(), Math.round(Math.max(1, base.height() - header) * aspect));
-                int height = Math.min(base.height(), Math.round(width / aspect) + header);
-                int x = base.left + (base.width() - width) / 2;
-                int y = base.top + (base.height() - height) / 2;
-                next = new IntRect(x, y, x + width, y + height);
-            }
-            int[] spec = computeWindowSpecLocked(next, fullscreen, ws.pkg);
+            int[] spec = expandedSpecLocked(ws, next, direction);
             if (ws.frame.left == next.left && ws.frame.top == next.top
                     && ws.frame.right == next.right && ws.frame.bottom == next.bottom
                     && ws.contentWidth == spec[0] && ws.contentHeight == spec[1] && ws.contentDpi == spec[2]) return false;
@@ -396,7 +420,7 @@ final class CompositorLayoutManager {
         for (WindowSession ws : sessions) {
             if (ws.isMinimized() || !WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) continue;
             restoreFromFullscreenLocked(ws, canvasW, canvasH, canvasDpi);
-            int[] spec = computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg);
+            int[] spec = currentSpecLocked(ws);
             recordDisplaySpecLocked(ws, spec, now, outResizes);
             focusWindowLocked(sessions, ws, now);
             restoredAny = true;
@@ -433,7 +457,7 @@ final class CompositorLayoutManager {
         int canvasH = config.getCanvasHeight();
         int canvasDpi = config.getCanvasDpi();
         restoreFromFullscreenLocked(ws, canvasW, canvasH, canvasDpi);
-        int[] spec = computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg);
+        int[] spec = currentSpecLocked(ws);
         ws.renderResolutionPinned = config.hasAppRenderResolution(ws.pkg);
         ws.contentWidth = spec[0];
         ws.contentHeight = spec[1];

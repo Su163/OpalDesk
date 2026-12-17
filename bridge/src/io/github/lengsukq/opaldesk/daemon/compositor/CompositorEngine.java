@@ -66,8 +66,10 @@ public final class CompositorEngine {
 
     private void refitWindowOrientationLocked(List<CompositorLayoutManager.PendingDisplayResize> pending) {
         for (WindowSession ws : sessionsById.values()) {
-            if (WindowContract.PRES_FLOATING.equals(ws.presentation) || !layoutManager.canFollowOrientationLocked(ws)) continue;
-            int direction = config.isFollowAppOrientation() && !ws.manualOrientationOverride
+            if (!WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
+                    && !WindowContract.PRES_MAXIMIZED.equals(ws.presentation)) continue;
+            int direction = layoutManager.canFollowOrientationLocked(ws)
+                    && config.isFollowAppOrientation() && !ws.manualOrientationOverride
                     && ws.orientationRequest != Integer.MIN_VALUE
                     ? AppOrientationPolicy.direction(ws.orientationRequest) : AppOrientationPolicy.FREE;
             layoutManager.applyAppOrientationLocked(ws, direction == AppOrientationPolicy.KEEP ? AppOrientationPolicy.FREE : direction,
@@ -445,6 +447,9 @@ public final class CompositorEngine {
             boolean stage = WindowContract.PRES_STAGE_AREA.equals(presentation)
                     || WindowContract.PRES_STAGE_RESTORE.equals(presentation);
             if (stage && ws.multitaskFrame) return false;
+            // A fit queued immediately before true fullscreen no longer owns these bounds.
+            if (WindowContract.PRES_STAGE_AREA.equals(presentation)
+                    && WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) return false;
             if (fit || release) {
                 presentation = fit ? WindowContract.PRES_STAGE_AREA : WindowContract.PRES_STAGE_RESTORE;
                 ws.multitaskFrame = fit;

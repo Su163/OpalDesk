@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import io.github.lengsukq.opaldesk.ui.LocalSpotlightDrag
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -508,7 +510,13 @@ internal fun BoxScope.WorkspaceOverlayHost(
         DisposableEffect(ui, settingsFocusManager) {
             onDispose { ui.onDexSettingsGroupFocus(settingsFocusManager, false) }
         }
+        val presentSettings = !hasFullscreenWindow || ui.canPresentSettings(scene.visibleWindows.firstOrNull { it.isFullscreen }?.windowId)
         Box(modifier = Modifier.fillMaxSize()
+            .then(if (presentSettings) Modifier else Modifier.clearAndSetSemantics {})
+            .layout { measurable, constraints ->
+                val panel = measurable.measure(constraints)
+                layout(panel.width, panel.height) { if (presentSettings) panel.place(0, 0) }
+            }
             .onFocusChanged { ui.onDexSettingsGroupFocus(settingsFocusManager, it.hasFocus) }
             .focusGroup()
             .padding(

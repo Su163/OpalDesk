@@ -339,7 +339,12 @@ object CompositorGeometry {
     fun effectiveZOrder(
         window: CompositorWindow,
         pinnedIds: Set<Int> = OpalWindowPinStore.currentIds(),
-    ): Int = if (pinnedIds.contains(window.windowId)) window.zOrder + PINNED_Z_BOOST else window.zOrder
+    ): Int = when {
+        // Pinning is relative to desktop windows, never to an exclusive presentation.
+        window.isFullscreen -> Int.MAX_VALUE
+        window.windowId in pinnedIds -> window.zOrder + PINNED_Z_BOOST
+        else -> window.zOrder
+    }
 
     fun isPointOccludedByHigherWindow(
         target: CompositorWindow,
