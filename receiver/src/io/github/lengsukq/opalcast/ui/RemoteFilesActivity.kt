@@ -165,6 +165,7 @@ class RemoteFilesActivity : Activity() {
                 .setItems(arrayOf(packString(R.string.remote_files_rename), packString(R.string.remote_files_delete))) { _, which ->
                     if (which == 0) promptName(entry)
                     else OpalCastTheme.dialogBuilder(this).setMessage(packString(R.string.remote_files_delete_confirm, entry.name))
+                        .setPositiveDanger(true)
                         .setPositiveButton(android.R.string.ok) { _, _ -> mutate { it.delete(entry.path) } }
                         .setNegativeButton(android.R.string.cancel, null).show()
                 }.show()
@@ -360,7 +361,7 @@ class RemoteFilesActivity : Activity() {
         runJob({ operation(channel) }) { refresh() }
     }
     private fun promptName(entry: RemoteFileSession.Entry?) {
-        val input = EditText(this).apply { setText(entry?.name.orEmpty()); isSingleLine = true }
+        val input = OpalCastDialog.styledInput(this).apply { setText(entry?.name.orEmpty()) }
         OpalCastTheme.dialogBuilder(this).setTitle(if (entry == null) R.string.remote_files_folder else R.string.remote_files_rename)
             .setView(input).setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->

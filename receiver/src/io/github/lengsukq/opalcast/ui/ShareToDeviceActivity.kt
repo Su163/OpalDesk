@@ -3,7 +3,6 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,7 +13,7 @@ import io.github.lengsukq.opalcast.net.SharedContentPolicy
 
 /** Android share sheet: explicit device selection; never trust a destination from the intent. */
 class ShareToDeviceActivity : Activity() {
-    private var dialog: AlertDialog? = null
+    private var dialog: OpalCastDialog? = null
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {

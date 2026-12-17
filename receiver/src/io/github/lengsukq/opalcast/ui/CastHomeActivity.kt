@@ -730,7 +730,7 @@ class CastHomeActivity : Activity() {
         val current = activeFloating
         if (current != null) {
             val zh = resources.configuration.locale.language == "zh"
-            android.app.AlertDialog.Builder(this)
+            OpalCastTheme.dialogBuilder(this)
                 .setTitle(packText("ui.cast_home_activity.switch_casting_session.fe5bae13", "Switch casting session", "切换投屏", zh))
                 .setMessage(packText("ui.cast_home_activity.end_the_floating_session_on.8f8aa776", "End the floating session on {arg1} and connect to {arg2}?", "结束 {arg1} 的悬浮投屏，连接 {arg2}？", zh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(current.peerName), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(label))))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -785,12 +785,12 @@ class CastHomeActivity : Activity() {
 
     internal fun cardMargins(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
+            topMargin = dp(12)
         }
 
     internal fun tightCardMargins(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(7)
+            topMargin = dp(9)
         }
 
     internal fun dp(v: Int): Int = OpalCastTheme.dp(this, v)

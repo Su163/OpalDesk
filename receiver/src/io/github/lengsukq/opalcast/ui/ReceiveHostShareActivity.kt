@@ -3,7 +3,6 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -12,7 +11,7 @@ import io.github.lengsukq.opalcast.net.BackgroundDevicePool
 
 /** Explicit accept/save; an invitation is bound to the original authenticated session. */
 class ReceiveHostShareActivity : Activity() {
-    private var dialog: AlertDialog? = null
+    private var dialog: OpalCastDialog? = null
     private var share: BackgroundDevicePool.IncomingShare? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
