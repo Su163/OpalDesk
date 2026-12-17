@@ -94,6 +94,14 @@ public struct DisplayWindowView: View {
                     toolbar.revealTemporarily(hideAfter: ToolbarLayout.initialRevealSeconds)
                 }
             }
+            .sheet(isPresented: gamepadPresented) {
+                VirtualGamepadPanel(
+                    isChinese: model.preferences.resolvedLocale.language.languageCode?.identifier == "zh",
+                    onSample: model.virtualGamepad.report,
+                    onClose: model.virtualGamepad.leave
+                )
+                .onDisappear(perform: model.virtualGamepad.leave)
+            }
             .sheet(isPresented: menuWorkspacePresented) {
                 WorkspaceQuickPanel(
                     state: model.workspaceQuick,
@@ -131,6 +139,13 @@ public struct DisplayWindowView: View {
             } message: {
                 Text(OpalL10n.text("hub.popout_open_message"))
             }
+    }
+
+    private var gamepadPresented: Binding<Bool> {
+        Binding(get: {
+            if case .granted = model.virtualGamepad.phase { return !windowDock.isPreview }
+            return false
+        }, set: { if !$0 { model.virtualGamepad.leave() } })
     }
 
     private var menuWorkspacePresented: Binding<Bool> {

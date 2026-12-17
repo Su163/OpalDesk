@@ -100,7 +100,7 @@ public final class StreamSessionBridge {
             case .audioFrame:
                 audioPlayer?.enqueuePacket(frame.payload)
             case .pong:
-                break
+                return frame.flags & 0x40 == 0
             default:
                 return false
             }

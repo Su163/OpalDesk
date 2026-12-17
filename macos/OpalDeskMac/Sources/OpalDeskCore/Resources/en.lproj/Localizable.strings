@@ -765,3 +765,6 @@
 "quick.loading" = "Waiting for the desktop…";
 "quick.search" = "Search desktop apps";
 "quick.no_results" = "No matching apps";
+
+"cast.gamepad.open" = "On-screen controller";
+"cast.gamepad.waiting" = "Waiting for host approval…";

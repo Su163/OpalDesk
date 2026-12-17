@@ -82,6 +82,11 @@ struct NativeCastMenuItems {
 
     @NativeCastMenuBuilder
     private var primary: [NSMenuItem] {
+        if isDesktop && model.virtualGamepad.phase == .ready {
+            scoped("cast.gamepad.open", icon: "gamecontroller", perform: model.virtualGamepad.request)
+        } else if isDesktop && model.virtualGamepad.phase == .waiting {
+            scoped("cast.gamepad.waiting", icon: "gamecontroller", enabled: false) {}
+        }
         scoped("cast.edge.menu_open_quick", icon: "square.grid.2x2",
                enabled: isDesktop && model.canUseWorkspaceQuick && !model.workspaceQuick.isPanelOpen) {
             guard model.canUseWorkspaceQuick else { return }
