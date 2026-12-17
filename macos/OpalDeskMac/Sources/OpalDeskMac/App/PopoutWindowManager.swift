@@ -39,11 +39,7 @@ public final class PopoutWindowManager {
     @ObservationIgnored
     private var hosts: [UUID: PopoutWindowHost] = [:]
 
-    private let preferences: PreferencesStore?
-
-    public init(preferences: PreferencesStore? = nil) {
-        self.preferences = preferences
-    }
+    public init() {}
 
     /// Returns the popout controller whose `NSWindow` currently holds key focus, or `nil` when
     /// another window (such as the main desktop canvas) is key.
@@ -251,6 +247,8 @@ public final class PopoutWindowManager {
         onControllersChanged?()
     }
 
+    private static let popoutStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+
     private func resolvedInitialWindowSize(for preference: PopoutAppPreference?) -> CGSize {
         let base: CGSize
         if let preset = PopoutAspectPreset.fromPreferenceKey(preference?.preferredPreset) {
@@ -267,25 +265,27 @@ public final class PopoutWindowManager {
             return CGSize(width: max(base.width, minW), height: max(base.height, minH))
         }
         let maxW = max(minW, visible.width - Layout.screenEdgeInset * 2)
-        let maxH = max(minH, visible.height - Layout.screenEdgeInset * 2)
+        let available = NSWindow.contentRect(forFrameRect: visible, styleMask: Self.popoutStyle)
+        let maxH = max(minH, available.height - Layout.screenEdgeInset * 2)
         return CGSize(
             width: min(max(base.width.rounded(), minW), maxW),
             height: min(max(base.height.rounded(), minH), maxH)
         )
     }
 
-    private func makePopoutWindow(
+    func makePopoutWindow(
         for controller: PopoutAppController,
         initialSize: CGSize,
         cascadeIndex: Int,
         onFilesDropped: @escaping ([URL]) -> Void
     ) -> NSWindow {
-        let origin = initialOrigin(for: initialSize, cascadeIndex: cascadeIndex)
+        let frame = NSWindow.frameRect(forContentRect: NSRect(origin: .zero, size: initialSize), styleMask: Self.popoutStyle)
+        let origin = initialOrigin(for: frame.size, cascadeIndex: cascadeIndex)
         let rect = NSRect(origin: origin, size: initialSize)
 
         let window = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: Self.popoutStyle,
             backing: .buffered,
             defer: false
         )
@@ -296,21 +296,18 @@ public final class PopoutWindowManager {
         }
         window.isMovableByWindowBackground = false
         window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.minSize = Layout.minWindowSize
+        window.contentMinSize = Layout.minWindowSize
         window.hasShadow = true
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
-        PopoutCastWindowChrome.apply(to: window, floating: preferences?.showCastToolbar == true)
+        PopoutCastWindowChrome.install(on: window, controller: controller)
 
         let rootView = PopoutAppWindowView(
             controller: controller,
-            preferences: preferences,
             onFilesDropped: onFilesDropped
         )
         let hostingView = NSHostingView(rootView: rootView)
+        hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: initialSize)
         hostingView.autoresizingMask = [.width, .height]
         window.contentView = hostingView
@@ -350,6 +347,10 @@ private final class PopoutWindowHost: NSObject, NSWindowDelegate {
         self.onKeyFocusChanged = onKeyFocusChanged
         self.onFullscreen = onFullscreen
         super.init()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        PopoutCastWindowChrome.fitTitle(in: window)
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

@@ -33,27 +33,6 @@ struct NativeCastCommandsTests {
         #expect(first != CastMenuOwnership(scope: .standalone(UUID()), sessionGeneration: 1, authenticated: true, window: marker))
     }
 
-    @Test func popoutCanSwitchBetweenNativeWindowControlsAndTheLegacyToolbar() {
-        _ = NSApplication.shared
-        let window = makeWindow()
-        defer { window.close() }
-
-        PopoutCastWindowChrome.apply(to: window, floating: false)
-        #expect(window.titleVisibility == .visible)
-        #expect(window.standardWindowButton(.closeButton)?.isHidden == false)
-        #expect(window.standardWindowButton(.miniaturizeButton)?.isHidden == false)
-        #expect(window.standardWindowButton(.zoomButton)?.isHidden == false)
-        #expect(!window.styleMask.contains(.fullSizeContentView))
-
-        PopoutCastWindowChrome.apply(to: window, floating: true)
-        #expect(window.titleVisibility == .hidden)
-        #expect(window.standardWindowButton(.closeButton)?.isHidden == true)
-        #expect(window.styleMask.contains(.fullSizeContentView))
-
-        PopoutCastWindowChrome.apply(to: window, floating: false)
-        #expect(window.standardWindowButton(.closeButton)?.isHidden == false)
-    }
-
     @Test func quickWorkspaceSurfacesShareOneNonReplayableRequest() {
         let state = WorkspaceQuickState()
         state.receive(Data(#"{"workspaceQuickVersion":1}"#.utf8), eligible: true)

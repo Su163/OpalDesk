@@ -39,6 +39,7 @@ final class CastEdgeWindowController {
             if !frameAutosaveName.isEmpty { window.setFrameAutosaveName("") }
             window.contentMinSize = .zero
             window.minSize = .zero
+            PopoutCastWindowChrome.setPreview(true, in: window)
             window.titleVisibility = .hidden
             Layout.chromeButtons.forEach { window.standardWindowButton($0)?.isHidden = true }
             window.isOpaque = false
@@ -47,6 +48,7 @@ final class CastEdgeWindowController {
         }
 
         func restoreChrome(to window: NSWindow) {
+            PopoutCastWindowChrome.setPreview(false, in: window)
             window.contentMinSize = minimumContent
             window.minSize = minimumFrame
             window.titleVisibility = titleVisibility
