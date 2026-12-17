@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.compositor.openConsoleSectionAction
 import io.github.lengsukq.opaldesk.gamepadpanel.TouchGamepadDialog
+import io.github.lengsukq.opaldesk.daemon.plugin.InputLabPack
 import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.input.InputLabPrefs
 import io.github.lengsukq.opaldesk.input.InputLabStatus
@@ -42,7 +43,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val INPUT_LAB_SECTION = "tab4_input_lab"
-private const val MAX_PACK_BYTES = 128
 
 private fun label(zh: Boolean, cn: String, en: String) = if (zh) cn else en
 private fun InputLabPage.title(zh: Boolean): String = when (this) {
@@ -184,7 +184,7 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
                         val bytes = readInputLabFile(context, uri)
                         bytes != null && InputLabPrefs.install(context, bytes)
                     }
-                    feedback = if (result) label(isZh, "签名已验证，数据包已安装。", "Signature verified. Pack installed.")
+                    feedback = if (result) label(isZh, "签名已验证，数据包已安装。请按需启用功能。", "Signature verified. Pack installed; enable only the features you want.")
                     else label(isZh, "未安装：文件无效、签名不匹配，或与当前版本不兼容。",
                         "Not installed: invalid file, signature mismatch, or incompatible version.")
                 } finally { busy = false }
@@ -244,7 +244,7 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
 
 private fun readInputLabFile(context: Context, uri: Uri): ByteArray? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { stream ->
-        val bytes = ByteArray(MAX_PACK_BYTES + 1)
+        val bytes = ByteArray(InputLabPack.MAX_BYTES + 1)
         var offset = 0
         while (offset < bytes.size) {
             val count = stream.read(bytes, offset, bytes.size - offset)
@@ -252,7 +252,7 @@ private fun readInputLabFile(context: Context, uri: Uri): ByteArray? = runCatchi
             if (count == 0) return@use null
             offset += count
         }
-        if (offset in 1..MAX_PACK_BYTES) bytes.copyOf(offset) else null
+        if (offset in 1..InputLabPack.MAX_BYTES) bytes.copyOf(offset) else null
     }
 }.getOrNull()
 
