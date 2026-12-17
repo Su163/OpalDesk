@@ -166,10 +166,10 @@ internal fun InputLabDetails(
                 if (status.active(InputLabFeature.PHYSICAL_GAMEPAD)) AppTouchEditor(isZh)
                 else OpalText(label(isZh, "请先在输入实验室启用实体手柄。", "Enable physical gamepad in Input Lab first."))
             } else {
-                InputLabFeaturePanel(page, status, connected, isZh)
                 if (page == InputLabPage.PHYSICAL && status.active(InputLabFeature.PHYSICAL_GAMEPAD)) {
                     SettingsLink(ChromeGlyph.TILE_LEFT, InputLabPage.APP_TOUCH.title(isZh)) { navigate(InputLabPage.APP_TOUCH) }
                 }
+                InputLabFeaturePanel(page, status, connected, isZh)
             }
         }
     }
