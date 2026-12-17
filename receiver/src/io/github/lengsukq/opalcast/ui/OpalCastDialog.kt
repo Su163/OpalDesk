@@ -50,7 +50,7 @@ class OpalCastDialog private constructor(
 
     fun setMessage(message: CharSequence?) {
         val view = messageView ?: return
-        view.text = message.orEmpty()
+        view.text = message ?: ""
         view.visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 
