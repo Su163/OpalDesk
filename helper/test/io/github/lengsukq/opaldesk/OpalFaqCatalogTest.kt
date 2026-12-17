@@ -79,6 +79,19 @@ class OpalFaqCatalogTest {
     }
 
     @Test
+    fun wpsRightClickAdviceIsSearchableInBothLanguages() {
+        val id = OpalFaqCatalog.ID_MOUSE_RIGHT_CLICK_BACK
+        val zh = OpalFaqCatalog.search("WPS 右键", OpalFaqCategory.TOUCH_INPUT, Locale.SIMPLIFIED_CHINESE)
+            .single { it.id == id }
+        val en = OpalFaqCatalog.search("WPS right-click", OpalFaqCategory.TOUCH_INPUT, Locale.ENGLISH)
+            .single { it.id == id }
+        assertTrue(zh.steps.any { it.contains("不使用此映射的应用") })
+        assertTrue(zh.steps.any { it.contains("关闭") })
+        assertTrue(en.steps.any { it.contains("save") })
+        assertTrue(en.steps.any { it.contains("diagnostics") })
+    }
+
+    @Test
     fun categoryAndKeywordFilteringWorkAccurately() {
         val touchOnly = OpalFaqCatalog.search(
             category = OpalFaqCategory.TOUCH_INPUT,
