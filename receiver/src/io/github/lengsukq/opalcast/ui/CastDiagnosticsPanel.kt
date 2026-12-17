@@ -38,7 +38,7 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
             topMargin = dp(space)
         })
     }
-    fun TextView.setPanelPadding(inset: Int) {
+    fun View.setPanelPadding(inset: Int) {
         setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
     }
     fun copy(value: String) {
