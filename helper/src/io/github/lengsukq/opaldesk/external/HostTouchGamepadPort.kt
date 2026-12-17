@@ -7,6 +7,7 @@ import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.gamepadpanel.*
 import io.github.lengsukq.opaldesk.writeDesktopGrant
+import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import org.json.JSONArray
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -19,7 +20,6 @@ internal class HostTouchGamepadPort private constructor(
     private val windowId: Int,
 ) : TouchGamepadPort, TouchGamepadAdmin {
     companion object {
-        private const val TX = 126
         private const val STATUS = 0
         private const val BEGIN = 1
         private const val JOIN = 2
@@ -28,6 +28,7 @@ internal class HostTouchGamepadPort private constructor(
         private const val STATE = 5
         private const val RELEASE = 6
         private const val END = 7
+        private val entropy = java.security.SecureRandom()
 
         fun forFocusedWindow(): HostTouchGamepadPort? {
             val grant = DesktopSessionCoordinator.commandGrant() ?: return null
@@ -45,6 +46,7 @@ internal class HostTouchGamepadPort private constructor(
     @Volatile private var invites = emptyList<TouchGamepadInvite>()
     private var nextRefresh = 0L
     private var sequence = 0
+    private var roundNonce = 0L
 
     override fun status(): TouchGamepadStatus {
         if (stopped || !DesktopSessionCoordinator.isCurrent(grant)) return TouchGamepadStatus.Unavailable
@@ -61,6 +63,8 @@ internal class HostTouchGamepadPort private constructor(
         phase = TouchGamepadStatus.Waiting
         if (!execute {
             if (stopped) return@execute
+            roundNonce = (entropy.nextLong() and Long.MAX_VALUE).coerceAtLeast(1)
+            sequence = 0
             val begun = number(BEGIN) { writeInt(windowId) } == 1
             val slot = if (begun) number(JOIN) else 0
             if (slot !in 1..4 && begun) number(END)
@@ -120,7 +124,7 @@ internal class HostTouchGamepadPort private constructor(
             (0 until minOf(list.length(), 8)).mapNotNull { index ->
                 val item = list.optJSONObject(index) ?: return@mapNotNull null
                 val id = item.optInt("sessionId", -1)
-                val name = item.optString("name").take(64)
+                val name = item.optString("name").take(160)
                 if (id > 0 && name.isNotBlank()) TouchGamepadInvite(id, name) else null
             }
         }.getOrDefault(emptyList())
@@ -130,9 +134,10 @@ internal class HostTouchGamepadPort private constructor(
 
     private fun <T> call(op: Int, write: Parcel.() -> Unit, read: (Parcel) -> T): T? {
         if (!DesktopSessionCoordinator.isCurrent(grant)) return null
-        return BridgeClient.transact(grant.daemon, TX, false, {
+        return BridgeClient.transact(grant.daemon, BridgeProtocol.Tx.VIRTUAL_GAMEPAD, false, {
             it.writeDesktopGrant(grant)
             it.writeInt(op)
+            it.writeLong(roundNonce)
             write(it)
         }, read)
     }
