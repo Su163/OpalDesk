@@ -24,10 +24,11 @@ extension CompanionConnectionManager {
         }
     }
 
+    /// Only one local dashboard may own a controller on an exact companion connection.
     public func observeVirtualGamepad(_ route: VirtualGamepadRoute,
                                      _ receiver: @escaping @Sendable (OpalCastFrame) -> Void) -> UUID? {
         state.withLock { s in
-            guard validateVirtualGamepadRoute(route, s), s.virtualGamepadObservers.count < 4 else { return nil }
+            guard validateVirtualGamepadRoute(route, s), s.virtualGamepadObservers.isEmpty else { return nil }
             let id = UUID()
             s.virtualGamepadObservers[id] = receiver
             return id
