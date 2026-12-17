@@ -36,30 +36,38 @@ internal class GamepadWindowLock(
     private val grantProvider: () -> DesktopRenderGrant?,
     private val onBeforeChange: () -> Unit,
     private val onUnlock: () -> Unit,
+    private val touchProfile: (CompositorWindow) -> AppTouchProfile? = { null },
 ) {
     private class Capture(
         val grant: DesktopRenderGrant,
         val id: PadWindowIdentity,
         val texture: FixedBufferTextureView,
         val label: String,
+        val appKey: String,
+        val touch: AppTouchProfile?,
     ) {
         var x = texture.width / 2f
         var y = texture.height / 2f
         var downTime = 0L
         var sawFocus = false
+        val contacts = AppTouchContacts()
+        var touchStickReady = false
+        var layoutListener: View.OnLayoutChangeListener? = null
         val initialWidth = texture.width
         val initialHeight = texture.height
         val initialCropTop = texture.lastAppliedCropPx
     }
 
     private val cursor = GamepadCursorOverlay()
-    private var capture: Capture? = null
+    @Volatile private var capture: Capture? = null
     private var picker = false
     private var pickerChoices = emptyList<Capture>()
     private var pickerIndex = 0
     private var pickerRows = emptyList<TextView>()
     val isPicking: Boolean get() = picker
     private var popup: PopupWindow? = null
+
+    val hasTouchProfile: Boolean get() = capture?.touch != null
 
     val active: Boolean get() = capture != null || picker
 
@@ -72,7 +80,8 @@ internal class GamepadWindowLock(
         val view = anchor() ?: return
         val choices = BridgeClient.sceneFlow.value.visibleWindows.mapNotNull { window ->
             val texture = textureFor(window, owner, view) ?: return@mapNotNull null
-            Capture(owner, window.padIdentity(), texture, window.title.ifBlank { window.pkg }).apply {
+            Capture(owner, window.padIdentity(), texture, window.title.ifBlank { window.pkg }, window.appKey,
+                touchProfile(window)).apply {
                 sawFocus = window.focused
             }
         }
@@ -97,8 +106,13 @@ internal class GamepadWindowLock(
         // The fresh window supplies the Binder's expected display size and exact task identity.
         // Retain the original view transform and contact signature: if display size changed,
         // the daemon recognizes this rejected terminal as that same contact and cancels it.
-        if (previous != null && previous.downTime != 0L) {
-            matchingWindow(previous, true)?.let { send(previous, it, MotionEvent.ACTION_CANCEL) }
+        if (previous != null) {
+            previous.layoutListener?.let(previous.texture::removeOnLayoutChangeListener)
+            val touchCancel = previous.contacts.cancel()
+            matchingWindow(previous, true)?.let {
+                if (touchCancel != null) sendTouch(previous, it, touchCancel)
+                else if (previous.downTime != 0L) send(previous, it, MotionEvent.ACTION_CANCEL)
+            }
         }
         cursor.hide()
         popup?.dismiss()
@@ -162,6 +176,55 @@ internal class GamepadWindowLock(
         }
     }
 
+    fun touchButton(button: PadButton, held: Boolean) = withTarget { lock, window ->
+        val binding = lock.touch?.buttons?.get(button) ?: return@withTarget
+        if (!held) {
+            lock.contacts.end(button)?.let { sendTouch(lock, window, it) }
+        } else {
+            val down = lock.contacts.start(button, false, binding.zone.point(), SystemClock.uptimeMillis()) ?: return@withTarget
+            sendTouch(lock, window, down)
+            if (binding.kind == TouchZoneKind.TAP) lock.contacts.end(button)?.let { sendTouch(lock, window, it) }
+        }
+    }
+
+    fun touchAxes(axes: PadAxes, deadZone: Float, ready: Boolean) = withTarget { lock, window ->
+        val profile = lock.touch ?: return@withTarget
+        val zone = profile.stickZone ?: return@withTarget
+        val vector = axes.vector(profile.stick, deadZone)
+        if (!vector.active) {
+            lock.touchStickReady = true
+            lock.contacts.end(STICK_OWNER)?.let { sendTouch(lock, window, it) }
+        } else if (ready && lock.touchStickReady) {
+            lock.contacts.start(STICK_OWNER, true, zone.point(), SystemClock.uptimeMillis())?.let { sendTouch(lock, window, it) }
+            lock.contacts.move(STICK_OWNER, zone.point(vector))?.let { sendTouch(lock, window, it) }
+        }
+    }
+
+    private fun sendTouch(lock: Capture, window: CompositorWindow, packet: AppTouchContacts.Packet) {
+        val fingers = packet.points.map { point ->
+            MotionEvent.PointerProperties().apply { id = point.id; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        }.toTypedArray()
+        val masked = packet.action and MotionEvent.ACTION_MASK
+        val indices = packet.action shr MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        val coords = packet.points.mapIndexed { index, contact ->
+            MotionEvent.PointerCoords().apply {
+                x = contact.point.first * (lock.initialWidth - 1)
+                y = contact.point.second * (lock.initialHeight - 1)
+                pressure = if (masked == MotionEvent.ACTION_CANCEL || masked == MotionEvent.ACTION_UP ||
+                    (masked == MotionEvent.ACTION_POINTER_UP && indices == index)) 0f else 1f
+            }
+        }.toTypedArray()
+        val event = MotionEvent.obtain(packet.downTime, SystemClock.uptimeMillis(), packet.action, fingers.size,
+            fingers, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        try {
+            BridgeClient.injectNativeWindowMotionOneway(window, event, lock.initialWidth, lock.initialHeight,
+                lock.initialCropTop, expectedGrant = lock.grant, requireFocused = true,
+                stillAllowed = { capture === lock && touchProfile(window) == lock.touch })
+        } finally {
+            event.recycle()
+        }
+    }
+
     private inline fun withTarget(action: (Capture, CompositorWindow) -> Unit) {
         if (!validate()) return
         val current = capture ?: return
@@ -174,7 +237,10 @@ internal class GamepadWindowLock(
         if (grantProvider() !== lock.grant || !DesktopSessionCoordinator.isCurrent(lock.grant)) return null
         val scene = BridgeClient.sceneFlow.value
         val window = scene.windows.firstOrNull(lock.id::matches) ?: return null
+        if (window.appKey != lock.appKey) return null
         if (cancellation) return window
+        if (lock.touch != null && (scene.focusedWindow?.windowId != window.windowId ||
+                touchProfile(window) != lock.touch)) return null
         if (window.isMinimized || window !in scene.visibleWindows || (lock.sawFocus &&
                 scene.focusedWindow?.windowId != window.windowId)) return null
         val view = anchor() ?: return null
@@ -215,6 +281,7 @@ internal class GamepadWindowLock(
         try {
             BridgeClient.injectNativeWindowMotionOneway(
                 window, event, lock.initialWidth, lock.initialHeight, lock.initialCropTop,
+                expectedGrant = lock.grant,
             )
         } finally {
             event.recycle()
@@ -261,9 +328,15 @@ internal class GamepadWindowLock(
         capture = candidate
         pickerChoices = emptyList()
         pickerRows = emptyList()
-        cursor.show(candidate.texture, candidate.x, candidate.y)
+        if (candidate.touch == null) {
+            cursor.show(candidate.texture, candidate.x, candidate.y)
+        } else {
+            candidate.layoutListener = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, previousRight, ob ->
+                if (capture === candidate && (r - l != previousRight - ol || b - t != ob - ot)) close()
+            }.also(candidate.texture::addOnLayoutChangeListener)
+        }
         popup?.dismiss()
-        showLocked(view, candidate.label)
+        showLocked(view, candidate.label, candidate.touch != null)
     }
 
     private fun highlightSelection() {
@@ -272,10 +345,11 @@ internal class GamepadWindowLock(
         }
     }
 
-    private fun showLocked(view: View, title: String) {
+    private fun showLocked(view: View, title: String, touch: Boolean) {
         val zh = isZh(view)
         val panel = panel(view)
-        panel.addView(row(view, (if (zh) "手柄已锁定： " else "Gamepad locked: ") + title))
+        val tag = if (touch) if (zh) " · 触点映射" else " · Touch mapping" else ""
+        panel.addView(row(view, (if (zh) "手柄已锁定： " else "Gamepad locked: ") + title + tag))
         panel.addView(row(view, if (zh) "解除锁定 · 或长按 LB + RB" else "Unlock · or hold LB + RB") { close() })
         show(view, panel)
     }
@@ -313,6 +387,8 @@ internal class GamepadWindowLock(
         android.widget.Toast.makeText(view.context, if (isZh(view)) zh else en, android.widget.Toast.LENGTH_SHORT).show()
         view.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
+
+    private companion object { val STICK_OWNER = Any() }
 
     private fun View.dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

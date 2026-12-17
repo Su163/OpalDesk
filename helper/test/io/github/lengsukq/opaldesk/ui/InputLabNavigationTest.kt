@@ -8,11 +8,12 @@ import org.junit.Test
 
 class InputLabNavigationTest {
     @Test fun distinctFeatureDestinationsReturnThroughPack() {
-        val features = InputLabPage.entries.filterNot { it == InputLabPage.PACK }
+        val features = InputLabPage.entries.filterNot { it == InputLabPage.PACK || it == InputLabPage.APP_TOUCH }
         assertEquals(InputLabFeature.entries.toSet(), features.mapNotNull { it.feature }.toSet())
         assertEquals(4, features.size)
         assertTrue(features.all { it.back() == InputLabPage.PACK })
         assertNull(InputLabPage.PACK.back())
+        assertEquals(InputLabPage.PHYSICAL, InputLabPage.APP_TOUCH.back())
     }
 
     @Test fun unavailableOrStablePackCannotNavigateIntoConfiguration() {

@@ -30,7 +30,8 @@ internal class GamepadDesktopInput(
     private var grantProvider: () -> DesktopRenderGrant? = { null }
     private val remote = RemoteDesktopInput(context, target) { grantProvider() }
     private val lock = GamepadWindowLock(target, { grantProvider() },
-        onBeforeChange = ::neutralize, onUnlock = ::neutralize)
+        onBeforeChange = ::neutralize, onUnlock = ::neutralize,
+        touchProfile = { if (physicalEnabled()) AppTouchProfiles.forWindow(context, it) else null })
     private fun physicalEnabled() = InputLabPrefs.active(context, InputLabFeature.PHYSICAL_GAMEPAD)
     private val onPolicyChanged = { if (!physicalEnabled()) resetPhysical() }
     private var chordMask = 0
@@ -76,10 +77,11 @@ internal class GamepadDesktopInput(
         val settings = accept(event.device) ?: return false
         if (paused) return false
         val axesReader = readerFor(event) ?: return false
-        if (!axesReader.hasAnalogMapping(settings)) return false
+        if (!lock.hasTouchProfile && !axesReader.hasAnalogMapping(settings)) return false
         val axes = axesReader.sample(event)
         motion = axes.vector(settings.pointer, settings.deadZone)
         scroll = axes.vector(settings.scroll, settings.deadZone)
+        val previous = analogMask or digitalMask
         val oldMask = analogMask
         analogMask = GamepadAndroidAxes.ANALOG_BUTTONS.fold(0) { mask, button ->
             if (axesReader.analogButton(button, event, oldMask and bit(button) != 0)) mask or bit(button) else mask
@@ -87,6 +89,11 @@ internal class GamepadDesktopInput(
         axesRequireNeutral = motion.active || scroll.active || analogMask != 0
         releaseNeutralGate()
         if (lock.isPicking) return true
+        if (lock.hasTouchProfile) {
+            lock.touchAxes(axes, settings.deadZone, !needsNeutral)
+            updateTouchEdges(previous)
+            return true
+        }
         if (!needsNeutral) {
             GamepadAndroidAxes.ANALOG_BUTTONS.forEach { if (settings.action(it) != PadAction.PAUSE) update(it, settings) }
             if (motion.active || scroll.active || hasAction(PadAction.PRIMARY, settings)) scheduleFrame() else cancelFrame()
@@ -129,15 +136,31 @@ internal class GamepadDesktopInput(
             }
             return true
         }
-        if (paused || action == PadAction.NONE) return false
+        if (paused || (action == PadAction.NONE && !lock.hasTouchProfile)) return false
+        val previous = analogMask or digitalMask
         when (event.action) {
             KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) digitalMask = digitalMask or bit(button)
             KeyEvent.ACTION_UP -> digitalMask = digitalMask and bit(button).inv()
             else -> return false
         }
         releaseNeutralGate()
-        if (!needsNeutral) update(button, settings)
+        if (lock.hasTouchProfile) updateTouchEdges(previous)
+        else if (!needsNeutral) update(button, settings)
         return true
+    }
+
+    private fun updateTouchEdges(previous: Int) {
+        if (needsNeutral) return
+        val current = analogMask or digitalMask
+        val changed = previous xor current
+        PadButton.entries.forEach { button ->
+            if (changed and bit(button) != 0) lock.touchButton(button, current and bit(button) != 0)
+        }
+    }
+
+    /** Native touchscreen/mouse takes precedence; do not consume its Android event. */
+    fun yieldTouchMapping(event: MotionEvent?) {
+        if (lock.hasTouchProfile && event?.actionMasked == MotionEvent.ACTION_DOWN) lock.close()
     }
 
     fun reset() {

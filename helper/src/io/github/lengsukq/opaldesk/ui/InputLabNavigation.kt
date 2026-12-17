@@ -8,11 +8,12 @@ import io.github.lengsukq.opaldesk.input.isAdvancedInputAction
 internal enum class InputLabPage(val feature: InputLabFeature? = null) {
     PACK,
     PHYSICAL(InputLabFeature.PHYSICAL_GAMEPAD),
+    APP_TOUCH(InputLabFeature.PHYSICAL_GAMEPAD),
     VIRTUAL(InputLabFeature.VIRTUAL_GAMEPAD),
     ADVANCED(InputLabFeature.ADVANCED_MAPPING),
     REMOTE(InputLabFeature.BLUETOOTH_REMOTE);
 
-    fun back(): InputLabPage? = if (this == PACK) null else PACK
+    fun back(): InputLabPage? = when (this) { PACK -> null; APP_TOUCH -> PHYSICAL; else -> PACK }
 }
 
 internal enum class InputLabCatalogState {

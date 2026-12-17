@@ -272,8 +272,11 @@ internal fun BridgeClient.injectNativeWindowMotionOneway(
     viewWidth: Int,
     viewHeight: Int,
     cropTop: Int,
+    expectedGrant: DesktopRenderGrant? = null,
+    requireFocused: Boolean = false,
+    stillAllowed: (() -> Boolean)? = null,
 ) {
-    val grant = DesktopSessionCoordinator.commandGrant() ?: run {
+    val grant = DesktopSessionCoordinator.commandGrant()?.takeIf { expectedGrant == null || it === expectedGrant } ?: run {
         WindowMouseLifecycleDiagnostics.binder(event, window.windowId, window.displayId, "missing-grant")
         return
     }
@@ -285,6 +288,16 @@ internal fun BridgeClient.injectNativeWindowMotionOneway(
                 val svc = grant.daemon.takeIf { DesktopSessionCoordinator.isCurrent(grant) } ?: run {
                     WindowMouseLifecycleDiagnostics.binder(copy, window.windowId, window.displayId, "stale-grant")
                     return@execute
+                }
+                // A terminal edge must still reach the old exact target to clear an admitted contact.
+                val openingOrMoving = copy.actionMasked == MotionEvent.ACTION_DOWN || copy.actionMasked == MotionEvent.ACTION_MOVE ||
+                    copy.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+                if (openingOrMoving && stillAllowed?.invoke() == false) return@execute
+                if (requireFocused && openingOrMoving) {
+                    val focused = sceneFlow.value.focusedWindow
+                    if (focused?.windowId != window.windowId || focused.taskId != window.taskId ||
+                        focused.appKey != window.appKey || focused.displayUniqueId != window.displayUniqueId ||
+                        focused.contentWidth != window.contentWidth || focused.contentHeight != window.contentHeight) return@execute
                 }
                 WindowMouseLifecycleDiagnostics.binder(copy, window.windowId, window.displayId, "oneway-attempt")
                 transact(svc, BridgeProtocol.Tx.INJECT_NATIVE_WINDOW_MOTION, oneway = true,

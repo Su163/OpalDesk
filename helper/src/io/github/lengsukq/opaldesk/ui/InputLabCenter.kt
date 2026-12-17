@@ -48,6 +48,7 @@ private fun label(zh: Boolean, cn: String, en: String) = if (zh) cn else en
 private fun InputLabPage.title(zh: Boolean): String = when (this) {
     InputLabPage.PACK -> label(zh, "输入实验室", "Input Lab")
     InputLabPage.PHYSICAL -> label(zh, "实体手柄", "Physical gamepad")
+    InputLabPage.APP_TOUCH -> label(zh, "按应用设置触点", "Per-app touch points")
     InputLabPage.VIRTUAL -> label(zh, "虚拟手柄", "Virtual gamepad")
     InputLabPage.ADVANCED -> label(zh, "高级键鼠动作", "Advanced key & mouse")
     InputLabPage.REMOTE -> label(zh, "蓝牙／USB 遥控器", "Bluetooth / USB remote")
@@ -58,6 +59,7 @@ private fun InputLabPage.description(zh: Boolean): String = when (this) {
         "Beta 签名数据包。提供输入预设与功能许可；输入执行仍由宿主负责。",
         "Signed Beta data pack with input presets and feature access. The host still executes input.")
     InputLabPage.PHYSICAL -> label(zh, "选择手柄、设置摇杆和按键映射。", "Choose a controller and map its sticks and buttons.")
+    InputLabPage.APP_TOUCH -> label(zh, "在应用画布上安排点按、按住和摇杆区域。", "Arrange tap, hold and joystick zones on an app canvas.")
     InputLabPage.VIRTUAL -> label(zh, "手机屏幕手柄、经典布局与获准的多人输入。", "Touch controller, classic layout, and approved multiplayer input.")
     InputLabPage.ADVANCED -> label(zh,
         "本机桌面快捷打开应用、媒体静音。基础键鼠映射不受影响。",
@@ -67,7 +69,7 @@ private fun InputLabPage.description(zh: Boolean): String = when (this) {
 
 private fun InputLabPage.glyph() = when (this) {
     InputLabPage.PACK -> ChromeGlyph.CONTROL_CENTER
-    InputLabPage.PHYSICAL -> ChromeGlyph.TILE_LEFT
+    InputLabPage.PHYSICAL, InputLabPage.APP_TOUCH -> ChromeGlyph.TILE_LEFT
     InputLabPage.VIRTUAL -> ChromeGlyph.EXTERNAL_MONITOR
     InputLabPage.ADVANCED -> ChromeGlyph.KEYBOARD
     InputLabPage.REMOTE -> ChromeGlyph.WIFI
@@ -139,7 +141,7 @@ internal fun InputLabDetails(
         }
         if (page == InputLabPage.PACK) {
             InputLabPackageActions(status, isZh)
-            InputLabPage.entries.filter { it.feature != null }.forEach { featurePage ->
+            InputLabPage.entries.filter { it.feature != null && it != InputLabPage.APP_TOUCH }.forEach { featurePage ->
                 val feature = checkNotNull(featurePage.feature)
                 val canOpen = status.canConfigure(feature)
                 val featureStatus = when {
@@ -160,7 +162,15 @@ internal fun InputLabDetails(
                 }
             }
         } else {
-            InputLabFeaturePanel(page, status, connected, isZh)
+            if (page == InputLabPage.APP_TOUCH) {
+                if (status.active(InputLabFeature.PHYSICAL_GAMEPAD)) AppTouchEditor(isZh)
+                else OpalText(label(isZh, "请先在输入实验室启用实体手柄。", "Enable physical gamepad in Input Lab first."))
+            } else {
+                InputLabFeaturePanel(page, status, connected, isZh)
+                if (page == InputLabPage.PHYSICAL && status.active(InputLabFeature.PHYSICAL_GAMEPAD)) {
+                    SettingsLink(ChromeGlyph.TILE_LEFT, InputLabPage.APP_TOUCH.title(isZh)) { navigate(InputLabPage.APP_TOUCH) }
+                }
+            }
         }
     }
 }
@@ -288,7 +298,7 @@ private fun InputLabFeaturePanel(page: InputLabPage, status: InputLabStatus, con
                 }, filled = false, modifier = Modifier.fillMaxWidth())
             }
         }
-        InputLabPage.PACK -> Unit
+        InputLabPage.PACK, InputLabPage.APP_TOUCH -> Unit
     }
 }
 

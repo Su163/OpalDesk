@@ -599,6 +599,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         try {
             if (super.dispatchTouchEvent(ev)) return true

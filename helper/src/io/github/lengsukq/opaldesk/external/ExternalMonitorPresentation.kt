@@ -438,6 +438,7 @@ class ExternalMonitorPresentation(
         return super.dispatchGenericMotionEvent(ev)
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
         return super.dispatchTouchEvent(ev)
     }
