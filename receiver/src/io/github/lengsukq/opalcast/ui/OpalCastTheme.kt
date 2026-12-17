@@ -1,6 +1,8 @@
 package io.github.lengsukq.opalcast.ui
 
+import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -65,7 +68,7 @@ object OpalCastTheme {
         borderStrong = 0x40FFFFFF,
         inkPrimary = 0xFFF5F7FB.toInt(),
         inkSecondary = 0xFFA6AEBC.toInt(),
-        inkMuted = 0xFF737B8C.toInt(),
+        inkMuted = 0xFF929EAE.toInt(),
         accent = 0xFF0A84FF.toInt(),
         accentSoft = 0x2E0A84FF,
         accentBorder = 0x660A84FF,
@@ -93,7 +96,7 @@ object OpalCastTheme {
         inkPrimary = 0xFF0F172A.toInt(),
         inkSecondary = 0xFF42526B.toInt(),
         inkMuted = 0xFF64748B.toInt(),
-        accent = 0xFF007AFF.toInt(),
+        accent = 0xFF005CBF.toInt(),
         accentSoft = 0x1F007AFF,
         accentBorder = 0x52007AFF,
         secondaryAccent = 0xFF0284C7.toInt(),
@@ -138,9 +141,9 @@ object OpalCastTheme {
 
     fun ambientCanvasBackground(ctx: Context, pal: OpalCastPalette): Drawable {
         val colors = if (pal.isDark) {
-            intArrayOf(0xFF101824.toInt(), 0xFF152031.toInt(), 0xFF111724.toInt())
+            intArrayOf(0xFF111C2D.toInt(), 0xFF171E2C.toInt(), 0xFF10151F.toInt())
         } else {
-            intArrayOf(0xFFEAF1FA.toInt(), 0xFFE1EBF9.toInt(), 0xFFEEF3FA.toInt())
+            intArrayOf(0xFFDDEAF8.toInt(), 0xFFF0F4FA.toInt(), 0xFFE6EDF7.toInt())
         }
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
@@ -174,9 +177,36 @@ object OpalCastTheme {
         }
     }
 
+    /** Keep native dialog semantics while following the receiver's explicit appearance setting. */
+    fun dialogBuilder(ctx: Context): AlertDialog.Builder {
+        val style = if (resolve(ctx).isDark) {
+            android.R.style.Theme_Material_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        }
+        return AlertDialog.Builder(ctx, style)
+    }
+
+    /** Emphasized glass for screen headers and the active navigation destination. */
+    fun featureSurface(ctx: Context, pal: OpalCastPalette, radiusDp: Int = 28): Drawable {
+        val fill = if (pal.isDark) {
+            intArrayOf(0xFF2A3C55.toInt(), 0xEF192536.toInt())
+        } else {
+            intArrayOf(0xFFFFFFFF.toInt(), 0xF0DDEBFE.toInt())
+        }
+        return specularGlassDrawable(ctx, pal, radiusDp, fill)
+    }
+
+    /** High-opacity tinted glass keeps controls legible above arbitrarily bright video. */
+    fun videoChromeSurface(ctx: Context, radiusDp: Int = 22): Drawable =
+        floatingBarSurface(ctx, Dark, radiusDp)
+
+    private fun withPressFeedback(content: Drawable, tint: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(tint), content, null)
+
     /** Translucent frosted glass with specular rim sits on the home canvas, never on the video surface. */
     fun homeSurface(ctx: Context, pal: OpalCastPalette, interactive: Boolean = false): Drawable {
-        val radiusDp = if (interactive) 16 else 22
+        val radiusDp = if (interactive) 20 else 26
         val fillColors = if (pal.isDark) {
             intArrayOf(0xD62B344B.toInt(), 0xD2141926.toInt())
         } else {
@@ -186,11 +216,12 @@ object OpalCastTheme {
             specularGlassDrawable(ctx, pal, radiusDp, fillColors, outline, if (emphasized) 2 else 1)
 
         if (!interactive) return pane()
-        return StateListDrawable().apply {
+        val states = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), pane(pal.accent, true))
             addState(intArrayOf(android.R.attr.state_pressed), pane(pal.accentBorder, true))
             addState(intArrayOf(), pane())
         }
+        return withPressFeedback(states, pal.accentSoft)
     }
 
     /** Floating bottom capsule dock or wide sidebar rail matching OpalDesk's OpalConsoleBottomBar. */
@@ -269,7 +300,7 @@ object OpalCastTheme {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
-                    minHeight = dp(ctx, 40)
+                    minHeight = dp(ctx, 48)
                     isSelected = selected
                     isClickable = true
                     isFocusable = true
@@ -398,7 +429,7 @@ object OpalCastTheme {
         iconDp: Int = 16,
         onClick: () -> Unit,
     ): LinearLayout = LinearLayout(ctx).apply {
-        val sz = dp(ctx, sizeDp)
+        val sz = dp(ctx, sizeDp.coerceAtLeast(48))
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         contentDescription = contentDesc
@@ -406,11 +437,11 @@ object OpalCastTheme {
         isFocusable = true
         minimumWidth = sz
         minimumHeight = sz
-        fun iconBackground(focused: Boolean): Drawable = InsetDrawable(
-            roundedDrawable(ctx, bgColor, 12, if (focused) pal.accent else borderColor,
+        fun iconBackground(focused: Boolean): Drawable = withPressFeedback(InsetDrawable(
+            roundedDrawable(ctx, bgColor, 15, if (focused) pal.accent else borderColor,
                 if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.8f else 0f),
             dp(ctx, 5),
-        )
+        ), pal.accentSoft)
         background = iconBackground(false)
         setOnFocusChangeListener { _, focused -> background = iconBackground(focused) }
         addView(buildIconView(ctx, icon, tintColor, iconDp))
@@ -452,15 +483,36 @@ object OpalCastTheme {
         isClickable = true
         isFocusable = true
         // 36dp visual control with a 48dp touch and keyboard-focus target.
-        fun buttonBackground(focused: Boolean): Drawable = InsetDrawable(
-            roundedDrawable(ctx, bgColor, 12, if (focused) palette.accent else borderColor,
+        fun buttonBackground(focused: Boolean): Drawable = withPressFeedback(InsetDrawable(
+            roundedDrawable(ctx, bgColor, 18, if (focused) palette.accent else borderColor,
                 if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.8f else 0f),
-            0, dp(ctx, 6), 0, dp(ctx, 6),
-        )
+            0, dp(ctx, 4), 0, dp(ctx, 4),
+        ), palette.accentSoft)
         background = buttonBackground(false)
         setOnFocusChangeListener { _, focused -> background = buttonBackground(focused) }
         setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
         setOnClickListener { onClick() }
+    }
+
+    /** Commands wrap into spacious paired cells without forcing a tall full-width stack. */
+    fun buildCommandGrid(ctx: Context, vararg commands: View): LinearLayout {
+        val config = ctx.resources.configuration
+        val columns = if (config.screenWidthDp / config.fontScale.coerceAtLeast(1f) >= 325) 2 else 1
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            commands.asList().chunked(columns).forEach { group ->
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEachIndexed { index, command ->
+                    row.addView(command, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) marginStart = dp(ctx, 8)
+                    })
+                }
+                if (group.size < columns) {
+                    row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+                }
+                addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
     }
 
     /** Keep actions aligned without forcing a giant full-width primary button. */

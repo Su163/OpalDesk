@@ -384,7 +384,7 @@ internal object CastViewerToolbarHelper {
         val overlayCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = OpalCastTheme.roundedDrawable(activity, 0xEB232B38.toInt(), 20, 0xFF52637C.toInt(), 1.1f)
+            background = OpalCastTheme.videoChromeSurface(activity, 24)
             setPadding(dp(24), dp(22), dp(24), dp(22))
         }
         val overlayTitle = TextView(activity).apply {

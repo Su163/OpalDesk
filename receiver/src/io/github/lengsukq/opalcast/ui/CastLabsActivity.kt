@@ -3,7 +3,6 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -86,6 +85,7 @@ class CastLabsActivity : Activity() {
         val intro = buildCastSectionCard(this, pal, packString(R.string.labs_intro), packString(R.string.labs_scope)) { row ->
             row.addView(OpalCastTheme.buildBadge(this, "Beta", pal.amberSoft, pal.inkPrimary, pal.amber))
         }
+        intro.background = OpalCastTheme.featureSurface(this, pal)
         content.addView(intro, margins())
         val labView = addExperimentCards(content, pal, scroll, target)
         setContentView(shell)
@@ -124,7 +124,7 @@ class CastLabsActivity : Activity() {
         target: CastLabTarget,
     ): View? {
         val reset = OpalCastTheme.buildPillButton(this, packString(R.string.labs_restore), pal.chipBg, pal.inkPrimary, pal.border) {
-            AlertDialog.Builder(this)
+            OpalCastTheme.dialogBuilder(this)
                 .setTitle(R.string.labs_restore)
                 .setMessage(R.string.labs_restore_hint)
                 .setNegativeButton(android.R.string.cancel, null)

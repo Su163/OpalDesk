@@ -24,7 +24,7 @@ class ReceiveHostShareActivity : Activity() {
         share = offer
         val url = offer.invitation.url
         if (url != null) {
-            dialog = AlertDialog.Builder(this).setTitle(offer.device).setMessage(url)
+            dialog = OpalCastTheme.dialogBuilder(this).setTitle(offer.device).setMessage(url)
                 .setPositiveButton(R.string.share_open_link) { _, _ ->
                     if (BackgroundDevicePool.incomingShare(route, id) == null) { fail(); return@setPositiveButton }
                     val opened = runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }.isSuccess
@@ -33,7 +33,7 @@ class ReceiveHostShareActivity : Activity() {
                 .setNeutralButton(android.R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show()
             return
         }
-        dialog = AlertDialog.Builder(this).setTitle(offer.device)
+        dialog = OpalCastTheme.dialogBuilder(this).setTitle(offer.device)
             .setMessage(packString(R.string.incoming_share_confirm, offer.invitation.name,
                 android.text.format.Formatter.formatFileSize(this, offer.invitation.size)))
             .setPositiveButton(R.string.incoming_share_accept) { _, _ -> download(offer) }

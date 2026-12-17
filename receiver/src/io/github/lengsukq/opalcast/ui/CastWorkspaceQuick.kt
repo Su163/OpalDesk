@@ -245,7 +245,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
 
     private fun confirmRestore(label: String, id: String) {
         val scope = snapshot?.optString("scope")
-        confirmation = AlertDialog.Builder(activity)
+        confirmation = OpalCastTheme.dialogBuilder(activity)
             .setTitle(R.string.quick_restore)
             .setMessage(activity.packString(R.string.quick_restore_message, label))
             .setNegativeButton(android.R.string.cancel, null)

@@ -56,7 +56,7 @@ internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = Feedb
     val logs = CheckBox(activity).apply { setText(R.string.feedback_include_logs); isChecked = kind == FeedbackKind.BUG }
     form.addView(logs)
     form.addView(TextView(activity).apply { setText(R.string.feedback_privacy) })
-    val dialog = AlertDialog.Builder(activity)
+    val dialog = OpalCastTheme.dialogBuilder(activity)
         .setTitle(if (kind == FeedbackKind.FEATURE) activity.getString(R.string.feedback_feature) else activity.getString(R.string.feedback_bug))
         .setView(ScrollView(activity).apply { addView(form) })
         .setNegativeButton(android.R.string.cancel, null)
@@ -88,7 +88,7 @@ internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = Feedb
                     is ManualUploadResult.Success -> {
                         dialog.dismiss()
                         onSubmitted()
-                        AlertDialog.Builder(activity)
+                        OpalCastTheme.dialogBuilder(activity)
                             .setTitle(R.string.feedback_success)
                             .setMessage(activity.getString(R.string.feedback_success_code, result.shortCode))
                             .setPositiveButton(R.string.feedback_copy) { _, _ -> copyReceiverCode(activity, result.shortCode) }

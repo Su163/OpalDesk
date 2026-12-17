@@ -32,11 +32,11 @@ class RemoteTransfersActivity : Activity() {
         }
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = OpalCastTheme.homeSurface(this@RemoteTransfersActivity, pal)
+            background = OpalCastTheme.featureSurface(this@RemoteTransfersActivity, pal)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         headerCard.addView(TextView(this).apply {
-            text = packString(R.string.remote_files_all_tasks); textSize = 20f; setTextColor(pal.inkPrimary)
+            text = packString(R.string.remote_files_all_tasks); textSize = 24f; setTextColor(pal.inkPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         })
         headerCard.addView(TextView(this).apply {
