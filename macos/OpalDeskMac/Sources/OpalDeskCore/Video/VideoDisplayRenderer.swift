@@ -281,7 +281,7 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
         }.value
     }
 
-    public func reset() {
+    public func reset(removingDisplayedImage: Bool = true) {
         let resetGeneration: UInt64 = state.withLock { s in
             s.streamGeneration &+= 1
             s.av1FailureSent = false
@@ -310,7 +310,7 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
                 return true
             }
             if stillCurrent {
-                self.sampleRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+                self.sampleRenderer.flush(removingDisplayedImage: removingDisplayedImage, completionHandler: nil)
             }
         }
     }
@@ -547,7 +547,7 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
             }
         }
 
-        recordDecodedFrame(byteCount: payload.count, formatDescription: formatDescription, generation: generation)
+        recordDecodedFrame(byteCount: payload.count, formatDescription: formatDescription, generation: generation, firstFrame: firstFrame)
     }
 
     private func reportAv1Failure() {
@@ -722,7 +722,8 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
         return sampleBuffer
     }
 
-    private func recordDecodedFrame(byteCount: Int, formatDescription: CMVideoFormatDescription, generation: UInt64) {
+    private func recordDecodedFrame(byteCount: Int, formatDescription: CMVideoFormatDescription,
+                                    generation: UInt64, firstFrame: Bool) {
         let nowNs = DispatchTime.now().uptimeNanoseconds
         let dims = CMVideoFormatDescriptionGetDimensions(formatDescription)
 
@@ -746,7 +747,7 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
                 s.windowStartNs = nowNs
                 return s.metrics
             }
-            return nil
+            return firstFrame ? s.metrics : nil
         }
 
         if let updatedMetrics {
@@ -771,8 +772,8 @@ public final class VideoDisplayRenderer: @unchecked Sendable {
 
     private func emitMetrics(_ metrics: VideoRendererMetrics, generation: UInt64) {
         // UI observers are MainActor-isolated. Never invoke them (or create their
-        // actor tasks) from the decode stack. Metrics are emitted only on config
-        // changes and the existing HUD interval, not on every frame.
+        // actor tasks) from the decode stack. Emit on configuration, first sample
+        // and the HUD interval, not on every frame.
         guard callbacks.withLock({ $0.onMetricsUpdate != nil }) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.state.withLock({ $0.streamGeneration == generation }) else { return }

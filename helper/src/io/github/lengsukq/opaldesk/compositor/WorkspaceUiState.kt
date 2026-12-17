@@ -134,6 +134,18 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     var dexSettingsMinimized by mutableStateOf(false)
         private set
     private var settingsInFront by mutableStateOf(false)
+    private var fullscreenOwner by mutableStateOf<Int?>(null)
+
+    internal fun onFullscreenOwnerChanged(windowId: Int?) {
+        if (fullscreenOwner == windowId) return
+        fullscreenOwner = windowId
+        // Keep the existing settings composition and scroll position, but release its
+        // editor. Explicitly reopening settings from the fullscreen menu is allowed.
+        if (windowId != null) dexSettingsFocused = false
+    }
+
+    internal fun canPresentSettings(owner: Int? = fullscreenOwner): Boolean =
+        showDexSettings && (owner == null || (owner == fullscreenOwner && dexSettingsFocused))
     private var settingsInputOwner: FocusManager? = null
     var dexSettingsFocused: Boolean
         get() = settingsInFront
@@ -277,7 +289,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
             showTilingPopover ||
             showControlCenter ||
             showFileShelf ||
-            showDexSettings ||
+            canPresentSettings() ||
             showDpiPopover ||
             showResolutionModal ||
             showImePopover ||

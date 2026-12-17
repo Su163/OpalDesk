@@ -372,6 +372,21 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+.fps-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+#fpsDialog {
+  margin: auto;
+  width: min(340px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--glass-rim);
+  border-radius: 22px;
+  color: var(--text-primary);
+}
+#fpsDialog::backdrop { background: rgba(10, 16, 32, 0.32); }
+#fpsDialog form { display: grid; gap: 12px; }
+#fpsDialog input { font-size: 16px; font-variant-numeric: tabular-nums; }
+#fpsError { color: var(--danger); }
+#qualityPopover { max-height: calc(100dvh - 72px); overflow-y: auto; }
+#qualityPopover .pop-row > label, #qualityPopover select { min-width: 0; }
 .pop-row label {
   display: flex;
   flex-direction: column;

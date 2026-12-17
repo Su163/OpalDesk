@@ -4,6 +4,7 @@ import io.github.lengsukq.opalcast.net.CastTargetGate
 
 internal enum class CastSetting(val terms: String, private val labSearchOnly: Boolean = false) {
     CODEC("画质与性能 视频与解码 视频解码 编码 硬解 性能 自动 推荐 codec video decoding hardware quality auto h264 h.264 hevc h265 h.265"),
+    FPS("画质与性能 目标帧率 刷新率 自定义 高刷 185 fps hz frame rate refresh quality performance"),
     BITRATE("画质与性能 视频码率 默认码率 清晰度 网速 带宽 码率 比特率 自动 quality video performance bitrate mbps bandwidth auto"),
     LABS("实验室 实验性 内测 低延迟 labs experiment beta low latency"),
     USB("USB 网络共享 USB共享 有线 connection tethering network", labSearchOnly = true),

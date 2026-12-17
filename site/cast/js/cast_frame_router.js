@@ -133,6 +133,7 @@ export function handleDownlinkFrame(app, frame) {
         return;
       }
       app.authenticated = true;
+      app.scheduleCastReceiverResize?.();
       app.remoteDisplayMode = DISPLAY_MODE_DEX;
       app.syncFullscreenUi?.();
       app.authenticatedDeviceFingerprint = String(auth.certFingerprint || '').toLowerCase();
@@ -233,8 +234,10 @@ export function handleDownlinkFrame(app, frame) {
           app.syncBlackoutUi();
         }
         if (st.displayMode === DISPLAY_MODE_DEX || st.displayMode === DISPLAY_MODE_MIRROR) {
+          const returnedToDesktop = app.remoteDisplayMode === DISPLAY_MODE_MIRROR && st.displayMode === DISPLAY_MODE_DEX;
           app.remoteDisplayMode = st.displayMode;
           if (st.displayMode === DISPLAY_MODE_MIRROR) app.remoteFullscreenTitle = '';
+          if (returnedToDesktop) app.scheduleCastReceiverResize?.();
         }
         if (typeof st.fullscreenWindowTitle === 'string') {
           const nextFsTitle = st.fullscreenWindowTitle.trim();

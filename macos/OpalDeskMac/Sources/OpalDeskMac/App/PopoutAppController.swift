@@ -4,51 +4,18 @@ import Observation
 import OpalDeskCore
 import os
 
-/// Discrete user-driven preference mutations emitted by `PopoutAppController` for persistence in `PopoutAppPreferencesStore`.
-public enum PopoutAppPreferenceChange: Sendable, Equatable {
-    case favorite(Bool)
-    case preset(String?)
-    case customWindowSize(widthPt: Double, heightPt: Double)
-    case pinnedOnTop(Bool)
-    case customDpi(Int?)
-    case compatibilityResolution(Bool)
-}
-
-extension PopoutAspectPreset {
-    var preferenceKey: String {
-        switch self {
-        case .phone: return "phone"
-        case .foldable: return "fold"
-        case .tablet: return "tablet"
-        }
-    }
-
-    static func fromPreferenceKey(_ raw: String?) -> PopoutAspectPreset? {
-        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "phone": return .phone
-        case "fold", "foldable": return .foldable
-        case "tablet": return .tablet
-        default: return nil
-        }
-    }
-}
-
 /// Manages the lifecycle, video stream, input forwarding, always-on-top state, and desktop window state
 /// of one standalone popout Android app window.
 @MainActor
 @Observable
 public final class PopoutAppController: Identifiable {
-    public static let customDpiOptions: [Int] = [240, 280, 320, 360, 400, 480]
+    public static let customDpiOptions: [Int] = [160, 200, 240, 280, 320, 360, 400, 480]
 
     private enum Tuning {
         static let defaultVideoWidth: Int = 848
         static let defaultVideoHeight: Int = 1680
         static let maxBitrateKbps: Int = 10_000
-        static let minCanvasDimension: CGFloat = 200
-        static let resizeDebounceNs: UInt64 = 260_000_000
         static let returnToDesktopFlushNs: UInt64 = 90_000_000
-        static let firstFrameNudgeDelaysNs: [UInt64] = [900_000_000, 1_800_000_000]
-        static let firstFrameTimeoutNs: UInt64 = 6_500_000_000
         static let presetMatchTolerancePt: CGFloat = 14
         static let screenEdgePaddingPt: CGFloat = 12
     }
@@ -138,13 +105,15 @@ public final class PopoutAppController: Identifiable {
     }
 
     @ObservationIgnored private var connectionContext: PopoutConnectionContext
-    @ObservationIgnored private var resizeDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private let canvasResize: PopoutCanvasResize
+    @ObservationIgnored private let mediaGeneration = OSAllocatedUnfairLock(initialState: UInt64(0))
     @ObservationIgnored private var firstFrameNudgeTask: Task<Void, Never>?
+    @ObservationIgnored private var firstFrameTimedOut = false
+    @ObservationIgnored private var transportReadyAt = DispatchTime.now()
+    private var retainedMigrationFrame = false
     @ObservationIgnored private var toastClearTask: Task<Void, Never>?
     @ObservationIgnored private var lastSentGeometry: PopoutStreamGeometry?
-    @ObservationIgnored private var lastCanvasSize: CGSize = PopoutAspectPreset.phone.windowSize
     @ObservationIgnored private var lastPersistedWindowSize: CGSize = PopoutAspectPreset.phone.windowSize
-    @ObservationIgnored private var lastBackingScale: CGFloat = 2.0
     @ObservationIgnored private var isClosing: Bool = false
 
     public init(
@@ -179,7 +148,7 @@ public final class PopoutAppController: Identifiable {
         self.isCompatibilityResolution = initialPreference?.compatibilityResolution ?? false
         self.activePreset = PopoutAspectPreset.fromPreferenceKey(initialPreference?.preferredPreset)
             ?? Self.matchingPreset(for: initialWindowSize)
-        self.lastCanvasSize = initialWindowSize
+        self.canvasResize = PopoutCanvasResize(initialSize: initialWindowSize)
         self.lastPersistedWindowSize = initialWindowSize
         self.canReturnToDesktop = canReturnToDesktop
         self.connectionContext = connectionContext
@@ -209,7 +178,7 @@ public final class PopoutAppController: Identifiable {
 
     public var isShowingLoadingOverlay: Bool {
         if errorMessage != nil { return true }
-        if isMigratingConnection && videoMetrics.totalFramesDecoded > 0 { return false }
+        if isMigratingConnection && retainedMigrationFrame { return false }
         return !isAuthenticated || videoMetrics.totalFramesDecoded == 0
     }
 
@@ -226,11 +195,7 @@ public final class PopoutAppController: Identifiable {
         videoRenderer.setCallbacks(
             onRequestIDR: { [weak session = session] in session?.send(.requestIdr()) },
             onMetricsUpdate: { [weak self] metrics in
-                self?.videoMetrics = metrics
-                if metrics.totalFramesDecoded > 0 {
-                    self?.firstFrameNudgeTask?.cancel()
-                    self?.firstFrameNudgeTask = nil
-                }
+                self?.updateVideoMetrics(metrics)
             },
             onAv1DecodeFailed: { [weak session = session] in session?.send(.av1DecodeFailed()) },
             onAv1FallbackTimeout: { [weak session = session] in session?.disconnect() }
@@ -242,14 +207,12 @@ public final class PopoutAppController: Identifiable {
     public func retryStart() {
         guard !isClosing else { return }
         OpalDeskLog.info("popout", "Retrying standalone window pkg=\(appPackage)")
-        session.disconnect()
-        videoRenderer.reset()
-        audioPlayer.stop()
-        isAuthenticated = false
         isWaitingForApproval = false
         isMigratingConnection = false
-        errorMessage = nil
-        lastSentGeometry = nil
+        retainedMigrationFrame = false
+        videoMetrics = VideoRendererMetrics()
+        videoRenderer.reset()
+        audioPlayer.stop()
         start()
     }
 
@@ -264,6 +227,7 @@ public final class PopoutAppController: Identifiable {
         mapCommandToCtrl = newContext.mapCommandToCtrl
         hideLocalCursor = newContext.hideLocalCursor
         isMigratingConnection = true
+        retainedMigrationFrame = videoMetrics.totalFramesDecoded > 0
         errorMessage = nil
         firstFrameNudgeTask?.cancel()
         firstFrameNudgeTask = nil
@@ -312,10 +276,7 @@ public final class PopoutAppController: Identifiable {
         guard customDpi != clamped else { return }
         customDpi = clamped
         onPreferenceChanged?(.customDpi(clamped))
-        if isAuthenticated {
-            let geom = computeStreamGeometry(viewSize: lastCanvasSize, backingScale: lastBackingScale)
-            sendResizeIfNeeded(geom, force: true)
-        }
+        sendCurrentResizeIfAuthenticated(reason: "dpi")
         if let clamped {
             showToast(OpalL10n.format("app.popout.custom_dpi_fmt", clamped))
         } else {
@@ -327,73 +288,57 @@ public final class PopoutAppController: Identifiable {
         guard isCompatibilityResolution != enabled else { return }
         isCompatibilityResolution = enabled
         onPreferenceChanged?(.compatibilityResolution(enabled))
-        if isAuthenticated {
-            let geom = computeStreamGeometry(viewSize: lastCanvasSize, backingScale: lastBackingScale)
-            sendResizeIfNeeded(geom, force: true)
-        }
+        sendCurrentResizeIfAuthenticated(reason: "compatibility")
         showToast(enabled ? OpalL10n.text("app.popout.compat_on") : OpalL10n.text("app.popout.compat_off"))
     }
 
     public func applyAspectPreset(_ preset: PopoutAspectPreset) {
         castEdgeDock.restore(reduceMotion: true)
         activePreset = preset
-        let targetSize = preset.windowSize
-        lastCanvasSize = targetSize
-        lastPersistedWindowSize = targetSize
+        canvasResize.cancelPending()
         onPreferenceChanged?(.preset(preset.preferenceKey))
-
         if let window = hostWindow {
-            let currentFrame = window.frame
-            var newOrigin = CGPoint(
-                x: currentFrame.midX - targetSize.width * 0.5,
-                y: currentFrame.maxY - targetSize.height
-            )
-            if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
-                let pad = Tuning.screenEdgePaddingPt
-                newOrigin.x = min(max(newOrigin.x, visible.minX + pad), visible.maxX - targetSize.width - pad)
-                newOrigin.y = min(max(newOrigin.y, visible.minY + pad), visible.maxY - targetSize.height - pad)
-            }
-            window.setFrame(NSRect(origin: newOrigin, size: targetSize), display: true, animate: true)
-            lastBackingScale = window.backingScaleFactor
-        }
-
-        resizeDebounceTask?.cancel()
-        if isAuthenticated {
-            let geom = computeStreamGeometry(viewSize: targetSize, backingScale: lastBackingScale)
-            sendResizeIfNeeded(geom, force: true)
+            let frame = preset.clampedWindowFrame(for: window, padding: Tuning.screenEdgePaddingPt)
+            lastPersistedWindowSize = window.contentRect(forFrameRect: frame).size
+            // Canvas layout reports the real content size after window chrome and animation.
+            window.setFrame(frame, display: true, animate: true)
+        } else {
+            lastPersistedWindowSize = preset.windowSize
+            handleCanvasResize(viewSize: preset.windowSize, backingScale: canvasResize.committed.backingScale)
         }
     }
 
-    func cancelCanvasResizeForPreview() { resizeDebounceTask?.cancel() }
+    func cancelCanvasResizeForPreview() { canvasResize.cancelPending() }
 
     public func handleCanvasResize(viewSize: CGSize, backingScale: CGFloat) {
         guard !castEdgeDock.suppressesCanvasResize else { return }
-        guard viewSize.width >= Tuning.minCanvasDimension, viewSize.height >= Tuning.minCanvasDimension else { return }
-        lastCanvasSize = viewSize
-        lastBackingScale = backingScale
-        let matchedPreset = Self.matchingPreset(for: viewSize)
-        activePreset = matchedPreset
-
-        resizeDebounceTask?.cancel()
-        resizeDebounceTask = Task { [weak self] in
-            guard await sleepCancellable(nanoseconds: Tuning.resizeDebounceNs), let self else { return }
-            let sizeChanged = abs(viewSize.width - self.lastPersistedWindowSize.width) > 2
-                || abs(viewSize.height - self.lastPersistedWindowSize.height) > 2
-            if sizeChanged {
-                self.lastPersistedWindowSize = viewSize
-                if let matched = Self.matchingPreset(for: viewSize) {
-                    self.onPreferenceChanged?(.preset(matched.preferenceKey))
-                } else {
-                    self.onPreferenceChanged?(.customWindowSize(
-                        widthPt: Double(viewSize.width.rounded()),
-                        heightPt: Double(viewSize.height.rounded())
-                    ))
-                }
-            }
-            guard self.isAuthenticated else { return }
-            let geom = self.computeStreamGeometry(viewSize: viewSize, backingScale: backingScale)
-            self.sendResizeIfNeeded(geom, force: false)
+        canvasResize.update(viewSize, backingScale: backingScale) { [weak self] sample in
+            self?.commitCanvasResize(sample)
         }
+    }
+
+    func handleCanvasLiveResize(_ event: CanvasLiveResize) {
+        canvasResize.liveResize(event) { [weak self] sample in self?.commitCanvasResize(sample) }
+        if isClosing || castEdgeDock.suppressesCanvasResize { canvasResize.cancelPending() }
+    }
+
+    private func commitCanvasResize(_ sample: PopoutCanvasResize.Sample) {
+        guard !isClosing, !castEdgeDock.suppressesCanvasResize else { return }
+        let size = sample.viewSize
+        if abs(size.width - lastPersistedWindowSize.width) > 2
+            || abs(size.height - lastPersistedWindowSize.height) > 2 {
+            activePreset = Self.matchingPreset(for: size)
+            lastPersistedWindowSize = size
+            if let activePreset {
+                onPreferenceChanged?(.preset(activePreset.preferenceKey))
+            } else {
+                onPreferenceChanged?(.customWindowSize(
+                    widthPt: Double(size.width.rounded()),
+                    heightPt: Double(size.height.rounded())
+                ))
+            }
+        }
+        sendCurrentResizeIfAuthenticated(reason: "canvas")
     }
 
     public func toggleAudioMute() {
@@ -559,8 +504,8 @@ public final class PopoutAppController: Identifiable {
     public func close(sendDisconnect: Bool = true) {
         guard !isClosing else { return }
         isClosing = true
-        resizeDebounceTask?.cancel()
-        resizeDebounceTask = nil
+        mediaGeneration.withLock { $0 &+= 1 }
+        canvasResize.cancelPending()
         firstFrameNudgeTask?.cancel()
         firstFrameNudgeTask = nil
         toastClearTask?.cancel()
@@ -592,17 +537,30 @@ public final class PopoutAppController: Identifiable {
     private func connectCurrentEndpoint() {
         connectionGeneration &+= 1
         let generation = connectionGeneration
-        isAuthenticated = false
-        authenticatedFingerprint = nil
-        let handler = StreamSessionBridge.makeEventHandler(
-            videoRenderer: videoRenderer,
-            audioPlayer: audioPlayer,
-            onControlEvent: { [weak self] event in
-                guard let self, self.connectionGeneration == generation else { return }
+        mediaGeneration.withLock { $0 = generation }
+        resetTransportState()
+        let playback = StreamSessionBridge.makeMediaRouter(videoRenderer: videoRenderer, audioPlayer: audioPlayer)
+        let preserveFrame = retainedMigrationFrame
+        session.connect(to: connectionContext.endpoint) {
+            [weak self, weak session, videoRenderer, audioPlayer, mediaGeneration] event in
+            guard mediaGeneration.withLock({ $0 == generation }), let session else { return }
+            let transport = session.connectedGeneration
+            // Reset synchronously on the serial receive path BEFORE new VIDEO_CONFIG
+            // or samples can be queued, including Network.framework auto-reconnects.
+            if case .stateChanged(.connected) = event {
+                videoRenderer.reset(removingDisplayedImage: !preserveFrame)
+                audioPlayer.stop()
+            }
+            if case .frame(let frame) = event {
+                guard transport != nil else { return }
+                if playback(frame) { return }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.connectionGeneration == generation,
+                      transport == nil || session.connectedGeneration == transport else { return }
                 self.handleSessionEvent(event)
             }
-        )
-        session.connect(to: connectionContext.endpoint, onEvent: handler)
+        }
     }
 
     private func handleSessionEvent(_ event: OpalCastSessionEvent) {
@@ -610,12 +568,10 @@ public final class PopoutAppController: Identifiable {
         switch event {
         case .stateChanged(let newState):
             sessionState = newState
-            if newState != .connected {
-                isAuthenticated = false
-                authenticatedFingerprint = nil
-            }
+            if newState != .connected { resetTransportState() }
             switch newState {
             case .connected:
+                transportReadyAt = .now()
                 sendStandaloneHello()
             case .failed(let message):
                 stopRecordingIfNeededOnDisconnect()
@@ -652,9 +608,9 @@ public final class PopoutAppController: Identifiable {
     }
 
     private func sendStandaloneHello() {
-        let scale = hostWindow?.backingScaleFactor ?? lastBackingScale
-        lastBackingScale = scale
-        let geom = computeStreamGeometry(viewSize: lastCanvasSize, backingScale: scale)
+        let sample = canvasResize.committed
+        let geom = computeStreamGeometry(viewSize: sample.viewSize,
+                                         backingScale: hostWindow?.backingScaleFactor ?? sample.backingScale)
         lastSentGeometry = geom
         isWaitingForApproval = connectionContext.transportHint == .wifiTls && connectionContext.authToken.isEmpty
 
@@ -665,7 +621,7 @@ public final class PopoutAppController: Identifiable {
             width: geom.width,
             height: geom.height,
             dpi: geom.dpi,
-            fps: min(connectionContext.targetFPS, 60),
+            fps: DisplayPresets.requestedFPS(connectionContext.targetFPS),
             bitrateKbps: min(connectionContext.bitrateKbps, Tuning.maxBitrateKbps),
             displayMode: Int(OpalCastDisplayMode.dex.rawValue),
             audioEnabled: !isAudioMuted,
@@ -693,8 +649,8 @@ public final class PopoutAppController: Identifiable {
                 } else {
                     authenticatedFingerprint = FingerprintUtil.normalize(fp)
                 }
+                let firstAuth = !isAuthenticated
                 isAuthenticated = true
-                isMigratingConnection = false
                 errorMessage = nil
                 if !auth.deviceName.isEmpty {
                     deviceName = auth.deviceName
@@ -702,12 +658,11 @@ public final class PopoutAppController: Identifiable {
                 if auth.permanent && !auth.authToken.isEmpty {
                     onAuthTokenIssued?(deviceName, fp, auth.authToken)
                 }
-                let geom = computeStreamGeometry(
-                    viewSize: lastCanvasSize,
-                    backingScale: hostWindow?.backingScaleFactor ?? lastBackingScale
-                )
-                sendResizeIfNeeded(geom, force: false)
-                if videoMetrics.totalFramesDecoded == 0 { startFirstFrameNudge() }
+                sendCurrentResizeIfAuthenticated(reason: "authenticated")
+                if firstAuth && videoMetrics.totalFramesDecoded == 0 {
+                    OpalDeskLog.info("popout", "Standalone authenticated transport=\(session.connectedGeneration ?? 0) elapsedMs=\(transportElapsedMs)")
+                    startFirstFrameNudge()
+                }
             } else {
                 isAuthenticated = false
                 isMigratingConnection = false
@@ -729,18 +684,54 @@ public final class PopoutAppController: Identifiable {
         }
     }
 
-    private func startFirstFrameNudge() {
+    private var transportElapsedMs: UInt64 {
+        (DispatchTime.now().uptimeNanoseconds - transportReadyAt.uptimeNanoseconds) / 1_000_000
+    }
+
+    private func resetTransportState() {
+        isAuthenticated = false
+        authenticatedFingerprint = nil
+        lastSentGeometry = nil
+        deviceState = DeviceStatePayload()
+        videoMetrics = VideoRendererMetrics()
         firstFrameNudgeTask?.cancel()
-        firstFrameNudgeTask = Task { [weak self] in
-            for delayNs in Tuning.firstFrameNudgeDelaysNs {
-                guard await sleepCancellable(nanoseconds: delayNs),
-                      let self, self.isAuthenticated, self.videoMetrics.totalFramesDecoded == 0 else { return }
-                self.streamBridge.sendRequestIDR()
-            }
-            guard await sleepCancellable(nanoseconds: Tuning.firstFrameTimeoutNs),
-                  let self, self.isAuthenticated, self.videoMetrics.totalFramesDecoded == 0 else { return }
-            self.errorMessage = OpalL10n.text("app.popout.start_timeout")
+        firstFrameNudgeTask = nil
+        if firstFrameTimedOut { errorMessage = nil }
+        firstFrameTimedOut = false
+    }
+
+    private func updateVideoMetrics(_ metrics: VideoRendererMetrics) {
+        let needsFirstFrame = videoMetrics.totalFramesDecoded == 0
+        videoMetrics = metrics
+        guard metrics.totalFramesDecoded > 0 else { return }
+        if needsFirstFrame {
+            OpalDeskLog.info("popout", "Standalone first sample transport=\(session.connectedGeneration ?? 0) elapsedMs=\(transportElapsedMs)")
         }
+        isMigratingConnection = false
+        retainedMigrationFrame = false
+        firstFrameNudgeTask?.cancel()
+        firstFrameNudgeTask = nil
+        if firstFrameTimedOut {
+            errorMessage = nil
+            firstFrameTimedOut = false
+        }
+    }
+
+    private func startFirstFrameNudge() {
+        guard let transport = session.connectedGeneration else { return }
+        firstFrameNudgeTask?.cancel()
+        firstFrameNudgeTask = PopoutFirstFrameWatch.start(pending: { [weak self] in
+            guard let self else { return false }
+            return self.isAuthenticated && !self.isClosing && self.session.connectedGeneration == transport
+                && self.videoMetrics.totalFramesDecoded == 0
+        }, requestKeyframe: { [weak session] in
+            _ = session?.sendDeviceFrame(.requestIdr(), generation: transport)
+        }, timeout: { [weak self] in
+            guard let self else { return }
+            self.firstFrameTimedOut = true
+            self.errorMessage = OpalL10n.text("app.popout.start_timeout")
+            OpalDeskLog.warn("popout", "Standalone video not ready transport=\(transport) elapsedMs=\(self.transportElapsedMs)")
+        })
     }
 
     private func computeStreamGeometry(viewSize: CGSize, backingScale: CGFloat) -> PopoutStreamGeometry {
@@ -757,14 +748,20 @@ public final class PopoutAppController: Identifiable {
         )
     }
 
-    private func sendResizeIfNeeded(_ geom: PopoutStreamGeometry, force: Bool) {
-        guard force || lastSentGeometry != geom else { return }
+    private func sendCurrentResizeIfAuthenticated(reason: String) {
+        guard isAuthenticated, !isClosing else { return }
+        let sample = canvasResize.committed
+        let geom = computeStreamGeometry(viewSize: sample.viewSize,
+                                         backingScale: hostWindow?.backingScaleFactor ?? sample.backingScale)
+        guard lastSentGeometry != geom else { return }
         lastSentGeometry = geom
+        OpalDeskLog.info("popout", "Standalone geometry generation=\(connectionGeneration) reason=\(reason) "
+            + "\(geom.width)x\(geom.height)@\(geom.dpi)dpi")
         streamBridge.sendResize(
             width: geom.width,
             height: geom.height,
             dpi: geom.dpi,
-            fps: min(connectionContext.targetFPS, 60),
+            fps: DisplayPresets.requestedFPS(connectionContext.targetFPS),
             bitrateKbps: min(connectionContext.bitrateKbps, Tuning.maxBitrateKbps)
         )
     }

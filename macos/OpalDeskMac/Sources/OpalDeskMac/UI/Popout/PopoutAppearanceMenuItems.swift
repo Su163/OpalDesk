@@ -1,16 +1,15 @@
 import OpalDeskCore
 import SwiftUI
 
-/// The native Cast menu and the optional popout overlay share the same actions.
+/// Appearance and per-app preferences for the independent window menu.
 struct PopoutAppearanceMenuItems: View {
     let controller: PopoutAppController
-    var allowAction: () -> Bool = { true }
 
     var body: some View {
-        Section(OpalL10n.text("popout.menu.aspect_section")) {
+        Menu(OpalL10n.text("popout.menu.aspect_section")) {
             ForEach(PopoutAspectPreset.allCases) { preset in
                 Button {
-                    if allowAction() { controller.applyAspectPreset(preset) }
+                    controller.applyAspectPreset(preset)
                 } label: {
                     HStack {
                         Label(preset.title, systemImage: preset.systemImage)
@@ -20,8 +19,20 @@ struct PopoutAppearanceMenuItems: View {
             }
         }
         dpiMenu
+        Menu(OpalL10n.text("popout.opacity_a11y")) {
+            ForEach(opacitySteps, id: \.self) { percent in
+                Button {
+                    controller.setWindowOpacity(Double(percent) / 100)
+                } label: {
+                    HStack {
+                        Text("\(percent)%")
+                        if Int((controller.windowOpacity * 100).rounded()) == percent { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
         Button {
-            if allowAction() { controller.setCompatibilityResolution(!controller.isCompatibilityResolution) }
+            controller.setCompatibilityResolution(!controller.isCompatibilityResolution)
         } label: {
             HStack {
                 Text(OpalL10n.text("popout.menu.compat_res"))
@@ -29,7 +40,7 @@ struct PopoutAppearanceMenuItems: View {
             }
         }
         Button {
-            if allowAction() { controller.toggleFavorite() }
+            controller.toggleFavorite()
         } label: {
             Label(
                 controller.isFavorite ? OpalL10n.text("popout.menu.pinned_fav") : OpalL10n.text("popout.menu.pin_fav"),
@@ -38,11 +49,16 @@ struct PopoutAppearanceMenuItems: View {
         }
         Divider()
         Button(OpalL10n.text("popout.menu.reload_window"), systemImage: "arrow.clockwise") {
-            if allowAction() { controller.retryStart() }
+            controller.retryStart()
         }
         Button(OpalL10n.text("popout.menu.refresh_idr"), systemImage: "arrow.triangle.2.circlepath") {
-            if allowAction() { controller.requestIDR() }
+            controller.requestIDR()
         }
+    }
+
+    private var opacitySteps: [Int] {
+        let range = DisplayPresets.popoutOpacityRange
+        return Array(stride(from: Int(range.upperBound * 100), through: Int(range.lowerBound * 100), by: -5))
     }
 
     private var dpiMenu: some View {
@@ -56,7 +72,7 @@ struct PopoutAppearanceMenuItems: View {
     private func dpiOption(_ dpi: Int?) -> some View {
         let title = dpi.map { "\($0) DPI" } ?? OpalL10n.text("common.auto")
         return Button {
-            if allowAction() { controller.setCustomDpi(dpi) }
+            controller.setCustomDpi(dpi)
         } label: {
             HStack {
                 Text(title)

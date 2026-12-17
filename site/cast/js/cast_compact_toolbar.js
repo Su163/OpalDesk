@@ -1,3 +1,4 @@
+import { isNativePopout } from './cast_native_titlebar.js';
 import { LANG_ZH_CN, getActiveLocale, t } from './i18n.js';
 import { toolbarPopover } from './toolbar_position.js';
 
@@ -22,7 +23,17 @@ function labelledButton(control, destination) {
   destination.append(control);
 }
 
-function mountGroups(dialog) {
+// Keep the original controls and their event handlers / keyboard shortcuts.
+// Only the standalone desktop window has four caption actions: back, pin,
+// mute and more. Fullscreen moves into the existing Display & capture group.
+function groupControls(ids, popout) {
+  if (!popout) return ids;
+  const overflow = ids.filter(id => id !== 'tbPinBtn' && id !== 'tbAudioBtn');
+  if (ids.includes('tbScreenshotBtn')) overflow.unshift('tbFullscreenBtn');
+  return overflow;
+}
+
+function mountGroups(dialog, popout) {
   return GROUPS.map(group => {
     const section = document.createElement('section');
     const heading = document.createElement('h3');
@@ -30,7 +41,7 @@ function mountGroups(dialog) {
     grid.className = 'cast-more-grid';
     section.append(heading, grid);
     dialog.append(section);
-    return { ...group, heading, grid };
+    return { ...group, ids: groupControls(group.ids, popout), heading, grid };
   });
 }
 
@@ -63,7 +74,7 @@ export function bindCompactCastToolbar(app) {
   const toolbar = $('stageToolbar');
   const trigger = $('tbMoreControlsBtn');
   if (!stage || !toolbar || !trigger) return;
-  const { dialog, heading, dismiss, footer, groups } = mountCastMore(stage);
+  const { dialog, heading, dismiss, footer, groups } = mountCastMore(stage, isNativePopout(app));
   configureTrigger(trigger);
   toolbar.classList.add('cast-toolbar-compact');
   const arrange = () => moveControls(groups, footer);
@@ -72,7 +83,7 @@ export function bindCompactCastToolbar(app) {
   bindCastMoreEvents({ app, stage, toolbar, trigger, dialog, heading, dismiss, groups });
 }
 
-function mountCastMore(stage) {
+function mountCastMore(stage, popout) {
   const dialog = document.createElement('dialog');
   dialog.id = 'castMoreDialog';
   dialog.className = 'cast-more';
@@ -85,7 +96,7 @@ function mountCastMore(stage) {
   dismiss.className = 'tb-btn';
   header.append(heading, dismiss);
   dialog.append(header);
-  const groups = mountGroups(dialog);
+  const groups = mountGroups(dialog, popout);
   const footer = document.createElement('footer');
   dialog.append(footer);
   stage.append(dialog);

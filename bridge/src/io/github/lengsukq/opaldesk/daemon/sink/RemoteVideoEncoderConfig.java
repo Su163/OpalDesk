@@ -44,23 +44,41 @@ final class RemoteVideoEncoderConfig {
         final int alignH;
         final int maxW;
         final int maxH;
-        final float maxFps;
+        private final float maxFps;
+        private final MediaCodecInfo.VideoCapabilities videoCaps;
         final int maxBitrateKbps; // 0 = unknown
         final int preferredProfile;
         final int preferredLevel;
 
         SelectedEncoder(
                 String codecName, int alignW, int alignH, int maxW, int maxH, float maxFps,
-                int maxBitrateKbps, int preferredProfile, int preferredLevel) {
+                int maxBitrateKbps, int preferredProfile, int preferredLevel, MediaCodecInfo.VideoCapabilities videoCaps) {
             this.codecName = codecName;
             this.alignW = alignW;
             this.alignH = alignH;
             this.maxW = maxW;
             this.maxH = maxH;
             this.maxFps = maxFps;
+            this.videoCaps = videoCaps;
             this.maxBitrateKbps = maxBitrateKbps;
             this.preferredProfile = preferredProfile;
             this.preferredLevel = preferredLevel;
+        }
+
+        // A codec can advertise 240 globally but support only 120 at the requested
+        // dimensions. Try that actual maximum before falling back directly to 60.
+        float maxFpsAt(int width, int height) {
+            if (videoCaps != null) {
+                try {
+                    double upper = Math.floor(videoCaps.getSupportedFrameRatesFor(width, height).getUpper());
+                    if (Double.isFinite(upper) && upper >= 15) {
+                        return maxFps > 0 ? Math.min((float) upper, maxFps) : (float) upper;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Unreliable vendor report: the per-attempt size/rate check still applies.
+                }
+            }
+            return maxFps;
         }
     }
 
@@ -108,7 +126,7 @@ final class RemoteVideoEncoderConfig {
         } catch (Throwable t) {
             System.err.println("OPALDESK_ENCODER_SCAN_WARN mime=" + mime + ": " + t.getMessage());
         }
-        return new SelectedEncoder(null, DEFAULT_ALIGNMENT, DEFAULT_ALIGNMENT, 0, 0, 0f, 0, 0, 0);
+        return new SelectedEncoder(null, DEFAULT_ALIGNMENT, DEFAULT_ALIGNMENT, 0, 0, 0f, 0, 0, 0, null);
     }
 
     private static SelectedEncoder buildSelectedEncoder(MediaCodecInfo info, String matchedType) {
@@ -116,9 +134,10 @@ final class RemoteVideoEncoderConfig {
         int alignH = DEFAULT_ALIGNMENT;
         int maxW = 0, maxH = 0, maxBitrateKbps = 0, preferredProfile = 0, preferredLevel = 0;
         float maxFps = 0f;
+        MediaCodecInfo.VideoCapabilities vc = null;
         try {
             MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(matchedType);
-            MediaCodecInfo.VideoCapabilities vc = (caps != null) ? caps.getVideoCapabilities() : null;
+            vc = (caps != null) ? caps.getVideoCapabilities() : null;
             if (vc != null) {
                 alignW = Math.max(DEFAULT_ALIGNMENT, vc.getWidthAlignment());
                 alignH = Math.max(DEFAULT_ALIGNMENT, vc.getHeightAlignment());
@@ -151,7 +170,7 @@ final class RemoteVideoEncoderConfig {
             System.err.println("OPALDESK_ENCODER_CAPS_WARN codec=" + info.getName() + ": " + e.getMessage());
         }
         return new SelectedEncoder(
-                info.getName(), alignW, alignH, maxW, maxH, maxFps, maxBitrateKbps, preferredProfile, preferredLevel);
+                info.getName(), alignW, alignH, maxW, maxH, maxFps, maxBitrateKbps, preferredProfile, preferredLevel, vc);
     }
 
     private static String matchSupportedType(MediaCodecInfo info, String mime) {

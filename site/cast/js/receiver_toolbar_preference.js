@@ -1,5 +1,5 @@
 import { getActiveLocale, LANG_ZH_CN, onLocaleChange } from './i18n.js';
-import { defaultFloatingToolbar } from './cast_native_titlebar.js';
+import { defaultFloatingToolbar, isNativePopout } from './cast_native_titlebar.js';
 import { DISPLAY_MODE_DEX, SESSION_ROLE_DESKTOP } from './protocol.js';
 
 const STORAGE_KEY = 'opalcast.receiver.toolbarVisible.v1';
@@ -22,7 +22,8 @@ export function syncHiddenFullscreenExits(app) {
   const remote = byId('hiddenExitRemoteFsBtn');
   const local = byId('hiddenExitLocalFsBtn');
   if (remote) remote.hidden = !(main && app.remoteDisplayMode === DISPLAY_MODE_DEX && app.remoteFullscreenTitle);
-  if (local) local.hidden = !(main && (app.isNativeFullscreen || document.fullscreenElement));
+  const allowLocalExit = main || (app?.authenticated && isNativePopout(app));
+  if (local) local.hidden = !(allowLocalExit && (app.isNativeFullscreen || document.fullscreenElement));
   app?.syncNativeFullscreenEscape?.();
 }
 

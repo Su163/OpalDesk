@@ -158,7 +158,7 @@
     <string name="home_about_subtitle">OpalCast is the universal Android receiver for OpalDesk · MIT License</string>
     <string name="home_about_host_title">Host Sender · OpalDesk</string>
     <string name="home_about_host_badge">Android 11–17 · Rootless-First</string>
-    <string name="home_about_host_desc">OEM-agnostic Wayland-style 120fps Liquid Glass multi-window workstation (one VirtualDisplay per window, zero vendor Freeform hacks). Install OpalDesk on your host phone and enable Wireless Cast to stream a full multi-window desktop, screen mirror, or standalone app window with keyboard, mouse, multi-touch, IME bridge, and audio/mic support.</string>
+    <string name="home_about_host_desc">OEM-agnostic Wayland-style Liquid Glass multi-window workstation with customizable target frame rates (one VirtualDisplay per window, zero vendor Freeform hacks). Install OpalDesk on your host phone and enable Wireless Cast to stream a full multi-window desktop, screen mirror, or standalone app window with keyboard, mouse, multi-touch, IME bridge, and audio/mic support.</string>
     <string name="home_about_host_tip">Tip: The project showcase page below includes host &amp; companion downloads.</string>
     <string name="home_about_intro_title">Project Showcase (Host Info &amp; Downloads)</string>
     <string name="home_about_intro_open">Open Page</string>
@@ -272,6 +272,7 @@
     <string name="workspace_favorite">Add to favorites</string>
     <string name="workspace_unfavorite">Remove from favorites</string>
     <string name="workspace_performance">Performance</string>
+    <string name="workspace_hud_hint">Drag or use the arrow keys to move. Double-tap or press Enter to return to the top right.</string>
     <string name="workspace_decoded_fps">Decoder output: %1$d fps</string>
     <string name="workspace_details">Device details</string>
     <string name="workspace_back_devices">Back to devices</string>
@@ -310,4 +311,8 @@
     <string name="feedback_copy">Copy code</string>
     <string name="feedback_copied">Feedback code copied</string>
     <string name="cast_invalid_port">Enter a port from 1 to 65535.</string>
+    <string name="target_fps_custom">Custom</string>
+    <string name="target_fps_invalid">Enter a whole number from %1$d to %2$d</string>
+    <string name="target_fps_hint">A manual host setting takes priority. Target only. Actual performance depends on the display, codecs and network.</string>
+    <string name="cast_target_fps">Target FPS · %1$s (next session)</string>
 </resources>

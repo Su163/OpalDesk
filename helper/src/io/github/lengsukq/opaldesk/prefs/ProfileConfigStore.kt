@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.prefs
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import io.github.lengsukq.opaldesk.desktopStartupModeLockNow
 import android.content.Context
 import io.github.lengsukq.opaldesk.external.CustomResolutionPolicy
@@ -87,7 +88,7 @@ data class WorkspaceProfileConfig(
     val name: String,
     val globalCustomDpi: Int = 0, // 0 = auto, 120..560 = fixed global custom DPI
     val windowDpiScalePct: Int = 100, // 50..200 when globalCustomDpi == 0
-    val targetFps: Int = 0, // 0 = auto, 60/90/100/120
+    val targetFps: Int = 0, // 0 = auto, otherwise an integer target in FrameRatePolicy
     val maxVdCount: Int = 6,
     val inputBackendMode: Int = BridgeProtocol.InputBackend.AUTO,
     val keepLayoutOnExit: Boolean = true,
@@ -513,7 +514,7 @@ object ProfileConfigStore {
 
     fun setWorkingTargetFps(fps: Int): WorkspaceProfileConfig =
         updateWorkingConfig {
-            val valid = if (fps == 0 || fps in 30..165) fps else 0
+            val valid = FrameRatePolicy.targetOrAuto(fps)
             it.copy(targetFps = valid)
         }
 
@@ -529,7 +530,7 @@ object ProfileConfigStore {
         windowSupersampleMode: Int = -1,
     ): WorkspaceProfileConfig {
         hydrate(ctx)
-        val validFps = if (targetFps == 0 || targetFps in 30..165) targetFps else 0
+        val validFps = FrameRatePolicy.targetOrAuto(targetFps)
         val validDpiPct = io.github.lengsukq.opaldesk.input.DisplayTuningBounds.clampDpiScalePercent(windowDpiScalePct)
         return synchronized(lock) {
             val cur = _stateFlow.value

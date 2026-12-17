@@ -1,3 +1,4 @@
+import { isNativePopout } from './cast_native_titlebar.js';
 import { getActiveLocale, LANG_ZH_CN, onLocaleChange } from './i18n.js';
 import { SESSION_ROLE_DESKTOP } from './protocol.js';
 
@@ -34,7 +35,8 @@ export function bindCastFullscreenEscape(app) {
 
   const refresh = () => {
     const eligible = shouldMountFullscreenEscape({
-      main: app.authenticated && app.sessionRole === SESSION_ROLE_DESKTOP && !stage.hidden && !app.castPreviewActive,
+      main: app.authenticated && (app.sessionRole === SESSION_ROLE_DESKTOP || isNativePopout(app))
+        && !stage.hidden && !app.castPreviewActive,
       hasExit: !remote.hidden || !local.hidden,
       nativeFullscreen: app.isNativeFullscreen || Boolean(document.fullscreenElement),
       nativeCaption: app.hasNativeCastTitlebar,

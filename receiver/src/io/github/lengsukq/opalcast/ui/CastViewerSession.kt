@@ -76,6 +76,7 @@ internal fun CastViewerActivity.startPeerSession() {
                 updateSession {
                     this@startPeerSession.peerName = resolvedName
                     connected = true
+                    scheduleReceiverGeometry()
                     refreshCastControlsIndicators()
                     refreshPerformanceHud()
                     chrome.overlayTitle.text = resolvedName
@@ -184,6 +185,7 @@ internal fun CastViewerActivity.startPeerSession() {
             override fun onDisplayModeChanged(displayMode: Int) {
                 updateSession {
                     this@startPeerSession.displayMode = displayMode
+                    scheduleReceiverGeometry()
                     refreshCastControlsIndicators()
                     updateStatusLabel()
                     refreshToolbarStates(imeVis = imeBridgeView.isImeVisible)
@@ -260,4 +262,13 @@ internal fun CastViewerActivity.startPeerSession() {
 private fun CastViewerActivity.resetWorkspaceQuick() {
     chrome.quickWorkspaceBtn.visibility = View.GONE
     workspaceQuick.reset()
+}
+
+internal fun CastViewerActivity.readReceiverWindowSpec(): io.github.lengsukq.opalcast.policy.ReceiverPolicy.PeerCastRequestSpec {
+    val (w, h) = AndroidApiCompat.resolveWindowBoundsPx(this)
+    return io.github.lengsukq.opalcast.policy.ReceiverPolicy.computePeerCastRequestSpec(
+        w, h, resources.displayMetrics.densityDpi,
+        AndroidApiCompat.resolveDisplayRefreshRateHz(AndroidApiCompat.resolveActivityDisplay(this)),
+        android.os.Build.VERSION.SDK_INT,
+    )
 }

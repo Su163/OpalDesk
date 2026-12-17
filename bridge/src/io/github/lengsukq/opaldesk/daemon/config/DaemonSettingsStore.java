@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.config;
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy;
 import io.github.lengsukq.opaldesk.daemon.contract.CastAudioBitrate;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
@@ -52,7 +53,7 @@ final class DaemonSettingsStore {
 
     static void updateDisplayPrefs(DaemonConfig self, int reqTargetFps, int reqDpiScalePct, int reqSupersampleMode, int reqWindowPreset, int reqFollowOrientation, int reqMouseTouchCompatibility) {
         synchronized (self.lock) {
-            if (reqTargetFps == 0 || (reqTargetFps >= 30 && reqTargetFps <= 165)) {
+            if (FrameRatePolicy.isValidTarget(reqTargetFps)) {
                 self.targetFps = reqTargetFps;
             }
             if (reqDpiScalePct >= io.github.lengsukq.opaldesk.input.DisplayTuningBounds.MIN_DPI_SCALE_PERCENT && reqDpiScalePct <= io.github.lengsukq.opaldesk.input.DisplayTuningBounds.MAX_DPI_SCALE_PERCENT) {
@@ -155,7 +156,7 @@ final class DaemonSettingsStore {
                 }
                 if (parts.length >= 6) {
                     int fps = Integer.parseInt(parts[5].trim());
-                    if (fps == 0 || (fps >= 30 && fps <= 165)) self.targetFps = fps;
+                    if (FrameRatePolicy.isValidTarget(fps)) self.targetFps = fps;
                 }
                 if (parts.length >= 7) {
                     int dpiPct = Integer.parseInt(parts[6].trim());

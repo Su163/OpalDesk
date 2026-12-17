@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.prefs
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import io.github.lengsukq.opaldesk.external.CustomResolutionPolicy
 import io.github.lengsukq.opaldesk.external.CustomResolutionSpec
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -322,7 +323,7 @@ internal object ProfileConfigCodec {
                         name = po.str("name", base.name).trim().ifEmpty { base.name },
                         globalCustomDpi = ProfileConfigStore.clampDpiOrAuto(po.int("globalCustomDpi", 0)),
                         windowDpiScalePct = io.github.lengsukq.opaldesk.input.DisplayTuningBounds.clampDpiScalePercent(po.int("windowDpiScalePct", 100)),
-                        targetFps = po.int("targetFps", 0).let { if (it == 0 || it in 30..165) it else 0 },
+                        targetFps = FrameRatePolicy.targetOrAuto(po.int("targetFps", 0)),
                         maxVdCount = po.int("maxVdCount", 6).coerceIn(2, 12),
                         inputBackendMode = po.int("inputBackendMode", BridgeProtocol.InputBackend.AUTO)
                             .coerceIn(BridgeProtocol.InputBackend.AUTO, BridgeProtocol.InputBackend.UHID),

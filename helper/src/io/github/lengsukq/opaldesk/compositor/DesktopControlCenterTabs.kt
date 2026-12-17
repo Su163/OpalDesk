@@ -296,13 +296,7 @@ internal fun ControlCenterDisplayTab(
             maxLines = 2,
         )
 
-        val fpsOpts = listOf(0, 60, 90, 100, 120)
-        val fpsIdx = fpsOpts.indexOf(targetFps).let { if (it >= 0) it else 0 }
-        OpalSegmentedRow(
-            options = listOf(stringResource(R.string.common_auto), "60Hz", "90Hz", "100Hz", "120Hz"),
-            selectedIndex = fpsIdx,
-            onSelect = { onSelectTargetFps(fpsOpts[it]) },
-        )
+        io.github.lengsukq.opaldesk.ui.TargetFrameRatePicker(targetFps, onCommit = onSelectTargetFps)
 
         Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(OpalPalette.DividerColor))
         Row(

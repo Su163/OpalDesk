@@ -90,9 +90,9 @@ object OpalGuidePolicy {
 
     val DEFAULT_GUIDE: OpalGuideDocument = OpalGuideDocument(
         schemaVersion = 1,
-        updatedAt = "2026-11-26",
+        updatedAt = "2026-12-17",
         headline = "OpalDesk 使用指南",
-        subtitle = "免 Root · 120fps 多窗合成工作站 · 云端热更新文档",
+        subtitle = "免 Root · 多窗合成工作站 · 云端热更新文档",
         announcement = OpalGuideAnnouncement(
             badge = "v1.0.17 亮点",
             title = "物理键盘中文候选栏、快捷键面板与外接屏直投升级",
@@ -104,7 +104,7 @@ object OpalGuidePolicy {
                 title = "核心特性",
                 items = listOf(
                     OpalGuideItem(
-                        badge = "120fps",
+                        badge = "多窗布局",
                         accent = "blue",
                         title = "真多窗桌面与一键分屏",
                         body = "支持自由拖拽缩放、边缘八向贴边、2~8 窗一键分屏排版与 5 套持久化桌面配置槽位。",
@@ -139,7 +139,7 @@ object OpalGuidePolicy {
                         badge = "跨端协同",
                         accent = "blue",
                         title = "Mac / Windows / Web 投屏与音频分流",
-                        body = "支持局域网与 USB 跨端投屏桌面或独立应用小窗，默认开启手机与 DeX 按应用独立音频分流。",
+                        body = "支持局域网与 USB 跨端投屏桌面或独立应用小窗，默认开启手机与 DeX 按应用独立音频分流。新版可在显示设置中自定义目标帧率（30–185 FPS）。实际帧率受屏幕、编解码能力和网络影响，请以实际体验为准。",
                         action = ACTION_OPEN_CONSOLE,
                         actionLabel = "打开控制台",
                     ),

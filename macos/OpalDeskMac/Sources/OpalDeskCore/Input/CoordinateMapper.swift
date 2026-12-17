@@ -6,8 +6,8 @@ public enum CoordinateMapper {
     public static let encoderAlignmentPixels: Int = 8
     public static let minimumDimension: Int = 480
     public static let maximumDimension: Int = 3840
-    public static let popoutMinDPI: Int = 160
-    public static let popoutMaxDPI: Int = 420
+    public static let minCastDPI = 80
+    public static let maxCastDPI = 640
     public static let popoutDefaultMaxLongEdge: Int = 1680
 
     /// Computes the Aspect-Fit display rectangle (in view point coordinates) where the video frame renders.
@@ -152,8 +152,8 @@ public enum CoordinateMapper {
     /// Computes crisp 16-pixel-aligned resolution and matching phone/foldable/tablet Android DPI
     /// for a standalone popout window of `viewSize` (in macOS points).
     ///
-    /// Keeps 1 macOS pt ≈ 1 Android dp so dragging a window from phone (`420×840`) to foldable (`640×820`)
-    /// or tablet (`920×640`) triggers authentic responsive app layouts while maintaining consistent typography.
+    /// The actual video in the receiving canvas stays near 1 AppKit point per
+    /// Android dp, independently of backing scale or encoder resolution caps.
     public static func popoutStreamGeometry(
         viewSize: CGSize,
         backingScale: CGFloat = 2.0,
@@ -178,15 +178,17 @@ public enum CoordinateMapper {
         let width = alignTo16(Int(rawWidth.rounded()))
         let height = alignTo16(Int(rawHeight.rounded()))
 
-        // Compute DPI from short edge so Android smallestWidthDp matches window short edge (clamped >= 360dp).
-        let shortPx = Double(min(width, height))
-        let shortPt = min(safeW, safeH)
-        let targetShortDp = min(max(shortPt, 360.0), 900.0)
-        let rawDpi = shortPx * 160.0 / targetShortDp
-        let steppedDpi = Int((rawDpi / 20.0).rounded()) * 20
-        let dpi = min(max(steppedDpi, popoutMinDPI), popoutMaxDPI)
+        return PopoutStreamGeometry(width: width, height: height,
+            dpi: castReceiverDPI(width: width, height: height, canvasSize: viewSize))
+    }
 
-        return PopoutStreamGeometry(width: width, height: height, dpi: dpi)
+    /// Density describes actual encoded pixels per logical unit in the aspect-fit video, not
+    /// screen PPI or a Retina scale. Zero asks an older host to use its usual Auto fallback.
+    public static func castReceiverDPI(width: Int, height: Int, canvasSize: CGSize) -> Int {
+        guard width > 0, height > 0, canvasSize.width.isFinite, canvasSize.height.isFinite,
+              canvasSize.width > 0, canvasSize.height > 0 else { return 0 }
+        let pixelsPerPoint = max(CGFloat(width) / canvasSize.width, CGFloat(height) / canvasSize.height)
+        return Int(min(max((160 * pixelsPerPoint).rounded(), CGFloat(minCastDPI)), CGFloat(maxCastDPI)))
     }
 
     /// Computes a macOS window `contentView` size whose canvas region (above `taskbarHeight`)

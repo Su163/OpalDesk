@@ -8,7 +8,11 @@ export const HEADER_SIZE = 18;
 export const MAGIC_BYTES = new Uint8Array([0x4f, 0x50, 0x44, 0x31]); // "OPD1"
 export const MAX_PAYLOAD_LEN = 16 * 1024 * 1024;
 export const MIN_WIRE_FPS = 30;
-export const MAX_WIRE_FPS = 165;
+export const MAX_WIRE_FPS = 185;
+
+export function normalizeCastWireDpi(dpi) {
+  return Number.isFinite(dpi) && dpi > 0 ? Math.max(80, Math.min(640, Math.round(dpi))) : 0;
+}
 
 // Downlink frame types (Android -> Web)
 export const TYPE_VIDEO_CONFIG = 0x01;
@@ -289,7 +293,7 @@ export function encodeHello({
     preferredCodec,
     width: Math.max(320, Math.round(width)),
     height: Math.max(320, Math.round(height)),
-    dpi: Math.max(120, Math.min(560, Math.round(dpi))),
+    dpi: normalizeCastWireDpi(dpi),
     fps: Math.max(MIN_WIRE_FPS, Math.min(MAX_WIRE_FPS, Math.round(fps))),
     bitrateKbps: wireBitrateKbps,
     displayMode,
@@ -326,14 +330,13 @@ export function encodeResizeConfig({
 }) {
   const alignedW = width === 0 ? 0 : Math.max(320, Math.min(3840, Math.round(width) & ~7));
   const alignedH = height === 0 ? 0 : Math.max(320, Math.min(2560, Math.round(height) & ~7));
-  const wireDpi = dpi <= 0 ? 0 : Math.max(120, Math.min(560, Math.round(dpi)));
   const rawBitrateKbps = Math.round(Number(bitrateKbps) || 0);
   const wireBitrateKbps = rawBitrateKbps <= 0 ? 0 : Math.max(2000, Math.min(100000, rawBitrateKbps));
   const buf = new ArrayBuffer(14);
   const v = new DataView(buf);
   v.setUint16(0, alignedW, false);
   v.setUint16(2, alignedH, false);
-  v.setUint16(4, wireDpi, false);
+  v.setUint16(4, normalizeCastWireDpi(dpi), false);
   v.setUint16(6, fps === 0 ? 0 : Math.round(Math.max(MIN_WIRE_FPS, Math.min(MAX_WIRE_FPS, fps)) * 100), false);
   v.setInt32(8, wireBitrateKbps, false);
   v.setUint8(12, displayMode & 0xff);

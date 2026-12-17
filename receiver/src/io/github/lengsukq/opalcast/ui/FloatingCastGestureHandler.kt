@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import android.annotation.SuppressLint
 import android.util.DisplayMetrics
 import android.view.MotionEvent
@@ -7,7 +8,6 @@ import android.view.View
 import android.view.WindowManager
 import io.github.lengsukq.opalcast.policy.FloatingGeometry
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -133,24 +133,6 @@ internal object FloatingCastGestureHandler {
         }
     }
 
-    fun computeStreamSpecForView(viewW: Int, viewH: Int, density: Float): Triple<Int, Int, Int> {
-        val safeDensity = density.coerceAtLeast(1f)
-        val dp180 = (180 * safeDensity).roundToInt()
-        val dp41 = (41 * safeDensity).roundToInt()
-        val contentH = max(dp180, viewH - dp41)
-        val ratio = viewW.toFloat() / contentH.toFloat()
-        val targetLong = 1440
-        val rawW = if (ratio >= 1f) targetLong else (targetLong * ratio).roundToInt().coerceIn(544, targetLong)
-        val rawH = if (ratio >= 1f) (targetLong / ratio).roundToInt().coerceIn(544, targetLong) else targetLong
-        val streamW = (rawW and 7.inv()).coerceAtLeast(544)
-        val streamH = (rawH and 7.inv()).coerceAtLeast(544)
-        val viewWdp = viewW / safeDensity
-        val viewHdp = contentH / safeDensity
-        val reqDpi = if (streamH >= streamW) {
-            (streamW * 160f / viewWdp.coerceIn(330f, 430f)).roundToInt().coerceIn(240, 480)
-        } else {
-            (streamH * 160f / viewHdp.coerceIn(340f, 520f)).roundToInt().coerceIn(240, 480)
-        }
-        return Triple(streamW, streamH, reqDpi)
-    }
+    fun computeStreamSpecForView(viewW: Int, viewH: Int, density: Float): Triple<Int, Int, Int> =
+        CastReceiverDensity.floatingSpec(viewW, viewH, density)
 }

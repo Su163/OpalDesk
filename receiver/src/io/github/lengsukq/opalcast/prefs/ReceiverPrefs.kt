@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.prefs
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import io.github.lengsukq.opaldesk.net.CastPort
 import android.content.Context
 import android.content.SharedPreferences
@@ -18,6 +19,7 @@ object ReceiverPrefs {
     private const val KEY_LANGUAGE_PREF = "language_pref"
     private const val KEY_VIDEO_CODEC = "video_codec_pref"
     private const val KEY_LAST_STABLE_CODEC = "video_codec_before_av1"
+    private const val KEY_PREFERRED_FPS = "preferred_target_fps"
     private const val KEY_PREFERRED_BITRATE_KBPS = "preferred_bitrate_kbps"
     private const val KEY_USB_TETHER_BETA = "usb_tether_beta"
     private const val KEY_CLIENT_ID = "receiver_client_id"
@@ -92,6 +94,20 @@ object ReceiverPrefs {
 
     fun formatBitrateLabel(kbps: Int): String =
         if (kbps <= 0) "自动" else "${kbps / 1000} Mbps"
+
+    fun getPreferredFps(ctx: Context): Int =
+        FrameRatePolicy.targetOrAuto(prefs(ctx).getInt(KEY_PREFERRED_FPS, 0))
+            .coerceAtMost(ReceiverPolicy.maxTargetFps(android.os.Build.VERSION.SDK_INT))
+
+    fun setPreferredFps(ctx: Context, fps: Int) {
+        val ceiling = ReceiverPolicy.maxTargetFps(android.os.Build.VERSION.SDK_INT)
+        if (FrameRatePolicy.isValidTarget(fps) && fps <= ceiling) {
+            prefs(ctx).edit().putInt(KEY_PREFERRED_FPS, fps).apply()
+        }
+    }
+
+    fun requestedFps(ctx: Context, automatic: Int): Int =
+        FrameRatePolicy.request(getPreferredFps(ctx), automatic, ReceiverPolicy.maxTargetFps(android.os.Build.VERSION.SDK_INT))
 
     fun getPreferredBitrateKbps(ctx: Context): Int =
         normalizeBitrateKbps(prefs(ctx).getInt(KEY_PREFERRED_BITRATE_KBPS, 0))

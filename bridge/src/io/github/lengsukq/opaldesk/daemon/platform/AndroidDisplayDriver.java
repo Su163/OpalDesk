@@ -716,6 +716,10 @@ public final class AndroidDisplayDriver
         return taskApi.findExactTaskOnDisplay(0, pkg, userId) > 0;
     }
 
+    public void sampleStandaloneResize(int displayId) {
+        taskApi.scheduleDisplayConfigSample(displayId, "standalone_resize");
+    }
+
     @Override
     public void prepareDisplayRelease(int displayId) {
         ownedDisplayWidths.remove(displayId);

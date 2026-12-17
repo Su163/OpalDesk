@@ -126,6 +126,16 @@ public class CastEfficiencyPolicyTest {
     }
 
     @Test
+    public void customFpsRespectsEncoderCapabilitiesAndBoundedQueues() {
+        assertArrayEquals(new float[]{185f, 60f, 30f}, DisplayGeometryUtil.buildEncoderFpsCandidates(240f, 240f), 0.01f);
+        assertArrayEquals(new float[]{173f, 60f, 30f}, DisplayGeometryUtil.buildEncoderFpsCandidates(173f, 240f), 0.01f);
+        assertArrayEquals(new float[]{120f, 60f, 30f}, DisplayGeometryUtil.buildEncoderFpsCandidates(185f, 120f), 0.01f);
+        assertEquals(60f, DisplayGeometryUtil.clampFps(Float.NaN, Float.POSITIVE_INFINITY), 0.01f);
+        assertEquals(16, ClientSession.resolveSoftCongestionWatermark(185f));
+        assertEquals(28, ClientSession.resolveHardCongestionWatermark(185f));
+    }
+
+    @Test
     public void buildsDescendingEncoderFpsFallbacksAndStatusBarInsetSdkGate() {
         assertArrayEquals(new float[]{60f, 30f}, DisplayGeometryUtil.buildEncoderFpsCandidates(120f, 60f), 0.01f);
         assertArrayEquals(new float[]{120f, 60f, 30f}, DisplayGeometryUtil.buildEncoderFpsCandidates(120f, 0f), 0.01f);
@@ -334,6 +344,11 @@ public class CastEfficiencyPolicyTest {
             DaemonConfig cfg2 = new DaemonConfig(conf);
             cfg2.loadAll();
             assertEquals(120, cfg2.getTargetFps());
+            for (int fps : new int[]{0, 30, 75, 120, 173, 185}) {
+                cfg1.updateDisplayPrefs(fps, 100, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+                cfg2.loadAll();
+                assertEquals(fps, cfg2.getTargetFps());
+            }
             assertEquals(DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X, cfg2.getWindowSupersampleMode());
         } finally {
             conf.delete();

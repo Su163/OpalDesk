@@ -5,6 +5,7 @@
  */
 
 import { formatAppKey } from './protocol.js';
+import { fitReceiverViewport, receiverViewportDpi } from './cast_receiver_density.js';
 
 export const STORAGE_STANDALONE_PREFS = 'opaldesk_standalone_app_prefs_v1';
 
@@ -15,9 +16,6 @@ export const POPOUT_ASPECT_PRESETS = Object.freeze({
     shortLabel: '手机',
     winWidth: 460,
     winHeight: 860,
-    streamWidth: 1080,
-    streamHeight: 2020,
-    defaultDpi: 360,
   }),
   fold: Object.freeze({
     id: 'fold',
@@ -25,9 +23,6 @@ export const POPOUT_ASPECT_PRESETS = Object.freeze({
     shortLabel: '折叠',
     winWidth: 760,
     winHeight: 820,
-    streamWidth: 1520,
-    streamHeight: 1640,
-    defaultDpi: 320,
   }),
   tablet: Object.freeze({
     id: 'tablet',
@@ -35,9 +30,6 @@ export const POPOUT_ASPECT_PRESETS = Object.freeze({
     shortLabel: '平板',
     winWidth: 1040,
     winHeight: 680,
-    streamWidth: 1920,
-    streamHeight: 1256,
-    defaultDpi: 280,
   }),
   custom: Object.freeze({
     id: 'custom',
@@ -45,9 +37,6 @@ export const POPOUT_ASPECT_PRESETS = Object.freeze({
     shortLabel: '自由',
     winWidth: 520,
     winHeight: 880,
-    streamWidth: 1080,
-    streamHeight: 1828,
-    defaultDpi: 0,
   }),
 });
 
@@ -67,15 +56,6 @@ export const MIN_WIN_WIDTH = 340;
 const MAX_WIN_WIDTH = 1920;
 export const MIN_WIN_HEIGHT = 280;
 const MAX_WIN_HEIGHT = 1280;
-const MIN_STREAM_DIM = 480;
-const MAX_STREAM_DIM = 2560;
-const DEFAULT_BASE_DPI = 320;
-
-export function alignEven(value, minVal, maxVal) {
-  const num = Number.isFinite(Number(value)) ? Math.round(Number(value)) : minVal;
-  const clamped = Math.max(minVal, Math.min(maxVal, num));
-  return clamped & ~1;
-}
 
 export function canonicalDeviceKey(deviceKey) {
   const cleaned = String(deviceKey || '').trim().toLowerCase();
@@ -127,7 +107,7 @@ export function normalizeAppPref(raw = {}) {
  * Resolves effective desktop window size + Android VirtualDisplay stream resolution & DPI
  * for launching or re-configuring a standalone app popout window.
  */
-export function resolvePopoutLaunchGeometry(prefRaw, { baseDpi = DEFAULT_BASE_DPI, scaleFactor = 1.5 } = {}) {
+export function resolvePopoutLaunchGeometry(prefRaw, { viewport = null, pixelRatio = 1.5 } = {}) {
   const pref = normalizeAppPref(prefRaw);
   const presetSpec = POPOUT_ASPECT_PRESETS[pref.preferredPreset] || POPOUT_ASPECT_PRESETS.phone;
 
@@ -144,31 +124,20 @@ export function resolvePopoutLaunchGeometry(prefRaw, { baseDpi = DEFAULT_BASE_DP
     };
   }
 
-  const useCustomWin = pref.preferredPreset === 'custom' && pref.customWidth >= MIN_WIN_WIDTH && pref.customHeight >= MIN_WIN_HEIGHT;
-  const winWidth = useCustomWin ? pref.customWidth : (pref.customWidth >= MIN_WIN_WIDTH && pref.preferredPreset === 'custom' ? pref.customWidth : presetSpec.winWidth);
-  const winHeight = useCustomWin ? pref.customHeight : (pref.customHeight >= MIN_WIN_HEIGHT && pref.preferredPreset === 'custom' ? pref.customHeight : presetSpec.winHeight);
-
-  let streamWidth;
-  let streamHeight;
-  if (useCustomWin) {
-    const scale = Math.max(1.25, Math.min(2.5, Number(scaleFactor) || 1.5));
-    streamWidth = alignEven(winWidth * scale, MIN_STREAM_DIM, MAX_STREAM_DIM);
-    streamHeight = alignEven(winHeight * scale, MIN_STREAM_DIM, MAX_STREAM_DIM);
-  } else {
-    streamWidth = presetSpec.streamWidth;
-    streamHeight = presetSpec.streamHeight;
-  }
-
-  const dpi = pref.customDpi > 0
-    ? pref.customDpi
-    : (presetSpec.defaultDpi > 0 ? presetSpec.defaultDpi : baseDpi);
+  const winWidth = pref.preferredPreset === 'custom' && pref.customWidth >= MIN_WIN_WIDTH
+    ? pref.customWidth : presetSpec.winWidth;
+  const winHeight = pref.preferredPreset === 'custom' && pref.customHeight >= MIN_WIN_HEIGHT
+    ? pref.customHeight : presetSpec.winHeight;
+  const canvas = viewport || { width: winWidth, height: winHeight };
+  const encoded = fitReceiverViewport(canvas, pixelRatio, { width: 2560, height: 2560 });
+  const dpi = pref.customDpi || receiverViewportDpi(encoded, canvas);
 
   return {
     preset: pref.preferredPreset,
     winWidth,
     winHeight,
-    streamWidth,
-    streamHeight,
+    streamWidth: encoded.width,
+    streamHeight: encoded.height,
     dpi,
     pinnedOnTop: pref.pinnedOnTop,
     compatibilityResolution: false,

@@ -47,42 +47,50 @@ extension AppModel {
 
     // MARK: - Display & System Controls
 
+    func handleCanvasLiveResize(_ phase: CanvasLiveResize) {
+        switch phase {
+        case .began:
+            isMainCanvasLiveResizing = true
+            resizeDebounceTask?.cancel()
+        case let .ended(size, scale):
+            isMainCanvasLiveResizing = false
+            handleCanvasResize(viewSize: size, backingScale: scale)
+        }
+    }
+
     public func handleCanvasResize(viewSize: CGSize, backingScale: CGFloat) {
-        guard !mainCastEdgeDock.suppressesCanvasResize else { return }
-        guard viewSize.width >= Tuning.minCanvasDimension, viewSize.height >= Tuning.minCanvasDimension else { return }
+        guard !isMainCanvasLiveResizing, !mainCastEdgeDock.suppressesCanvasResize,
+              viewSize.width.isFinite, viewSize.height.isFinite, backingScale.isFinite,
+              viewSize.width >= Tuning.minCanvasDimension, viewSize.height >= Tuning.minCanvasDimension else { return }
+        guard viewSize != lastCanvasSize || backingScale != lastBackingScale else { return }
         lastCanvasSize = viewSize
         lastBackingScale = backingScale
+        scheduleReceiverCanvasResize()
+    }
 
-        guard isAuthenticated,
-              DisplayResizePolicy.shouldFollowCanvasSize(
-                  preset: selectedPreset,
-                  isWindowFullscreen: isWindowFullscreen,
-                  isFullscreenTransitioning: isFullscreenTransitioning,
-                  displayMode: displayMode
-              )
-        else {
-            return
-        }
+    func updateCastVideoMode(_ mode: OpalCastDisplayMode) {
+        displayMode = mode
+        if mode == .dex { scheduleReceiverCanvasResize() }
+    }
+
+    private func scheduleReceiverCanvasResize() {
+        guard followsLiveReceiverCanvas, isAuthenticated, let transport = session.connectedGeneration else { return }
         resizeDebounceTask?.cancel()
         resizeDebounceTask = Task { [weak self] in
-            guard await sleepCancellable(nanoseconds: Tuning.resizeDebounceNs), let self else { return }
-            guard self.isAuthenticated,
-                  DisplayResizePolicy.shouldFollowCanvasSize(
-                      preset: self.selectedPreset,
-                      isWindowFullscreen: self.isWindowFullscreen,
-                      isFullscreenTransitioning: self.isFullscreenTransitioning,
-                      displayMode: self.displayMode
-                  )
-            else {
-                return
-            }
-            let target = CoordinateMapper.aspectExactAdaptiveResolution(
-                viewSize: viewSize,
-                backingScale: backingScale,
-                maxLongEdge: self.effectiveAdaptiveMaxLongEdge()
-            )
+            guard await sleepCancellable(nanoseconds: Tuning.resizeDebounceNs), let self,
+                  self.isAuthenticated, self.session.connectedGeneration == transport,
+                  self.followsLiveReceiverCanvas, !self.isMainCanvasLiveResizing,
+                  !self.mainCastEdgeDock.suppressesCanvasResize else { return }
+            let target = self.resolveCurrentTargetDimensions()
             self.sendResizeIfNeeded(width: target.width, height: target.height, dpi: self.selectedDPI)
         }
+    }
+
+    private var followsLiveReceiverCanvas: Bool {
+        guard displayMode == .dex, !isFullscreenTransitioning else { return false }
+        return selectedDPI == DisplayPresets.automaticReceiverDPI || DisplayResizePolicy.shouldFollowCanvasSize(
+            preset: selectedPreset, isWindowFullscreen: isWindowFullscreen,
+            isFullscreenTransitioning: isFullscreenTransitioning, displayMode: displayMode)
     }
 
     public func toggleMainWindowFullscreen() {
@@ -122,7 +130,7 @@ extension AppModel {
             adaptMainWindowToPresetIfNeeded(selectedPreset)
         }
         let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI, force: false)
+        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI)
     }
 
     public func selectResolutionPreset(_ preset: DisplayResolutionPreset) {
@@ -132,7 +140,7 @@ extension AppModel {
         adaptMainWindowToPresetIfNeeded(preset)
         guard isAuthenticated else { return }
         let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI, force: false)
+        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI)
     }
 
     public func selectDPI(_ dpi: Int) {
@@ -141,23 +149,29 @@ extension AppModel {
         resizeDebounceTask?.cancel()
         guard isAuthenticated else { return }
         let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: dpi, force: false)
+        sendResizeIfNeeded(width: target.width, height: target.height, dpi: dpi)
+    }
+
+    var requestedDisplayFPS: Int {
+        let screen = resolvedMainDisplayWindow()?.screen ?? NSScreen.main
+        return DisplayPresets.requestedFPS(preferences.targetFPS, displayHz: screen?.maximumFramesPerSecond ?? 60)
     }
 
     public func applyTargetFPS(_ fps: Int) {
+        guard DisplayPresets.isValidTargetFPS(fps) else { return }
         preferences.targetFPS = fps
-        resizeDebounceTask?.cancel()
         guard isAuthenticated else { return }
-        let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI, force: false)
+        let request = requestedDisplayFPS
+        guard lastRequestedConfig?.fps != request else { return }
+        lastRequestedConfig?.fps = request
+        // FPS-only changes must not resize the Android task or override its current DPI.
+        streamBridge.sendResize(width: 0, height: 0, dpi: 0, fps: request, bitrateKbps: effectiveBitrateKbps())
     }
 
     public func applyBitrateKbps(_ bitrateKbps: Int) {
         preferences.bitrateKbps = DisplayPresets.clampBitrateKbps(bitrateKbps)
-        resizeDebounceTask?.cancel()
         guard isAuthenticated else { return }
-        let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI, force: true)
+        streamBridge.sendResize(width: 0, height: 0, dpi: 0, fps: 0, bitrateKbps: effectiveBitrateKbps())
     }
 
     public func toggleDisplayMode() {
@@ -352,7 +366,6 @@ extension AppModel {
         guard isAuthenticated else { return }
         if DisplayResizePolicy.shouldAdaptWindowFrameOnSync(preset: selectedPreset, isWindowFullscreen: isWindowFullscreen) {
             adaptMainWindowToPresetIfNeeded(selectedPreset)
-            return
         }
         if DisplayResizePolicy.shouldFollowCanvasSize(
             preset: selectedPreset,
@@ -363,7 +376,7 @@ extension AppModel {
             guard lastCanvasSize.width >= Tuning.minCanvasDimension, lastCanvasSize.height >= Tuning.minCanvasDimension else { return }
         }
         let target = resolveCurrentTargetDimensions()
-        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI, force: false)
+        sendResizeIfNeeded(width: target.width, height: target.height, dpi: selectedDPI)
     }
 
     func adaptMainWindowToPresetIfNeeded(_ preset: DisplayResolutionPreset) {
@@ -449,17 +462,21 @@ extension AppModel {
         )
     }
 
-    func sendResizeIfNeeded(width: Int, height: Int, dpi: Int, force: Bool = false) {
+    func resolvedReceiverDPI(width: Int, height: Int, selection: Int) -> Int {
+        selection > 0 ? selection : CoordinateMapper.castReceiverDPI(width: width, height: height, canvasSize: lastCanvasSize)
+    }
+
+    func sendResizeIfNeeded(width: Int, height: Int, dpi: Int) {
+        guard displayMode == .dex else { return }
         let alignedW = CoordinateMapper.alignTo8(width)
         let alignedH = CoordinateMapper.alignTo8(height)
-        let fps = preferences.targetFPS
-        if !force, let last = lastRequestedConfig,
-           last.width == alignedW && last.height == alignedH && last.dpi == dpi && last.fps == fps
-        {
+        let resolvedDPI = resolvedReceiverDPI(width: alignedW, height: alignedH, selection: dpi)
+        if let last = lastRequestedConfig,
+           last.width == alignedW && last.height == alignedH && last.dpi == resolvedDPI {
             return
         }
-        lastRequestedConfig = (alignedW, alignedH, dpi, fps)
-        streamBridge.sendResize(width: alignedW, height: alignedH, dpi: dpi, fps: fps, bitrateKbps: effectiveBitrateKbps())
+        lastRequestedConfig = (alignedW, alignedH, resolvedDPI, lastRequestedConfig?.fps ?? 0)
+        streamBridge.sendResize(width: alignedW, height: alignedH, dpi: resolvedDPI, fps: 0, bitrateKbps: effectiveBitrateKbps())
     }
 
     func upsertTransferProgress(_ progress: FileTransferProgress) {
