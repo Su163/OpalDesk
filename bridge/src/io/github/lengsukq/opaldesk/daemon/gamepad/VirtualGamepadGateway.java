@@ -9,7 +9,7 @@ import java.util.function.LongSupplier;
 
 /** Trusted transport peers may request an invite, never approve a request or select a target. */
 public final class VirtualGamepadGateway {
-    public static final int PING_CAPABILITY = 0x40;
+    public static final int PING_CAPABILITY = 0x10;
     public static final int CLOSED = 0, PENDING = 1, GRANTED = 2, REJECTED = 3;
     public static final byte VERSION = 1;
     private static final int LOCAL_SESSION = 0;

@@ -25,7 +25,7 @@ available Cast/companion connections.
 
 ## v1 transport
 
-Probe using the existing 8-byte ping challenge and flag `0x40`. Require an
+Probe using the existing 8-byte ping challenge and flag `0x10` (distinct from UDP fence `0x40` and progress `0x20`). Require an
 exact matching Pong nonce and flag. A legacy host's Pong lacks the flag.
 During a host-activated round Cast control frame `0x36` takes `[1,1]` to
 request and `[1,2]` to leave. The host responds `[1,status,slot]` where status
