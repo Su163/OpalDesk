@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.ui
 import io.github.lengsukq.opaldesk.input.InputBindingAction
 import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.input.InputLabStatus
+import io.github.lengsukq.opaldesk.input.isAdvancedInputAction
 
 internal enum class InputLabPage(val feature: InputLabFeature? = null) {
     PACK,
@@ -33,4 +34,4 @@ internal fun InputLabStatus.canConfigure(feature: InputLabFeature): Boolean =
     installed && betaSelected && feature in supported
 
 internal fun InputBindingAction.isAdvancedInputLabAction(): Boolean =
-    this == InputBindingAction.MUTE_MEDIA || this == InputBindingAction.LAUNCH_APP
+    isAdvancedInputAction(actionId)

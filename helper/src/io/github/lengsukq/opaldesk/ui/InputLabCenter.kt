@@ -283,7 +283,7 @@ private fun InputLabFeaturePanel(page: InputLabPage, status: InputLabStatus, con
                 val activity = context.ownerActivity()
                 if (activity != null) OpalButton(label(isZh, "预览手柄布局", "Preview controller layouts"), {
                     if (InputLabPrefs.status(context).active(feature)) {
-                        TouchGamepadDialog(activity, null).show()
+                        TouchGamepadDialog(activity, null, InputLabPrefs.classicLayout(context)).show()
                     }
                 }, filled = false, modifier = Modifier.fillMaxWidth())
             }
