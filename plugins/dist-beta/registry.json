@@ -40,6 +40,16 @@
       "payloadSha256": "d8721b446f3466440949220257ce29b0432f06220959af9a0e0c651e56f09ab8",
       "path": "iccoa/opaldesk-iccoa.oplugin",
       "manifest": "iccoa/opaldesk-iccoa.oplugin.manifest"
+    },
+    {
+      "id": "airplay",
+      "version": "0.1.0",
+      "versionCode": 1000,
+      "hostApi": 3,
+      "abi": "any",
+      "payloadSha256": "438a4a935c69401bbbf335146a3d4d1d3c2b1eb9abe8295565989b2f0b894b72",
+      "path": "airplay/opaldesk-airplay.oplugin",
+      "manifest": "airplay/opaldesk-airplay.oplugin.manifest"
     }
   ]
 }
