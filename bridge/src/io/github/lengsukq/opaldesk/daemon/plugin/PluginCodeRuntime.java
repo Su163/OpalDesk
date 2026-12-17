@@ -38,6 +38,7 @@ public final class PluginCodeRuntime {
                         io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionExtension.class,signedApi);
                 // API 3 has a companion entry and a media provider.
             case ICCOA:
+            case AIRPLAY:
                 return prepare(payload, id,
                         io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider.class,signedApi);
             default:throw new IOException("Unknown plugin");

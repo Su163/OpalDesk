@@ -52,6 +52,26 @@ internal fun projectionLinkFailureMessage(code: String, zh: Boolean): String? {
             "Handshake incomplete. Check the receiver network and pairing status, then retry.")
         "timeout_AUTHENTICATING" -> text("等待车机验证超时，请检查连接后重试。",
             "Authentication timed out. Check the connection and retry.")
+        "airplay_nsd" -> text("局域网 mDNS 服务发现启动失败。请确认已连接 Wi-Fi 或在设置中填写接收端 IP。",
+            "LAN mDNS discovery failed. Check Wi-Fi connection or set a manual receiver IP in settings.")
+        "airplay_probe" -> text("未能探测到接收端 AirPlay RTSP 服务。请确认接收端已开启隔空播放且在同一局域网。",
+            "Could not probe the AirPlay RTSP service. Check that AirPlay is enabled on the same LAN.")
+        "airplay_connect" -> text("无法连接 AirPlay 接收端。请检查局域网连通性与端口设置。",
+            "Could not connect to the AirPlay receiver. Check LAN connectivity and port settings.")
+        "airplay_pair_pin" -> text("AirPlay PIN 码校验未通过。请核对接收端屏幕上显示的数字并重试。",
+            "AirPlay PIN verification failed. Check the digits shown on the receiver screen and retry.")
+        "airplay_pair_rejected" -> text("接收端拒绝了 AirPlay 配对。请在接收端确认允许隔空播放连接。",
+            "The receiver rejected AirPlay pairing. Check its AirPlay access permissions.")
+        "airplay_verify" -> text("已保存的 AirPlay 配对凭证验证失败。请忘记配对后重新配对。",
+            "Saved AirPlay pairing verification failed. Forget the receiver and pair again.")
+        "airplay_identity_changed" -> text("接收端公钥身份已变化，已阻止连接。请确认设备后忘记旧配对再重连。",
+            "Receiver identity changed and was blocked. Confirm the device and forget the old pairing.")
+        "airplay_setup" -> text("AirPlay 会话协商失败。接收端可能不支持当前视频参数或已达连接上限。",
+            "AirPlay session negotiation failed. Check receiver compatibility or active sessions.")
+        "airplay_stream" -> text("AirPlay 视频推流通道已断开。",
+            "AirPlay video stream disconnected.")
+        "airplay_timeout" -> text("AirPlay 通信超时，请检查局域网信号后重试。",
+            "AirPlay communication timed out. Check Wi-Fi stability and retry.")
         else -> null
     }
 }

@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Exercise the independently loaded session with real socket pairs and synthetic H.264.
  * Never allocate a virtual display, inject input or record device audio. */
 final class ProjectionArtSmoke {
-    static void verify(ProjectionProvider provider, boolean carPlay) throws Exception {
+    static void verify(ProjectionProvider provider, OfficialPluginVerifier.Id id) throws Exception {
+        boolean framedH264 = id == OfficialPluginVerifier.Id.CARPLAY || id == OfficialPluginVerifier.Id.AIRPLAY;
         var video = new AtomicReference<ProjectionResources.VideoListener>();
         var closed = new AtomicInteger();
         var ended = new AtomicInteger();
@@ -42,24 +43,24 @@ final class ProjectionArtSmoke {
                         OsConstants.SO_RCVTIMEO, StructTimeval.fromMillis(5000));
             session.start();
             if (new FileInputStream(control[0].getFileDescriptor()).read() != 1) throw new AssertionError("No desktop");
-            if (carPlay) {
+            if (framedH264) {
                 new java.io.FileOutputStream(control[0].getFileDescriptor()).write(1);
                 long deadline = System.nanoTime() + 3000000000L;
                 while (!session.isPlaying() && System.nanoTime() < deadline) Thread.sleep(5);
-                if (!session.isPlaying()) throw new AssertionError("CarPlay activation failed");
+                if (!session.isPlaying()) throw new AssertionError(id.value + " activation failed");
             }
             video.get().onVideoConfig(new ProjectionResources.VideoFormat(0,1280,720,
                     new byte[]{0,0,0,1,103,66,0,31}), 0);
             video.get().onVideoFrame(new byte[]{0,0,0,1,101,1,2,3,4},6,true,false,10000,
                     buffer -> released.incrementAndGet());
             var input = new DataInputStream(new FileInputStream(media[0].getFileDescriptor()));
-            if (carPlay) {
+            if (framedH264) {
                 if (input.readUnsignedByte()!=2 || input.readLong()!=10000 || input.readInt()!=14)
-                    throw new AssertionError("Invalid CarPlay frame");
+                    throw new AssertionError("Invalid " + id.value + " frame");
                 byte[] packet = new byte[14];
                 input.readFully(packet);
                 if (packet[4]!=103 || packet[12]!=101 || released.get()!=1)
-                    throw new AssertionError("Invalid CarPlay SPS or IDR");
+                    throw new AssertionError("Invalid " + id.value + " SPS or IDR");
             } else {
                 int length = input.readUnsignedShort();
                 byte[] packet = new byte[length];
@@ -70,7 +71,7 @@ final class ProjectionArtSmoke {
             control[0].close();
             if (!session.awaitDrained(5000) || ended.get()!=1 || closed.get()!=1)
                 throw new AssertionError("Projection did not drain on Helper exit");
-            System.out.println(carPlay ? "ART_MEDIA_PASS carplay h264 drained=1" : "ART_MEDIA_PASS iccoa rtp=33 drained=1");
+            System.out.println(framedH264 ? "ART_MEDIA_PASS " + id.value + " h264 drained=1" : "ART_MEDIA_PASS iccoa rtp=33 drained=1");
         } finally {
             session.close();
             media[0].close();

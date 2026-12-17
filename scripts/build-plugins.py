@@ -34,7 +34,7 @@ def discover_specs(root):
         task, abi, native, limit = (data[k] for k in ("stageTask", "abi", "native", "maxDownloadBytes"))
         expected = (trusted["abi"], trusted["native"], trusted["maxDownloadBytes"])
         projection = trusted.get("connector") is not None
-        expected_task = {"carplay": ":carplay-lab:dexCarPlayLab", "iccoa": ":iccoa-lab:dexIccoaLab"}.get(identity)
+        expected_task = {"carplay": ":carplay-lab:dexCarPlayLab", "iccoa": ":iccoa-lab:dexIccoaLab", "airplay": ":airplay-lab:dexAirPlayLab"}.get(identity)
         valid_task = task == expected_task if projection else re.fullmatch(r"stage[A-Za-z0-9]+PluginPayload", task)
         if (abi, native, limit) != expected or not valid_task or data.get("localOnly", False) != trusted["localOnly"]:
             raise ValueError(f"{identity}: descriptor conflicts with host package policy")
@@ -334,6 +334,8 @@ def main():
                 tasks += ["-PcarplayLab=true", ":helper:testDebugUnitTest"]
             if "iccoa" in selected:
                 tasks += ["-PiccoaLab=true", ":iccoa-lab:test"]
+            if "airplay" in selected:
+                tasks += ["-PairplayLab=true", ":airplay-lab:test"]
             checks = list(dict.fromkeys(f":bridge:{task}" for p in selected for task in VERIFY_TASKS[p]))
             gradle = ["bash", "scripts/verify-android.sh"] if Path("/Volumes/Su-SSD/dependencies/gradle").is_dir() else ["./gradlew"]
             run(*gradle, "-PofficialPluginMode=official", ":bridge:test", *checks, *tasks)

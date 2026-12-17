@@ -325,7 +325,10 @@ internal fun OfficialPluginsSection(
             }
         }
 
-        val vehicles = plugins.filter { it.key.connector != null && it.supported(state) && it.version(state) > 0 }
+        val vehicles = plugins.filter {
+            it.key.connector != null && it.key != io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.AIRPLAY &&
+                it.supported(state) && it.version(state) > 0
+        }
         val canConnect = connected && onPhone && busy == null && !projection.active
         val usbPrompt = if (connected && onPhone && vehicles.isNotEmpty()) {
             VehicleUsbPrompt(vehicles.associate { it.key to it.version(state) }, canConnect, isZh) { id ->
@@ -359,6 +362,9 @@ internal fun OfficialPluginsSection(
                 val latest = releases[plugin.id]?.version ?: OfficialPluginVersion.UNKNOWN
                 val hasUpdate = OfficialPluginVersion.hasUpdate(version, latest)
                 val note = when {
+                    plugin.key == io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.AIRPLAY ->
+                        if (isZh) "实验插件，支持局域网 AirPlay / 乐播兼容接收端，需与接收端位于同一 Wi-Fi。"
+                        else "Experimental plugin for LAN AirPlay and HappyCast-compatible receivers on the same Wi-Fi."
                     plugin.key.connector != null -> if (isZh) "实验插件，尚未完成原厂车机兼容性验证，请在驻车时配对和操作。" else "Experimental plugin; OEM head unit compatibility is unverified. Pair and interact only while parked."
                     plugin.localOnly -> if(isZh) "实验包仅供安装验证，暂不支持连接原厂车机。" else "Lab package for installation verification; vehicle connection is not available."
                     plugin.id == "moonlight" && state.restartRequired ->
