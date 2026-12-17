@@ -105,7 +105,6 @@ public struct PendingPopoutReloadPrompt: Identifiable {
 extension AppModel {
     enum PopoutTuning {
         static let reloadGapNs: UInt64 = 240_000_000
-        static let maxTargetFPS: Int = 60
         static let maxBitrateKbps: Int = 10_000
     }
 
@@ -122,7 +121,7 @@ extension AppModel {
             clientId: discovery.trustStore.clientId,
             authToken: authToken,
             preferredCodec: preferences.preferredCodec,
-            targetFPS: min(preferences.targetFPS, PopoutTuning.maxTargetFPS),
+            targetFPS: DisplayPresets.requestedFPS(preferences.targetFPS),
             bitrateKbps: min(rawBitrate, PopoutTuning.maxBitrateKbps),
             mapCommandToCtrl: preferences.mapCommandToCtrl,
             hideLocalCursor: preferences.hideLocalCursor,

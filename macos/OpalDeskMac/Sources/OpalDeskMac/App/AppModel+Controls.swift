@@ -152,10 +152,20 @@ extension AppModel {
         sendResizeIfNeeded(width: target.width, height: target.height, dpi: dpi)
     }
 
+    var requestedDisplayFPS: Int {
+        let screen = resolvedMainDisplayWindow()?.screen ?? NSScreen.main
+        return DisplayPresets.requestedFPS(preferences.targetFPS, displayHz: screen?.maximumFramesPerSecond ?? 60)
+    }
+
     public func applyTargetFPS(_ fps: Int) {
+        guard DisplayPresets.isValidTargetFPS(fps) else { return }
         preferences.targetFPS = fps
         guard isAuthenticated else { return }
-        streamBridge.sendResize(width: 0, height: 0, dpi: 0, fps: preferences.targetFPS, bitrateKbps: effectiveBitrateKbps())
+        let request = requestedDisplayFPS
+        guard lastRequestedConfig?.fps != request else { return }
+        lastRequestedConfig?.fps = request
+        // FPS-only changes must not resize the Android task or override its current DPI.
+        streamBridge.sendResize(width: 0, height: 0, dpi: 0, fps: request, bitrateKbps: effectiveBitrateKbps())
     }
 
     public func applyBitrateKbps(_ bitrateKbps: Int) {
@@ -465,7 +475,7 @@ extension AppModel {
            last.width == alignedW && last.height == alignedH && last.dpi == resolvedDPI {
             return
         }
-        lastRequestedConfig = (alignedW, alignedH, resolvedDPI)
+        lastRequestedConfig = (alignedW, alignedH, resolvedDPI, lastRequestedConfig?.fps ?? 0)
         streamBridge.sendResize(width: alignedW, height: alignedH, dpi: resolvedDPI, fps: 0, bitrateKbps: effectiveBitrateKbps())
     }
 

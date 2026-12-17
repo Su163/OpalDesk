@@ -621,7 +621,7 @@ public final class PopoutAppController: Identifiable {
             width: geom.width,
             height: geom.height,
             dpi: geom.dpi,
-            fps: min(connectionContext.targetFPS, 60),
+            fps: DisplayPresets.requestedFPS(connectionContext.targetFPS),
             bitrateKbps: min(connectionContext.bitrateKbps, Tuning.maxBitrateKbps),
             displayMode: Int(OpalCastDisplayMode.dex.rawValue),
             audioEnabled: !isAudioMuted,
@@ -761,7 +761,7 @@ public final class PopoutAppController: Identifiable {
             width: geom.width,
             height: geom.height,
             dpi: geom.dpi,
-            fps: min(connectionContext.targetFPS, 60),
+            fps: DisplayPresets.requestedFPS(connectionContext.targetFPS),
             bitrateKbps: min(connectionContext.bitrateKbps, Tuning.maxBitrateKbps)
         )
     }

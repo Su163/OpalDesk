@@ -155,7 +155,7 @@ public final class StreamSessionBridge {
             width: UInt16(clamping: width),
             height: UInt16(clamping: height),
             dpi: UInt16(clamping: dpi),
-            fpsX100: UInt16(clamping: fps * 100),
+            fpsX100: fps == 0 ? 0 : UInt16(DisplayPresets.requestedFPS(fps) * 100),
             bitrateKbps: UInt32(clamping: bitrateKbps),
             displayMode: ResizeConfigPayload.unchangedByte,
             rotation: ResizeConfigPayload.unchangedByte

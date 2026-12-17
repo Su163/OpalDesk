@@ -169,19 +169,7 @@ struct OpalSettingsContentView: View {
                 icon: "speedometer",
                 iconTint: OpalFluidPalette.brandCyan
             ) {
-                OpalSegmentedControl(
-                    selection: Binding(
-                        get: { prefs.targetFPS },
-                        set: { newFPS in
-                            prefs.targetFPS = newFPS
-                            model.applyTargetFPS(newFPS)
-                        }
-                    ),
-                    options: DisplayPresets.fpsOptions.map {
-                        OpalSegmentOption(value: $0, label: "\($0) Hz")
-                    },
-                    compact: true
-                )
+                TargetFPSMenu(value: prefs.targetFPS, apply: model.applyTargetFPS)
             }
 
             OpalSettingsRow(

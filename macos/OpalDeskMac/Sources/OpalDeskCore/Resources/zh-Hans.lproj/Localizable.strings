@@ -211,7 +211,7 @@
 "settings.codec.hevc" = "自动 HEVC (H.265，画质更佳、省带宽)";
 "settings.codec.h264" = "兼容 H.264 (AVC，老机型兼容性更好)";
 "settings.bitrate.label" = "视频目标码率";
-"settings.fps.label" = "目标刷新率";
+"settings.fps.label" = "目标帧率";
 "settings.fps.60" = "60 fps（标准）";
 "settings.fps.90" = "90 fps（流畅高刷）";
 "settings.fps.120" = "120 fps（ProMotion 极速）";
@@ -687,7 +687,9 @@
 "settings.cat.devices" = "连接与信任";
 "settings.codec.sub" = "HEVC 兼顾画质与带宽，H.264 兼容性更广，AV1 内测需两端硬件支持";
 "settings.codec.av1_beta" = "AV1（内测）";
-"settings.fps.sub" = "高刷机型推荐 90 或 120 fps";
+"settings.fps.sub" = "自动跟随显示器，小窗默认 60 FPS。流畅度受屏幕、编解码和网络影响，请以实际体验为准。";
+"settings.fps.custom" = "自定义帧率";
+"settings.fps.invalid" = "请输入 30–185 之间的整数。";
 "settings.bitrate.auto_option" = "自动 (自适应)";
 "settings.bitrate.auto_sub" = "当前自动 · 根据网络与分辨率实时自适应调整";
 "settings.bitrate.sub_fmt" = "当前固定 %d Mbps · 随时可在投屏顶栏切换";

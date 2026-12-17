@@ -104,7 +104,8 @@ extension AppModel {
     private func sendHelloHandshake() {
         let initialSize = resolveCurrentTargetDimensions()
         let dpi = resolvedReceiverDPI(width: initialSize.width, height: initialSize.height, selection: selectedDPI)
-        lastRequestedConfig = (initialSize.width, initialSize.height, dpi)
+        let requestedFPS = requestedDisplayFPS
+        lastRequestedConfig = (initialSize.width, initialSize.height, dpi, requestedFPS)
         let isWifiDirect = activeConnection?.transport.transportHint == .wifiTls
         var pairingCommitment = ""
         if isWifiDirect, let secret = pairingContext?.reverseSecret, pairingContext?.isSubmitting == true {
@@ -128,7 +129,7 @@ extension AppModel {
             width: initialSize.width,
             height: initialSize.height,
             dpi: dpi,
-            fps: preferences.targetFPS,
+            fps: requestedFPS,
             bitrateKbps: effectiveBitrateKbps(),
             displayMode: Int(displayMode.rawValue),
             audioEnabled: !isAudioMuted,

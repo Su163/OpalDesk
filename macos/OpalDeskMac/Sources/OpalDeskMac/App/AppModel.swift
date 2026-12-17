@@ -195,7 +195,7 @@ public final class AppModel {
     @ObservationIgnored var fullscreenTransitionSafetyTask: Task<Void, Never>?
     @ObservationIgnored var isFullscreenTransitioning: Bool = false
     @ObservationIgnored var toastClearTask: Task<Void, Never>?
-    @ObservationIgnored var lastRequestedConfig: (width: Int, height: Int, dpi: Int)?
+    @ObservationIgnored var lastRequestedConfig: (width: Int, height: Int, dpi: Int, fps: Int)?
     @ObservationIgnored var isMainCanvasLiveResizing = false
     @ObservationIgnored var lastCanvasSize: CGSize = Tuning.defaultCanvasSize
     @ObservationIgnored var lastBackingScale: CGFloat = 2.0
