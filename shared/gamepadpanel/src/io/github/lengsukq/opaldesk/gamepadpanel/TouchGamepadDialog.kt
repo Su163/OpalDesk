@@ -148,7 +148,8 @@ class TouchGamepadDialog(private val owner: Activity, port: TouchGamepadPort?) :
         if (pending.isEmpty()) return
         inviteStrip.addView(label(tr("协同输入请求 · 请确认设备", "Controller requests · Verify the device"), 13f))
         pending.forEach { invite ->
-            inviteStrip.addView(chip(tr("允许 ${invite.displayName}", "Allow ${invite.displayName}")) {
+            val label = invite.displayName.replace(Regex(""" \[ID ([0-9a-f]{12})]$"""), "\nID: \$1")
+            inviteStrip.addView(chip(tr("允许 $label", "Allow $label")) {
                 admin?.approve(invite)
             })
         }
