@@ -544,6 +544,9 @@
     <string name="mouse_physical_title">Physical mouse</string>
     <string name="mouse_mode_native">System native</string>
     <string name="mouse_mode_precision">High precision</string>
+    <string name="mouse_software_cursor_size">Software pointer size</string>
+    <string name="mouse_software_cursor_percent">%1$d%%</string>
+    <string name="mouse_software_cursor_size_hint">Changes only the OpalDesk-drawn pointer. Android system pointers and click positions are unchanged.</string>
     <string name="mouse_pointer_gain">Pointer speed (tap to reset)</string>
     <string name="mouse_acceleration">Mouse acceleration</string>
     <string name="mouse_precision_hint">Move the mouse on the desktop to request relative pointer capture. If unavailable, system mouse input remains active.</string>

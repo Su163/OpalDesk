@@ -307,10 +307,8 @@ class ExternalMonitorPresentation(
                                     controller.toggleKeyboard(imeVisible)
                                 },
                                 onLocalOverlayNeedsFocusChanged = { localOverlayNeedsFocus = it },
-                                virtualCursorPx = if (pointerDispatcher.showVirtualCursorState.value) {
-                                    pointerDispatcher.cursorPosState.value
-                                } else {
-                                    null
+                                virtualCursorPosition = {
+                                    if (pointerDispatcher.showVirtualCursorState.value) pointerDispatcher.cursorPosState.value else null
                                 },
                                 onPickCustomWallpaper = onPickCustomWallpaper,
                                 onOpenConsole = onOpenConsole,

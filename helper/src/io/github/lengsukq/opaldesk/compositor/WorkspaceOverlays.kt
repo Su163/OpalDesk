@@ -1,20 +1,21 @@
 package io.github.lengsukq.opaldesk.compositor
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -22,11 +23,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -120,29 +122,28 @@ internal fun OfflineDaemonPromptCard(
  * on top of the external monitor Presentation canvas.
  */
 @Composable
-internal fun MacVirtualPointerCursor(positionPx: Offset) {
-    Canvas(
-        modifier = Modifier
-            .offset { IntOffset(positionPx.x.roundToInt(), positionPx.y.roundToInt()) }
-            .size(26.dp),
-    ) {
-        val w = size.width
-        val h = size.height
+internal fun MacVirtualPointerCursor(positionPx: () -> Offset?) {
+    val config = MousePointerPrefs.config.collectAsState()
+    Box(Modifier.fillMaxSize().drawWithCache {
+        val scale = config.value.softwareCursorScale
+        val side = (26.dp.toPx() * scale).roundToInt().toFloat()
         val arrow = Path().apply {
             moveTo(0f, 0f)
-            lineTo(0f, h * 0.84f)
-            lineTo(w * 0.24f, h * 0.64f)
-            lineTo(w * 0.42f, h * 0.96f)
-            lineTo(w * 0.56f, h * 0.89f)
-            lineTo(w * 0.38f, h * 0.58f)
-            lineTo(w * 0.68f, h * 0.58f)
+            lineTo(0f, side * 0.84f)
+            lineTo(side * 0.24f, side * 0.64f)
+            lineTo(side * 0.42f, side * 0.96f)
+            lineTo(side * 0.56f, side * 0.89f)
+            lineTo(side * 0.38f, side * 0.58f)
+            lineTo(side * 0.68f, side * 0.58f)
             close()
         }
-        drawPath(path = arrow, color = Color(0xFF0E1015))
-        drawPath(
-            path = arrow,
-            color = Color.White,
-            style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round),
-        )
-    }
+        val stroke = Stroke(width = 1.6.dp.toPx() * scale, join = StrokeJoin.Round)
+        onDrawBehind {
+            val position = positionPx() ?: return@onDrawBehind
+            translate(position.x.roundToInt().toFloat(), position.y.roundToInt().toFloat()) {
+                drawPath(path = arrow, color = Color(0xFF0E1015))
+                drawPath(path = arrow, color = Color.White, style = stroke)
+            }
+        }
+    })
 }

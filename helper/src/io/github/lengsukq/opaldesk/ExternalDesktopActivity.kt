@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -433,6 +435,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                     }
                     LaunchedEffect(mouseConfig.nativeSpeed) { BridgeClient.setPointerSpeedAsync(mouseConfig.nativeSpeed) }
                     val remoteCursor by BridgeClient.remoteTrackpadCursorFlow.collectAsState()
+                    val hasRemoteCursor by remember { derivedStateOf { remoteCursor != null } }
                     val status by BridgeClient.statusFlow.collectAsState()
                     val imeState by BridgeClient.imeStateFlow.collectAsState()
                     val scene by BridgeClient.sceneFlow.collectAsState()
@@ -485,14 +488,9 @@ class ExternalDesktopActivity : ComponentActivity() {
                         density = io.github.lengsukq.opaldesk.prefs.DesktopScalePolicy.density(actualBaseDensity, uiScale, external = true),
                         fontScale = baseDensity.fontScale,
                     )
-                    val directCursor = if (dispatcher.showVirtualCursorState.value) {
-                        dispatcher.cursorPosState.value
-                    } else {
-                        null
-                    }
                     val suppressSystemCursor = curExtSession.isRemoteCastDisplay ||
-                        directCursor != null ||
-                        remoteCursor != null
+                        dispatcher.showVirtualCursorState.value ||
+                        hasRemoteCursor
                     LaunchedEffect(suppressSystemCursor) {
                         directRootContainer?.syncSystemPointerIcon()
                     }
@@ -528,7 +526,10 @@ class ExternalDesktopActivity : ComponentActivity() {
                                 imeActive = directImeVisible,
                                 onToggleSoftKeyboard = { imeController.toggleKeyboard(directImeVisible) },
                                 onLocalOverlayNeedsFocusChanged = { directLocalOverlayNeedsFocus = it },
-                                virtualCursorPx = directCursor ?: remoteCursor,
+                                virtualCursorPosition = {
+                                    if (dispatcher.showVirtualCursorState.value) dispatcher.cursorPosState.value
+                                    else remoteCursor
+                                },
                                 onPickCustomWallpaper = { launchExternalWallpaperPicker() },
                                 onOpenConsole = { openConsoleOnPrimaryDisplay(this@ExternalDesktopActivity) },
                                 onOpenConsoleSection = { tab, section ->

@@ -348,7 +348,7 @@ class DesktopActivity : ComponentActivity() {
                         renderGrant = DesktopSessionCoordinator.renderGrant(this@DesktopActivity),
                         isExternalMonitor = false,
                         launchRequest = workspaceLaunchRequest,
-                        virtualCursorPx = pointer.cursorPosState.value.takeIf { pointer.showVirtualCursorState.value },
+                        virtualCursorPosition = { if (pointer.showVirtualCursorState.value) pointer.cursorPosState.value else null },
                         imeActive = imeVisible,
                         onToggleSoftKeyboard = { imeController.toggleKeyboard(imeVisible) },
                         onLocalOverlayNeedsFocusChanged = { localOverlayNeedsFocus = it },
