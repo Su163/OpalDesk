@@ -69,6 +69,7 @@ class OpalCastClient(
     internal val expectedDeviceFingerprint: String = "",
     internal val usbAdbFingerprint: String = "",
     internal val usbAdbSecret: String = "",
+    private val exclusiveMedia: Boolean = false,
 ) {
     data class RemoteAppEntry(
         val pkg: String,
@@ -301,7 +302,7 @@ class OpalCastClient(
 
     fun start() {
         if (!started.compareAndSet(false, true) || stopping.get() || closed.get()) return
-        if (isMediaSession && !CastTargetGate.shared.acquire(this, CastTargetGate.endpoint(host, port))) {
+        if (isMediaSession && !CastTargetGate.shared.acquire(this, CastTargetGate.endpoint(host, port), exclusiveMedia)) {
             closed.set(true)
             listener.onError("Another device is casting. Disconnect it first.")
             listener.onDisconnected("Another device is casting. Disconnect it first.")

@@ -83,6 +83,7 @@ internal object CastViewerToolbarHelper {
         activity: Activity,
         rootFrame: FrameLayout,
         initialPeerName: String,
+        singleApp: Boolean = false,
         callbacks: CastViewerToolbarCallbacks,
     ): CastViewerChromeViews {
         val pal = OpalCastTheme.resolve(activity)
@@ -221,8 +222,10 @@ internal object CastViewerToolbarHelper {
         shield.setOnClickListener { resetSecondaryControls() }
         val back = addToolChip(packText("ui.cast_viewer_toolbar_helper.remote_back.9f79130a", "Remote back", "远端返回", zh), CastToolbarGlyph.BACK, onClick = callbacks.onBack)
         val home = addToolChip(activity.packString(R.string.common_home), CastToolbarGlyph.HOME, onClick = callbacks.onHome)
+            .apply { if (singleApp) visibility = View.GONE }
         val imeBtn = addToolChip(activity.packString(R.string.viewer_chip_keyboard), CastToolbarGlyph.KEYBOARD, onClick = callbacks.onToggleIme)
         val modeBtn = addToolChip(activity.packString(R.string.viewer_chip_to_mirror), CastToolbarGlyph.MIRROR, onClick = callbacks.onToggleDisplayMode)
+            .apply { if (singleApp) visibility = View.GONE }
         moreChip = addToolChip(activity.packString(R.string.workspace_more_controls), CastToolbarGlyph.MORE) {
             if (panel.visibility == View.VISIBLE) {
                 resetSecondaryControls()
@@ -259,7 +262,7 @@ internal object CastViewerToolbarHelper {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) }
             }
 
-        val compactActions = pair()
+        val compactActions = pair().apply { if (singleApp) visibility = View.GONE }
         tool(compactActions, R.string.common_home, CastToolbarGlyph.HOME, action = callbacks.onHome)
         val compactMode = tool(compactActions, R.string.viewer_chip_to_mirror, CastToolbarGlyph.MIRROR, action = callbacks.onToggleDisplayMode)
 
@@ -278,23 +281,23 @@ internal object CastViewerToolbarHelper {
         val refresh = pair()
         tool(refresh, R.string.common_refresh, CastToolbarGlyph.REFRESH, action = callbacks.onRefreshKeyFrame)
         val fullscreenExitChip = tool(refresh, R.string.viewer_exit_fullscreen, CastToolbarGlyph.EXIT_FULLSCREEN, action = callbacks.onExitFullscreen).apply { visibility = View.GONE }
-        heading(packText("ui.cast_viewer_toolbar_helper.audio_video.fc106ba4", "Audio & video", "音视频", zh))
-        val av = pair()
+        if (!singleApp) heading(packText("ui.cast_viewer_toolbar_helper.audio_video.fc106ba4", "Audio & video", "音视频", zh))
+        val av = pair().apply { if (singleApp) visibility = View.GONE }
         val micBtn = tool(av, R.string.viewer_chip_mic, CastToolbarGlyph.MIC, pal.emerald, callbacks.onToggleMic)
         val camBtn = tool(av, R.string.viewer_chip_camera, CastToolbarGlyph.CAMERA, pal.emerald, callbacks.onToggleCamera)
-        val flipCamBtn = tool(pair(), R.string.viewer_chip_flip_camera, CastToolbarGlyph.FLIP_CAMERA, action = callbacks.onFlipCamera).apply { visibility = View.GONE }
-        heading(packText("ui.cast_viewer_toolbar_helper.apps_windows.5c17c7fe", "Apps & windows", "应用与窗口", zh))
-        val apps = pair()
+        val flipCamBtn = tool(pair().apply { if (singleApp) visibility = View.GONE }, R.string.viewer_chip_flip_camera, CastToolbarGlyph.FLIP_CAMERA, action = callbacks.onFlipCamera).apply { visibility = View.GONE }
+        if (!singleApp) heading(packText("ui.cast_viewer_toolbar_helper.apps_windows.5c17c7fe", "Apps & windows", "应用与窗口", zh))
+        val apps = pair().apply { if (singleApp) visibility = View.GONE }
         tool(apps, R.string.viewer_chip_app_window, CastToolbarGlyph.APPS, action = callbacks.onOpenAppPicker)
         val quickWorkspaceBtn = tool(apps, R.string.quick_title, CastToolbarGlyph.APPS, action = callbacks.onOpenWorkspaceQuick)
             .apply { visibility = View.GONE }
         val floatMirrorBtn = tool(apps, R.string.viewer_chip_float_window, CastToolbarGlyph.FLOAT, action = callbacks.onPopOutMirror)
-        heading(packText("ui.cast_viewer_toolbar_helper.device_controls.cf337fd4", "Device controls", "设备控制", zh))
+        if (!singleApp) heading(packText("ui.cast_viewer_toolbar_helper.device_controls.cf337fd4", "Device controls", "设备控制", zh))
         callbacks.onOpenTouchGamepad?.let { open ->
             addToolChip(touchGamepadLabel(activity), CastToolbarGlyph.GAMEPAD,
                 parent = pair(), onClick = open)
         }
-        val blackoutBtn = tool(pair(), R.string.viewer_chip_screen_off, CastToolbarGlyph.POWER, pal.amber, callbacks.onToggleBlackout)
+        val blackoutBtn = tool(pair().apply { if (singleApp) visibility = View.GONE }, R.string.viewer_chip_screen_off, CastToolbarGlyph.POWER, pal.amber, callbacks.onToggleBlackout)
         heading(packText("ui.cast_viewer_toolbar_helper.toolbar_position.7e3e495c", "Toolbar position", "工具栏位置", zh))
         val dock = CastViewerDock(rootFrame, expandedToolbar, collapsedHandle, dragGrip, callbacks.onScheduleAutoCollapse)
         val dockControls = pair()

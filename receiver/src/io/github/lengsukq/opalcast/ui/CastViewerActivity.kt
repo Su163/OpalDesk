@@ -68,6 +68,7 @@ class CastViewerActivity : Activity() {
     private var backInvokedCallback: Any? = null
 
     internal var targetHost = ""
+    internal var singleApp: CastSingleAppLaunch.Request? = null
     internal var usbAdbFingerprint = ""
     internal var usbAdbSecret = ""
     internal var targetPort = ReceiverPolicy.DEFAULT_CAST_PORT
@@ -180,6 +181,7 @@ class CastViewerActivity : Activity() {
             finish()
             return
         }
+        if (!restoreSingleAppRequest()) return
         displayMode = initialDisplayMode
         peerName = targetLabel
         if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this, targetHost, targetPort, targetLabel)
@@ -202,6 +204,7 @@ class CastViewerActivity : Activity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val cb = OnBackInvokedCallback {
             if (closeLocalPanel()) return@OnBackInvokedCallback
+            if (singleApp != null) { finish(); return@OnBackInvokedCallback }
             if (OpalCastClient.sharedSideBackDedup.shouldSuppressDuplicateBackKey(
                     KeyEvent.KEYCODE_BACK,
                     KeyEvent.ACTION_DOWN,
@@ -232,6 +235,7 @@ class CastViewerActivity : Activity() {
     override fun onStop() {
         if (::toolbarControls.isInitialized) toolbarControls.onStop(isChangingConfigurations)
         activeAppPicker?.pauseCatalog()
+        if (singleApp != null && !isChangingConfigurations) { client?.stop(); finish() }
         super.onStop()
     }
 
@@ -354,6 +358,7 @@ class CastViewerActivity : Activity() {
             activity = this,
             rootFrame = rootFrame,
             initialPeerName = peerName,
+            singleApp = singleApp != null,
             callbacks = CastViewerToolbarCallbacks(
                 onScheduleAutoCollapse = ::scheduleAutoCollapse,
                 onPanelOpened = ::releaseHeldKeysAndResetIme,
@@ -374,7 +379,7 @@ class CastViewerActivity : Activity() {
                 onToggleMic = ::toggleRemoteMic,
                 onToggleCamera = ::toggleRemoteCamera,
                 onFlipCamera = ::flipRemoteCamera,
-                onOpenTouchGamepad = { touchGamepadSheet.open(client?.touchGamepadPort) },
+                onOpenTouchGamepad = if (singleApp == null) ({ touchGamepadSheet.open(client?.touchGamepadPort) }) else null,
                 onOpenWorkspaceQuick = ::openWorkspaceQuick,
                 onOpenAppPicker = {
                     if (usbAdbFingerprint.isEmpty()) {
@@ -411,7 +416,7 @@ class CastViewerActivity : Activity() {
         toolbarControls = CastReceiverControlsController(rootFrame, surfaceView, chrome, mainHandler,
             isConnected = { connected },
             isSharingMedia = { micEnabled || cameraEnabled },
-            canExitRemoteAppFullscreen = { connected && displayMode == OpalCastClient.DISPLAY_MODE_DEX && remoteFullscreenTitle.isNotEmpty() },
+            canExitRemoteAppFullscreen = { singleApp == null && connected && displayMode == OpalCastClient.DISPLAY_MODE_DEX && remoteFullscreenTitle.isNotEmpty() },
             onExitRemoteAppFullscreen = ::exitRemoteAppFullscreen,
             onImmersiveModeChanged = { AndroidApiCompat.applyPeakRefreshAndImmersive(this, it) },
             onExpansionChanged = { scheduleAutoCollapse(5_000L) },
@@ -439,15 +444,6 @@ class CastViewerActivity : Activity() {
             lp.height = targetH
             surfaceView.layoutParams = lp
         }
-    }
-
-    internal fun updateStatusLabel() {
-        val prefix = if (displayMode == OpalCastClient.DISPLAY_MODE_MIRROR) {
-            packString(R.string.viewer_mode_mirror)
-        } else {
-            packString(R.string.viewer_mode_desktop)
-        }
-        chrome.statusLabel.text = packString(R.string.viewer_status_stream_fmt, peerName, prefix, videoW, videoH, videoFps)
     }
 
     internal fun refreshCastControlsIndicators() = toolbarControls.refreshIndicators()
@@ -488,6 +484,7 @@ class CastViewerActivity : Activity() {
     }
 
     private fun toggleDisplayMode() {
+        if (singleApp != null) return
         val next = if (displayMode == OpalCastClient.DISPLAY_MODE_MIRROR) {
             OpalCastClient.DISPLAY_MODE_DEX
         } else {
@@ -689,6 +686,7 @@ class CastViewerActivity : Activity() {
                 return super.dispatchKeyEvent(event)
             }
         }
+        if (singleApp != null && event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         val now = SystemClock.uptimeMillis()
         if (OpalCastClient.sharedSideBackDedup.shouldSuppressDuplicateBackKey(event.keyCode, event.action, now)) {
             return true

@@ -551,6 +551,11 @@ class CastHomeActivity : Activity() {
             }.apply { tag = "apps" },
         )
         panel.addView(castActions)
+        if (CastSingleAppLaunch.supportsWirelessRoute(this, host)) {
+            panel.addView(OpalCastTheme.buildPillButton(
+                this, packString(R.string.cast_single_app_fullscreen), pal.accentSoft, pal.accent,
+            ) { openSingleAppPicker(host, port, title) }, tightCardMargins())
+        }
         deviceDetail.addView(panel, cardMargins())
 
         addWorkspaceDeviceTools(pal, host, port, title, touchGamepadSheet)
@@ -672,13 +677,44 @@ class CastHomeActivity : Activity() {
         launchViewer(parsed.host, parsed.port, parsed.host, displayMode)
     }
 
-    internal fun openManualAppPicker() {
+    internal fun openManualAppPicker(fullscreen: Boolean = false) {
         val parsed = ReceiverPolicy.parseHostPort(manualInput.text?.toString())
         if (parsed == null) {
             Toast.makeText(this, packString(R.string.home_enter_ip_for_app_toast), Toast.LENGTH_SHORT).show()
             return
         }
-        showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
+        if (fullscreen) openSingleAppPicker(parsed.host, parsed.port, parsed.host)
+        else showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
+    }
+
+    internal fun openSingleAppPicker(host: String, port: Int, label: String) {
+        if (!canOpenSingleApp(host)) return
+        showAppPicker(RemoteAppPickerDialog(this, host, port, label, onFullscreenApp = { entry, token ->
+            if (!canOpenSingleApp(host)) false
+            else {
+                val app = CastSingleAppTarget.create(entry.pkg, entry.cls, entry.userId, entry.label)
+                if (app == null) {
+                    Toast.makeText(this, R.string.cast_single_app_invalid, Toast.LENGTH_SHORT).show()
+                    false
+                } else {
+                    launchingViewer = true
+                    startActivity(CastSingleAppLaunch.intent(this, host, port, label, app, token))
+                    true
+                }
+            }
+        }))
+    }
+
+    private fun canOpenSingleApp(host: String): Boolean {
+        if (launchingViewer || switchAttempt != null || activeFloating != null || CastTargetGate.shared.hasActiveMedia()) {
+            Toast.makeText(this, R.string.cast_single_app_busy, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (!CastSingleAppLaunch.supportsWirelessRoute(this, host)) {
+            Toast.makeText(this, R.string.cast_single_app_wireless_only, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
     }
 
     private fun showAppPicker(picker: RemoteAppPickerDialog) {

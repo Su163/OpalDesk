@@ -6,10 +6,13 @@ import java.util.Locale
  * acquire a media lease. Keep the lease until the actual socket is closed. */
 internal class CastTargetGate {
     private val leases = mutableMapOf<Any, String>()
+    private var exclusiveOwner: Any? = null
 
     @Synchronized
-    fun acquire(owner: Any, key: String): Boolean {
-        if (key.isBlank() || leases.values.any { it != key }) return false
+    fun acquire(owner: Any, key: String, exclusive: Boolean = false): Boolean {
+        if (key.isBlank() || exclusiveOwner?.let { it != owner } == true || leases.values.any { it != key }) return false
+        if (exclusive && leases.keys.any { it != owner }) return false
+        if (exclusive) exclusiveOwner = owner
         leases[owner] = key
         return true
     }
@@ -17,6 +20,7 @@ internal class CastTargetGate {
     @Synchronized
     fun release(owner: Any) {
         leases.remove(owner)
+        if (exclusiveOwner == owner) exclusiveOwner = null
     }
 
     @Synchronized

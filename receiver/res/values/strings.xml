@@ -315,4 +315,8 @@
     <string name="target_fps_invalid">Enter a whole number from %1$d to %2$d</string>
     <string name="target_fps_hint">A manual host setting takes priority. Target only. Actual performance depends on the display, codecs and network.</string>
     <string name="cast_target_fps">Target FPS · %1$s (next session)</string>
+    <string name="cast_single_app_fullscreen">Single app · Full screen</string>
+    <string name="cast_single_app_invalid">Couldn’t open the selected app. Select it again.</string>
+    <string name="cast_single_app_busy">End the current cast before opening a full-screen app.</string>
+    <string name="cast_single_app_wireless_only">Full-screen app casting is available over the network, not USB.</string>
 </resources>
