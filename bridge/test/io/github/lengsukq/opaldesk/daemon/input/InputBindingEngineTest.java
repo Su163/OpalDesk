@@ -63,6 +63,18 @@ public final class InputBindingEngineTest {
         assertFalse(engine.onMouseButtonEvent(false, 0x02, 0).consumed);
     }
 
+    @Test
+    public void appExceptionsRoundTripInTheDaemonWithoutChangingDefaultRules() {
+        var rule = InputBindingRule.defaultRules().get(1);
+        String withExceptions = rule.toJson().replace("}", ",\"rightClickPassthroughPackages\":["
+                + "\"org.example.editor\",\"  org.example.editor  \",\"bad package\"]}");
+        List<InputBindingRule> parsed = InputBindingRule.fromJsonList("[" + withExceptions + "]");
+        assertEquals(Collections.singletonList("org.example.editor"), parsed.get(0).rightClickPassthroughPackages);
+        assertEquals(parsed, InputBindingRule.fromJsonList(InputBindingRule.toJsonList(parsed)));
+        assertTrue(rule.rightClickPassthroughPackages.isEmpty());
+        assertTrue(new InputBindingEngine(parsed).onMouseButtonEvent(true, 0x02, 0).consumed);
+    }
+
     @Test public void sessionBindingCleanupDoesNotClearOtherSession() {
         var engine = new InputBindingEngine();
         var a = new InputBindingEngine.HeldState();

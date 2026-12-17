@@ -11,16 +11,23 @@ internal class WindowMappedMouseContact {
         var dispatched = false
     }
 
+    private data class Contact(val deviceId: Int, val downTime: Long)
     private var capture: Capture? = null
+    private var passthrough: Contact? = null
+
+    fun ownsNativeRightClick(deviceId: Int, downTime: Long): Boolean =
+        passthrough?.let { it.deviceId == deviceId && it.downTime == downTime } == true
 
     fun consumeTouch(
         action: Int,
         deviceId: Int,
         downTime: Long,
         bindingAtDown: InputBindingRule? = null,
+        nativeRightAtDown: Boolean = false,
     ): Boolean {
         if (action == MotionEvent.ACTION_DOWN) {
             capture = bindingAtDown?.let { Capture(deviceId, downTime, it) }
+            passthrough = if (nativeRightAtDown) Contact(deviceId, downTime) else null
             return bindingAtDown != null
         }
         val current = matching(deviceId, downTime) ?: return false
@@ -62,8 +69,9 @@ internal fun findWindowMouseContactBinding(
     rules: List<InputBindingRule>,
     buttons: Int,
     metaState: Int,
+    targetPackage: String? = null,
 ): InputBindingRule? {
     // A mapped side button must not steal a contact that begins with Left held.
     if (buttons and MotionEvent.BUTTON_PRIMARY != 0) return null
-    return findMatchingMouseBinding(rules, buttons, metaState)
+    return findMatchingMouseBinding(rules, buttons, metaState, targetPackage)
 }

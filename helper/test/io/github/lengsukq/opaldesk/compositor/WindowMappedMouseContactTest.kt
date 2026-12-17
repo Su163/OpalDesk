@@ -73,6 +73,27 @@ class WindowMappedMouseContactTest {
         assertFalse(mapped.consumeTouch(ACTION_SCROLL, 4, 100L))
     }
 
+    @Test fun rightClickExceptionPreservesOnlySelectedApplicationAndPinsContact() {
+        val pkg = "org.example.editor"
+        val excepted = defaults.map {
+            if (it.code == BUTTON_SECONDARY) it.copy(rightClickPassthroughPackages = listOf(pkg)) else it
+        }
+        val rules = io.github.lengsukq.opaldesk.input.InputBindingCodec.run { decodeRules(encodeRules(excepted)) }
+        assertNull(findWindowMouseContactBinding(rules, BUTTON_SECONDARY, 0, pkg))
+        assertNotNull(findWindowMouseContactBinding(rules, BUTTON_SECONDARY, 0, "org.example.other"))
+        assertNotNull(findWindowMouseContactBinding(rules, BUTTON_BACK, 0, pkg))
+
+        assertFalse(mapped.consumeTouch(ACTION_DOWN, 4, 100L, nativeRightAtDown = true))
+        assertTrue(mapped.ownsNativeRightClick(4, 100L))
+        assertFalse(mapped.ownsNativeRightClick(5, 100L))
+        assertFalse(edge(ACTION_BUTTON_PRESS, 4, 100L, BUTTON_SECONDARY))
+        assertFalse(mapped.consumeTouch(ACTION_UP, 4, 100L))
+        assertTrue(mapped.ownsNativeRightClick(4, 100L)) // RELEASE can straddle UP
+        assertFalse(edge(ACTION_BUTTON_RELEASE, 4, 100L, BUTTON_SECONDARY))
+        assertTrue(mapped.consumeTouch(ACTION_DOWN, 4, 200L, rightOnly))
+        assertFalse(mapped.ownsNativeRightClick(4, 100L))
+    }
+
     private fun edge(action: Int, deviceId: Int, downTime: Long, button: Int): Boolean =
         mapped.consumeButtonEdge(action, deviceId, downTime, button) { dispatched.add(it.actionId) }
 }
