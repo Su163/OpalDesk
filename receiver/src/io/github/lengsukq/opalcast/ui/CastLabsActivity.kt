@@ -56,6 +56,13 @@ internal fun CastHomeActivity.buildCastLabsLink(pal: OpalCastPalette, target: Ca
 
 /** Independent receiver preferences. No host settings or active sessions are modified here. */
 class CastLabsActivity : Activity() {
+    private val touchGamepadSheet = CastTouchGamepadSheet(this)
+
+    override fun onPause() {
+        touchGamepadSheet.close()
+        super.onPause()
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ReceiverLocalePolicy.wrapContext(newBase))
     }
@@ -88,6 +95,8 @@ class CastLabsActivity : Activity() {
         intro.background = OpalCastTheme.featureSurface(this, pal)
         content.addView(intro, margins())
         val labView = addExperimentCards(content, pal, scroll, target)
+        content.addView(OpalCastTheme.buildPillButton(this, touchGamepadLabel(this),
+            pal.chipBg, pal.inkPrimary, pal.border) { touchGamepadSheet.preview() }, margins())
         setContentView(shell)
         scroll.post {
             if (scrollY != null) {

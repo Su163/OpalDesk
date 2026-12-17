@@ -65,6 +65,7 @@ internal data class CastViewerToolbarCallbacks(
     val onToggleMic: () -> Unit,
     val onToggleCamera: () -> Unit,
     val onFlipCamera: () -> Unit,
+    val onOpenTouchGamepad: (() -> Unit)? = null,
     val onOpenWorkspaceQuick: () -> Unit = {},
     val onOpenAppPicker: () -> Unit,
     val onRefreshKeyFrame: () -> Unit,
@@ -289,6 +290,10 @@ internal object CastViewerToolbarHelper {
             .apply { visibility = View.GONE }
         val floatMirrorBtn = tool(apps, R.string.viewer_chip_float_window, CastToolbarGlyph.FLOAT, action = callbacks.onPopOutMirror)
         heading(packText("ui.cast_viewer_toolbar_helper.device_controls.cf337fd4", "Device controls", "设备控制", zh))
+        callbacks.onOpenTouchGamepad?.let { open ->
+            addToolChip(touchGamepadLabel(activity), CastToolbarGlyph.GAMEPAD,
+                parent = pair(), onClick = open)
+        }
         val blackoutBtn = tool(pair(), R.string.viewer_chip_screen_off, CastToolbarGlyph.POWER, pal.amber, callbacks.onToggleBlackout)
         heading(packText("ui.cast_viewer_toolbar_helper.toolbar_position.7e3e495c", "Toolbar position", "工具栏位置", zh))
         val dock = CastViewerDock(rootFrame, expandedToolbar, collapsedHandle, dragGrip, callbacks.onScheduleAutoCollapse)

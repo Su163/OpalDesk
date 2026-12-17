@@ -58,6 +58,7 @@ class CastViewerActivity : Activity() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val touchGamepadSheet = CastTouchGamepadSheet(this)
     internal var client: OpalCastClient? = null
     internal var sessionGeneration = 0
     internal var wifiLowLatencyLock: WifiLowLatencyLock? = null
@@ -235,6 +236,7 @@ class CastViewerActivity : Activity() {
     }
 
     override fun onPause() {
+        touchGamepadSheet.close()
         releaseHeldKeysAndResetIme()
         mainHandler.removeCallbacks(performanceTick)
         mainHandler.removeCallbacks(autoCollapseRunnable)
@@ -372,6 +374,7 @@ class CastViewerActivity : Activity() {
                 onToggleMic = ::toggleRemoteMic,
                 onToggleCamera = ::toggleRemoteCamera,
                 onFlipCamera = ::flipRemoteCamera,
+                onOpenTouchGamepad = { touchGamepadSheet.open(client?.touchGamepadPort) },
                 onOpenWorkspaceQuick = ::openWorkspaceQuick,
                 onOpenAppPicker = {
                     if (usbAdbFingerprint.isEmpty()) {

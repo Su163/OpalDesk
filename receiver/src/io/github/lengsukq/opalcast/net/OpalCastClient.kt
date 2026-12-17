@@ -348,6 +348,7 @@ class OpalCastClient(
                 }
             }
             running.set(false)
+            touchGamepadPort.setTrusted(false)
             closed.set(true)
             runCatching { udpReceiver?.stop() }
             runCatching { pendingUdpSocket?.close() }
@@ -371,7 +372,6 @@ class OpalCastClient(
     fun requestKeyFrame() {
         enqueue(OpalCastWireCodec.TYPE_REQUEST_IDR, 0, ByteArray(0))
     }
-
     fun requestAppList() {
         enqueue(OpalCastWireCodec.TYPE_LIST_APPS, 0, ByteArray(0))
     }
@@ -429,15 +429,12 @@ class OpalCastClient(
             OpalCastWireCodec.encodeResizeConfig(width, height, dpi, fps, resolvedBitrate),
         )
     }
-
     fun sendSystemAction(action: Int, arg: Int = 0) {
         enqueue(OpalCastWireCodec.TYPE_SYSTEM_ACTION, 0, OpalCastWireCodec.encodeSystemAction(action, arg))
     }
-
     fun sendKeyEvent(action: Int, keyCode: Int, metaState: Int, repeat: Int = 0) {
         enqueue(OpalCastWireCodec.TYPE_INPUT_KEY, 0, OpalCastWireCodec.encodeKeyEvent(action, keyCode, metaState, repeat))
     }
-
     fun sendTextEvent(text: String, commitPaste: Boolean = true) {
         if (text.isEmpty()) return
         enqueue(OpalCastWireCodec.TYPE_INPUT_TEXT, 0, OpalCastWireCodec.encodeTextEvent(text, textSeq.incrementAndGet(), commitPaste))
@@ -560,15 +557,14 @@ class OpalCastClient(
         )
     }
 
+    internal val touchGamepadPort = CastTouchGamepadPort(send = ::enqueue)
     fun isMouseMotion(ev: MotionEvent): Boolean =
         (ev.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
             (ev.pointerCount > 0 && ev.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
 
-    private fun enqueue(type: Int, flags: Int, payload: ByteArray) {
-        if (stopping.get() || closed.get()) return
-        outQueue.offer(UplinkFrame(type, flags, safeElapsedRealtimeNanos() / 1000L, payload))
-    }
-
+    private fun enqueue(type: Int, flags: Int, payload: ByteArray): Boolean =
+        !stopping.get() && !closed.get() &&
+            outQueue.offer(UplinkFrame(type, flags, safeElapsedRealtimeNanos() / 1000L, payload))
     internal var effectiveAuthToken = savedAuthToken
 
     private fun ioLoop() {
@@ -688,6 +684,7 @@ class OpalCastClient(
         } finally {
             if (isMediaSession) trace.finish(desktopEnded, stopping.get(), udpReceiver != null, safeUptimeMillis())
             running.set(false)
+            touchGamepadPort.setTrusted(false)
             closed.set(true)
             runCatching { udpReceiver?.stop() }
             runCatching { pendingUdpSocket?.close() }
@@ -700,7 +697,6 @@ class OpalCastClient(
             } else listener.onDisconnected(disconnectReason)
         }
     }
-
     internal val av1FallbackRetry = io.github.lengsukq.opaldesk.net.Av1FallbackRetry()
 
     private fun handleDownlinkFrame(frame: OpalCastRxFrame, peerFp: String, ssl: SSLSocket?) {
@@ -744,6 +740,9 @@ class OpalCastClient(
                             rx.start()
                         }
                     }
+                    touchGamepadPort.setTrusted(ssl != null && usbAdbFingerprint.isEmpty() &&
+                        permanent && approvedToken.isNotEmpty() &&
+                        (sessionRole == SESSION_ROLE_DESKTOP || sessionRole == SESSION_ROLE_COMPANION))
                     listener.onAuthenticated(peerName, approvedToken, permanent, fp)
                 } else {
                     val err = obj.optString("message", defaultRejectedMessage)
@@ -781,13 +780,14 @@ class OpalCastClient(
             }
             OpalCastWireCodec.TYPE_AUDIO_CONFIG -> if (isMediaSession) mediaDecoder.handleAudioConfig(frame.payload)
             OpalCastWireCodec.TYPE_AUDIO_FRAME -> if (isMediaSession) mediaDecoder.enqueueAudioFrame(frame.payload, frame.timestampUs)
+            0x36 -> touchGamepadPort.onControl(frame.payload)
             OpalCastWireCodec.TYPE_PONG -> {
+                touchGamepadPort.onPong(frame.flags, frame.payload)
                 lastRxActivityMs.set(safeUptimeMillis())
                 udpReceiver?.video?.onPong(frame.flags, frame.payload)
             }
         }
     }
-
     private fun requestKeyFrameThrottled() {
         val nowMs = SystemClock.uptimeMillis()
         val prev = lastIdrRequestMs.get()

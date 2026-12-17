@@ -99,6 +99,7 @@ class CastHomeActivity : Activity() {
         renderUsbPeers()
     }
 
+    private val touchGamepadSheet = CastTouchGamepadSheet(this)
     private var workspaceBackCallback: Any? = null
     internal data class WorkspaceDevice(val title: String, val host: String, val port: Int)
     internal var selectedDevice: WorkspaceDevice? = null
@@ -187,6 +188,7 @@ class CastHomeActivity : Activity() {
     }
 
     override fun onStop() {
+        touchGamepadSheet.close()
         activeAppPicker?.pauseCatalog()
         PeerDiscoveryManager.removeListener(peerListener)
         UsbTetherDiscovery.removeListener(usbListener)
@@ -551,47 +553,7 @@ class CastHomeActivity : Activity() {
         panel.addView(castActions)
         deviceDetail.addView(panel, cardMargins())
 
-        // Device Tools Card (2-per-row)
-        val tools = buildSectionCard(pal, packString(R.string.cast_device_tools), packString(R.string.cast_device_tools_hint))
-        deviceDetail.addView(tools, cardMargins())
-        val background = BackgroundDevicePool.snapshot(host, port)
-        val backgroundLabel = when (background?.state) {
-            BackgroundDevicePool.State.ONLINE -> R.string.background_online
-            BackgroundDevicePool.State.CONNECTING -> R.string.background_connecting
-            BackgroundDevicePool.State.FAILED -> R.string.background_failed
-            BackgroundDevicePool.State.OFFLINE -> R.string.background_offline
-            null -> R.string.background_connect
-        }
-        val toolRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val isOnline = background?.state == BackgroundDevicePool.State.ONLINE
-        toolRow.addView(
-            OpalCastTheme.buildPillButton(this, getString(backgroundLabel), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
-                if (!BackgroundDevicePool.toggle(this, host, port, title)) {
-                    Toast.makeText(this, packString(R.string.background_limit), Toast.LENGTH_SHORT).show()
-                }
-            }.apply { tag = "background" },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (isOnline) marginEnd = dp(8)
-            },
-        )
-        if (isOnline) {
-            toolRow.addView(
-                OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_title), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
-                    val fingerprint = BackgroundDevicePool.fingerprint(host, port) ?: return@buildPillButton
-                    startActivity(Intent(this, RemoteFilesActivity::class.java).apply {
-                        putExtra("host", host); putExtra("port", port); putExtra("name", title)
-                        putExtra("fingerprint", fingerprint)
-                        data = android.net.Uri.parse("opalcast-files://device/$fingerprint")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
-                    })
-                }.apply { tag = "files" },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-        }
-        tools.addView(toolRow, tightCardMargins())
+        addWorkspaceDeviceTools(pal, host, port, title, touchGamepadSheet)
 
         // Recent Apps Card (2-column grid)
         val apps = if (usbForward) emptyList() else ReceiverPrefs.getWorkspaceApps(this, host, port)

@@ -21,13 +21,16 @@ import java.util.Locale
 @Composable
 internal fun TrackpadTopBar(label: String, summary: String, connected: Boolean, mode: TrackpadMode,
     airAvailable: Boolean, short: Boolean, onMode: (TrackpadMode) -> Unit, onSettings: () -> Unit,
-    onConsole: () -> Unit) {
+    onConsole: () -> Unit, onGamepad: (() -> Unit)? = null) {
     val modes: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             OpalButton(stringResource(R.string.air_mouse_back_trackpad), modifier = Modifier.weight(1f),
                 compact = true, filled = mode == TrackpadMode.TOUCHPAD, onClick = { onMode(TrackpadMode.TOUCHPAD) })
             if (airAvailable) OpalButton(stringResource(R.string.air_mouse_title), modifier = Modifier.weight(1f),
                 compact = true, filled = mode == TrackpadMode.AIR, enabled = connected, onClick = { onMode(TrackpadMode.AIR) })
+            if (onGamepad != null) OpalButton(
+                if (androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "zh") "手柄" else "Gamepad",
+                modifier = Modifier.weight(1f), compact = true, filled = false, enabled = connected, onClick = onGamepad)
         }
     }
     val identity: @Composable (Modifier) -> Unit = { modifier ->

@@ -101,6 +101,7 @@ android {
             kotlin.directories.add("../shared/localization/src")
             kotlin.directories.add("../shared/network/src")
             kotlin.directories.add("../shared/window/src")
+            kotlin.directories.add("../shared/gamepadpanel/src")
             res.directories.clear()
             res.directories.add("res")
             jniLibs.directories.clear()

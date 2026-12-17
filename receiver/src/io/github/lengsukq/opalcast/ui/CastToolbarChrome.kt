@@ -16,7 +16,7 @@ import android.widget.TextView
 /** Normalized vector glyphs following the line weights and geometry of Desk's ChromeGlyph. */
 internal enum class CastToolbarGlyph {
     GRIP, BACK, HOME, KEYBOARD, DESKTOP, MIRROR, MORE, DISCONNECT, COLLAPSE, EXPAND,
-    BITRATE, PERFORMANCE, REFRESH, EXIT_FULLSCREEN, MIC, CAMERA, FLIP_CAMERA, APPS, FLOAT, POWER
+    BITRATE, PERFORMANCE, REFRESH, EXIT_FULLSCREEN, MIC, CAMERA, FLIP_CAMERA, APPS, FLOAT, POWER, GAMEPAD
 }
 
 internal class CastToolbarIcon(private val glyph: CastToolbarGlyph, private val sizePx: Int, private val colors: ColorStateList) : Drawable() {
@@ -68,6 +68,11 @@ internal class CastToolbarIcon(private val glyph: CastToolbarGlyph, private val 
             CastToolbarGlyph.FLIP_CAMERA -> { arc(4f,4f,20f,20f,210f,125f); path(16f,7f,20f,8f,20f,4f); arc(4f,4f,20f,20f,30f,125f); path(8f,17f,4f,16f,4f,20f) }
             CastToolbarGlyph.APPS -> for(x in listOf(5f,12f,19f)) for(y in listOf(5f,12f,19f)) dot(x,y,2f)
             CastToolbarGlyph.FLOAT -> { rect(3f,3f,21f,21f); rect(12f,12f,19f,19f,1f) }
+            CastToolbarGlyph.GAMEPAD -> {
+                path(6f,6f,18f,6f,22f,16f,20f,19f,16f,15f,8f,15f,4f,19f,2f,16f,close=true)
+                line(8f,8f,8f,13f); line(5.5f,10.5f,10.5f,10.5f)
+                dot(15f,10.5f,1f); dot(18f,9f,1f)
+            }
             CastToolbarGlyph.POWER -> { arc(4f,4.5f,20f,21f,-52f,284f); line(12f,2.5f,12f,11f) }
         }
         canvas.restoreToCount(save)

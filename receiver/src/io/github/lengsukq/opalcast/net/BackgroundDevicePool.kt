@@ -41,6 +41,10 @@ internal object BackgroundDevicePool {
         val incomingShares = linkedMapOf<String, HostFileInvitation>()
     }
 
+    internal fun touchGamepadPort(host: String, port: Int): CastTouchGamepadPort? =
+        entryFor(CastTargetGate.endpoint(host, port))?.takeIf { it.trusted && it.state == State.ONLINE }
+            ?.client?.touchGamepadPort
+
     fun fileTarget(fingerprint: String): FileTarget? = entries.values.firstOrNull {
         it.state == State.ONLINE && it.fingerprint.equals(fingerprint, ignoreCase = true) &&
             it.client?.remoteFiles?.isOnline() == true

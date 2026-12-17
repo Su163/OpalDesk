@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.core.view.WindowCompat
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.gamepadpanel.TouchGamepadDialog
 import io.github.lengsukq.opaldesk.openConsoleOnPrimaryDisplay
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -46,6 +47,17 @@ import io.github.lengsukq.opaldesk.l10n.packString
 class RemoteTrackpadActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(OpalLocalePolicy.wrapContext(newBase))
+    }
+
+    private var touchGamepadDialog: TouchGamepadDialog? = null
+
+    private fun showTouchGamepad() {
+        touchGamepadDialog?.dismiss()
+        TouchGamepadDialog(this, HostTouchGamepadPort.forFocusedWindow()).also { dialog ->
+            touchGamepadDialog = dialog
+            dialog.setOnDismissListener { if (touchGamepadDialog === dialog) touchGamepadDialog = null }
+            dialog.show()
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -172,6 +184,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         },
                         onImeBarVisibilityChanged = { trackpadImeBarVisible = it },
                         airMouseSessionKey = ownership.epoch to ownership.sink,
+                        openTouchGamepad = ::showTouchGamepad,
                         createAirMouseTarget = {
                             val sink = ownership.sink
                             val epoch = ownership.epoch
@@ -226,6 +239,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         },
                         onImeBarVisibilityChanged = { trackpadImeBarVisible = it },
                         airMouseSessionKey = Triple(remote.desktopDisplayId, remote.peerName, remote.sinkType),
+                        openTouchGamepad = ::showTouchGamepad,
                         createAirMouseTarget = {
                             val displayId = remote.desktopDisplayId
                             val peer = remote.peerName
@@ -278,6 +292,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        touchGamepadDialog?.dismiss()
         cancelRemotePrimary()
         endRemoteSwipe(true)
         ExternalTrackpadBridge.setPhoneTrackpadVisible(false, trackpadCloser)
