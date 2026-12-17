@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.policy
 
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import io.github.lengsukq.opaldesk.net.CastPort
 import java.util.Locale
 import kotlin.math.max
@@ -281,14 +282,12 @@ object ReceiverPolicy {
         var outH = (rawH * scale).roundToInt()
         val minW = if (portrait) MIN_SHORT_EDGE else MIN_LONG_EDGE
         val minH = if (portrait) MIN_LONG_EDGE else MIN_SHORT_EDGE
-        outW = (outW.coerceIn(minW, if (portrait) maxShort else maxLong) and 1.inv())
-        outH = (outH.coerceIn(minH, if (portrait) maxLong else maxShort) and 1.inv())
+        outW = (outW.coerceIn(minW, if (portrait) maxShort else maxLong) and 7.inv())
+        outH = (outH.coerceIn(minH, if (portrait) maxLong else maxShort) and 7.inv())
 
-        val scaledDpi = if (densityDpi > 0) {
-            (densityDpi * scale).roundToInt().coerceIn(160, 360)
-        } else {
-            240
-        }
+        val scaledDpi = CastReceiverDensity.forCanvas(
+            outW, outH, displayW, displayH, densityDpi / 160f,
+        )
         val maxFps = if (sdkInt >= 28) 120 else 60
         val cleanFps = refreshRateHz.roundToInt().coerceIn(60, maxFps)
         return PeerCastRequestSpec(width = outW, height = outH, dpi = scaledDpi, fps = cleanFps)

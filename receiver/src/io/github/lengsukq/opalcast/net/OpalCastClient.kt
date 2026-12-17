@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.net
 
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import android.content.Context
 import io.github.lengsukq.opaldesk.net.Ipv6TlsPinStore
 import android.net.Network
@@ -415,11 +416,13 @@ class OpalCastClient(
         if (closed.get() || jpeg.isEmpty() || outQueue.remainingCapacity() <= 32) return
         outQueue.offer(UplinkFrame(OpalCastWireCodec.TYPE_CAMERA_FRAME, 0, SystemClock.elapsedRealtimeNanos() / 1000L, jpeg))
     }
-
+    internal val sendFloatingResizeConfig = CastReceiverDensity.resizeUpdates(reqWidth, reqHeight, reqDpi) { w, h, dpi ->
+        sendResizeConfig(w, h, dpi)
+    }
     fun sendResizeConfig(width: Int, height: Int, dpi: Int, fps: Int = reqFps, bitrateKbps: Int = 0) {
         val alignedW = (width.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
         val alignedH = (height.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
-        val wireDpi = if (dpi <= 0) 0 else dpi.coerceIn(120, 560)
+        val wireDpi = CastReceiverDensity.wireDpi(dpi)
         val resolvedBitrate = if (bitrateKbps > 0) {
             bitrateKbps.coerceIn(ReceiverPolicy.MIN_BITRATE_KBPS, MAX_MANUAL_BITRATE_KBPS)
         } else {

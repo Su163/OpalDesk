@@ -18,6 +18,39 @@ import org.junit.Test
 class ReceiverPolicyTest {
 
     @Test
+    fun floatingGeometrySendsOnlyChangedSamplesPerHello() {
+        val writes = mutableListOf<Triple<Int, Int, Int>>()
+        val start = { io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(544, 1440, 272) { w, h, dpi ->
+            writes.add(Triple(w, h, dpi))
+        } }
+        val update = start()
+        update(544, 1440, 272)
+        update(720, 1440, 200)
+        update(720, 1440, 200)
+        assertEquals(listOf(Triple(720, 1440, 200)), writes)
+        start()(720, 1440, 200)
+        assertEquals(2, writes.size)
+    }
+
+    @Test
+    fun castDensityFollowsAspectFitCanvasInsteadOfFixedDpi() {
+        val phone = ReceiverPolicy.computePeerCastRequestSpec(1440, 3200, 560, 60f)
+        assertEquals(1152, phone.width)
+        assertEquals(2560, phone.height)
+        assertEquals(448, phone.dpi)
+        val density = io.github.lengsukq.opaldesk.window.CastReceiverDensity
+        assertEquals(200, density.forCanvas(900, 600, 900, 600, 1.25f))
+        assertEquals(240, density.forCanvas(900, 600, 900, 600, 1.5f))
+        assertEquals(288, density.forCanvas(1600, 900, 1000, 500, 1f))
+        assertEquals(240, density.forCanvas(900, 600, 0, 600, 1f))
+        assertEquals(240, density.forCanvas(900, 600, 900, 600, Float.NaN))
+        assertEquals(80, density.wireDpi(80))
+        assertEquals(640, density.wireDpi(640))
+        assertEquals(0, density.wireDpi(0))
+        assertEquals(Triple(544, 1440, 272), density.floatingSpec(320, 941, 1f))
+    }
+
+    @Test
     fun projectMetadataUrlsPointToOfficialShowcaseAndGithubRepo() {
         assertEquals("https://lengsukq.github.io/OpalDesk/", ReceiverPolicy.PROJECT_INTRO_URL)
         assertEquals("https://github.com/lengsukq/OpalDesk", ReceiverPolicy.PROJECT_GITHUB_URL)
