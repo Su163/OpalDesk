@@ -65,7 +65,7 @@ internal fun GamepadPluginCard(isZh: Boolean) {
 
 @Composable
 private fun GamepadPluginEditor(profile: GamepadProfile, isZh: Boolean, save: (GamepadProfile) -> Unit) {
-    val devices = rememberGamepads()
+    val devices = rememberInputDevices(InputDevice::isPhysicalGamepad)
     val chosen = devices.firstOrNull { it.descriptor == profile.device }
     var editing by remember { mutableStateOf<PadButton?>(null) }
     var chooseApp by remember { mutableStateOf<PadButton?>(null) }
@@ -189,11 +189,11 @@ private fun StickDot(stick: PadVector) {
 }
 
 @Composable
-private fun rememberGamepads(): List<InputDevice> {
+internal fun rememberInputDevices(filter: (InputDevice) -> Boolean): List<InputDevice> {
     val context = LocalContext.current
     val input = remember(context) { context.getSystemService(InputManager::class.java) }
     fun devices() = (input?.inputDeviceIds ?: intArrayOf()).asSequence().mapNotNull { input?.getInputDevice(it) }
-        .filter { it.isPhysicalGamepad() }.sortedBy { it.name }.toList()
+        .filter(filter).sortedBy { it.name }.toList()
     var snapshot by remember(input) { mutableStateOf(devices()) }
     DisposableEffect(input) {
         val listener = object : InputManager.InputDeviceListener {

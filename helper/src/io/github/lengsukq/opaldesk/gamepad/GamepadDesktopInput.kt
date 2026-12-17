@@ -26,6 +26,7 @@ internal class GamepadDesktopInput(
     private val pointer = GamepadPointer(target)
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var grantProvider: () -> DesktopRenderGrant? = { null }
+    private val remote = RemoteDesktopInput(context, target) { grantProvider() }
     private val lock = GamepadWindowLock(target, { grantProvider() },
         onBeforeChange = ::neutralize, onUnlock = ::neutralize)
     private var chordMask = 0
@@ -90,6 +91,7 @@ internal class GamepadDesktopInput(
     }
 
     fun key(event: KeyEvent): Boolean {
+        if (canRoute() && remote.key(event)) return true
         val button = gamepadButton(event.keyCode) ?: return false
         val device = event.device ?: return false
         if (!event.isFromSource(InputDevice.SOURCE_GAMEPAD) && !event.isFromSource(InputDevice.SOURCE_DPAD)) return false
@@ -135,6 +137,7 @@ internal class GamepadDesktopInput(
     }
 
     fun reset() {
+        remote.reset()
         lock.close(notify = false)
         neutralize()
         if (listening) {

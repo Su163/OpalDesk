@@ -3,6 +3,11 @@ package io.github.lengsukq.opaldesk.compositor
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onKeyEvent
+import android.view.KeyEvent
+import io.github.lengsukq.opaldesk.gamepad.RemoteControlPreferences
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.animation.core.Animatable
@@ -92,6 +97,8 @@ internal fun TaskbarAppEntryTile(
         if (runningWin == null && appearance.speed > 0) launchPulse++
         onLaunchOrToggleApp(slot.pkg, slot.cls, slot.userId)
     }
+    var remoteFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var remoteDown by remember(slot.appKey) { androidx.compose.runtime.mutableLongStateOf(0L) }
     val isFocused = runningWin != null && runningWin.focused && !runningWin.isMinimized
     val lifted by remember(drag, slot.appKey) { androidx.compose.runtime.derivedStateOf { drag?.item?.appKey == slot.appKey } }
     val sourceAlpha by animateFloatAsState(if (lifted) .25f else 1f, DesktopMotionStyle.PANEL_EXIT.spec(appearance), label = "dockLiftAlpha")
@@ -107,6 +114,27 @@ internal fun TaskbarAppEntryTile(
             .size(width = appTileSize, height = appTileSize)
             .onGloballyPositioned { DockMotionAnchors.update(host, slot.appKey, anchorOwner, it.boundsInRoot()) }
             .hoverable(interaction)
+            .onFocusChanged {
+                remoteFocused = it.isFocused && RemoteControlPreferences.load(host.context).enabled
+                if (!it.isFocused) remoteDown = 0L
+            }
+            .onKeyEvent { key ->
+                val event = key.nativeKeyEvent
+                val remote = RemoteControlPreferences.load(host.context)
+                val isConfirm = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
+                if (!remote.enabled || event.device?.descriptor != remote.device || !isConfirm) false
+                else {
+                    when (event.action) {
+                        KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) remoteDown = event.downTime
+                        KeyEvent.ACTION_UP -> {
+                            if (remoteDown == event.downTime && !event.isCanceled) launch()
+                            remoteDown = 0L
+                        }
+                    }
+                    true
+                }
+            }
+            .focusable()
             .clip(RoundedCornerShape(tileCorner))
             .background(
                 when {
@@ -116,8 +144,8 @@ internal fun TaskbarAppEntryTile(
                 },
             )
             .border(
-                width = if (isFocused) 0.85.dp else 0.dp,
-                color = if (isFocused) OpalPalette.BorderFocused else Color.Transparent,
+                width = if (remoteFocused) 2.dp else if (isFocused) 0.85.dp else 0.dp,
+                color = if (remoteFocused) OpalPalette.AccentBlue else if (isFocused) OpalPalette.BorderFocused else Color.Transparent,
                 shape = RoundedCornerShape(tileCorner),
             )
             .then(if (drag != null) Modifier.spotlightDragGesture(slot.appKey, slot.label, icon, drag,

@@ -48,6 +48,7 @@ internal fun ExtensionCenter(
         )
         if (selected == ExtensionPage.OFFICIAL || selected == ExtensionPage.INSTALLED) {
             GamepadPluginCard(isZh)
+            RemoteControlPluginCard(isZh)
             OfficialPluginsSection(connected, isZh, navController, onOpenMoonlightLab,
                 installedOnly = selected == ExtensionPage.INSTALLED)
         }
