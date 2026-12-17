@@ -3,6 +3,11 @@ name: Build & Publish Windows Release
 on:
   workflow_dispatch:
     inputs:
+      build_only:
+        description: "Build and upload CI artifacts without creating or changing a Release"
+        required: false
+        default: false
+        type: boolean
       release_tag:
         description: 'Target GitHub Release tag to attach Windows installers to (leave empty for current versionName)'
         required: false
@@ -79,7 +84,19 @@ jobs:
           echo "WIN_PORTABLE_PATH=build/out/$PORTABLE_NAME" >> "$GITHUB_ENV"
           ls -lh build/out
 
+      - name: Save Windows Build Artifacts
+        if: ${{ inputs.build_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opalcast-windows-build-only
+          if-no-files-found: error
+          path: |
+            ${{ env.WIN_SETUP_PATH }}
+            ${{ env.WIN_MSI_PATH }}
+            ${{ env.WIN_PORTABLE_PATH }}
+
       - name: Upload Windows Installers to GitHub Release
+        if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
