@@ -33,6 +33,23 @@ public final class InputBindingEngineTest {
     public final TemporaryFolder tmpDir = new TemporaryFolder();
 
     @Test
+    public void hostOnlyActionsRoundTripWithoutInterceptingRemoteInputs() {
+        InputBindingEngine engine = new InputBindingEngine();
+        String payload = "[{\"id\":\"launch_mouse\",\"triggerType\":\"mouse\",\"code\":4,"
+                + "\"actionId\":\"launch_app\",\"launchPackage\":\"com.example.camera\"},"
+                + "{\"id\":\"mute_mouse\",\"triggerType\":\"mouse\",\"code\":16,\"actionId\":\"mute_media\"}]";
+        List<InputBindingRule> stored = InputBindingRule.fromJsonList(payload);
+        assertEquals(2, stored.size());
+        assertEquals("com.example.camera", stored.get(0).launchPackage);
+        assertEquals(stored, InputBindingRule.fromJsonList(InputBindingRule.toJsonList(stored)));
+        engine.setRules(stored);
+        assertFalse(engine.onMouseButtonEvent(true, 4, 0).consumed);
+        assertFalse(engine.onMouseButtonEvent(true, 16, 0).consumed);
+        assertEquals(0, InputBindingRule.fromJsonList(payload.replace("com.example.camera", "shell:input")).stream()
+                .filter(rule -> InputBindingRule.ACTION_LAUNCH_APP.equals(rule.actionId)).count());
+    }
+
+    @Test
     public void testDefaultRulesAndRightClickPassthroughWhenDisabled() {
         InputBindingEngine engine = new InputBindingEngine();
         List<InputBindingRule> defaults = engine.getRules();

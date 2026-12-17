@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -114,6 +115,13 @@ class DesktopActivity : ComponentActivity() {
 
     private var mouseRoot: HardwareMouseDetectingFrameLayout? = null
     private var desktopComposeView: ComposeView? = null
+    private var gamepadView: android.view.View? = null
+    private val gamepadInput by lazy {
+        GamepadDesktopInput(this, { gamepadView }) {
+            ownsDesktopSession && DesktopSessionCoordinator.canEnterLocal() &&
+                DesktopSessionCoordinator.ownsCurrentDaemon(this)
+        }.withGrant { DesktopSessionCoordinator.renderGrant(this) }
+    }
     private var ownsDesktopSession = false
     private var launchStart = 0L
     private var imeVisible by mutableStateOf(false)
@@ -206,6 +214,7 @@ class DesktopActivity : ComponentActivity() {
         )
 
         val composeView = ComposeView(this)
+        gamepadView = composeView
         desktopComposeView = composeView
         val pointer = ExternalPointerDispatcher(
             resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels,
@@ -444,6 +453,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        gamepadInput.reset()
         if (!ownsDesktopSession) {
             super.onPause()
             return
@@ -496,6 +506,7 @@ class DesktopActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) gamepadInput.reset()
         if (!ownsDesktopSession) return
         if (!hasFocus && DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             WorkstationKeyDispatcher.clearKeyOwners()
@@ -511,6 +522,7 @@ class DesktopActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
+        if (gamepadInput.key(event)) return true
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
         if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
@@ -580,6 +592,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent?): Boolean {
+        if (gamepadInput.motion(ev)) return true
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         if (super.dispatchGenericMotionEvent(ev)) return true
         return io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(ev)

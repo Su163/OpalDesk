@@ -45,6 +45,8 @@ public final class InputBindingRule {
     public static final String ACTION_MINIMIZE_WINDOW = "minimize_window";
     public static final String ACTION_SWITCH_WINDOW = "switch_window";
     public static final String ACTION_SPOTLIGHT = "spotlight";
+    public static final String ACTION_MUTE_MEDIA = "mute_media";
+    public static final String ACTION_LAUNCH_APP = "launch_app";
 
     public static final int MAX_RULES = 128;
     private static final int MAX_PASSTHROUGH_PACKAGES = 32;
@@ -59,6 +61,7 @@ public final class InputBindingRule {
     public final String actionId;
     public final String label;
     public final List<String> rightClickPassthroughPackages;
+    public final String launchPackage;
 
     public InputBindingRule(
             String id,
@@ -68,12 +71,12 @@ public final class InputBindingRule {
             int metaMask,
             String actionId,
             String label) {
-        this(id, enabled, triggerType, code, metaMask, actionId, label, Collections.emptyList());
+        this(id, enabled, triggerType, code, metaMask, actionId, label, Collections.emptyList(), "");
     }
 
     private InputBindingRule(
             String id, boolean enabled, String triggerType, int code, int metaMask,
-            String actionId, String label, List<String> rightClickPassthroughPackages) {
+            String actionId, String label, List<String> rightClickPassthroughPackages, String launchPackage) {
         this.id = (id != null) ? id.trim() : "";
         this.enabled = enabled;
         this.triggerType = normalizeTriggerType(triggerType);
@@ -81,6 +84,9 @@ public final class InputBindingRule {
         this.metaMask = metaMask & META_ALL_MASK;
         this.actionId = normalizeActionId(actionId);
         this.label = (label != null) ? label.trim() : "";
+        String pkg = launchPackage == null ? "" : launchPackage.trim();
+        this.launchPackage = ACTION_LAUNCH_APP.equals(this.actionId) && pkg.length() <= 255
+                && PACKAGE_NAME.matcher(pkg).matches() ? pkg : "";
         this.rightClickPassthroughPackages = TRIGGER_MOUSE.equals(this.triggerType)
                 && code == MOUSE_BUTTON_SECONDARY && ACTION_BACK.equals(this.actionId)
                 ? normalizePassthroughPackages(rightClickPassthroughPackages) : Collections.emptyList();
@@ -97,7 +103,12 @@ public final class InputBindingRule {
     }
 
     public boolean isValid() {
-        return !triggerType.isEmpty() && code > 0 && !actionId.isEmpty();
+        return !triggerType.isEmpty() && code > 0 && !actionId.isEmpty()
+                && (!ACTION_LAUNCH_APP.equals(actionId) || !launchPackage.isEmpty());
+    }
+
+    public boolean isHostOnlyAction() {
+        return ACTION_MUTE_MEDIA.equals(actionId) || ACTION_LAUNCH_APP.equals(actionId);
     }
 
     public boolean matches(String eventTriggerType, int eventCode, int normalizedMetaMask) {
@@ -116,6 +127,7 @@ public final class InputBindingRule {
                 .put("metaMask", metaMask)
                 .put("actionId", actionId)
                 .put("label", label);
+        if (!launchPackage.isEmpty()) obj.put("launchPackage", launchPackage);
         if (!rightClickPassthroughPackages.isEmpty()) {
             SimpleJson.ArrayBuilder packages = new SimpleJson.ArrayBuilder();
             for (String pkg : rightClickPassthroughPackages) packages.add(pkg);
@@ -156,7 +168,7 @@ public final class InputBindingRule {
             String actionId = item.getString("actionId", "");
             String label = item.getString("label", "");
             InputBindingRule rule = new InputBindingRule(id, enabled, triggerType, code, metaMask, actionId, label,
-                    item.getStringList("rightClickPassthroughPackages"));
+                    item.getStringList("rightClickPassthroughPackages"), item.getString("launchPackage", ""));
             if (rule.isValid()) {
                 out.add(rule);
             }
@@ -213,12 +225,12 @@ public final class InputBindingRule {
                 && Objects.equals(triggerType, that.triggerType)
                 && Objects.equals(actionId, that.actionId)
                 && Objects.equals(label, that.label)
-                && rightClickPassthroughPackages.equals(that.rightClickPassthroughPackages);
+                && rightClickPassthroughPackages.equals(that.rightClickPassthroughPackages) && launchPackage.equals(that.launchPackage);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, enabled, triggerType, code, metaMask, actionId, label, rightClickPassthroughPackages);
+        return Objects.hash(id, enabled, triggerType, code, metaMask, actionId, label, rightClickPassthroughPackages, launchPackage);
     }
 
     @Override

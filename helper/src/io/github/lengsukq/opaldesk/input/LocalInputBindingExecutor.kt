@@ -52,8 +52,12 @@ object LocalInputBindingExecutor {
         triggerType: String,
         code: Int,
         metaMask: Int,
+        launchPackage: String? = null,
     ): Boolean {
         val action = InputBindingAction.fromId(actionId) ?: return false
+        if (action == InputBindingAction.LAUNCH_APP || action == InputBindingAction.MUTE_MEDIA) {
+            return runDesktopShortcut(action, launchPackage)
+        }
         val scene = BridgeClient.sceneFlow.value
         val win = targetWindow ?: scene.focusedWindow
         val st = BridgeClient.statusFlow.value
@@ -151,6 +155,7 @@ object LocalInputBindingExecutor {
                     BridgeClient.sendWindowActionAsync(next.windowId, BridgeProtocol.WinAction.FOCUS)
                 }
             }
+            InputBindingAction.MUTE_MEDIA, InputBindingAction.LAUNCH_APP -> return false
             InputBindingAction.SPOTLIGHT -> {
                 WorkstationKeyDispatcher.triggerSpotlightToggle()
             }
@@ -188,7 +193,7 @@ object LocalInputBindingExecutor {
         if (!isDesktopFallbackMouseButton(btnCode)) return false
         if (masked == MotionEvent.ACTION_BUTTON_PRESS) {
             val matched = findMatchingMouseBinding(
-                rules = BridgeClient.inputBindingsFlow.value,
+                rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value),
                 buttonCode = btnCode,
                 androidMetaState = ev.metaState,
             )
@@ -199,6 +204,7 @@ object LocalInputBindingExecutor {
                     triggerType = InputBindingRule.TRIGGER_MOUSE,
                     code = btnCode,
                     metaMask = normalizeAndroidMetaState(ev.metaState),
+                    launchPackage = matched.launchPackage,
                 )
                 return true
             }
@@ -212,7 +218,7 @@ object LocalInputBindingExecutor {
         }
         // Consume matching release for bound auxiliary buttons or side-back so Android never synthesizes KEYCODE_BACK
         val matched = findMatchingMouseBinding(
-            rules = BridgeClient.inputBindingsFlow.value,
+            rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value),
             buttonCode = btnCode,
             androidMetaState = ev.metaState,
         )
@@ -224,7 +230,7 @@ object LocalInputBindingExecutor {
         val auxButtons = ev.buttonState and
             (InputBindingRule.MOUSE_BUTTON_PRIMARY or InputBindingRule.MOUSE_BUTTON_SECONDARY).inv()
         if (auxButtons == 0) return false
-        val matched = findMatchingMouseBinding(BridgeClient.inputBindingsFlow.value, auxButtons, ev.metaState)
+        val matched = findMatchingMouseBinding(GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value), auxButtons, ev.metaState)
         return matched != null || (auxButtons and InputBindingRule.MOUSE_BUTTON_BACK) != 0
     }
 }

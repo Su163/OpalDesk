@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.input.GamepadBindingSuspension
 import android.graphics.Matrix
 import android.os.SystemClock
 import android.view.InputDevice
@@ -329,7 +330,7 @@ internal fun handleGenericMotionForWindow(
             if (!win.focused && btnCode != MotionEvent.BUTTON_PRIMARY) onFocusRequested()
             if (btnCode > 0 && btnCode != MotionEvent.BUTTON_PRIMARY && !nativeRightContact) {
                 val matched = findMatchingMouseBinding(
-                    rules = BridgeClient.inputBindingsFlow.value,
+                    rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value),
                     buttonCode = btnCode,
                     androidMetaState = ev.metaState,
                     targetPackage = win.pkg,
@@ -343,7 +344,7 @@ internal fun handleGenericMotionForWindow(
         if (nativeMotionEligible(ev) && win.isLive && win.displayId > 0 &&
             ev.actionButton != 0 && viewW > 1 && viewH > 1) {
             val bound = ev.actionButton != MotionEvent.BUTTON_PRIMARY && !nativeRightContact &&
-                findMatchingMouseBinding(BridgeClient.inputBindingsFlow.value, ev.actionButton, ev.metaState, win.pkg) != null
+                findMatchingMouseBinding(GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value), ev.actionButton, ev.metaState, win.pkg) != null
             if (!bound) BridgeClient.injectNativeWindowMotionOneway(win, ev, viewW, viewH, cropTopDisplayPx)
             return true
         }
@@ -373,7 +374,8 @@ internal fun handleGenericMotionForWindow(
 }
 
 private fun executeWindowMouseBinding(rule: InputBindingRule, win: CompositorWindow, button: Int, metaState: Int) {
-    LocalInputBindingExecutor.execute(rule.actionId, win, InputBindingRule.TRIGGER_MOUSE, button, normalizeAndroidMetaState(metaState))
+    LocalInputBindingExecutor.execute(rule.actionId, win, InputBindingRule.TRIGGER_MOUSE, button,
+        normalizeAndroidMetaState(metaState), launchPackage = rule.launchPackage)
 }
 
 internal fun flushStylusHoverExitIfActive(
@@ -410,7 +412,7 @@ private fun WindowHoverInputState.consumeMappedMouseContact(event: MotionEvent, 
     if (action != MotionEvent.ACTION_DOWN) {
         return mappedMouseContact.consumeTouch(action, event.deviceId, event.downTime)
     }
-    val rules = BridgeClient.inputBindingsFlow.value
+    val rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value)
     val binding = findWindowMouseContactBinding(rules, event.buttonState, event.metaState, targetPackage)
     val nativeRight = binding == null && event.buttonState == MotionEvent.BUTTON_SECONDARY &&
         findWindowMouseContactBinding(rules, event.buttonState, event.metaState)?.allowsNativeRightClick(targetPackage) == true

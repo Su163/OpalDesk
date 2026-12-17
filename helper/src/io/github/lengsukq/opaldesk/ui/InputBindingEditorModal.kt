@@ -98,6 +98,8 @@ fun InputBindingEditorModal(
         mutableStateOf(editingRule?.rightClickPassthroughPackages.orEmpty().toSet())
     }
     var showRightClickApps by remember { mutableStateOf(false) }
+    var launchPackage by remember(editingRule?.id) { mutableStateOf(editingRule?.launchPackage) }
+    var showLaunchPicker by remember { mutableStateOf(false) }
     val rightBackSelected = selectedAction == InputBindingAction.BACK &&
         capturedEvent?.let {
             it.triggerType == InputBindingRule.TRIGGER_MOUSE && it.code == InputBindingRule.MOUSE_BUTTON_SECONDARY
@@ -338,6 +340,14 @@ fun InputBindingEditorModal(
                 }
 
                 val curEvent = capturedEvent
+                if (selectedAction == InputBindingAction.LAUNCH_APP) {
+                    OpalButton(launchPackage ?: "选择本机应用", { showLaunchPicker = !showLaunchPicker }, filled = false)
+                    if (showLaunchPicker) DesktopShortcutAppPicker(true) { pkg ->
+                        launchPackage = pkg
+                        showLaunchPicker = false
+                    }
+                }
+
                 val conflictingRule = curEvent?.let { ev ->
                     findConflictingBinding(
                         rules = existingRules,
@@ -430,7 +440,10 @@ fun InputBindingEditorModal(
                                         color = if (selected) OpalPalette.AccentBlue else OpalPalette.BorderHairline,
                                         shape = rowShape,
                                     )
-                                    .clickable { selectedAction = action }
+                                    .clickable {
+                                        selectedAction = action
+                                        showLaunchPicker = action == InputBindingAction.LAUNCH_APP
+                                    }
                                     .padding(horizontal = 11.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -482,7 +495,8 @@ fun InputBindingEditorModal(
                             isEditing -> "保存修改"
                             else -> "保存映射"
                         },
-                        enabled = capturedEvent != null,
+                        enabled = capturedEvent != null &&
+                            (selectedAction != InputBindingAction.LAUNCH_APP || launchPackage != null),
                         accent = if (conflictingRule != null) OpalPalette.AccentAmber else OpalPalette.AccentBlue,
                         onClick = {
                             val ev = capturedEvent ?: return@OpalButton
@@ -497,6 +511,7 @@ fun InputBindingEditorModal(
                                 actionId = selectedAction.actionId,
                                 label = "${ev.displayLabel} -> ${selectedAction.labelEn}",
                                 rightClickPassthroughPackages = if (rightBackSelected) rightClickPackages.toList() else emptyList(),
+                                launchPackage = launchPackage.takeIf { selectedAction == InputBindingAction.LAUNCH_APP },
                             )
                             onSave(rule)
                         },

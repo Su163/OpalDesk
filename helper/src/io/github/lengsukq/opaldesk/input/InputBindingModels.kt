@@ -21,6 +21,8 @@ enum class InputBindingAction(
     MINIMIZE_WINDOW("minimize_window", "最小化窗口", "Minimize Window"),
     SWITCH_WINDOW("switch_window", "切换聚焦窗口", "Switch Window"),
     SPOTLIGHT("spotlight", "全局搜索 Spotlight", "Spotlight Search"),
+    MUTE_MEDIA("mute_media", "媒体静音（本机桌面）", "Mute media (local desktop)"),
+    LAUNCH_APP("launch_app", "打开指定应用（本机桌面）", "Launch selected app (local desktop)"),
     ;
 
     fun displayName(isChinese: Boolean): String = if (isChinese) labelZh else labelEn
@@ -46,6 +48,7 @@ data class InputBindingRule(
     val actionId: String,
     val label: String = "",
     val rightClickPassthroughPackages: List<String> = emptyList(),
+    val launchPackage: String? = null,
 ) {
     val isRightBackRule: Boolean
         get() = triggerType == TRIGGER_MOUSE && code == MOUSE_BUTTON_SECONDARY &&
@@ -61,12 +64,14 @@ data class InputBindingRule(
         actionId = normalizeActionId(actionId),
         label = label.trim(),
         rightClickPassthroughPackages = if (isRightBackRule) normalizePassthroughPackages(rightClickPassthroughPackages) else emptyList(),
+        launchPackage = if (actionId == InputBindingAction.LAUNCH_APP.actionId) launchPackage?.let(DesktopShortcutApp::parse)?.pkg else null,
     )
 
     fun isValid(): Boolean =
         normalizeTriggerType(triggerType).isNotEmpty() &&
             code > 0 &&
-            normalizeActionId(actionId).isNotEmpty()
+            normalizeActionId(actionId).isNotEmpty() &&
+        (actionId != InputBindingAction.LAUNCH_APP.actionId || DesktopShortcutApp.parse(launchPackage) != null)
 
     fun matches(eventTriggerType: String, eventCode: Int, normalizedMetaMask: Int): Boolean =
         enabled &&
@@ -408,6 +413,7 @@ object InputBindingCodec {
                 if (rule.rightClickPassthroughPackages.isNotEmpty()) {
                     rule.rightClickPassthroughPackages.joinTo(this, ",", ",\"rightClickPassthroughPackages\":[", "]") { quoteJson(it) }
                 }
+                rule.launchPackage?.let { append(",\"launchPackage\":").append(quoteJson(it)) }
                 append('}')
                 count++
             }
@@ -439,6 +445,7 @@ object InputBindingCodec {
                     metaMask = obj.int("metaMask", InputBindingRule.META_NONE),
                     actionId = obj.str("actionId", ""),
                     label = obj.str("label", ""),
+                    launchPackage = obj["launchPackage"] as? String,
                     rightClickPassthroughPackages = (obj["rightClickPassthroughPackages"] as? List<*>)
                         ?.filterIsInstance<String>().orEmpty(),
                 ).normalized()

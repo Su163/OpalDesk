@@ -95,6 +95,7 @@ android {
             if (!officialPluginBuild) java.directories.add("../plugins/ipv6/helper/src")
             kotlin.directories.clear()
             kotlin.directories.add("src")
+            kotlin.directories.add("../plugins/gamepad/helper/src")
             kotlin.directories.add("../shared/feedback/src")
             kotlin.directories.add("../shared/resourcepacks/src")
             kotlin.directories.add("../shared/localization/src")

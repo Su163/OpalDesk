@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -131,6 +132,13 @@ class ExternalDesktopActivity : ComponentActivity() {
     private var directRootContainer: HardwareMouseDetectingFrameLayout? = null
     private val directNavigationController = io.github.lengsukq.opaldesk.external.ExternalNavigationController()
     private var directComposeView: ComposeView? = null
+    private val gamepadInput by lazy {
+        GamepadDesktopInput(this, { directComposeView }) {
+            desktopSessionAdmitted && !runningInPresentationMode && !isFinishing &&
+                ExternalTrackpadBridge.sessionFlow.value.isPhysicalDirectExtended &&
+                DesktopSessionCoordinator.ownsCurrentDaemon(this)
+        }.withGrant { DesktopSessionCoordinator.renderGrant(this) }
+    }
     private var directPointerDispatcher: ExternalPointerDispatcher? = null
     private var directTrackpadSink: DirectExternalTrackpadSink? = null
     internal var targetDisplayId: Int = -1
@@ -589,35 +597,14 @@ class ExternalDesktopActivity : ComponentActivity() {
         }
     }
 
-    private fun publishDirectSession(currentDisplayId: Int, requestedWireless: Boolean = false): ExternalDesktopSession {
-        return buildAndPublishDirectSession(
-            ctx = this,
-            displayManager = displayManager,
-            activityDisplay = display,
-            currentDisplayId = currentDisplayId,
-            requestedWireless = requestedWireless,
-            owner = this,
-        ).also { session ->
-            if (session.isActive) {
-                directDisplaySummary = session.summary
-            }
-        }
-    }
+    private fun publishDirectSession(currentDisplayId: Int, requestedWireless: Boolean = false): ExternalDesktopSession =
+        buildAndPublishDirectSession(this, displayManager, display, currentDisplayId, requestedWireless, this)
+            .also { if (it.isActive) directDisplaySummary = it.summary }
 
     private fun refreshDirectSessionMetadata(currentDisplayId: Int) {
-        if (currentDisplayId <= Display.DEFAULT_DISPLAY) return
-        val session = publishDirectSession(currentDisplayId)
-        if (!session.isPhysicalDirectExtended) {
-            directTrackpadSink?.let { ExternalTrackpadBridge.unregisterDirectSink(it) }
-            directTrackpadSink = null
-        } else if ((directTrackpadSink?.displayId != currentDisplayId ||
-                ExternalTrackpadBridge.getDirectSink() !== directTrackpadSink) && directPointerDispatcher != null) {
-            directPointerDispatcher?.hideCursor()
-            directTrackpadSink?.let { ExternalTrackpadBridge.unregisterDirectSink(it) }
-            val sink = createDirectTrackpadSink(this, currentDisplayId, directPointerDispatcher!!)
-            directTrackpadSink = sink
-            ExternalTrackpadBridge.registerDirectSink(sink)
-        }
+        if (currentDisplayId > Display.DEFAULT_DISPLAY) directTrackpadSink = reconcileDirectTrackpadSink(
+            this, currentDisplayId, publishDirectSession(currentDisplayId), directTrackpadSink, directPointerDispatcher,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -696,6 +683,8 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        gamepadInput.reset()
+        presentation?.resetGamepadInput()
         if (!desktopSessionAdmitted) {
             super.onPause()
             return
@@ -711,6 +700,7 @@ class ExternalDesktopActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) gamepadInput.reset()
         if (!desktopSessionAdmitted) return
         if (!hasFocus && !runningInPresentationMode && DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             WorkstationKeyDispatcher.clearKeyOwners()
@@ -762,6 +752,8 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (gamepadInput.motion(ev)) return true
+        if (runningInPresentationMode && presentation?.offerGamepadMotion(ev) == true) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)
     }
@@ -771,6 +763,8 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!desktopSessionAdmitted || isFinishing) return super.dispatchKeyEvent(event)
+        if (gamepadInput.key(event)) return true
+        if (runningInPresentationMode && presentation?.offerGamepadKey(event) == true) return true
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         return dispatchExternalDesktopKeyEvent(

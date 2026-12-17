@@ -25,6 +25,18 @@ import org.junit.Test
 class InputBindingModelsTest {
 
     @Test
+    fun localAppShortcutHasTypedPackageAndPreservesLegacyRules() {
+        val original = InputBindingRule.defaultRules()
+        val launch = InputBindingRule("open_camera", triggerType = InputBindingRule.TRIGGER_KEY,
+            code = 137, actionId = InputBindingAction.LAUNCH_APP.actionId, launchPackage = "com.example.camera")
+        assertEquals(original + launch, InputBindingCodec.decodeRules(InputBindingCodec.encodeRules(original + launch)))
+        assertEquals(original, InputBindingCodec.decodeRules(InputBindingCodec.encodeRules(
+            original + launch.copy(launchPackage = "https://example.com/app"))))
+        val mute = launch.copy(actionId = InputBindingAction.MUTE_MEDIA.actionId)
+        assertNull(mute.normalized().launchPackage)
+    }
+
+    @Test
     fun jsonRoundTripPreservesRulesAndFiltersInvalidEntries() {
         val rules = listOf(
             InputBindingRule(
@@ -155,7 +167,8 @@ class InputBindingModelsTest {
         assertNull(findMatchingKeyBinding(listOf(keyRule), 135, 0))
         assertEquals(0x20, extractMouseButtonCode(actionButton = 0, buttonState = 0x20, previousButtonState = 0))
         assertEquals(0x40, extractMouseButtonCode(actionButton = 0x40, buttonState = 0x41, previousButtonState = 0x01))
-        assertEquals(10, InputBindingAction.entries.size)
+        assertEquals(InputBindingAction.LAUNCH_APP, InputBindingAction.fromId("launch_app"))
+        assertEquals(InputBindingAction.MUTE_MEDIA, InputBindingAction.fromId("mute_media"))
     }
 
     @Test

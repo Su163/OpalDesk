@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.app.Presentation
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -101,6 +102,15 @@ class ExternalMonitorPresentation(
     private fun navigationEnabled() = !isWireless && navigationPrefs.value.externalNavigationGestures
     private var rootContainer: HardwareMouseDetectingFrameLayout? = null
     private var composeView: ComposeView? = null
+    private val gamepadInput by lazy {
+        GamepadDesktopInput(context, { composeView }) {
+            !isWireless && isShowing && DesktopSessionCoordinator.ownsCurrentDaemon(hostActivity)
+        }.withGrant { DesktopSessionCoordinator.renderGrant(hostActivity) }
+    }
+
+    internal fun offerGamepadKey(event: KeyEvent) = gamepadInput.key(event)
+    internal fun offerGamepadMotion(event: android.view.MotionEvent) = gamepadInput.motion(event)
+    internal fun resetGamepadInput() = gamepadInput.reset()
     private var imeVisible by mutableStateOf(false)
     private var localOverlayNeedsFocus by mutableStateOf(false)
     private var composingText by mutableStateOf("")
@@ -365,6 +375,7 @@ class ExternalMonitorPresentation(
     }
 
     override fun onStop() {
+        resetGamepadInput()
         rootContainer?.releasePrecisionPointer()
         ownLifecycle.onStop()
         super.onStop()
@@ -416,7 +427,13 @@ class ExternalMonitorPresentation(
         )
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) resetGamepadInput()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (offerGamepadMotion(ev)) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)
     }
@@ -425,6 +442,7 @@ class ExternalMonitorPresentation(
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (offerGamepadKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(hostActivity))
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true

@@ -117,6 +117,12 @@ object LiveWindowPreviewRegistry {
         return if (hasRenderedSurface(windowId) && renderedTextures[windowId] === stamp) stamp.generation else 0L
     }
 
+    internal fun gamepadTexture(windowId: Int, generation: Long): FixedBufferTextureView? {
+        val rendered = renderedTextures[windowId] ?: return null
+        if (rendered.generation != generation || !hasRenderedSurface(windowId)) return null
+        return (rendered.get() as? FixedBufferTextureView)?.takeIf { it.isShown && it.isAttachedToWindow }
+    }
+
     fun hasRenderedSurface(windowId: Int): Boolean {
         val view = liveViews[windowId]?.get() ?: return false
         return view.isAvailable && renderedTextures[windowId]?.get() === view &&
