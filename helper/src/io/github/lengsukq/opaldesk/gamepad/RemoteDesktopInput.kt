@@ -84,7 +84,8 @@ internal class RemoteDesktopInput(
     private var admittedDevice = -1
     private var admittedProfile: RemoteProfile? = null
     private val ownedKeys = mutableMapOf<Int, Long>()
-    private val uiKeys = mutableMapOf<Int, Long>()
+    private val uiKeys = mutableMapOf<Int, KeyEvent>()
+    private val retiredKeys = mutableMapOf<Int, Pair<Int, Long>>()
     private var listening = false
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private fun enabledByPolicy() = InputLabPrefs.active(context, InputLabFeature.BLUETOOTH_REMOTE)
@@ -104,6 +105,17 @@ internal class RemoteDesktopInput(
         window.close(notify = false)
         if (listening) input?.unregisterInputDeviceListener(this)
         listening = false
+        retiredKeys.clear()
+        val device = admittedDevice
+        if (device >= 0) {
+            ownedKeys.forEach { (code, down) -> retiredKeys[code] = device to down }
+            if (heldBack != 0L) retiredKeys[KeyEvent.KEYCODE_BACK] = device to heldBack
+        }
+        uiKeys.forEach { (code, down) ->
+            retiredKeys[code] = down.deviceId to down.downTime
+            val up = KeyEvent.changeAction(down, KeyEvent.ACTION_UP)
+            target()?.dispatchKeyEvent(KeyEvent.changeFlags(up, up.flags or KeyEvent.FLAG_CANCELED))
+        }
         clearBack()
         ownedKeys.clear()
         uiKeys.clear()
@@ -116,6 +128,15 @@ internal class RemoteDesktopInput(
     override fun onInputDeviceRemoved(deviceId: Int) { if (deviceId == admittedDevice) reset() }
 
     fun key(event: KeyEvent): Boolean {
+        // A queued edge from a sequence already canceled by opt-out isn't a new native key.
+        val retired = retiredKeys[event.keyCode]
+        if (retired?.first == event.deviceId) {
+            if (retired.second == event.downTime) {
+                if (event.action == KeyEvent.ACTION_UP) retiredKeys.remove(event.keyCode)
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) retiredKeys.remove(event.keyCode)
+        }
         if (!enabledByPolicy()) return false
         val device = event.device?.takeIf(InputDevice::isRemoteCandidate) ?: return false
         val profile = RemoteControlPreferences.load(context)
@@ -135,7 +156,7 @@ internal class RemoteDesktopInput(
         if (pick == PadButton.B) return back(event)
         val mapping = RemoteKey.entries.firstOrNull { it.code == code }?.let(profile.shortcuts::get)
         if (event.action == KeyEvent.ACTION_UP) {
-            if (uiKeys.remove(code) == event.downTime) {
+            if (uiKeys.remove(code)?.downTime == event.downTime) {
                 target()?.dispatchKeyEvent(event)
                 return true
             }
@@ -165,7 +186,7 @@ internal class RemoteDesktopInput(
         // stays on the desktop; it never falls through to a background virtual app.
         if (pick != null) {
             if (target()?.dispatchKeyEvent(event) == true) {
-                uiKeys[code] = event.downTime
+                uiKeys[code] = event
                 return true
             }
             if (pick == PadButton.A && event.repeatCount == 0) WorkstationKeyDispatcher.triggerSpotlightToggle()

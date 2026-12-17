@@ -36,7 +36,7 @@ internal object InputLabPrefs {
     @Volatile private var advanced = false
     private var cachedSignature: String? = null
     private var cachedFeatures = 0
-    @Volatile private var cachedVersion = 0
+    private var cachedVersion = 0
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     fun initialize(context: Context) {
@@ -92,7 +92,7 @@ internal object InputLabPrefs {
         runCatching { Base64.getDecoder().decode(it) }.getOrNull()
     }
 
-    fun status(context: Context): InputLabStatus {
+    @Synchronized fun status(context: Context): InputLabStatus {
         val prefs = prefs(context)
         val encoded = prefs?.getString(PACK, null)
         val packageVersion = decode(encoded)?.takeIf { bits(encoded) != 0 }?.let(InputLabPack::version)
@@ -106,7 +106,7 @@ internal object InputLabPrefs {
     private fun meetsFloor(prefs: SharedPreferences?, version: Int): Boolean =
         version >= (prefs?.getInt(VERSION_FLOOR, 1) ?: 1)
 
-    fun active(context: Context, feature: InputLabFeature): Boolean {
+    @Synchronized fun active(context: Context, feature: InputLabFeature): Boolean {
         val prefs = prefs(context)
         val encoded = prefs?.getString(PACK, null)
         return (prefs?.getInt(ENABLED, 0) ?: 0) and feature.bit != 0 &&
@@ -124,7 +124,7 @@ internal object InputLabPrefs {
         return prefs.edit().putString(PACK, Base64.getEncoder().encodeToString(bytes)).putInt(VERSION_FLOOR, version).putInt(ENABLED, 0).commit()
     }
 
-    fun setEnabled(context: Context, feature: InputLabFeature, enabled: Boolean): Boolean {
+    @Synchronized fun setEnabled(context: Context, feature: InputLabFeature, enabled: Boolean): Boolean {
         val status = status(context)
         if (enabled && (!status.betaSelected || feature !in status.supported)) return false
         val prefs = prefs(context) ?: return false
@@ -140,7 +140,7 @@ internal object InputLabPrefs {
     fun classicLayout(context: Context): Boolean =
         activePolicy(context, InputLabFeature.VIRTUAL_GAMEPAD)?.let(InputLabPack::preferClassic) == true
 
-    fun activePolicy(context: Context, feature: InputLabFeature): ByteArray? =
+    @Synchronized fun activePolicy(context: Context, feature: InputLabFeature): ByteArray? =
         if (active(context, feature)) decode(prefs(context)?.getString(PACK, null)) else null
 
     @Synchronized fun watch(context: Context, observer: () -> Unit) {
