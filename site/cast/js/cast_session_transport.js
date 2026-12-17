@@ -645,6 +645,8 @@ export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = 
 }
 
 export function teardownCastSocket(app) {
+  app.virtualGamepad?.dispose();
+  app.virtualGamepad = null;
   app.remoteFps = 0;
   resetWorkspaceQuick(app);
   app.dismissCastPreview?.();

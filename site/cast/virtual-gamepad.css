@@ -96,3 +96,19 @@
   .virtual-gamepad__button, .virtual-gamepad__chrome { min-width: 44px; min-height: 44px; }
   .virtual-gamepad__diamond { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); }
 }
+.virtual-gamepad-entry {
+  position: absolute;
+  z-index: 43;
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+}
+.virtual-gamepad-mount {
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+  z-index: 44;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.virtual-gamepad-mount .virtual-gamepad { pointer-events: auto; }

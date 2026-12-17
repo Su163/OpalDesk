@@ -2,6 +2,7 @@
  * OPD1 Downlink frame router and remote clipboard handler for OpalDesk Web Cast.
  */
 
+import { attachDesktopVirtualGamepad } from './desktop_virtual_gamepad.js';
 import { syncWorkspaceQuickState } from './workspace_quick.js';
 import {
   decodeAppList,
@@ -124,6 +125,7 @@ export function handleRemoteClipboardImage(app, pngData) {
 }
 
 export function handleDownlinkFrame(app, frame) {
+  if (app.virtualGamepad?.receive(frame)) return;
   if (app.fileBrowserClient?.handleFrame(frame)) return;
   switch (frame.type) {
     case TYPE_AUTH_RESULT: {
@@ -137,6 +139,7 @@ export function handleDownlinkFrame(app, frame) {
       app.remoteDisplayMode = DISPLAY_MODE_DEX;
       app.syncFullscreenUi?.();
       app.authenticatedDeviceFingerprint = String(auth.certFingerprint || '').toLowerCase();
+      attachDesktopVirtualGamepad(app, auth);
       $('approvalOverlay').hidden = true;
       if ($('reversePairingCard')) $('reversePairingCard').hidden = true;
       if ($('reversePairingQr')) $('reversePairingQr').width = $('reversePairingQr').height = 0;

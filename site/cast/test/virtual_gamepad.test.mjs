@@ -37,3 +37,51 @@ test("sticks retain signed bounded radial magnitudes and release independently",
   pad.reset();
   assert.deepEqual(pad.snapshot(), neutralGamepadState());
 });
+
+import {eligibleDesktopGamepad} from "../js/desktop_virtual_gamepad.js";
+import {VirtualGamepadSession, GAMEPAD_CONTROL, GAMEPAD_STATE} from "../js/virtual_gamepad_session.js";
+import {TYPE_PING, TYPE_PONG, SESSION_ROLE_DESKTOP} from "../js/protocol.js";
+
+test("desktop requires a native, exact authenticated permanent TLS peer", () => {
+  const fp = "a".repeat(64);
+  const app = {desktop: {enabled: true}, transportMode: "wifi", sessionRole: SESSION_ROLE_DESKTOP,
+    activeVerifiedFingerprint: fp};
+  const auth = {permanent: true, authToken: "opaque", certFingerprint: fp};
+  assert.equal(eligibleDesktopGamepad(app, auth), true);
+  for (const changed of [{desktop: {enabled: false}}, {transportMode: "usb"}, {castPreviewActive: true}]) {
+    assert.equal(eligibleDesktopGamepad({...app, ...changed}, auth), false);
+  }
+  assert.equal(eligibleDesktopGamepad(app, {...auth, certFingerprint: "b".repeat(64)}), false);
+  assert.equal(eligibleDesktopGamepad(app, {...auth, permanent: false}), false);
+});
+
+test("matched flagged challenge and explicit lease only; close sends neutral then leave", () => {
+  const frames = [];
+  const pad = new VirtualGamepadSession((type, flags, payload) => frames.push({type, flags, payload}), () => {});
+  assert.equal(pad.request(), false);
+  assert.equal(pad.report(), false);
+  pad.probe();
+  assert.equal(frames.at(-1).type, TYPE_PING);
+  const challenge = frames.at(-1).payload;
+  assert.equal(pad.receive({type: TYPE_PONG, flags: 0x40, payload: Uint8Array.of(0)}), false);
+  pad.receive({type: TYPE_PONG, flags: 0, payload: challenge});
+  assert.equal(pad.request(), false);
+  pad.probe();
+  pad.receive({type: TYPE_PONG, flags: 0x40, payload: frames.at(-1).payload});
+  assert.equal(pad.request(), true);
+  assert.equal(frames.at(-1).type, GAMEPAD_CONTROL);
+  assert.equal(pad.report(), false);
+  pad.receive({type: GAMEPAD_CONTROL, payload: Uint8Array.of(1, 2, 2)});
+  assert.equal(pad.phase, "granted");
+  const state = {...neutralGamepadState(), buttons: 1 << 13, lx: -32767, rt: 255};
+  pad.report(state);
+  const report = frames.at(-1);
+  assert.equal(report.type, GAMEPAD_STATE);
+  assert.deepEqual([...report.payload], [1, 0, 0, 0, 0, 32, 1, 128, 0, 0, 0, 0, 0, 0, 0, 255]);
+  pad.leave();
+  assert.deepEqual([...frames.at(-2).payload], [2, ...Array(15).fill(0)]);
+  assert.deepEqual([...frames.at(-1).payload], [1, 2]);
+  pad.receive({type: GAMEPAD_CONTROL, payload: Uint8Array.of(1, 2, 2)});
+  assert.equal(pad.phase, "closing");
+  assert.equal(pad.report(), false);
+});
