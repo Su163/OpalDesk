@@ -132,7 +132,7 @@ fn sanitize_codec(raw: &str) -> String {
 }
 
 fn sanitize_fps(fps: u16) -> u16 {
-    if fps == 0 || (30..=165).contains(&fps) {
+    if fps == 0 || (30..=185).contains(&fps) {
         fps
     } else {
         0
@@ -291,6 +291,16 @@ mod tests {
         assert!(serde_json::from_str::<ClientPrefsPatch>(
             r#"{"trayPresentation":{"quitApp":"Unexpected"}}"#,
         ).is_err());
+    }
+
+    #[test]
+    fn preserves_custom_frame_rates_and_auto() {
+        for value in [0, 30, 75, 120, 165, 173, 185] {
+            assert_eq!(sanitize_fps(value), value);
+        }
+        for value in [1, 29, 186, u16::MAX] {
+            assert_eq!(sanitize_fps(value), 0);
+        }
     }
 
     #[test]

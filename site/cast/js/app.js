@@ -30,7 +30,6 @@ import {
   encodeImageClipboardEvent,
   encodeKeyEvent,
   encodeMouseEvent,
-  encodeResizeConfig,
   encodeTextEvent,
   encodeTouchEvent,
   FLAG_CLIPBOARD_IMAGE_PNG,
@@ -45,7 +44,6 @@ import {
   TYPE_INPUT_TOUCH,
   TYPE_MIC_FRAME,
   TYPE_REQUEST_IDR,
-  TYPE_RESIZE_CONFIG,
 } from './protocol.js';
 import {
   applyDocumentI18n,
@@ -131,7 +129,7 @@ class OpalCastWebApp extends CastAppEvents {
     this.authenticated = false;
     this.remoteWidth = 1920;
     this.remoteHeight = 1080;
-    this.remoteFps = 60;
+    this.remoteFps = 0; // Only rendered frame statistics are measurements.
     this.lastRttMs = 0;
     this.pingIdSeq = 1n;
     this.pingSentMap = new Map();
@@ -161,10 +159,9 @@ class OpalCastWebApp extends CastAppEvents {
     this.toastActionFn = null;
 
     this.video = new OpalVideoDecoder($('castCanvas'), {
-      onResize: (w, h, fps) => {
+      onResize: (w, h) => {
         this.remoteWidth = w;
         this.remoteHeight = h;
-        if (fps > 0) this.remoteFps = Math.round(fps);
         this.updateTelemetry();
       },
       onRequestIdr: () => this.sendOpalFrame(TYPE_REQUEST_IDR),
@@ -626,12 +623,7 @@ class OpalCastWebApp extends CastAppEvents {
   hasControlChannel() { return this.companion.hasControlChannel(); }
 
   applyStandaloneStreamGeometry(geo) {
-    if (!this.authenticated || !geo) return;
-    const fps = Number($('liveFpsSelect')?.value) || Number($('castFpsSelect')?.value) || 60;
-    const brCfg = this.resolveSelectedBitrateConfig('castBitrateSelect', 'castCustomBitrateInput');
-    this.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig({
-      width: geo.streamWidth, height: geo.streamHeight, dpi: geo.dpi || 0, fps, bitrateKbps: brCfg.bitrateKbps || 14000,
-    }));
+    if (this.authenticated && geo) this.scheduleCastReceiverResize();
   }
 
   launchPopoutByPackage(pkg, label = '') {

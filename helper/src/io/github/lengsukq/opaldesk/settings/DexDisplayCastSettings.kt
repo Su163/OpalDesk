@@ -61,13 +61,9 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
         },
     ) {
         OpalText(text = SettingId.FPS.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.FPS), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
-        val fpsValues = io.github.lengsukq.opaldesk.ui.displayFrameRates
-        val fpsIdx = fpsValues.indexOf(curFps).let { if (it >= 0) it else 0 }
-        OpalSegmentedRow(
-            options = fpsValues.map { if (it == 0) (packText("ui.dex_display_cast_settings.auto.cd2e755c", "Auto", "自动", isZh)) else "${it}Hz" },
-            selectedIndex = fpsIdx,
-            onSelect = { idx -> bridge.updateDisplayPrefsAsync(fpsValues[idx], curDpiPct) },
-        )
+        io.github.lengsukq.opaldesk.ui.TargetFrameRatePicker(curFps, activeSlot.id) { fps ->
+            bridge.updateDisplayPrefsAsync(fps, curDpiPct)
+        }
 
         OpalText(text = SettingId.WINDOW_DPI.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_DPI), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         io.github.lengsukq.opaldesk.ui.OpalNumericControl(

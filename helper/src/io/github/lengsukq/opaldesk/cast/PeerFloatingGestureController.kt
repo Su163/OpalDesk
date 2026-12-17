@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -519,35 +520,8 @@ internal fun buildFloatingMirrorBottomBar(
  * physical dp dimensions on the receiver screen so text renders at native readable scale
  * (never microscopic on high-DPI tablets) and remains safe even on narrow windows.
  */
-internal fun computeFloatingStreamSpec(ctx: Context, viewW: Int, viewH: Int): Triple<Int, Int, Int> {
-    val dm = ctx.resources.displayMetrics
-    val density = dm.density.coerceAtLeast(1f)
-    val contentH = max((180 * density).roundToInt(), viewH - (41 * density).roundToInt())
-    val ratio = viewW.toFloat() / contentH.toFloat()
-    val targetLong = 1440
-    val rawW: Int
-    val rawH: Int
-    if (ratio >= 1f) {
-        rawW = targetLong
-        rawH = (targetLong / ratio).roundToInt().coerceIn(544, targetLong)
-    } else {
-        rawH = targetLong
-        rawW = (targetLong * ratio).roundToInt().coerceIn(544, targetLong)
-    }
-    val streamW = (rawW and 7.inv()).coerceAtLeast(544)
-    val streamH = (rawH and 7.inv()).coerceAtLeast(544)
-
-    val viewWdp = viewW / density
-    val viewHdp = contentH / density
-    val reqDpi = if (streamH >= streamW) {
-        val targetLogicalWdp = viewWdp.coerceIn(330f, 430f)
-        (streamW * 160f / targetLogicalWdp).roundToInt().coerceIn(240, 480)
-    } else {
-        val targetLogicalHdp = viewHdp.coerceIn(340f, 520f)
-        (streamH * 160f / targetLogicalHdp).roundToInt().coerceIn(240, 480)
-    }
-    return Triple(streamW, streamH, reqDpi)
-}
+internal fun computeFloatingStreamSpec(ctx: Context, viewW: Int, viewH: Int): Triple<Int, Int, Int> =
+    CastReceiverDensity.floatingSpec(viewW, viewH, ctx.resources.displayMetrics.density)
 
 internal data class InitialFloatingBounds(
     val width: Int,

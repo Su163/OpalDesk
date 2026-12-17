@@ -66,7 +66,7 @@ public final class PluginArtSmoke {
                             throw new IllegalStateException("Connector mismatch");
                     }
                     if (id.connector != null)
-                        ProjectionArtSmoke.verify((io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider) entry, id == OfficialPluginVerifier.Id.CARPLAY);
+                        ProjectionArtSmoke.verify((io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider) entry, id);
                     System.out.println("ART_SMOKE_PASS "+id.value+" api="+entry.apiVersion()+" settings="+entry.settings().options.size());
                 }
             }

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class OfficialPluginDownloadsTest {
     @Test fun mirrorsWrapOnlyValidatedOfficialSourcesAndRejectForeignRedirects() {
-        for (id in listOf("moonlight", "ipv6", "carplay", "iccoa")) {
+        for (id in listOf("moonlight", "ipv6", "carplay", "iccoa", "airplay")) {
             for (suffix in listOf("", ".manifest")) {
                 val source = OfficialPluginDownloads.repositoryUrl(id) + suffix
                 for (route in DownloadRoute.entries) {
@@ -42,7 +42,7 @@ class OfficialPluginDownloadsTest {
     }
 
     @Test fun allRegisteredPluginsShareTheSameRepositoryChannel() {
-        for (id in listOf("moonlight", "ipv6", "carplay", "iccoa")) {
+        for (id in listOf("moonlight", "ipv6", "carplay", "iccoa", "airplay")) {
             val url = OfficialPluginDownloads.assetUrl(id, OfficialPluginDownloads.Channel.REPOSITORY)
             assertEquals("https://raw.githubusercontent.com/lengsukq/OpalDesk/main/plugins/dist/$id/opaldesk-$id.oplugin", url)
             assertTrue(OfficialPluginDownloads.allowed(URI(url)))

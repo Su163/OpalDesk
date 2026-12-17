@@ -4,6 +4,7 @@
  * Re-exported by `desktop_bridge.js` to preserve 100% backward-compatible imports.
  */
 
+import { isTargetFps } from './frame_rate.js';
 import { parseCastPort, setStandalonePort } from './endpoint.js';
 export const MIN_FINGERPRINT_PREFIX_LEN = 16;
 export const FULL_SHA256_HEX_LEN = 64;
@@ -235,7 +236,7 @@ export const MIN_CUSTOM_BITRATE_MBPS = 4;
 export const MAX_CUSTOM_BITRATE_MBPS = 100;
 export const DEFAULT_CUSTOM_BITRATE_MBPS = 50;
 export const PRESET_BITRATE_KBPS = [8000, 16000, 24000, 36000, 50000, 80000, 100000];
-export const SUPPORTED_FPS_OPTIONS = [60, 90, 120, 144, 165];
+export { FPS_PRESETS as SUPPORTED_FPS_OPTIONS } from './frame_rate.js';
 export const SUPPORTED_RESIZE_MODES = ['auto', '1920x1080', '2560x1440', '1280x800'];
 export const SUPPORTED_DPI_OPTIONS = [0, 160, 200, 240, 280, 320, 360, 420];
 
@@ -313,7 +314,7 @@ export function normalizeCastPrefs(raw = {}) {
     ? raw.preferredCodec
     : '';
   const fpsNum = Number(raw?.targetFps || 0);
-  const targetFps = SUPPORTED_FPS_OPTIONS.includes(fpsNum) ? fpsNum : 0;
+  const targetFps = isTargetFps(fpsNum) ? fpsNum : 0;
   const brNum = Number(raw?.bitrateKbps || 0);
   const bitrateKbps = Number.isFinite(brNum) && brNum >= 2500 && brNum <= MAX_CUSTOM_BITRATE_MBPS * 1000
     ? Math.round(brNum)

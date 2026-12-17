@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import java.util.Locale
 
 /**
@@ -79,7 +80,7 @@ object VendorLowLatencyCodecPolicy {
         sdkInt: Int = 30,
     ): List<FormatOptionPlan> {
         val vendor = detectVendor(codecName)
-        val clampedFps = remoteFps.coerceIn(60, 165)
+        val clampedFps = remoteFps.coerceIn(60, FrameRatePolicy.MAX_TARGET)
         val vendorKeys = vendorLowLatencyKeys(vendor, sdkInt)
         val plans = ArrayList<FormatOptionPlan>(7)
         val seen = HashSet<Map<String, Int>>()

@@ -5,6 +5,21 @@ import Testing
 @Suite("DisplayPresets Clamping, AudioSpecificConfig, WindowActionKind & FileChunk Limits")
 struct DisplayPresetsAndAudioTests {
 
+    @Test("FPS controls validate custom input, preserve legacy values and resolve automatic mode")
+    func frameRateTargets() {
+        for fps in [30, 60, 75, 90, 100, 120, 144, 165, 173, 185] {
+            #expect(DisplayPresets.customFPS(String(fps)) == fps)
+            #expect(DisplayPresets.requestedFPS(fps) == fps)
+        }
+        for draft in ["", "0", "29", "186", "120.5", "1e2", "-60", "+99", "60 ", "1850"] {
+            #expect(DisplayPresets.customFPS(draft) == nil)
+        }
+        #expect(DisplayPresets.requestedFPS(0, displayHz: 240) == 185)
+        #expect(DisplayPresets.requestedFPS(0, displayHz: 144) == 144)
+        #expect(DisplayPresets.requestedFPS(0) == 60)
+        #expect(DisplayPresets.requestedFPS(Int.max) == 60)
+    }
+
     @Test("DisplayPresets DPI/FPS options, defaults, and clamp helpers enforce exact bounds")
     func displayPresetsOptionsAndClamping() {
         // DPI & FPS options are non-empty, strictly ascending, and include defaults.

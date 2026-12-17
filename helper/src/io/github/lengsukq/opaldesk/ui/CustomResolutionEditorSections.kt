@@ -354,7 +354,7 @@ internal fun ManualResolutionEditorCard(
                 OpalText(text = stringResource(R.string.res_fps_label), fontSize = 10.sp, color = OpalPalette.TextSecondary)
                 OpalTextInput(
                     value = fpsInput,
-                    onValueChange = { raw -> onFpsChange(raw.filter { it.isDigit() }.take(3)) },
+                    onValueChange = { raw -> onFpsChange(raw.take(10)) },
                     placeholder = stringResource(R.string.common_auto),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -362,12 +362,14 @@ internal fun ManualResolutionEditorCard(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             OpalText(text = stringResource(R.string.res_quick_fps), fontSize = 10.5.sp, color = OpalPalette.TextMuted)
-            listOf("" to stringResource(R.string.common_auto), "60" to "60Hz", "90" to "90Hz", "120" to "120Hz").forEach { (valStr, lbl) ->
+            io.github.lengsukq.opaldesk.input.FrameRatePolicy.PRESETS.forEach { fps ->
+                val valStr = if (fps == 0) "" else fps.toString()
+                val lbl = if (fps == 0) stringResource(R.string.common_auto) else "${fps}Hz"
                 val sel = fpsInput.trim() == valStr
                 Box(
                     modifier = Modifier
@@ -391,6 +393,7 @@ internal fun ManualResolutionEditorCard(
             }
         }
 
+        FrameRateTargetHint()
         if (inputError.isNotBlank()) {
             OpalText(text = inputError, fontSize = 11.sp, color = OpalPalette.AccentDanger)
         } else if (parsedPreview.adjustedNote.isNotBlank()) {

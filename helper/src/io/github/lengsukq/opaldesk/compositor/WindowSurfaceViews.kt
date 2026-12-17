@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.view.TextureView
@@ -183,5 +184,5 @@ internal class FixedBufferTextureView(context: android.content.Context) : Textur
 internal fun resolveHostDisplayRefreshRate(view: TextureView): Float {
     val disp = view.display ?: return 60f
     val active = disp.mode?.refreshRate ?: disp.refreshRate
-    return active.coerceIn(60f, 165f)
+    return active.coerceIn(60f, FrameRatePolicy.MAX_TARGET.toFloat())
 }

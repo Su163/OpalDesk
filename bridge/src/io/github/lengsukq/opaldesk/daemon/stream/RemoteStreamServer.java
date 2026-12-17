@@ -30,6 +30,7 @@ public final class RemoteStreamServer {
     public static final String USB_SOCKET_NAME = "opaldesk_stream";
     public static final int DEFAULT_WIFI_PORT = 19878;
     public static final int MAX_STANDALONE_SESSIONS = 3;
+    private static final long STANDALONE_HANDOFF_TIMEOUT_MS = 3000L;
     public static final int MAX_COMPANION_SESSIONS = 2;
 
     public interface SessionListener {
@@ -458,6 +459,13 @@ public final class RemoteStreamServer {
                 outcome.replacedSession.close("Replaced by new session");
             }
             if (current.isClosed()) return;
+            if (!sessions.awaitStandalonePredecessor(current, STANDALONE_HANDOFF_TIMEOUT_MS)) {
+                if (!current.isClosed()) {
+                    System.err.println("OPALDESK_STANDALONE_HANDOFF_TIMEOUT sid=" + sessionId);
+                    current.close("standalone_handoff_timeout");
+                }
+                return;
+            }
             current.startSenderThread();
             if (listener != null) {
                 notifiedConnect = true;

@@ -271,6 +271,20 @@ class CompositorGeometryAndSceneTest {
     }
 
     @Test
+    fun fullscreenInputTakesPrecedenceOverPinnedAndHigherDesktopWindows() {
+        val video = sampleWin(id = 1, state = BridgeProtocol.WinState.LIVE, z = 1, focused = true)
+            .copy(frame = WindowRect(0, 0, 2560, 1304), presentation = BridgeProtocol.Presentation.FULLSCREEN)
+        val pinned = sampleWin(id = 2, state = BridgeProtocol.WinState.LIVE, z = 11, focused = false)
+            .copy(frame = WindowRect(0, 0, 1100, 800))
+        val pins = setOf(pinned.windowId)
+        assertTrue(CompositorGeometry.effectiveZOrder(video, pins) > CompositorGeometry.effectiveZOrder(pinned, pins))
+        assertFalse(CompositorGeometry.isPointOccludedByHigherWindow(video, 50f, 30f, listOf(video, pinned)))
+        assertTrue(CompositorGeometry.isPointOccludedByHigherWindow(pinned, 50f, 30f, listOf(video, pinned)))
+        val desktop = video.copy(presentation = BridgeProtocol.Presentation.MAXIMIZED)
+        assertTrue(CompositorGeometry.effectiveZOrder(desktop, pins) < CompositorGeometry.effectiveZOrder(pinned, pins))
+    }
+
+    @Test
     fun pointOccludedByHigherWindowPreventsClickThrough() {
         val back = sampleWin(id = 1, state = BridgeProtocol.WinState.LIVE, z = 2, focused = false)
             .copy(frame = WindowRect(100, 100, 900, 700))

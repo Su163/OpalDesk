@@ -1,3 +1,4 @@
+import { readTargetFps, requestedFps, setTargetFps } from './frame_rate.js';
 /**
  * TLS TOFU trust negotiation, WebSocket session transport, adaptive bitrate
  * & file drop transfer for OpalDesk Web Cast.
@@ -17,6 +18,7 @@ import {
 import {
   decodeFrame,
   DISPLAY_MODE_DEX,
+  DISPLAY_MODE_MIRROR,
   encodeFileTransferChunk,
   encodeHello,
   encodePingPong,
@@ -25,7 +27,6 @@ import {
   FILE_FLAG_DATA,
   FILE_FLAG_END,
   FILE_FLAG_START,
-  fitDimensionsToMaxBounds,
   SESSION_ROLE_DESKTOP,
   SESSION_ROLE_STANDALONE_APP,
   shouldRequestSessionAudio,
@@ -40,7 +41,7 @@ import {
   VIDEO_CODEC_HEVC,
   VIDEO_CODEC_AV1,
 } from './protocol.js';
-import { resolvePopoutLaunchGeometry } from './standalone_prefs.js';
+import { readCastReceiverGeometry, rememberReceiverGeometry, sameReceiverGeometry } from './cast_receiver_geometry.js';
 import {
   detectBrowserName,
   FILE_CHUNK_SIZE,
@@ -284,7 +285,6 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
     getBufferedAmount: () => app.ws === ws ? Number(ws.bufferedAmount || 0) : 0,
   });
 
-  const reqSpec = computeInitialStreamSpec(app);
   let savedToken = isUsb
     ? ''
     : (app.desktop.enabled
@@ -326,6 +326,7 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
       $('approvalDesc').textContent = t(app.desktop.enabled ? 'stage.approvalDesc' : 'stage.approvalDescBrowser');
     }
     if (app.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+    const reqSpec = computeInitialStreamSpec(app);
     const chosenCodec = codecOverride || $('castCodecSelect')?.value || 'h264';
     let reqCodec = chosenCodec;
     if (chosenCodec === 'av1') {
@@ -372,6 +373,7 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
     if (!app.sendOpalFrame(TYPE_HELLO, 0, helloPayload)) {
       throw new Error('HELLO was not sent');
     }
+    rememberReceiverGeometry(ws, reqSpec);
     app.connected = true;
   };
 
@@ -419,39 +421,13 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
 }
 
 export function computeInitialStreamSpec(app) {
-  const isStandalone = app.sessionRole === SESSION_ROLE_STANDALONE_APP;
-  const isWired = app.transportMode === 'usb';
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const vw = Math.max(640, Math.round(window.innerWidth * dpr));
-  const vh = Math.max(480, Math.round(window.innerHeight * dpr));
-  let width;
-  let height;
-  let standaloneGeo = null;
-  if (isStandalone) {
-    standaloneGeo = resolvePopoutLaunchGeometry(app.standalone.getCurrentStandalonePref());
-    width = standaloneGeo.streamWidth;
-    height = standaloneGeo.streamHeight;
-  } else if (app.resizeMode && app.resizeMode !== 'auto') {
-    const [pw, ph] = app.resizeMode.split('x').map(Number);
-    width = pw || 1920;
-    height = ph || 1080;
-  } else {
-    const maxW = isWired ? 3840 : 2560;
-    const maxH = isWired ? 2160 : 1600;
-    const fitted = fitDimensionsToMaxBounds(vw, vh, maxW, maxH, 8);
-    width = fitted.width;
-    height = fitted.height;
-  }
-  const savedDpi = Number($('liveDpiSelect')?.value) || 0;
-  const dpi = isStandalone
-    ? (standaloneGeo?.dpi || 360)
-    : (savedDpi > 0 ? savedDpi : Math.max(160, Math.min(320, Math.round(160 * dpr))));
-  const fps = Number($('castFpsSelect').value) || 60;
+  const geometry = readCastReceiverGeometry(app);
+  const fps = requestedFps(readTargetFps($('castFpsSelect')));
   const brCfg = app.resolveSelectedBitrateConfig('castBitrateSelect', 'castCustomBitrateInput');
   app.bitrateMode = brCfg.mode;
   app.autoAdaptiveBitrateKbps = 0;
   app.autoHealthyStreak = 0;
-  return { width, height, dpi, fps, bitrateKbps: brCfg.bitrateKbps };
+  return { ...geometry, fps, bitrateKbps: brCfg.bitrateKbps };
 }
 
 export function handleAutoCodecFallback(app, nextCodec, detail = '') {
@@ -495,7 +471,9 @@ export function handleAutoCodecFallback(app, nextCodec, detail = '') {
   }, 250);
 }
 
-export function applyLiveResizeConfig(app, { bitrateOverrideKbps = null, silent = false, bitrateOnly = false } = {}) {
+export function applyLiveResizeConfig(app, {
+  bitrateOverrideKbps = null, silent = false, bitrateOnly = false, geometryOnly = false, fpsOnly = false,
+} = {}) {
   if (!app.authenticated) return;
   // Zero geometry/fps fields mean unchanged on the daemon. Never recalculate
   // canvas dimensions during ABR or a user bitrate-only change.
@@ -504,28 +482,25 @@ export function applyLiveResizeConfig(app, { bitrateOverrideKbps = null, silent 
     return;
   }
   if (app.castPreviewActive) return;
-  const isStandalone = app.sessionRole === SESSION_ROLE_STANDALONE_APP;
-  const isFullscreenFill = !isStandalone && app.isStageFullscreen();
-  let w;
-  let h;
-  if (app.resizeMode === 'auto' || isFullscreenFill) {
-    const rect = $('canvasWrap').getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const isWired = app.transportMode === 'usb';
-    const minW = isStandalone ? 480 : 640;
-    const rawW = Math.max(minW, Math.round(rect.width * dpr));
-    const rawH = Math.max(480, Math.round(rect.height * dpr));
-    const maxW = isStandalone ? 2560 : (isWired ? 3840 : 2560);
-    const maxH = isStandalone ? 2560 : (isWired ? 2160 : 1600);
-    const fitted = fitDimensionsToMaxBounds(rawW, rawH, maxW, maxH, 8);
-    w = fitted.width;
-    h = fitted.height;
-  } else {
-    const [pw, ph] = app.resizeMode.split('x').map(Number);
-    w = pw || 1920;
-    h = ph || 1080;
+  const targetFps = readTargetFps($('liveFpsSelect'), $('castFpsSelect'));
+  const fps = requestedFps(targetFps);
+  if (fpsOnly) {
+    const { bitrateKbps } = app.resolveSelectedBitrateConfig('liveBitrateSelect', 'liveCustomBitrateInput');
+    setTargetFps($('castFpsSelect'), targetFps);
+    app.persistCastPrefs({ targetFps });
+    app.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig({ width: 0, height: 0, dpi: 0, fps, bitrateKbps }));
+    return;
   }
-  const fps = Number($('liveFpsSelect').value) || Number($('castFpsSelect').value) || 60;
+  const geometry = readCastReceiverGeometry(app);
+  const currentGeometry = sameReceiverGeometry(app.ws, geometry);
+  if (geometryOnly) {
+    if (currentGeometry || app.remoteDisplayMode === DISPLAY_MODE_MIRROR) return;
+    const cfg = app.resolveSelectedBitrateConfig('liveBitrateSelect', 'liveCustomBitrateInput');
+    if (app.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig({ ...geometry, fps: 0, bitrateKbps: cfg.bitrateKbps }))) {
+      rememberReceiverGeometry(app.ws, geometry);
+    }
+    return;
+  }
   const dpi = Number($('liveDpiSelect')?.value) || 0;
   let bitrateKbps;
   if (typeof bitrateOverrideKbps === 'number' && bitrateOverrideKbps > 0) {
@@ -540,9 +515,7 @@ export function applyLiveResizeConfig(app, { bitrateOverrideKbps = null, silent 
       app.autoAdaptiveBitrateKbps = 0;
       app.autoHealthyStreak = 0;
     }
-    if ($('castFpsSelect')?.querySelector(`option[value="${fps}"]`)) {
-      $('castFpsSelect').value = String(fps);
-    }
+    if (!bitrateOnly) setTargetFps($('castFpsSelect'), targetFps);
     if ($('castBitrateSelect')) {
       $('castBitrateSelect').value = brCfg.mode === 'auto'
         ? 'auto'
@@ -550,16 +523,20 @@ export function applyLiveResizeConfig(app, { bitrateOverrideKbps = null, silent 
     }
     app.syncBitrateInputsUi('both');
     app.persistCastPrefs({
-      targetFps: fps,
+      ...(!bitrateOnly && { targetFps }),
       bitrateMode: brCfg.mode,
       bitrateKbps,
       resizeMode: app.resizeMode,
       liveDpi: dpi,
     });
   }
-  app.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig(bitrateOnly && bitrateKbps > 0
-    ? { width: 0, height: 0, dpi: 0, fps: 0, bitrateKbps }
-    : { width: w, height: h, dpi, fps, bitrateKbps }));
+  const mediaOnly = bitrateOnly || currentGeometry || app.remoteDisplayMode === DISPLAY_MODE_MIRROR;
+  const spec = mediaOnly
+    ? { width: 0, height: 0, dpi: 0, fps: bitrateOnly ? 0 : fps, bitrateKbps }
+    : { ...geometry, fps, bitrateKbps };
+  if (app.sendOpalFrame(TYPE_RESIZE_CONFIG, 0, encodeResizeConfig(spec)) && !mediaOnly) {
+    rememberReceiverGeometry(app.ws, geometry);
+  }
 }
 
 export async function sendDroppedFiles(app, files) {
@@ -668,6 +645,7 @@ export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = 
 }
 
 export function teardownCastSocket(app) {
+  app.remoteFps = 0;
   resetWorkspaceQuick(app);
   app.dismissCastPreview?.();
   app.hevcFallbackInProgress = false;
@@ -740,7 +718,9 @@ export function evaluateAutoAdaptiveBitrate(app) {
     app.autoHealthyStreak = 0;
     return;
   }
-  const targetFps = Number($('liveFpsSelect')?.value) || Number($('castFpsSelect')?.value) || 60;
+  const targetFps = app.video?.fps > 0
+    ? app.video.fps // Negotiated rate may be lower than the preference.
+    : requestedFps(readTargetFps($('liveFpsSelect'), $('castFpsSelect')));
   const step = computeAdaptiveAutoBitrateStep({
     currentKbps: app.autoAdaptiveBitrateKbps,
     targetFps,

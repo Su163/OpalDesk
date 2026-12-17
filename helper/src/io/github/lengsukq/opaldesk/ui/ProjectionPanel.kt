@@ -26,6 +26,7 @@ internal fun ProjectionPanel(id: Id, version: Long, zh: Boolean) {
         when (id) {
             Id.ICCOA -> CarlinkPanel(version, zh)
             Id.CARPLAY -> CarPlayConnectionPanel(version, zh)
+            Id.AIRPLAY -> AirPlayPanel(version, zh)
             else -> Unit
         }
     }

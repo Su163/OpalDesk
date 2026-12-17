@@ -502,7 +502,6 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
                     : bitrateKbps;
             int[][] dimCandidates = RemoteVideoEncoderConfig.buildDimensionCandidates(
                     reqW, reqH, selected.alignW, selected.alignH, selected.maxW, selected.maxH);
-            float[] fpsCandidates = DisplayGeometryUtil.buildEncoderFpsCandidates(fps, selected.maxFps);
             String[] codecNames = av1 ? new String[]{selected.codecName} : (selected.codecName != null)
                     ? new String[]{selected.codecName, null}
                     : new String[]{null};
@@ -512,7 +511,8 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
                     int w = dims[0];
                     int h = dims[1];
                     int dpi = DisplayGeometryUtil.clampDpi(reqDpi, w, h);
-                    for (float candFps : fpsCandidates) {
+                    float ceiling = codecName != null ? selected.maxFpsAt(w, h) : 0f;
+                    for (float candFps : DisplayGeometryUtil.buildEncoderFpsCandidates(fps, ceiling)) {
                         // Cascade: OPTIMAL (BT.709 + High/Main profile + max-fps cap + low-latency)
                         // -> LOW_LATENCY_COMPAT (proven CBR low-latency) -> MINIMAL safe fallback.
                         for (RemoteVideoEncoderConfig.ConfigTier tier : RemoteVideoEncoderConfig.ConfigTier.values()) {

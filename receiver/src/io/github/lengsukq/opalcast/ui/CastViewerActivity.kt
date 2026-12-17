@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.window.CastViewerGeometryFollow
 import io.github.lengsukq.opaldesk.l10n.packString
 import android.Manifest
 import android.annotation.SuppressLint
@@ -27,7 +28,6 @@ import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.net.CastPort
 import io.github.lengsukq.opalcast.R
@@ -43,7 +43,7 @@ import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 
 /**
  * Fullscreen hardware-accelerated OpalCast v1.1 Receiver Workstation (Android 5.0–17, API 21–37).
- * Zero AndroidX / Compose dependencies for instant cold start and zero GC churn at 60–120fps.
+ * Zero AndroidX / Compose dependencies for instant cold start and zero GC churn at high frame rates.
  */
 class CastViewerActivity : Activity() {
     companion object {
@@ -105,7 +105,7 @@ class CastViewerActivity : Activity() {
 
     internal lateinit var imeBridgeView: CastImeBridgeView
     internal lateinit var chrome: CastViewerChromeViews
-    private lateinit var performanceHud: TextView
+    private lateinit var performanceHud: CastPerformanceHud
     private var performanceEnabled = false
     private var hudSampleFrames = 0L
     private var hudSampleTime = 0L
@@ -128,7 +128,7 @@ class CastViewerActivity : Activity() {
         mainHandler.removeCallbacks(performanceTick)
         if (!::performanceHud.isInitialized) return
         val visible = performanceEnabled && connected && hasWindowFocus()
-        performanceHud.visibility = if (visible) View.VISIBLE else View.GONE
+        performanceHud.showHud(visible)
         hudSampleTime = 0L
         if (visible) {
             performanceHud.text = "${videoW}×${videoH}"
@@ -183,20 +183,11 @@ class CastViewerActivity : Activity() {
         peerName = targetLabel
         if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this, targetHost, targetPort, targetLabel)
 
-        val dm = resources.displayMetrics
-        val (rawW, rawH) = AndroidApiCompat.resolveWindowBoundsPx(this)
-        val activeDisplay = AndroidApiCompat.resolveActivityDisplay(this)
-        val spec = ReceiverPolicy.computePeerCastRequestSpec(
-            displayW = rawW,
-            displayH = rawH,
-            densityDpi = dm.densityDpi,
-            refreshRateHz = AndroidApiCompat.resolveDisplayRefreshRateHz(activeDisplay),
-            sdkInt = Build.VERSION.SDK_INT,
-        )
+        val spec = readReceiverWindowSpec()
         reqWidth = spec.width
         reqHeight = spec.height
         reqDpi = spec.dpi
-        reqFps = spec.fps
+        reqFps = ReceiverPrefs.requestedFps(this, spec.fps)
         videoW = reqWidth
         videoH = reqHeight
         selectedBitrateKbps = ReceiverPrefs.getPreferredBitrateKbps(this)
@@ -247,7 +238,7 @@ class CastViewerActivity : Activity() {
         releaseHeldKeysAndResetIme()
         mainHandler.removeCallbacks(performanceTick)
         mainHandler.removeCallbacks(autoCollapseRunnable)
-        if (::performanceHud.isInitialized) performanceHud.visibility = View.GONE
+        if (::performanceHud.isInitialized) performanceHud.showHud(false)
         localBackKey = KeyEvent.KEYCODE_UNKNOWN
         super.onPause()
     }
@@ -277,9 +268,17 @@ class CastViewerActivity : Activity() {
         }
     }
 
+    private val geometryFollow = CastViewerGeometryFollow<OpalCastClient>()
+    internal fun scheduleReceiverGeometry() = geometryFollow.schedule(
+        current = { client.takeIf { connected && displayMode == OpalCastClient.DISPLAY_MODE_DEX && !isDestroyed && !isFinishing } },
+        read = { readReceiverWindowSpec().let { Triple(it.width, it.height, it.dpi) } },
+        send = { peer, (w, h, dpi) -> peer.sendReceiverGeometry(w, h, dpi, selectedBitrateKbps) },
+    )
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         rootFrame.post { updateSurfaceAspectBounds() }
+        scheduleReceiverGeometry()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -366,7 +365,7 @@ class CastViewerActivity : Activity() {
                     selectedBitrateKbps = kbps
                     ReceiverPrefs.setPreferredBitrateKbps(this, kbps)
                     refreshToolbarStates(imeVis = imeBridgeView.isImeVisible)
-                    client?.sendResizeConfig(videoW, videoH, reqDpi, videoFps, kbps)
+                    client?.sendResizeConfig(0, 0, 0, fps = 0, bitrateKbps = kbps)
                 },
                 onToggleBlackout = ::toggleBlackout,
                 onToggleIme = { imeBridgeView.toggleIme() },
@@ -406,20 +405,6 @@ class CastViewerActivity : Activity() {
             ),
         )
 
-        performanceHud = TextView(this).apply {
-            setTextColor(0xFFE8EDF5.toInt())
-            setTextSize(12f)
-            typeface = android.graphics.Typeface.MONOSPACE
-            background = OpalCastTheme.roundedDrawable(this@CastViewerActivity, 0xE6171E29.toInt(), 14, 0xFF52637C.toInt(), 1f)
-            setPadding(OpalCastTheme.dp(this@CastViewerActivity, 12), OpalCastTheme.dp(this@CastViewerActivity, 8),
-                OpalCastTheme.dp(this@CastViewerActivity, 12), OpalCastTheme.dp(this@CastViewerActivity, 8))
-            visibility = View.GONE
-            isClickable = false
-            isFocusable = false
-        }
-        rootFrame.addView(performanceHud, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END
-        ).apply { rightMargin = OpalCastTheme.dp(this@CastViewerActivity, 12); bottomMargin = OpalCastTheme.dp(this@CastViewerActivity, 12) })
         toolbarControls = CastReceiverControlsController(rootFrame, surfaceView, chrome, mainHandler,
             isConnected = { connected },
             isSharingMedia = { micEnabled || cameraEnabled },
@@ -428,6 +413,11 @@ class CastViewerActivity : Activity() {
             onImmersiveModeChanged = { AndroidApiCompat.applyPeakRefreshAndImmersive(this, it) },
             onExpansionChanged = { scheduleAutoCollapse(5_000L) },
         )
+        performanceHud = CastPerformanceHud(rootFrame, toolbarControls.fullscreenExitRow)
+        // Keep all local controls above the HUD and the remote input surface below it.
+        rootFrame.addView(performanceHud, rootFrame.indexOfChild(surfaceView) + 1, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START
+        ))
         setContentView(rootFrame)
         refreshToolbarStates(imeVis = false)
     }
@@ -677,6 +667,9 @@ class CastViewerActivity : Activity() {
                 }
                 return true
             }
+            return super.dispatchKeyEvent(event)
+        }
+        if (::performanceHud.isInitialized && performanceHud.hasFocus() && event.keyCode !in heldForwardedKeyCodes) {
             return super.dispatchKeyEvent(event)
         }
         if (::chrome.isInitialized && (toolbarOwnsFocus() || chrome.collapsedHandle.hasFocus() || toolbarControls.exitControlFocused())) {

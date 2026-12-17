@@ -57,7 +57,7 @@ test('compact custom popout keeps the saved window size and encoder-safe stream 
 test('resolvePopoutLaunchGeometry respects preset, custom DPI, custom window size, and compatibility mode', () => {
   const tabletGeo = resolvePopoutLaunchGeometry({ preferredPreset: 'tablet', customDpi: 240, pinnedOnTop: true });
   assert.equal(tabletGeo.winWidth, POPOUT_ASPECT_PRESETS.tablet.winWidth);
-  assert.equal(tabletGeo.streamWidth, POPOUT_ASPECT_PRESETS.tablet.streamWidth);
+  assert.equal(tabletGeo.streamWidth, 1560); // Suggested 1040 CSS-pixel window at the fallback 1.5× quality.
   assert.equal(tabletGeo.dpi, 240);
   assert.equal(tabletGeo.pinnedOnTop, true);
 

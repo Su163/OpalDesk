@@ -1,5 +1,5 @@
 use super::{drag_hit, CastTitlebarMetrics};
-use std::{cell::Cell, ffi::c_void};
+use std::ffi::c_void;
 use tauri::WebviewWindow;
 
 type Hwnd = *mut c_void;
@@ -15,6 +15,8 @@ const CLIENT_HIT: isize = 1;
 const WINDOW_MIN_WIDTH_DIP: i32 = 420;
 const MIN_DRAG_DIP: i32 = 44;
 const CONTROLS_DIP: i32 = 205;
+// Match the popout action row's fixed width in cast-native-titlebar.css.
+const POPOUT_CONTROLS_DIP: i32 = 128;
 
 const WM_NCCALCSIZE: u32 = 0x0083;
 const WM_NCDESTROY: u32 = 0x0082;
@@ -32,6 +34,7 @@ struct Margins { left: i32, right: i32, top: i32, bottom: i32 }
 #[link(name = "comctl32")]
 extern "system" {
     fn SetWindowSubclass(hwnd: Hwnd, callback: SubclassProc, id: usize, data: usize) -> i32;
+    fn GetWindowSubclass(hwnd: Hwnd, callback: SubclassProc, id: usize, data: *mut usize) -> i32;
     fn RemoveWindowSubclass(hwnd: Hwnd, callback: SubclassProc, id: usize) -> i32;
     fn DefSubclassProc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> isize;
 }
@@ -53,7 +56,12 @@ extern "system" {
     fn IsIconic(hwnd: Hwnd) -> i32;
 }
 
-thread_local! { static EXTENDED: Cell<bool> = const { Cell::new(false) }; }
+// Several Tauri windows share a UI thread. A thread-local flag would leave
+// subsequent windows unsubclassed and let one window reset another's state.
+unsafe fn installed(hwnd: Hwnd) -> bool {
+    let mut data = 0;
+    GetWindowSubclass(hwnd, subclass, SUBCLASS, &mut data) != 0
+}
 
 fn px(dip: i32, dpi: u32) -> i32 { (dip * dpi as i32 + 95) / 96 }
 fn dip(physical: i32, dpi: u32) -> u32 { ((physical.max(0) as u32 * 96) + dpi - 1) / dpi }
@@ -67,7 +75,7 @@ unsafe fn reflow(hwnd: Hwnd) -> bool {
 }
 
 unsafe fn reset(hwnd: Hwnd) {
-    if EXTENDED.replace(false) {
+    if installed(hwnd) {
         RemoveWindowSubclass(hwnd, subclass, SUBCLASS);
         extend(hwnd, 0);
         reflow(hwnd);
@@ -96,10 +104,9 @@ unsafe fn probe_buttons(hwnd: Hwnd, outer: Rect, bounds: Rect) -> bool {
     true
 }
 
-unsafe extern "system" fn subclass(hwnd: Hwnd, msg: u32, w: usize, l: isize, _: usize, _: usize) -> isize {
+unsafe extern "system" fn subclass(hwnd: Hwnd, msg: u32, w: usize, l: isize, _: usize, controls: usize) -> isize {
     match msg {
         WM_NCDESTROY => {
-            EXTENDED.set(false);
             RemoveWindowSubclass(hwnd, subclass, SUBCLASS);
         }
         WM_NCCALCSIZE if l != 0 => {
@@ -112,10 +119,13 @@ unsafe extern "system" fn subclass(hwnd: Hwnd, msg: u32, w: usize, l: isize, _: 
         }
         WM_NCHITTEST | WM_NCMOUSELEAVE => {
             let mut system = 0;
-            if DwmDefWindowProc(hwnd, msg, w, l, &mut system) != 0 { return system; }
-            let standard = DefSubclassProc(hwnd, msg, w, l);
+            let standard = if DwmDefWindowProc(hwnd, msg, w, l, &mut system) != 0 {
+                system
+            } else {
+                DefSubclassProc(hwnd, msg, w, l)
+            };
             if msg == WM_NCHITTEST && matches!(standard, CLIENT_HIT | TITLE_DRAG_HIT) {
-                return hit_client(hwnd, l);
+                return hit_client(hwnd, l, controls as i32);
             }
             return standard;
         }
@@ -124,13 +134,13 @@ unsafe extern "system" fn subclass(hwnd: Hwnd, msg: u32, w: usize, l: isize, _: 
     DefSubclassProc(hwnd, msg, w, l)
 }
 
-unsafe fn hit_client(hwnd: Hwnd, l: isize) -> isize {
+unsafe fn hit_client(hwnd: Hwnd, l: isize, controls: i32) -> isize {
     let mut point = Point { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
     let mut rect = Rect::default();
     let dpi = GetDpiForWindow(hwnd).max(96);
     let caption = caption_bounds(hwnd).map_or(px(160, dpi), |r| r.right - r.left);
     if ScreenToClient(hwnd, &mut point) != 0 && GetClientRect(hwnd, &mut rect) != 0
-        && drag_hit(point.x, point.y, rect.right, GetSystemMetricsForDpi(CAPTION_METRIC, dpi), px(CONTROLS_DIP, dpi), caption)
+        && drag_hit(point.x, point.y, rect.right, GetSystemMetricsForDpi(CAPTION_METRIC, dpi), px(controls, dpi), caption)
     {
         return TITLE_DRAG_HIT;
     }
@@ -138,6 +148,11 @@ unsafe fn hit_client(hwnd: Hwnd, l: isize) -> isize {
 }
 
 pub(super) fn configure(window: &WebviewWindow, enabled: bool) -> Result<Option<CastTitlebarMetrics>, String> {
+    let (min_width, controls) = if window.label().starts_with(crate::STANDALONE_LABEL_PREFIX) {
+        (super::super::window::STANDALONE_MIN_WIDTH as i32, POPOUT_CONTROLS_DIP)
+    } else {
+        (WINDOW_MIN_WIDTH_DIP, CONTROLS_DIP)
+    };
     let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as Hwnd;
     unsafe {
         if !enabled || window.is_fullscreen().unwrap_or(true) || IsIconic(hwnd) != 0 {
@@ -148,23 +163,22 @@ pub(super) fn configure(window: &WebviewWindow, enabled: bool) -> Result<Option<
         let mut outer = Rect::default();
         let mut composition = 0;
         if DwmIsCompositionEnabled(&mut composition) < 0 || composition == 0
-            || GetWindowRect(hwnd, &mut outer) == 0 || outer.right - outer.left < px(WINDOW_MIN_WIDTH_DIP, dpi)
+            || GetWindowRect(hwnd, &mut outer) == 0 || outer.right - outer.left < px(min_width, dpi)
         {
             reset(hwnd);
             return Ok(None);
         }
         let height = GetSystemMetricsForDpi(CAPTION_METRIC, dpi);
         if !(16..=64).contains(&dip(height, dpi)) || !extend(hwnd, height) { reset(hwnd); return Ok(None); }
-        if !EXTENDED.get() {
-            if SetWindowSubclass(hwnd, subclass, SUBCLASS, 0) == 0 {
+        if !installed(hwnd) {
+            if SetWindowSubclass(hwnd, subclass, SUBCLASS, controls as usize) == 0 {
                 extend(hwnd, 0);
                 return Ok(None);
             }
-            EXTENDED.set(true);
             if !reflow(hwnd) { reset(hwnd); return Ok(None); }
         }
         if let Some(bounds) = caption_bounds(hwnd).filter(|bounds| {
-            bounds.left >= px(CONTROLS_DIP + MIN_DRAG_DIP, dpi)
+            bounds.left >= px(controls + MIN_DRAG_DIP, dpi)
                 && probe_buttons(hwnd, outer, *bounds)
         }) {
             let caption_inset = dip(outer.right - outer.left - bounds.left, dpi);

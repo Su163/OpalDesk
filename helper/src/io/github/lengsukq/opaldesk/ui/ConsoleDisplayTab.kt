@@ -196,7 +196,7 @@ fun ConsoleDisplaySettingsTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 OpalText(text = stringResource(R.string.display_fps_scale_title), fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                val fpsLabel = if (currentFps > 0) "${currentFps}Hz" else stringResource(R.string.display_fps_auto)
+                val fpsLabel = if (currentFps > 0) "$currentFps FPS" else stringResource(R.string.display_fps_auto)
                 OpalStatusBadge(
                     label = "$fpsLabel · ${(extUiScale * 100f).roundToInt()}%",
                     color = OpalPalette.AccentBlue,
@@ -206,18 +206,9 @@ fun ConsoleDisplaySettingsTab(
 
             OpalText(text = stringResource(R.string.display_target_fps), fontSize = 12.sp, color = OpalPalette.TextSecondary)
             Spacer(Modifier.height(5.dp))
-            val fpsOptions = displayFrameRates
-            val fpsIdx = fpsOptions.indexOf(currentFps).let { if (it >= 0) it else 0 }
-            OpalSegmentedRow(
-                options = fpsOptions.map { if (it == 0) stringResource(R.string.common_auto) else "${it}Hz" },
-                selectedIndex = fpsIdx,
-                onSelect = { idx ->
-                    BridgeClient.updateDisplayPrefsAsync(
-                        targetFps = fpsOptions[idx],
-                        windowDpiScalePct = currentDpi,
-                    )
-                },
-            )
+            TargetFrameRatePicker(currentFps, activeSlot.id) { fps ->
+                BridgeClient.updateDisplayPrefsAsync(fps, currentDpi)
+            }
 
             Spacer(Modifier.height(12.dp))
             val zh = ctx.resources.configuration.locales[0].language == "zh"
@@ -415,5 +406,3 @@ internal fun formatCompactResolutionBadge(width: Int, height: Int, hz: Int): Str
     }
     return if (hz > 0) "$label · ${hz}Hz" else label
 }
-
-internal val displayFrameRates = listOf(0, 60, 90, 100, 120)

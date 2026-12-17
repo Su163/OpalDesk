@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.compat
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
@@ -511,5 +512,5 @@ object AndroidApiCompat {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ev.actionButton else 0
 
     fun resolveDefaultRefreshRateInt(ctx: Context): Int =
-        resolveDisplayRefreshRateHz(resolveContextDisplay(ctx)).roundToInt().coerceIn(60, 120)
+        FrameRatePolicy.autoRate(resolveDisplayRefreshRateHz(resolveContextDisplay(ctx)))
 }

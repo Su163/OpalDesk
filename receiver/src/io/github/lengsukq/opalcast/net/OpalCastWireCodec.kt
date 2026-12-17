@@ -1,5 +1,7 @@
 package io.github.lengsukq.opalcast.net
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import io.github.lengsukq.opalcast.policy.ReceiverPolicy
 import org.json.JSONObject
 import java.io.EOFException
@@ -77,12 +79,12 @@ internal class OpalCastWireCodec {
                 .array()
         }
 
-        fun encodeResizeConfig(width: Int, height: Int, wireDpi: Int, fps: Int, bitrateKbps: Int): ByteArray =
+        fun encodeResizeConfig(width: Int, height: Int, dpi: Int, fps: Int, bitrateKbps: Int): ByteArray =
             ByteBuffer.allocate(14).order(ByteOrder.BIG_ENDIAN)
-                .putShort(width.toShort())
-                .putShort(height.toShort())
-                .putShort(wireDpi.toShort())
-                .putShort((fps.coerceIn(30, 120) * 100).toShort())
+                .putShort(CastReceiverDensity.wireDimension(width).toShort())
+                .putShort(CastReceiverDensity.wireDimension(height).toShort())
+                .putShort(CastReceiverDensity.wireDpi(dpi).toShort())
+                .putShort(FrameRatePolicy.resizeFpsX100(fps).toShort())
                 .putInt(bitrateKbps)
                 .put(0xFF.toByte())
                 .put(0xFF.toByte())

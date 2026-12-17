@@ -37,14 +37,14 @@ final class ClientSession {
         return (int) Math.max(WIFI_TCP_SEND_BUF_MIN_BYTES, Math.min(WIFI_TCP_SEND_BUF_MAX_BYTES, bytes));
     }
 
-    /** Scales soft congestion watermark (~100 ms of video frames) cleanly for 30–165 Hz streams. */
+    /** Scales soft congestion watermark (~100 ms), bounded to 16 frames even at high refresh rates. */
     static int resolveSoftCongestionWatermark(float targetFps) {
         float safeFps = (targetFps > 0f && !Float.isNaN(targetFps)) ? targetFps : 60f;
         int scaled = Math.round(safeFps * 0.10f);
         return Math.max(SOFT_CONGESTION_VIDEO_FRAMES, Math.min(16, scaled));
     }
 
-    /** Scales hard congestion drop ceiling (~170–200 ms of video frames) cleanly for 30–165 Hz streams. */
+    /** Scales hard congestion drop ceiling (~170–200 ms), bounded to 28 frames. */
     static int resolveHardCongestionWatermark(float targetFps) {
         float safeFps = (targetFps > 0f && !Float.isNaN(targetFps)) ? targetFps : 60f;
         int soft = resolveSoftCongestionWatermark(safeFps);

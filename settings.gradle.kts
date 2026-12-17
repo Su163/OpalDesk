@@ -39,3 +39,8 @@ if (providers.gradleProperty("iccoaLab").orNull == "true") {
     include(":iccoa-lab")
     project(":iccoa-lab").projectDir = file("plugins/iccoa")
 }
+
+if (providers.gradleProperty("airplayLab").orNull == "true") {
+    include(":airplay-lab")
+    project(":airplay-lab").projectDir = file("plugins/airplay")
+}

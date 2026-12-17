@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.net
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
@@ -70,7 +71,7 @@ internal class OpalCastMediaDecoder(
                 lower.startsWith("omx.exynos") || lower.startsWith("c2.exynos") -> vendorKeys[KEY_EXYNOS_LOW_LATENCY] = 1
                 lower.startsWith("omx.amlogic") || lower.startsWith("c2.amlogic") -> vendorKeys[KEY_AMLOGIC_LOW_LATENCY] = 1
             }
-            val clampedFps = remoteFps.coerceIn(60, 165)
+            val clampedFps = remoteFps.coerceIn(60, FrameRatePolicy.MAX_TARGET)
             val out = ArrayList<Map<String, Int>>(7)
             val seen = HashSet<Map<String, Int>>()
             fun add(m: Map<String, Int>) { if (seen.add(m)) out.add(m) }
@@ -207,7 +208,7 @@ internal class OpalCastMediaDecoder(
             else -> return // Never interpret an unknown codec as AVC.
         }
 
-        val fps = (fpsX100 / 100).coerceIn(30, 165)
+        val fps = ((fpsX100 + 50) / 100).coerceIn(FrameRatePolicy.MIN_DISPLAY, FrameRatePolicy.MAX_TARGET)
         remoteFrameSize = io.github.lengsukq.opaldesk.input.DisplayGeometryCore.FrameSize(w, h)
         remoteFps = fps
         if (displayMode == OpalCastClient.DISPLAY_MODE_DEX || displayMode == OpalCastClient.DISPLAY_MODE_MIRROR) {
@@ -218,7 +219,7 @@ internal class OpalCastMediaDecoder(
         synchronized(videoLock) {
             if (videoConfigured && videoMime == mime &&
                 configuredVideoW == remoteWidth && configuredVideoH == remoteHeight &&
-                (mime != MIME_AV1 || configuredVideoFps == fps) &&
+                configuredVideoFps == fps &&
                 pendingCsd?.contentEquals(csd) == true
             ) {
                 return

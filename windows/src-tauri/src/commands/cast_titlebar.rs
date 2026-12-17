@@ -1,4 +1,4 @@
-//! DWM title-band extension for the main cast window. Leave system decorations,
+//! DWM title-band extension for cast and independent app windows. Leave system decorations,
 //! resizing and caption buttons under Windows ownership.
 use serde::Serialize;
 
@@ -14,7 +14,7 @@ pub async fn set_cast_titlebar(
     window: tauri::WebviewWindow,
     enabled: bool,
 ) -> Result<Option<CastTitlebarMetrics>, String> {
-    if window.label() != "main" {
+    if window.label() != "main" && !window.label().starts_with(crate::STANDALONE_LABEL_PREFIX) {
         return Ok(None);
     }
     #[cfg(target_os = "windows")]
@@ -41,6 +41,16 @@ fn drag_hit(x: i32, y: i32, width: i32, height: i32, left_controls: i32, caption
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn popout_reserves_native_buttons_and_all_four_actions() {
+        // At 150% display scale: 360 DIPs, four 28 DIP actions and a 144 DIP system caption.
+        assert!(!drag_hit(191, 26, 540, 48, 192, 216));
+        assert!(drag_hit(192, 26, 540, 48, 192, 216));
+        assert!(drag_hit(323, 26, 540, 48, 192, 216));
+        assert!(!drag_hit(324, 26, 540, 48, 192, 216));
+        assert!(!drag_hit(220, 48, 540, 48, 192, 216));
+    }
+
     #[test]
     fn drag_only_in_blank_native_title_region() {
         assert!(drag_hit(300, 20, 800, 34, 190, 145));

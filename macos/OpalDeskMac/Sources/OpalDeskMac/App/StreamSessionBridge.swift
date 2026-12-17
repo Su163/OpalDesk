@@ -62,48 +62,49 @@ public final class StreamSessionBridge {
         onVideoDisplayMode: (@MainActor @Sendable (OpalCastDisplayMode) -> Void)? = nil,
         onControlEvent: @escaping @MainActor @Sendable (OpalCastSessionEvent) -> Void
     ) -> @Sendable (OpalCastSessionEvent) -> Void {
+        let routeMedia = makeMediaRouter(videoRenderer: videoRenderer, audioPlayer: audioPlayer,
+                                         onVideoDisplayMode: onVideoDisplayMode)
         return { event in
-            if case .frame(let frame) = event {
-                switch frame.type {
-                case .videoFrame:
-                    let flags = OpalCastVideoFrameFlags(rawValue: frame.flags)
-                    videoRenderer.enqueueFrame(payload: frame.payload, flags: flags, timestampUs: frame.timestampUs)
-                    return
-
-                case .videoConfig:
-                    if let config = decodePayload("VIDEO_CONFIG", logger: OpalDeskLog.video, {
-                        try VideoConfigPayload.decode(from: frame.payload)
-                    }) {
-                        OpalDeskLog.info("video", "Received video config: codec=\(config.codec), size=\(config.width)x\(config.height), rotation=\(config.rotation)")
-                        videoRenderer.configure(config)
-                        if let onVideoDisplayMode {
-                            let mode = config.displayMode
-                            Task { @MainActor in onVideoDisplayMode(mode) }
-                        }
-                    }
-                    return
-
-                case .audioConfig:
-                    if let audioPlayer, let config = decodePayload("AUDIO_CONFIG", logger: OpalDeskLog.audio, {
-                        try AudioConfigPayload.decode(from: frame.payload)
-                    }) {
-                        audioPlayer.configure(config)
-                    }
-                    return
-
-                case .audioFrame:
-                    audioPlayer?.enqueuePacket(frame.payload)
-                    return
-
-                case .pong:
-                    return
-
-                default:
-                    break
-                }
-            }
-
+            if case .frame(let frame) = event, routeMedia(frame) { return }
             Task { @MainActor in onControlEvent(event) }
+        }
+    }
+
+    nonisolated static func makeMediaRouter(
+        videoRenderer: VideoDisplayRenderer,
+        audioPlayer: AudioStreamPlayer?,
+        onVideoDisplayMode: (@MainActor @Sendable (OpalCastDisplayMode) -> Void)? = nil
+    ) -> @Sendable (OpalCastFrame) -> Bool {
+        return { frame in
+            switch frame.type {
+            case .videoFrame:
+                let flags = OpalCastVideoFrameFlags(rawValue: frame.flags)
+                videoRenderer.enqueueFrame(payload: frame.payload, flags: flags, timestampUs: frame.timestampUs)
+            case .videoConfig:
+                if let config = decodePayload("VIDEO_CONFIG", logger: OpalDeskLog.video, {
+                    try VideoConfigPayload.decode(from: frame.payload)
+                }) {
+                    OpalDeskLog.info("video", "Received video config: codec=\(config.codec), size=\(config.width)x\(config.height), rotation=\(config.rotation)")
+                    videoRenderer.configure(config)
+                    if let onVideoDisplayMode {
+                        let mode = config.displayMode
+                        Task { @MainActor in onVideoDisplayMode(mode) }
+                    }
+                }
+            case .audioConfig:
+                if let audioPlayer, let config = decodePayload("AUDIO_CONFIG", logger: OpalDeskLog.audio, {
+                    try AudioConfigPayload.decode(from: frame.payload)
+                }) {
+                    audioPlayer.configure(config)
+                }
+            case .audioFrame:
+                audioPlayer?.enqueuePacket(frame.payload)
+            case .pong:
+                break
+            default:
+                return false
+            }
+            return true
         }
     }
 
@@ -116,7 +117,8 @@ public final class StreamSessionBridge {
         onDragHoverChange: @escaping (Bool) -> Void,
         onResize: @escaping (CGSize, CGFloat) -> Void,
         onCanvasInteract: (() -> Void)? = nil,
-        onTogglePin: (() -> Void)? = nil
+        onTogglePin: (() -> Void)? = nil,
+        onLiveResize: ((CanvasLiveResize) -> Void)? = nil
     ) -> DisplayCanvasCallbacks {
         DisplayCanvasCallbacks(
             onMouse: { [weak self] payload in self?.sendMouse(payload, isAuthenticated: isAuthenticated()) },
@@ -133,7 +135,8 @@ public final class StreamSessionBridge {
                 onCanvasInteract?()
             },
             onTogglePin: onTogglePin,
-            onThreeFingerSwipe: { [weak self] dir in self?.handleThreeFingerSwipe(dir, isAuthenticated: isAuthenticated()) }
+            onThreeFingerSwipe: { [weak self] dir in self?.handleThreeFingerSwipe(dir, isAuthenticated: isAuthenticated()) },
+            onLiveResize: onLiveResize
         )
     }
 
@@ -152,7 +155,7 @@ public final class StreamSessionBridge {
             width: UInt16(clamping: width),
             height: UInt16(clamping: height),
             dpi: UInt16(clamping: dpi),
-            fpsX100: UInt16(clamping: fps * 100),
+            fpsX100: fps == 0 ? 0 : UInt16(DisplayPresets.requestedFPS(fps) * 100),
             bitrateKbps: UInt32(clamping: bitrateKbps),
             displayMode: ResizeConfigPayload.unchangedByte,
             rotation: ResizeConfigPayload.unchangedByte

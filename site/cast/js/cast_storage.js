@@ -13,9 +13,9 @@ import {
   PRESET_BITRATE_KBPS,
   sanitizeCustomAdbPath,
   SUPPORTED_DPI_OPTIONS,
-  SUPPORTED_FPS_OPTIONS,
   SUPPORTED_RESIZE_MODES,
 } from './desktop_bridge.js';
+import { isTargetFps, setTargetFps } from './frame_rate.js';
 import { t } from './i18n.js';
 
 export const STORAGE_CLIENT_ID = 'opaldesk-web-client-id-v1';
@@ -101,7 +101,7 @@ export function saveLocalCastPrefs(patch = {}) {
     if (['av1', 'hevc', 'h264'].includes(patch.preferredCodec)) {
       localStorage.setItem(STORAGE_CODEC, patch.preferredCodec);
     }
-    if (typeof patch.targetFps === 'number' && SUPPORTED_FPS_OPTIONS.includes(patch.targetFps)) {
+    if (isTargetFps(patch.targetFps)) {
       localStorage.setItem(STORAGE_FPS, String(patch.targetFps));
     }
     if (patch.bitrateMode === 'auto' || patch.bitrateMode === 'preset' || patch.bitrateMode === 'custom') {
@@ -250,10 +250,7 @@ export function resolveMergedCastPrefs(desktop) {
 
 export function restoreSavedCastPrefsUi(app) {
   const saved = resolveMergedCastPrefs(app.desktop);
-  const fpsEl = $('castFpsSelect');
-  if (fpsEl && saved.targetFps && fpsEl.querySelector(`option[value="${saved.targetFps}"]`)) {
-    fpsEl.value = String(saved.targetFps);
-  }
+  setTargetFps($('castFpsSelect'), saved.targetFps);
   app.customBitrateMbps = loadCustomBitrateMbps();
   const brEl = $('castBitrateSelect');
   if (brEl) {

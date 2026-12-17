@@ -1,3 +1,4 @@
+import { readTargetFps, setTargetFps } from './frame_rate.js';
 import { clearReceiverToolbarOverride, isReceiverToolbarHidden, syncHiddenFullscreenExits } from './receiver_toolbar_preference.js';
 import { DEFAULT_CAST_PORT } from './endpoint.js';
 import { DEFAULT_CAMERA_FPS, DEFAULT_CAMERA_HEIGHT, DEFAULT_CAMERA_WIDTH } from './camera_capturer.js';
@@ -37,7 +38,7 @@ export function enterStageView(app, peerLabel, showApprovalWait) {
     $('tbDisconnectBtn').title = isStandalone && app.desktop.enabled ? t('stage.closeWindowTitle') : t('stage.disconnectTitle');
   }
   app.standalone.syncPinButtonUi();
-  $('liveFpsSelect').value = $('castFpsSelect').value;
+  setTargetFps($('liveFpsSelect'), readTargetFps($('castFpsSelect')));
   $('liveBitrateSelect').value = $('castBitrateSelect').value;
   app.syncBitrateInputsUi('live');
   $('connectCastBtn').disabled = false;
@@ -196,8 +197,8 @@ export function syncAudioUi(app, st) {
   const offIcon = btn.querySelector('.tb-icon-sound-off');
   const lbl = btn.querySelector('.tb-inline-label');
   if (st.needsGesture) {
-    if (onIcon) onIcon.hidden = false;
-    if (offIcon) offIcon.hidden = true;
+    onIcon?.toggleAttribute('hidden', false);
+    offIcon?.toggleAttribute('hidden', true);
     if (lbl) {
       lbl.textContent = t('stage.audioUnlockLabel');
       lbl.hidden = false;
@@ -207,15 +208,15 @@ export function syncAudioUi(app, st) {
     btn.setAttribute('aria-label', t('stage.audioUnlockLabel'));
     app.showToast(t('cast.audioGestureToast'), t('cast.audioUnlockAction'), () => app.audio.resumeFromGesture());
   } else if (st.muted) {
-    if (onIcon) onIcon.hidden = true;
-    if (offIcon) offIcon.hidden = false;
+    onIcon?.toggleAttribute('hidden', true);
+    offIcon?.toggleAttribute('hidden', false);
     if (lbl) lbl.hidden = true;
     btn.classList.remove('active');
     btn.title = t('stage.audioMutedTitle');
     btn.setAttribute('aria-label', t('stage.audioRestoreAria'));
   } else {
-    if (onIcon) onIcon.hidden = false;
-    if (offIcon) offIcon.hidden = true;
+    onIcon?.toggleAttribute('hidden', false);
+    offIcon?.toggleAttribute('hidden', true);
     if (lbl) lbl.hidden = true;
     btn.classList.remove('active');
     btn.title = t('stage.audioTitle');
@@ -238,8 +239,8 @@ export function syncFullscreenUi(app = null) {
   const enterIcon = btn.querySelector('.tb-icon-fs-enter');
   const exitIcon = btn.querySelector('.tb-icon-fs-exit');
   const exitLabel = btn.querySelector('.tb-inline-label');
-  if (enterIcon) enterIcon.hidden = isFs;
-  if (exitIcon) exitIcon.hidden = !isFs;
+  enterIcon?.toggleAttribute('hidden', isFs);
+  exitIcon?.toggleAttribute('hidden', !isFs);
   if (exitLabel) exitLabel.hidden = !isFs;
   btn.classList.toggle('active', isFs);
   btn.title = isFs ? t('stage.fsExitTitle') : t('stage.fsEnterTitle');
@@ -321,6 +322,7 @@ export async function toggleFullscreen(app = null, { exitOnly = false } = {}) {
       app?.showToast?.(t('stage.fsEnteredToast'));
       if (app) bumpToolbarVisibility(app);
     }).catch(() => {});
+    if (app?.desktop?.enabled && !document.fullscreenElement) app.syncNativeCastTitlebar?.();
     if (!app?.input?.isInputBlocked?.()) {
       app?.input?.focusIme?.();
     }

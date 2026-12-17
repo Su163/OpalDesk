@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.geometry;
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy;
+
 /**
  * Pure Java 11 geometry math for the Universal Per-Window Compositor:
  * dimension alignment, DPI clamping, work-area constraints, cascade placement, and snap zones.
@@ -13,8 +15,8 @@ public final class DisplayGeometryUtil {
     public static final int MAX_ENCODER_SHORT_EDGE = 2160;
     public static final int MIN_DPI = 120;
     public static final int MAX_DPI = 560;
-    public static final float MIN_FPS = 24.0f;
-    public static final float MAX_FPS = 165.0f;
+    public static final float MIN_FPS = FrameRatePolicy.MIN_DISPLAY;
+    public static final float MAX_FPS = FrameRatePolicy.MAX_TARGET;
 
     public static final int TOP_BAR_HEIGHT_DP = 0;
     public static final int WINDOW_CHROME_HEADER_DP = 36;
@@ -102,8 +104,12 @@ public final class DisplayGeometryUtil {
         return Math.max(160, Math.min(440, Math.round(minEdge * 160f / targetDp)));
     }
 
+    // Existing OpalCast wire bounds; independent of the on-device settings range.
+    public static final int MIN_CAST_DPI = 80;
+    public static final int MAX_CAST_DPI = 640;
+
     public static int clampDpi(int dpi, int fallbackW, int fallbackH) {
-        if (dpi < 80 || dpi > 640) {
+        if (dpi < MIN_CAST_DPI || dpi > MAX_CAST_DPI) {
             return computeAutoDpi(fallbackW, fallbackH);
         }
         return dpi;
@@ -171,8 +177,8 @@ public final class DisplayGeometryUtil {
         int baseH = aligned[1];
         int clampedPct = io.github.lengsukq.opaldesk.input.DisplayTuningBounds.clampDpiScalePercent(dpiScalePct);
         int baseDpi;
-        if (reqDpi >= 120 && reqDpi <= MAX_DPI) {
-            baseDpi = Math.max(MIN_DPI, Math.min(MAX_DPI, Math.round(reqDpi * (clampedPct / 100f))));
+        if (reqDpi >= MIN_CAST_DPI && reqDpi <= MAX_CAST_DPI) {
+            baseDpi = Math.max(MIN_CAST_DPI, Math.min(MAX_CAST_DPI, Math.round(reqDpi * (clampedPct / 100f))));
         } else {
             baseDpi = computeStandaloneAppDpi(baseW, baseH, hostDisplayW, hostDisplayH, hostDisplayDpi, clampedPct);
         }
@@ -186,9 +192,10 @@ public final class DisplayGeometryUtil {
                         Math.round(baseW * scale),
                         Math.round(baseH * scale),
                         8);
-                // Compute effective actual ratio so logical dp (width / (dpi/160)) stays exact
-                float actualScale = (float) up[0] / (float) baseW;
-                int upDpi = Math.max(MIN_DPI, Math.min(MAX_DPI, Math.round(baseDpi * actualScale)));
+                // Scale pixel dimensions and density together, so Android's logical short edge
+                // (and screen-size class) stays stable after encoder alignment.
+                float actualScale = (float) Math.min(up[0], up[1]) / Math.min(baseW, baseH);
+                int upDpi = Math.max(MIN_CAST_DPI, Math.min(MAX_CAST_DPI, Math.round(baseDpi * actualScale)));
                 return new int[]{up[0], up[1], upDpi};
             }
         }
@@ -690,7 +697,7 @@ public final class DisplayGeometryUtil {
     }
 
     public static float clampFps(float fps, float fallback) {
-        if (!Float.isFinite(fps) || fps <= 0f) return fallback;
+        if (!Float.isFinite(fps) || fps <= 0f) fps = Float.isFinite(fallback) && fallback > 0f ? fallback : 60f;
         return Math.max(MIN_FPS, Math.min(MAX_FPS, fps));
     }
 

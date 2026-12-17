@@ -59,6 +59,7 @@ internal class CastReceiverControlsController(
     }
     private val exitRemoteFullscreen =
         fullscreenExitChip(root, R.string.viewer_exit_fullscreen, onExitRemoteAppFullscreen)
+    val fullscreenExitRow: View
 
     private fun fullscreenExitChip(root: FrameLayout, label: Int, action: () -> Unit) =
         CastControlChip(root.context, OpalCastTheme.resolve(root.context), iconOnly = false).apply {
@@ -92,6 +93,7 @@ internal class CastReceiverControlsController(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { marginStart = OpalCastTheme.dp(root.context, 6) })
         }
+        fullscreenExitRow = exits
         root.addView(exits, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL,

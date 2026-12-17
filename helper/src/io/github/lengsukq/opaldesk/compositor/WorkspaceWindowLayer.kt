@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
@@ -141,6 +142,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     )
     val stageWorkArea = rail.workArea.takeIf { ui.stageRequested || ui.stage.groups != null }
     SideEffect {
+        ui.onFullscreenOwnerChanged(fullscreenWin?.windowId)
         ui.stage.workArea = stageWorkArea
         ui.stage.railPlan = rail.takeIf { ui.stageRequested }
     }
@@ -212,7 +214,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
         visualGeometry, minimalChrome && fullscreenWin == null && !ui.stage.busy)
     Box(Modifier.fillMaxSize().onGloballyPositioned { visualGeometry.canvasOrigin = it.positionInRoot() })
     val directWindow = scene.visibleWindows.singleOrNull { it.focused }?.takeIf {
-        it.isLive && it.focused && it.taskVerified && !it.isMinimized
+        it.isLive && it.focused && it.taskVerified && !it.isMinimized &&
+            (fullscreenWin == null || it.windowId == fullscreenWin.windowId)
     }
     val extSession by ExternalTrackpadBridge.sessionFlow.collectAsState()
     // Dynamic Dock/orb hit regions are not yet published. Keep those desktops on the original path.
@@ -323,10 +326,13 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         translationX = -canvasW * 3f
                         alpha = 0f
                     } else if (card != null) Modifier.zIndex(if (secondary) 1f else if (win.focused) 3f else 2f)
-                    else if (stagePreviewOnly) Modifier.zIndex(-1f).graphicsLayer {
+                    else if (stagePreviewOnly) Modifier.zIndex(-1f).clearAndSetSemantics {}.graphicsLayer {
                         // Nonzero scale/alpha keep the native texture attached and consuming frames,
                         // without leaving a full-sized interactive window over the active group.
                         scaleX = 0.001f; scaleY = 0.001f; alpha = 0.01f
+                    } else if (fullscreenWin != null) {
+                        if (win.windowId == fullscreenWin.windowId) Modifier.zIndex(FULLSCREEN_WINDOW_Z)
+                        else Modifier.zIndex(-1f).clearAndSetSemantics {}
                     } else Modifier.zIndex(CompositorGeometry.effectiveZOrder(win, pinnedWindowIds).toFloat()),
                 )
             }

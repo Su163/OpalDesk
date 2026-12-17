@@ -409,17 +409,20 @@ final class OpalCastDisplayModeCoordinator {
                     h = Math.max(8, Math.round(h * scale));
                 }
                 float fps = Math.min(s.fps, reduced ? 30f : 60f);
+                StandaloneCastGeometry standaloneRecovery = s.standalone
+                        ? StandaloneCastGeometry.committed(s).limitedForRecovery(reduced ? 1920 : Math.max(w, h))
+                        : null;
                 System.out.println("OPALDESK_REMOTE_ENCODER_RECOVERY sid=" + s.sessionId
                         + " attempt=" + s.encoderRecoveryAttempts + " " + w + "x" + h + "@" + fps);
                 reconfigureSession(s, new OpalCastProtocol.ResizeConfig(
                         w, h, s.dpi, Math.round(fps * 100f), 0,
-                        OpalCastProtocol.DISPLAY_MODE_UNCHANGED, 0xFF));
+                        OpalCastProtocol.DISPLAY_MODE_UNCHANGED, 0xFF), false, standaloneRecovery);
             }
         }
     }
 
     void reconfigureSession(ActiveRemoteSession s, OpalCastProtocol.ResizeConfig cfg) {
-        reconfigureSession(s, cfg, false);
+        reconfigureSession(s, cfg, false, null);
     }
 
     void downgradeAv1Session(ActiveRemoteSession s) {
@@ -429,13 +432,13 @@ final class OpalCastDisplayModeCoordinator {
                     ? RemoteStreamSink.CODEC_PREF_AUTO_HEVC : RemoteStreamSink.CODEC_PREF_H264;
             System.out.println("OPALDESK_AV1_RECEIVER_FALLBACK sid=" + s.sessionId);
             reconfigureSession(s, new OpalCastProtocol.ResizeConfig(
-                    0, 0, s.dpi, Math.round(s.fps * 100f), s.bitrateKbps,
-                    OpalCastProtocol.DISPLAY_MODE_UNCHANGED, 0xFF), true);
+                    0, 0, s.standalone ? 0 : s.dpi, Math.round(s.fps * 100f), s.bitrateKbps,
+                    OpalCastProtocol.DISPLAY_MODE_UNCHANGED, 0xFF), true, null);
         }
     }
 
     private void reconfigureSession(ActiveRemoteSession s, OpalCastProtocol.ResizeConfig cfg,
-                                    boolean forceEncoder) {
+                                    boolean forceEncoder, StandaloneCastGeometry standaloneRecovery) {
         synchronized (s.mediaTransitionLock) {
             RemoteStreamSink sink;
             VirtualDisplay vd;
@@ -474,6 +477,9 @@ final class OpalCastDisplayModeCoordinator {
             }
 
             int nextW, nextH, nextDpi, nextBitrate;
+            StandaloneCastGeometry previousStandalone = s.standalone ? StandaloneCastGeometry.committed(s) : null;
+            StandaloneCastGeometry updatedRequest = s.standalone && standaloneRecovery == null
+                    ? StandaloneCastGeometry.resizeRequest(s.standaloneRequest, previousStandalone, cfg) : null;
             int nextMode = s.displayMode;
             int nextRot = 0;
             final OpalCastStandaloneSessionHandler.MirrorSource mirrorSource = s.isMirror()
@@ -493,12 +499,10 @@ final class OpalCastDisplayModeCoordinator {
                 nextBitrate = OpalCastCompositorBridge.resolveSessionBitrateKbps(
                         cfg.bitrateKbps, nextW, nextH, nextFps, s.codecPref, s.sinkType);
             } else if (s.standalone) {
-                int reqW = cfg.width > 0 ? cfg.width : s.width;
-                int reqH = cfg.height > 0 ? cfg.height : s.height;
-                int[] spec = sessionHandler.resolveStandaloneStreamSpec(s.appPackage, reqW, reqH, cfg.dpi);
-                nextW = spec[0];
-                nextH = spec[1];
-                nextDpi = spec[2];
+                StandaloneCastGeometry planned = planStandaloneResize(s, previousStandalone, updatedRequest, standaloneRecovery);
+                nextW = planned.width;
+                nextH = planned.height;
+                nextDpi = planned.dpi;
                 nextBitrate = OpalCastCompositorBridge.resolveSessionBitrateKbps(
                         cfg.bitrateKbps, nextW, nextH, nextFps, s.codecPref, s.sinkType);
                 nextMode = OpalCastProtocol.DISPLAY_MODE_DEX;
@@ -543,12 +547,16 @@ final class OpalCastDisplayModeCoordinator {
                     s.endGeometryTransition();
                 }
             }
-            if (action == DisplayGeometryUtil.ReconfigureAction.NO_OP) return;
+            if (action == DisplayGeometryUtil.ReconfigureAction.NO_OP) {
+                if (updatedRequest != null) s.standaloneRequest = updatedRequest;
+                return;
+            }
             if (action == DisplayGeometryUtil.ReconfigureAction.BITRATE_ONLY) {
                 if (sink.tryUpdateBitrateKbps(nextBitrate)) {
                     synchronized (s.lock) {
                         if (s.closed) return;
                         s.bitrateKbps = nextBitrate;
+                        if (updatedRequest != null) s.standaloneRequest = updatedRequest;
                     }
                     server.updateSessionTargetBitrateKbps(s.sessionId, nextBitrate);
                     pushDeviceState.accept(s);
@@ -567,12 +575,14 @@ final class OpalCastDisplayModeCoordinator {
                     synchronized (s.lock) {
                         if (s.closed) return;
                         s.dpi = nextDpi;
+                        if (updatedRequest != null) s.standaloneRequest = updatedRequest;
                         if (mirrorSource != null) mirrorSource.apply(s);
                         if (!s.standalone && !s.isMirror()) {
                             s.dexDpi = nextDpi;
                         }
                     }
                     sink.updateDpiOnly(nextDpi);
+                    if (previousStandalone != null) sessionHandler.sampleStandaloneResize(s, previousStandalone);
                     if (nextBitrate != s.bitrateKbps) {
                         if (!sink.tryUpdateBitrateKbps(nextBitrate)) throw new IllegalStateException("bitrate update rejected");
                         synchronized (s.lock) {
@@ -602,6 +612,8 @@ final class OpalCastDisplayModeCoordinator {
                     s.codecPref, nextMode, nextRot,
                     (newSurface, alignedW, alignedH, alignedDpi) -> {
                         applyEncodedGeometry(s, vd, sink, newSurface, alignedW, alignedH, alignedDpi, finalNextBitrate);
+                        if (updatedRequest != null) s.standaloneRequest = updatedRequest;
+                        if (previousStandalone != null) sessionHandler.sampleStandaloneResize(s, previousStandalone);
                         if (mirrorSource != null) mirrorSource.apply(s);
                     });
             if (!ok || s.closed) return;
@@ -615,6 +627,15 @@ final class OpalCastDisplayModeCoordinator {
         }
     }
 
+    private StandaloneCastGeometry planStandaloneResize(ActiveRemoteSession s, StandaloneCastGeometry previous,
+            StandaloneCastGeometry requested, StandaloneCastGeometry recovery) {
+        if (recovery != null) return recovery;
+        if (requested == null) return previous;
+        int[] aligned = sessionHandler.resolveStandaloneStreamSpec(
+                s.appPackage, requested.width, requested.height, requested.dpi);
+        return new StandaloneCastGeometry(aligned[0], aligned[1], aligned[2]);
+    }
+
     /** Commit geometry only after the platform accepts the resized display and Surface. */
     private void applyEncodedGeometry(ActiveRemoteSession s,
             VirtualDisplay vd, RemoteStreamSink sink, android.view.Surface surface,
@@ -622,7 +643,9 @@ final class OpalCastDisplayModeCoordinator {
         synchronized (s.lock) {
             if (s.closed || s.vd != vd) throw new IllegalStateException("stale virtual display");
         }
-        vd.resize(width, height, dpi);
+        // FPS/bitrate/codec changes may swap the encoder Surface without producing
+        // any Android configuration change or redoing the standalone app layout.
+        if (s.width != width || s.height != height || s.dpi != dpi) vd.resize(width, height, dpi);
         vd.setSurface(surface);
         synchronized (s.lock) {
             if (s.closed || s.vd != vd) throw new IllegalStateException("display closed during Surface swap");

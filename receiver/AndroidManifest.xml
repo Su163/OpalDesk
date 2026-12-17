@@ -78,7 +78,7 @@
 
         <activity
             android:name=".ui.CastViewerActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:exported="false"
             android:theme="@style/Theme.OpalCast.Fullscreen"
             android:windowSoftInputMode="adjustResize|stateHidden" />

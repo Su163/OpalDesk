@@ -40,5 +40,16 @@
     "entry": "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaExtensionImpl",
     "localOnly": true,
     "connector": "io.github.lengsukq.opaldesk.extensions.iccoa.IccoaConnector"
+  },
+  {
+    "id": "airplay",
+    "abi": "any",
+    "minApi": 3,
+    "hostApi": 3,
+    "maxDownloadBytes": 2099212,
+    "native": null,
+    "entry": "io.github.lengsukq.opaldesk.extensions.airplay.AirPlayExtensionImpl",
+    "localOnly": true,
+    "connector": "io.github.lengsukq.opaldesk.extensions.airplay.AirPlayConnector"
   }
 ]

@@ -184,10 +184,10 @@ internal fun CompositorWindowFrameNode(
     }
 
     // Keep displaying locally committed frame until daemon confirms it (eliminates drop flicker)
-    LaunchedEffect(window.frame, isInteracting, pendingCommitFrame) {
-        if (isInteracting) return@LaunchedEffect
+    LaunchedEffect(window.frame, window.isFullscreen, isInteracting, pendingCommitFrame) {
+        if (isInteracting && !window.isFullscreen) return@LaunchedEffect
         val pending = pendingCommitFrame
-        if (pending == null || window.frame == pending) {
+        if (window.isFullscreen || pending == null || window.frame == pending) {
             pendingCommitFrame = null
             liveFrame = window.frame
         } else {
@@ -199,7 +199,12 @@ internal fun CompositorWindowFrameNode(
 
     val managed = multitaskArea != null
     val contentScales = remember(window.windowId) { WindowGeometryScales() }
-    val activeFrame = multitaskArea ?: if (isInteracting || pendingCommitFrame != null) liveFrame else window.frame
+    val activeFrame = when {
+        window.isFullscreen -> window.frame
+        multitaskArea != null -> multitaskArea
+        isInteracting || pendingCommitFrame != null -> liveFrame
+        else -> window.frame
+    }
     val minEdge = if (managed) 1 else 220
     val isFullscreen = window.isFullscreen
     val minimal = minimalChromeRequested && !managed && !isFullscreen && workspaceMode != WorkspaceMode.MULTITASK &&
@@ -667,12 +672,15 @@ internal fun CompositorWindowFrameNode(
             }
 
             // One mounted surface; fixed render resolutions fit inside the window without stretching.
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (managed) Modifier.clipToBounds() else Modifier).background(OpalPalette.WindowCanvasBg),
+            val canvas = if (isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (managed) Modifier.clipToBounds() else Modifier).background(canvas),
                 contentAlignment = Alignment.Center) {
                 val aspect = window.contentWidth.coerceAtLeast(1).toFloat() / window.contentHeight.coerceAtLeast(1)
                 // Presentation-only letterboxing. Keep the same keyed TextureView and map input
                 // from its actual content bounds even while the primary resize is settling.
-                val surfaceWindow = if (managed && !window.renderResolutionPinned)
+                val fitOrientation = (isFullscreen || window.isMaximized) &&
+                    ((window.contentWidth > window.contentHeight) != (activeFrame.width > activeFrame.height - headerHeightPx))
+                val surfaceWindow = if ((managed || fitOrientation) && !window.renderResolutionPinned)
                     window.copy(renderResolutionPinned = true) else window
                 WindowSurfaceHost(
                     window = surfaceWindow,

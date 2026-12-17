@@ -40,6 +40,10 @@ internal object OfficialPluginCatalog {
         OfficialPluginDescriptor(Id.ICCOA, "ICCOA Carlink（实验）", "ICCOA Carlink (experimental)",
             "通过车机热点或 USB 连接独立桌面", "Independent desktop over head unit Wi-Fi or USB",
             { _, _ -> false }, { false }),
+        OfficialPluginDescriptor(Id.AIRPLAY, "AirPlay 投屏（实验）", "AirPlay (experimental)",
+            "局域网自动发现 Apple TV、Mac 及兼容 AirPlay / 乐播接收端",
+            "LAN discovery for Apple TV, Mac and compatible AirPlay / HappyCast receivers",
+            { _, _ -> false }, { false }),
     )
     private val byId = entries.associateBy { it.id }.also { require(it.size == entries.size) }
     fun find(id: String): OfficialPluginDescriptor? = byId[id]

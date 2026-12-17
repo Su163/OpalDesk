@@ -49,11 +49,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, help="Signed release metadata sidecar; defaults to OUTPUT.manifest")
     parser.add_argument("--experimental-iccoa", action="store_true")
+    parser.add_argument("--experimental-airplay", action="store_true")
     args = parser.parse_args()
     if (args.id == "iccoa") != args.experimental_iccoa:
         parser.error("ICCOA requires --experimental-iccoa")
     if (args.id == "carplay") != args.experimental_carplay:
         parser.error("CarPlay packaging requires explicit --experimental-carplay")
+    if (args.id == "airplay") != args.experimental_airplay:
+        parser.error("AirPlay requires --experimental-airplay")
     if not 1 <= args.version <= 999999999:
         parser.error("version code must be in 1..999999999")
     trusted = POLICY[args.id]

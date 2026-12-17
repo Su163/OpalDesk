@@ -2,11 +2,30 @@ import CoreGraphics
 
 /// Single source of truth for display, encoder, layout, pairing, and popout UI presets/bounds.
 public enum DisplayPresets {
-    public static let dpiOptions: [Int] = [160, 200, 240, 280, 320]
+    public static let automaticReceiverDPI: Int = 0
+    public static let dpiOptions: [Int] = [automaticReceiverDPI, 160, 200, 240, 280, 320]
     public static let defaultDPI: Int = 240
 
-    public static let fpsOptions: [Int] = [60, 90, 120]
-    public static let defaultFPS: Int = 60
+    public static let defaultFPS = 60
+    public static let automaticFPS = 0
+    public static let fpsRange = 30...185
+    public static let fpsOptions = [automaticFPS, 60, 90, 100, 120, 144, 165, fpsRange.upperBound]
+
+    public static func isValidTargetFPS(_ fps: Int) -> Bool {
+        fps == automaticFPS || fpsRange.contains(fps)
+    }
+
+    public static func customFPS(_ draft: String) -> Int? {
+        guard (2...3).contains(draft.utf8.count), draft.utf8.allSatisfy({ (48...57).contains($0) }),
+              let value = Int(draft), fpsRange.contains(value) else { return nil }
+        return value
+    }
+
+    /// Auto is a UI preference. Zero on RESIZE means "unchanged", not automatic.
+    public static func requestedFPS(_ target: Int, displayHz: Int = defaultFPS) -> Int {
+        if target == automaticFPS { return min(max(defaultFPS, displayHz), fpsRange.upperBound) }
+        return fpsRange.contains(target) ? target : defaultFPS
+    }
 
     public static let bitrateOptionsKbps: [Int] = [0, 8000, 16000, 24000, 36000, 50000, 80000, 100000]
     public static let bitrateKbpsRange: ClosedRange<Int> = 4000...100000

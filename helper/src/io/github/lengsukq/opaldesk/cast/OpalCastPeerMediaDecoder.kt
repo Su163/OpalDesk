@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -184,7 +185,7 @@ internal class OpalCastPeerMediaDecoder(
             else -> return // Never interpret an unknown codec as AVC.
         }
 
-        val fps = (fpsX100 / 100).coerceIn(30, 165)
+        val fps = ((fpsX100 + 50) / 100).coerceIn(FrameRatePolicy.MIN_DISPLAY, FrameRatePolicy.MAX_TARGET)
         remoteFrameSize = io.github.lengsukq.opaldesk.input.DisplayGeometryCore.FrameSize(w, h)
         remoteFps = fps
         if (displayMode == OpalCastPeerClient.DISPLAY_MODE_DEX || displayMode == OpalCastPeerClient.DISPLAY_MODE_MIRROR) {
@@ -197,7 +198,7 @@ internal class OpalCastPeerMediaDecoder(
                 videoMime == mime &&
                 configuredVideoW == remoteWidth &&
                 configuredVideoH == remoteHeight &&
-                (mime != MIME_AV1 || configuredVideoFps == fps) &&
+                configuredVideoFps == fps &&
                 pendingCsd?.contentEquals(csd) == true
             ) {
                 return

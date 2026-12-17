@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -94,7 +95,10 @@ internal fun createAndStartFloatingPeerClient(
         reqWidth = streamW,
         reqHeight = streamH,
         reqDpi = reqDpi,
-        reqFps = if (isMirrorMode) resolveFloatingDefaultRefreshRate(ctx) else 60,
+        reqFps = FrameRatePolicy.request(
+            io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.workingConfig.targetFps,
+            if (isMirrorMode) resolveFloatingDefaultRefreshRate(ctx) else 60, FrameRatePolicy.MAX_TARGET,
+        ),
         sessionRole = if (isMirrorMode) {
             OpalCastPeerClient.SESSION_ROLE_DESKTOP
         } else {
@@ -165,7 +169,7 @@ internal fun resolveFloatingDefaultRefreshRate(ctx: Context): Int {
     return try {
         val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
         val defaultDisplay = dm?.getDisplay(Display.DEFAULT_DISPLAY)
-        (defaultDisplay?.mode?.refreshRate?.roundToInt() ?: 60).coerceIn(60, 120)
+        FrameRatePolicy.autoRate(defaultDisplay?.mode?.refreshRate ?: 60f)
     } catch (_: Throwable) {
         60
     }

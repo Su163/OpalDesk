@@ -176,13 +176,15 @@ test('normalizeCastPrefs validates codec, fps, bitrate, cursor, and ADB path; br
   assert.equal(normalizeCastPrefs({ directOpenMaxMb: 999 }).directOpenMaxMb, 200);
   assert.equal(normalizeCastPrefs({ directOpenMaxMb: -5 }).directOpenMaxMb, 0);
 
-  assert.equal(normalizeCastPrefs({ targetFps: 165 }).targetFps, 165);
+  for (const targetFps of [0, 30, 75, 120, 165, 173, 185]) {
+    assert.equal(normalizeCastPrefs({ targetFps }).targetFps, targetFps);
+  }
   assert.equal(normalizeCastPrefs({ resizeMode: '9999x9999', liveDpi: 999 }).resizeMode, '');
   assert.equal(normalizeCastPrefs({ resizeMode: '9999x9999', liveDpi: 999 }).liveDpi, 0);
 
   const invalid = normalizeCastPrefs({
     preferredCodec: 'vp9',
-    targetFps: 75,
+    targetFps: 186,
     bitrateKbps: 999999,
   });
   assert.equal(invalid.preferredCodec, '');

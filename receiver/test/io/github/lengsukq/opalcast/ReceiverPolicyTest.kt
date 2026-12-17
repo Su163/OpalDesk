@@ -18,6 +18,73 @@ import org.junit.Test
 class ReceiverPolicyTest {
 
     @Test
+    fun viewerGeometryRechecksTheSameSessionAfterConfigurationSettles() {
+        val tasks = mutableListOf<Runnable>()
+        val follow = io.github.lengsukq.opaldesk.window.CastViewerGeometryFollow<Any>(tasks::add)
+        val original = Any()
+        var current: Any? = original
+        var sample = Triple(1152, 2560, 448)
+        val sent = mutableListOf<Triple<Int, Int, Int>>()
+        val bitrates = mutableListOf<Int?>()
+        val sendGeometry = io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(1152, 2560, 448) { w, h, d, bitrate ->
+            sent.add(Triple(w, h, d))
+            bitrates.add(bitrate)
+        }
+        val schedule = { follow.schedule({ current }, { sample }) { _, (w, h, dpi) -> sendGeometry(w, h, dpi, 24000) } }
+        schedule() // Unchanged stable bounds: keyboard/chrome only.
+        tasks.removeAt(0).run()
+        assertTrue(sent.isEmpty())
+        schedule()
+        sample = Triple(2000, 1200, 240)
+        schedule()
+        tasks.forEach { it.run() }
+        tasks.clear()
+        assertEquals(listOf(sample), sent)
+        schedule()
+        sample = Triple(1920, 1080, 160)
+        current = Any() // A queued update must not land on a replacement connection.
+        tasks.removeAt(0).run()
+        current = null // Mirror / disconnected: the viewer does not own remote geometry.
+        schedule()
+        assertTrue(tasks.isEmpty())
+        assertEquals(1, sent.size)
+        assertEquals(listOf(24000), bitrates)
+    }
+
+    @Test
+    fun floatingGeometrySendsOnlyChangedSamplesPerHello() {
+        val writes = mutableListOf<Triple<Int, Int, Int>>()
+        val start = { io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(544, 1440, 272) { w, h, dpi, _ ->
+            writes.add(Triple(w, h, dpi))
+        } }
+        val update = start()
+        update(544, 1440, 272, null)
+        update(720, 1440, 200, null)
+        update(720, 1440, 200, null)
+        assertEquals(listOf(Triple(720, 1440, 200)), writes)
+        start()(720, 1440, 200, null)
+        assertEquals(2, writes.size)
+    }
+
+    @Test
+    fun castDensityFollowsAspectFitCanvasInsteadOfFixedDpi() {
+        val phone = ReceiverPolicy.computePeerCastRequestSpec(1440, 3200, 560, 60f)
+        assertEquals(1152, phone.width)
+        assertEquals(2560, phone.height)
+        assertEquals(448, phone.dpi)
+        val density = io.github.lengsukq.opaldesk.window.CastReceiverDensity
+        assertEquals(200, density.forCanvas(900, 600, 900, 600, 1.25f))
+        assertEquals(240, density.forCanvas(900, 600, 900, 600, 1.5f))
+        assertEquals(288, density.forCanvas(1600, 900, 1000, 500, 1f))
+        assertEquals(0, density.forCanvas(900, 600, 0, 600, 1f))
+        assertEquals(0, density.forCanvas(900, 600, 900, 600, Float.NaN))
+        assertEquals(80, density.wireDpi(80))
+        assertEquals(640, density.wireDpi(640))
+        assertEquals(0, density.wireDpi(0))
+        assertEquals(Triple(544, 1440, 272), density.floatingSpec(320, 941, 1f))
+    }
+
+    @Test
     fun projectMetadataUrlsPointToOfficialShowcaseAndGithubRepo() {
         assertEquals("https://lengsukq.github.io/OpalDesk/", ReceiverPolicy.PROJECT_INTRO_URL)
         assertEquals("https://github.com/lengsukq/OpalDesk", ReceiverPolicy.PROJECT_GITHUB_URL)

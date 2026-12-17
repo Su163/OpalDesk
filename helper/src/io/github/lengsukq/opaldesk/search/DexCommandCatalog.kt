@@ -158,7 +158,7 @@ object DexCommandCatalog {
                 "外接显示器或投屏会话中可实时切换输出分辨率与帧率"
             },
             badge = "分辨率",
-            keywords = listOf("resolution", "4k", "2k", "1080p", "120", "hz", "edid", "分辨率", "刷新率", "帧率"),
+            keywords = listOf("resolution", "4k", "2k", "1080p", "185", "165", "144", "120", "hz", "edid", "分辨率", "刷新率", "帧率"),
             pinyinInitials = "zdyfblysxl,fbl,sxl,4k,2k",
         ),
         SpotlightItem(

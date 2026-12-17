@@ -235,10 +235,10 @@ public final class PreferencesStore {
         let storedDPI = defaults.integer(forKey: Key.defaultDPI)
         self.defaultDPI = DisplayPresets.dpiOptions.contains(storedDPI)
             ? storedDPI
-            : DisplayPresets.defaultDPI
+            : DisplayPresets.automaticReceiverDPI
 
-        let storedFPS = defaults.integer(forKey: Key.targetFPS)
-        self.targetFPS = DisplayPresets.fpsOptions.contains(storedFPS)
+        let storedFPS = defaults.object(forKey: Key.targetFPS) as? Int ?? DisplayPresets.defaultFPS
+        self.targetFPS = DisplayPresets.isValidTargetFPS(storedFPS)
             ? storedFPS
             : DisplayPresets.defaultFPS
 

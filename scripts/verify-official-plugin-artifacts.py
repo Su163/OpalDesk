@@ -134,6 +134,7 @@ def verify_payload(dex, native, expected, api):
     require(all(name.startswith(PREFIX + expected + "/") or
                 (expected == "moonlight" and name.startswith(codec_prefix)) or
                 (expected == "iccoa" and name.startswith("Lkotlin/")) or
+                (expected == "airplay" and name.startswith(("Lkotlin/", "Lorg/bouncycastle/"))) or
                 (expected == "carplay" and name.startswith(("Lcom/mcarplay/app/", "Lkotlin/", "Lorg/bouncycastle/"))) for name in unexpected),
             "Unexpected class in plugin: " + repr(sorted(unexpected)))
     if expected == "moonlight":
@@ -149,6 +150,10 @@ def verify_payload(dex, native, expected, api):
         require(not native, "ICCOA must be DEX-only")
         for cls in ("IccoaConnector", "IccoaAuth", "IccoaRtsp", "UsbMux", "IccoaTsMuxer"):
             require(PREFIX + "iccoa/" + cls + ";" in names, "Missing ICCOA " + cls)
+    elif expected == "airplay":
+        require(not native, "AirPlay must be DEX-only")
+        for cls in ("AirPlayConnector", "AirPlayExtensionImpl", "AirPlayDiscovery", "AirPlayInfoProbe", "AirPlayMirrorSender"):
+            require(PREFIX + "airplay/" + cls + ";" in names, "Missing AirPlay " + cls)
     elif expected == "ipv6":
         require(not native, "IPv6 must not contain native code")
         for cls in ("DdnsProviderImpl", "DdnsSignatures"):
@@ -166,7 +171,7 @@ def main():
     parser.add_argument("--channel", choices=CHANNELS, default="stable")
     parser.add_argument("--core", required=True, type=Path)
     parser.add_argument("--only", choices=POLICY, help="Verify one newly published plugin; default requires the core pair")
-    for name in ("moonlight", "ipv6", "carplay", "iccoa", "key"):
+    for name in ("moonlight", "ipv6", "carplay", "iccoa", "airplay", "key"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--helper", type=Path)
     parser.add_argument("--core-only", action="store_true", help="Verify the actual official APK and daemon without staged plugin packages")

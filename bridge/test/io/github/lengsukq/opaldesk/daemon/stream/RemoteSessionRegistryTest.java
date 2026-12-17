@@ -56,6 +56,43 @@ public class RemoteSessionRegistryTest {
         assertEquals(RemoteStreamServer.MAX_STANDALONE_SESSIONS, registry.getStandaloneSessionCount());
     }
 
+    @Test public void sameProfileReloadWaitsForActualOldDisplayCleanupNotJustTransportRemoval() throws Exception {
+        ClientSession prior = app(10);
+        ClientSession otherProfile = app(99);
+        accept(prior, null);
+        accept(otherProfile, null);
+        prior.close("network dropped");
+        registry.unregisterSession(prior);
+        ClientSession replacement = app(10);
+        accept(replacement, null);
+        assertFalse(registry.awaitStandalonePredecessor(replacement, 0));
+        assertTrue(registry.awaitStandalonePredecessor(otherProfile, 0));
+
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var answer = new java.util.concurrent.FutureTask<Boolean>(() -> {
+            entered.countDown();
+            return registry.awaitStandalonePredecessor(replacement, 1000);
+        });
+        new Thread(answer).start();
+        assertTrue(entered.await(1, java.util.concurrent.TimeUnit.SECONDS));
+        registry.finishTransportCleanup(prior.sessionId);
+        assertTrue(answer.get(1, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    @Test public void supersededStandaloneWaiterCannotStartAfterOlderCleanup() {
+        ClientSession old = app(10);
+        ClientSession middle = app(10);
+        ClientSession winner = app(10);
+        accept(old, null);
+        accept(middle, old);
+        accept(winner, middle);
+        registry.finishTransportCleanup(old.sessionId);
+        assertFalse(registry.awaitStandalonePredecessor(middle, 0));
+        assertFalse(registry.awaitStandalonePredecessor(winner, 0));
+        registry.finishTransportCleanup(middle.sessionId);
+        assertTrue(registry.awaitStandalonePredecessor(winner, 0));
+    }
+
     @Test public void delayedHandshakeCannotReplaceANewerOwnerOfTheSameSlot() {
         for (String role : new String[] {OpalCastProtocol.SESSION_ROLE_DESKTOP,
                 OpalCastProtocol.SESSION_ROLE_STANDALONE_APP, OpalCastProtocol.SESSION_ROLE_COMPANION}) {

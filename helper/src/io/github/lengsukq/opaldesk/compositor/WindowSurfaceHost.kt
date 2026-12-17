@@ -186,7 +186,7 @@ internal fun WindowSurfaceHost(
             .fillMaxSize()
             .clipToBounds()
             .onGloballyPositioned { visualGeometry?.updateContent(window.windowId, it) }
-            .background(OpalPalette.WindowCanvasBg)
+            .background(if (window.isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg)
             .then(if (previewOnly) Modifier else Modifier.windowSurfaceHoverAndScrollInput(
                 windowId = window.windowId,
                 getCurrentWindow = { currentWin },
@@ -397,6 +397,7 @@ internal fun WindowSurfaceHost(
                                             target = currentWin,
                                             localX = ev.x,
                                             localY = (if (currentWin.isFullscreen) 0 else currentHeaderPx) + ev.y,
+                                            contentHeaderPx = if (currentWin.isFullscreen) 0 else currentHeaderPx,
                                             visibleWindows = BridgeClient.sceneFlow.value.visibleWindows,
                                         )
                                     ) {

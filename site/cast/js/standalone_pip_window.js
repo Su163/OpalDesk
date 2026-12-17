@@ -117,6 +117,7 @@ export function syncPinButtonUi({ desktopEnabled, pinned }) {
   }
   btn.hidden = false;
   btn.classList.toggle('pinned-active', pinned);
+  btn.setAttribute('aria-pressed', String(pinned));
   btn.textContent = pinned ? t('standalone.pinnedBtn') : t('standalone.pinBtn');
   btn.title = pinned ? t('standalone.pinOnTitle') : t('standalone.pinOffTitle');
 }

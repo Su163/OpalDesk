@@ -342,7 +342,7 @@ class FloatingCastService : Service() {
             reqWidth = streamW,
             reqHeight = streamH,
             reqDpi = reqDpi,
-            reqFps = if (isMirrorMode) AndroidApiCompat.resolveDefaultRefreshRateInt(this) else 60,
+            reqFps = ReceiverPrefs.requestedFps(this, if (isMirrorMode) AndroidApiCompat.resolveDefaultRefreshRateInt(this) else 60),
             sessionRole = if (isMirrorMode) OpalCastClient.SESSION_ROLE_DESKTOP else OpalCastClient.SESSION_ROLE_STANDALONE_APP,
             appPackage = if (isMirrorMode) "" else appPackage,
             appActivity = if (isMirrorMode) "" else appActivity,
@@ -655,7 +655,7 @@ class FloatingCastService : Service() {
 
     private fun commitRemoteResize() {
         val (streamW, streamH, reqDpi) = FloatingCastGestureHandler.computeStreamSpecForView(expandedW, expandedH, resources.displayMetrics.density)
-        client?.sendResizeConfig(streamW, streamH, reqDpi, 60)
+        client?.sendReceiverGeometry(streamW, streamH, reqDpi, null)
     }
 
     @Suppress("DEPRECATION")

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
+import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -48,8 +50,8 @@ object CustomResolutionPolicy {
     const val MIN_SHORT_EDGE = 480
     const val MAX_LONG_EDGE = 4096
     const val MAX_SHORT_EDGE = 2560
-    const val MIN_FPS = 24
-    const val MAX_FPS = 144
+    const val MIN_FPS = FrameRatePolicy.MIN_DISPLAY
+    const val MAX_FPS = FrameRatePolicy.MAX_TARGET
     const val MAX_SAVED_PRESETS = 12
     const val REVERT_CONFIRM_SECONDS = 15
 
@@ -126,7 +128,7 @@ object CustomResolutionPolicy {
         val rawFps = if (fStr.isEmpty() || fStr == "0") {
             0
         } else {
-            val parsedFps = fStr.toIntOrNull()
+            val parsedFps = fStr.takeIf { it.length <= 3 && it.all { digit -> digit in '0'..'9' } }?.toIntOrNull()
                 ?: return CustomResolutionParseResult(null, error = "刷新率请留空（自动）或输入 $MIN_FPS~$MAX_FPS 的整数")
             if (parsedFps !in MIN_FPS..MAX_FPS) {
                 return CustomResolutionParseResult(null, error = "刷新率需在 $MIN_FPS~$MAX_FPS Hz 之间（留空为自动）")
@@ -242,15 +244,13 @@ object CustomResolutionPolicy {
         var outH = (rawH * scale).roundToInt()
         val minW = if (portrait) MIN_SHORT_EDGE else MIN_LONG_EDGE
         val minH = if (portrait) MIN_LONG_EDGE else MIN_SHORT_EDGE
-        outW = (outW.coerceIn(minW, if (portrait) maxShort else maxLong) and 1.inv())
-        outH = (outH.coerceIn(minH, if (portrait) maxLong else maxShort) and 1.inv())
+        outW = (outW.coerceIn(minW, if (portrait) maxShort else maxLong) and 7.inv())
+        outH = (outH.coerceIn(minH, if (portrait) maxLong else maxShort) and 7.inv())
 
-        val scaledDpi = if (densityDpi > 0) {
-            (densityDpi * scale).roundToInt().coerceIn(160, 360)
-        } else {
-            240
-        }
-        val cleanFps = refreshRateHz.roundToInt().coerceIn(60, 120)
+        val scaledDpi = CastReceiverDensity.forCanvas(
+            outW, outH, displayW, displayH, densityDpi / 160f,
+        )
+        val cleanFps = FrameRatePolicy.autoRate(refreshRateHz)
         return PeerCastRequestSpec(width = outW, height = outH, dpi = scaledDpi, fps = cleanFps)
     }
 }
