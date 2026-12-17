@@ -158,7 +158,7 @@
     <string name="home_about_subtitle">OpalCast 为 OpalDesk 生态的通用安卓被投屏端 · MIT 免费开源</string>
     <string name="home_about_host_title">主投屏端 · OpalDesk</string>
     <string name="home_about_host_badge">Android 11–17 · 免 Root 优先</string>
-    <string name="home_about_host_desc">全品牌安卓通用的 Wayland 式 120fps 液态毛玻璃多窗工作站（一窗一独立虚拟屏，零厂商 Freeform 魔改）。在发送端手机安装 OpalDesk 并开启无线投屏后，本设备即可接收完整多窗桌面、主屏镜像与单应用悬浮小窗，支持物理键鼠、多指触控、中文输入法桥接及音频/麦克风互通。</string>
+    <string name="home_about_host_desc">全品牌安卓通用的 Wayland 式液态毛玻璃多窗工作站（一窗一独立虚拟屏，零厂商 Freeform 魔改）。支持自定义目标帧率。在发送端手机安装 OpalDesk 并开启无线投屏后，本设备即可接收完整多窗桌面、主屏镜像与单应用悬浮小窗，支持物理键鼠、多指触控、中文输入法桥接及音频/麦克风互通。</string>
     <string name="home_about_host_tip">提示：下方项目介绍页已包含主投屏端及各平台伴侣端的详细介绍与下载地址。</string>
     <string name="home_about_intro_title">项目介绍页（含主投屏端介绍与下载）</string>
     <string name="home_about_intro_open">打开介绍页</string>

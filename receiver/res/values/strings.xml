@@ -158,7 +158,7 @@
     <string name="home_about_subtitle">OpalCast is the universal Android receiver for OpalDesk · MIT License</string>
     <string name="home_about_host_title">Host Sender · OpalDesk</string>
     <string name="home_about_host_badge">Android 11–17 · Rootless-First</string>
-    <string name="home_about_host_desc">OEM-agnostic Wayland-style 120fps Liquid Glass multi-window workstation (one VirtualDisplay per window, zero vendor Freeform hacks). Install OpalDesk on your host phone and enable Wireless Cast to stream a full multi-window desktop, screen mirror, or standalone app window with keyboard, mouse, multi-touch, IME bridge, and audio/mic support.</string>
+    <string name="home_about_host_desc">OEM-agnostic Wayland-style Liquid Glass multi-window workstation with customizable target frame rates (one VirtualDisplay per window, zero vendor Freeform hacks). Install OpalDesk on your host phone and enable Wireless Cast to stream a full multi-window desktop, screen mirror, or standalone app window with keyboard, mouse, multi-touch, IME bridge, and audio/mic support.</string>
     <string name="home_about_host_tip">Tip: The project showcase page below includes host &amp; companion downloads.</string>
     <string name="home_about_intro_title">Project Showcase (Host Info &amp; Downloads)</string>
     <string name="home_about_intro_open">Open Page</string>
