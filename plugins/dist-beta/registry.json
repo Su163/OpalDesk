@@ -23,21 +23,21 @@
     },
     {
       "id": "carplay",
-      "version": "0.2.8",
-      "versionCode": 2008,
+      "version": "0.2.9",
+      "versionCode": 2009,
       "hostApi": 3,
       "abi": "any",
-      "payloadSha256": "c2a71fe0162a8f732e9768a9378fa5297a10a489e1e746d2ee3f3fc6ee2b141b",
+      "payloadSha256": "4e89dfaf318462e96b600aabe863657e6b5ea495114a2ca3cda8ce9308deab0d",
       "path": "carplay/opaldesk-carplay.oplugin",
       "manifest": "carplay/opaldesk-carplay.oplugin.manifest"
     },
     {
       "id": "iccoa",
-      "version": "0.2.9",
-      "versionCode": 2009,
+      "version": "0.2.10",
+      "versionCode": 2010,
       "hostApi": 3,
       "abi": "any",
-      "payloadSha256": "26c9c78c30c2b51fde2792caa80469d36e15ab48af9b546259a6853d8ea7fc5d",
+      "payloadSha256": "d8721b446f3466440949220257ce29b0432f06220959af9a0e0c651e56f09ab8",
       "path": "iccoa/opaldesk-iccoa.oplugin",
       "manifest": "iccoa/opaldesk-iccoa.oplugin.manifest"
     }
