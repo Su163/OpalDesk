@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -160,6 +161,17 @@ internal fun ConsoleExternalDisplayCard(
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 detectedExtDisplays.forEach { d ->
+                    androidx.compose.runtime.key(d.displayId) {
+                        if (d.transport == ExternalDisplayTransport.WIRED) {
+                            var pickSingleApp by remember { mutableStateOf(false) }
+                            if (pickSingleApp) WiredSingleAppPicker(d) { pickSingleApp = false }
+                            OpalButton(
+                                stringResource(R.string.display_single_app_title, d.name),
+                                { pickSingleApp = true }, modifier = Modifier.fillMaxWidth(), compact = true,
+                                enabled = status.engineReady, filled = false,
+                            )
+                        }
+                    }
                     val tag = WirelessDisplayHelper.formatTransportLabel(d.transport)
                     Row(
                         modifier = Modifier

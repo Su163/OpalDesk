@@ -72,6 +72,10 @@ internal fun OpalCompositorWorkspace(
     externalNavigationController: ExternalNavigationController? = null,
     launchRequest: WorkspaceLaunchRequest? = null,
 ) {
+    launchRequest?.singleApp?.let { session ->
+        PhysicalSingleAppSurface(session, renderGrant, virtualCursorPosition, onExitDesktop)
+        return
+    }
     val ctx = LocalContext.current
     val hostView = LocalView.current
     val scope = rememberCoroutineScope {

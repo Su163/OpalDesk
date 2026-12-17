@@ -280,12 +280,13 @@ class ExternalMonitorPresentation(
                                 hostWindow = window,
                                 onSendKey = { action, keyCode, meta ->
                                     val focused = BridgeClient.sceneFlow.value.focusedWindow
-                                    if (focused != null && !focused.isMinimized) {
+                                    if (focused != null && !focused.isMinimized && io.github.lengsukq.opaldesk.externalRendererAllowsFocusedInput(externalLaunchRequest)) {
                                         BridgeClient.injectWindowKeyAsync(focused.windowId, action, keyCode, meta)
                                     }
                                 },
                                 onCommitText = { txt ->
-                                    WorkstationKeyDispatcher.commitTextToFocusedWindow(context, txt)
+                                    if (io.github.lengsukq.opaldesk.externalRendererAllowsFocusedInput(externalLaunchRequest))
+                                        WorkstationKeyDispatcher.commitTextToFocusedWindow(context, txt)
                                 },
                                 onComposingChanged = { composingText = it },
                                 onImeVisibilityChanged = { vis ->
@@ -296,7 +297,7 @@ class ExternalMonitorPresentation(
                             )
                             OpalCompositorWorkspace(
                                 renderGrant = DesktopSessionCoordinator.renderGrant(hostActivity),
-                                launchRequest = (hostActivity as? io.github.lengsukq.opaldesk.ExternalDesktopActivity)?.workspaceLaunchRequest,
+                                launchRequest = externalLaunchRequest,
                                 isExternalMonitor = true,
                                 targetBaseDensity = baseDensity.density,
                                 externalNavigationController = navigationController,
@@ -425,6 +426,11 @@ class ExternalMonitorPresentation(
         )
     }
 
+    private val externalLaunchRequest get() =
+        (hostActivity as? io.github.lengsukq.opaldesk.ExternalDesktopActivity)?.workspaceLaunchRequest
+
+    private val physicalSingleApp get() = externalLaunchRequest?.singleApp
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         if (!hasFocus) resetGamepadInput()
         super.onWindowFocusChanged(hasFocus)
@@ -441,6 +447,9 @@ class ExternalMonitorPresentation(
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        physicalSingleApp?.let {
+            return io.github.lengsukq.opaldesk.dispatchPhysicalSingleAppKey(it, event, imeVisible) { super.dispatchKeyEvent(event) }
+        }
         if (offerGamepadKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(hostActivity))

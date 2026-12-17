@@ -80,7 +80,6 @@ class ExternalDesktopActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(OpalLocalePolicy.wrapContext(newBase))
     }
-
     internal fun onPhysicalReleaseConfirmed() {
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_release", physicalLaunchDisplay)
     }
@@ -245,7 +244,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             )
         }
         workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
-            ++launchSequence, mode, allowAutomatic = false)
+            ++launchSequence, mode, allowAutomatic = false, singleApp = physicalSingleAppForLaunch(intent))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -259,6 +258,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             if (remoteLaunchStart < 0L) { finish(); return }
         }
         acceptExplicitWorkspaceLaunch(freshLaunch, newRemoteDesktop = target > 0)
+        if (freshLaunch == null && workspaceLaunchRequest?.singleApp != null) { finish(); return }
         if (BridgeClient.currentBinderFast() == null || DesktopSessionCoordinator.phase.value == DesktopSessionPhase.STOPPING ||
             DesktopSessionCoordinator.phase.value == DesktopSessionPhase.RECOVERING ||
             DesktopSessionCoordinator.mustWaitForRemoteHandoff(target)) {
@@ -291,8 +291,9 @@ class ExternalDesktopActivity : ComponentActivity() {
         val reservation = intent?.getStringExtra(EXTRA_PHYSICAL_RESERVATION)?.toLongOrNull() ?: 0L
         physicalLaunchToken = intent?.getStringExtra(EXTRA_PHYSICAL_LAUNCH_TOKEN)?.toLongOrNull() ?: 0L
         physicalLaunchDisplay = intent?.getIntExtra(EXTRA_TARGET_DISPLAY_ID, launchDisplayId) ?: launchDisplayId
-        val validPhysical = reservation == 0L ||
-            ExternalAutoLaunchState.tracker.isLaunchTokenActive(physicalLaunchDisplay, physicalLaunchToken)
+        val validPhysical = (reservation == 0L ||
+            ExternalAutoLaunchState.tracker.isLaunchTokenActive(physicalLaunchDisplay, physicalLaunchToken)) &&
+            (workspaceLaunchRequest?.singleApp?.acceptsHost(reservation, launchDisplayId, remoteHost, wireless) ?: true)
         val admitted = if (remoteHost) DesktopSessionCoordinator.isDesktopStartCurrent(DesktopStartTarget.REMOTE, remoteLaunchStart) &&
             DesktopSessionCoordinator.claimRemote(this, launchDisplayId)
             else validPhysical && DesktopSessionCoordinator.claimPhysical(this, wireless, reservation, physicalLaunchDisplay)
@@ -329,6 +330,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (!externalRendererAllowsFocusedInput(workspaceLaunchRequest)) return
                     WorkstationKeyDispatcher.handleDesktopBack(
                         hostSoftImeVisible = directImeVisible || (presentation?.isImeActive == true),
                         onHideHostSoftIme = { directImeController?.hideKeyboard() },
@@ -445,7 +447,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                     directImeController = imeController
                     val directImePendingShow by imeController.pendingShowFlow.collectAsState()
                     val focusedLiveDisplayId = scene.focusedWindow
-                        ?.takeIf { !it.isMinimized && it.isLive }
+                        ?.takeIf { !it.isMinimized && it.isLive && externalRendererAllowsFocusedInput(workspaceLaunchRequest) }
                         ?.displayId ?: -1
                     val directFocusFlags = WorkstationKeyDispatcher.resolveCompositorWindowFocusFlags(
                         focusedWindowDisplayId = focusedLiveDisplayId,
@@ -501,12 +503,13 @@ class ExternalDesktopActivity : ComponentActivity() {
                                 hostWindow = window,
                                 onSendKey = { action, keyCode, meta ->
                                     val focused = BridgeClient.sceneFlow.value.focusedWindow
-                                    if (focused != null && !focused.isMinimized) {
+                                    if (focused != null && !focused.isMinimized && externalRendererAllowsFocusedInput(workspaceLaunchRequest)) {
                                         BridgeClient.injectWindowKeyAsync(focused.windowId, action, keyCode, meta)
                                     }
                                 },
                                 onCommitText = { txt ->
-                                    WorkstationKeyDispatcher.commitTextToFocusedWindow(this@ExternalDesktopActivity, txt)
+                                    if (externalRendererAllowsFocusedInput(workspaceLaunchRequest))
+                                        WorkstationKeyDispatcher.commitTextToFocusedWindow(this@ExternalDesktopActivity, txt)
                                 },
                                 onComposingChanged = { directComposingText = it },
                                 onImeVisibilityChanged = { vis ->
@@ -747,7 +750,7 @@ class ExternalDesktopActivity : ComponentActivity() {
         ExternalTrackpadBridge.clearSessionIfOwner(this)
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_dismiss", physicalLaunchDisplay)
         super.onDestroy()
-        DesktopSessionCoordinator.release(this, afterDesktopRelease, endCastOnExit)
+        DesktopSessionCoordinator.release(this, afterDesktopRelease, endCastOnExit, workspaceLaunchRequest?.singleApp)
         afterDesktopRelease = null
         desktopSessionAdmitted = false
     }
@@ -765,6 +768,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!desktopSessionAdmitted || isFinishing) return super.dispatchKeyEvent(event)
+        workspaceLaunchRequest?.singleApp?.let { return dispatchPhysicalSingleAppKey(it, event, directImeVisible) { super.dispatchKeyEvent(event) } }
         if (gamepadInput.key(event)) return true
         if (runningInPresentationMode && presentation?.offerGamepadKey(event) == true) return true
         if (event.action == KeyEvent.ACTION_DOWN)

@@ -130,7 +130,9 @@ class BridgeService : Service() {
 
         internal fun failPhysicalLaunch(displayId: Int, token: Long, reservation: PhysicalLaunchGrant? = null) {
             reservation?.let(DesktopSessionCoordinator::cancelPhysicalLaunch)
+            val singleApp = ExternalAutoLaunchState.tracker.singleAppForLaunch(displayId, token)
             if (ExternalAutoLaunchState.tracker.failLaunch(displayId, token)) {
+                if (singleApp != null) markExternalDisplayUserDismissed(displayId)
                 DesktopSessionCoordinator.abortPhysicalLaunch(token)
                 OpalLogStore.w("OpalExtDesktop", "Physical launch failed displayId=$displayId token=$token")
                 BridgeClient.mainHandler.postDelayed({ requestExternalAutoScan() }, ExternalAutoLaunchTracker.RETRY_DELAY_MS)
@@ -237,7 +239,9 @@ class BridgeService : Service() {
             forcePresentation: Boolean = false,
             isPresentationCapable: Boolean = true,
             userInitiated: Boolean = true,
+            singleApp: io.github.lengsukq.opaldesk.compositor.InstalledAppEntry? = null,
         ) {
+            if (singleApp != null && !validateWiredSingleAppSelection(ctx, displayId, transport, userInitiated, singleApp)) return
             if (!DesktopSessionCoordinator.canProjectPhysical(transport == ExternalDisplayTransport.WIRELESS_TV, displayId)) {
                 OpalLogStore.i("OpalExtDesktop", "Projection blocked by active desktop session")
                 if (userInitiated) android.widget.Toast.makeText(ctx, R.string.toast_desktop_session_busy, android.widget.Toast.LENGTH_SHORT).show()
@@ -259,7 +263,7 @@ class BridgeService : Service() {
                 return
             }
             val launchToken = ExternalAutoLaunchState.tracker.beginLaunch(
-                displayId, userInitiated, workspaceMode = homeModeForNextLaunch(),
+                displayId, userInitiated, workspaceMode = homeModeForNextLaunch(), singleApp = singleApp,
             )
             if (launchToken < 0L) {
                 OpalLogStore.i(
