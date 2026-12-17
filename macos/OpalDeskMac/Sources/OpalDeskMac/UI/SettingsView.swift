@@ -254,7 +254,7 @@ struct OpalSettingsContentView: View {
                     }
                 )) {
                     ForEach(DisplayPresets.dpiOptions, id: \.self) { dpi in
-                        Text("\(dpi) DPI").tag(dpi)
+                        Text(dpi == DisplayPresets.automaticReceiverDPI ? OpalL10n.text("common.auto") : "\(dpi) DPI").tag(dpi)
                     }
                 }
                 .labelsHidden()

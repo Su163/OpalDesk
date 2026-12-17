@@ -8,6 +8,21 @@ or density change can still make Android recreate an Activity that does not
 handle that configuration change. This is distinct from terminating the app
 process or tearing down its OpalCast session.
 
+**Follow receiving window** is the automatic DPI option. It keeps Android dp
+roughly the same visual size as points in AppKit, CSS pixels in Web/Windows, or
+logical dp in Android. Taking the ratio of actual encoded pixels to the visible
+canvas means that sharper rendering, OS scaling and encoder resolution caps do
+not themselves change the UI zoom. No physical monitor PPI or EDID is needed.
+The browser uses ordinary CSS viewport metrics if its canvas is not ready and
+a 1× capture scale if DPR is unavailable. If no logical size is known, an
+automatic receiver can send zero to let the host choose. Older standalone hosts
+may fall back to their existing density for requests outside their original
+120–560 DPI range.
+
+An explicit receiver DPI or compatibility preset opts out of automatic receiver
+scaling; host per-app overrides retain priority. These settings affect virtual
+displays only, not the physical phone's size in screen mirroring.
+
 To diagnose a resize or reload, record the action in the Mac log and gather an
 OpalDesk host report from the same reproduction. Do not infer a force-stop from
 a new VIDEO_CONFIG or a changed layout. Compare these markers:

@@ -693,7 +693,7 @@
 "settings.bitrate.sub_fmt" = "Fixed %d Mbps · switchable anytime in display bar";
 "display.bitrate.help" = "Switch live stream bitrate (Auto / 8–100 Mbps)";
 "settings.display_mode.sub" = "Choose DeX Desktop or Fusion Mirror on connect";
-"settings.dpi.sub" = "Lower values show more content; higher values enlarge text";
+"settings.dpi.sub" = "Auto follows the receiving canvas, not the phone display. In mirror mode the phone keeps its own density.";
 "settings.audio.sub" = "48 kHz low-latency stereo AAC-LC audio streaming";
 "settings.hud.title" = "Performance HUD";
 "settings.hud.sub" = "Show live FPS, RTT latency, bitrate, and input channel";

@@ -37,14 +37,20 @@ public class StandaloneCastGeometryTest {
         assertEquals(EFFECTIVE.width * 160f / EFFECTIVE.dpi, recovery.width * 160f / recovery.dpi, 1f);
     }
 
-    @Test public void compactMacDpiRemainsLowerAfterPhoneSupersamplingWithoutChangeInPixelBudget() {
-        int[] oldSpec = DisplayGeometryUtil.resolveStandaloneStreamSpec(848, 1680, 320, 1440, 3200, 560, 100);
-        int[] newSpec = DisplayGeometryUtil.resolveStandaloneStreamSpec(848, 1680, 280, 1440, 3200, 560, 100);
-        assertEquals(oldSpec[0], newSpec[0]);
-        assertEquals(oldSpec[1], newSpec[1]);
-        float oldLogicalWidth = oldSpec[0] * 160f / oldSpec[2];
-        float newLogicalWidth = newSpec[0] * 160f / newSpec[2];
-        assertTrue(oldLogicalWidth * 1.13f < newLogicalWidth);
-        assertTrue(newLogicalWidth >= 460f && newLogicalWidth < 500f);
+    @Test public void supersamplingPreservesActualLogicalReceiverWidthWithoutChangingAspect() {
+        int[] spec = DisplayGeometryUtil.resolveStandaloneStreamSpec(848, 1680, 323, 1440, 3200, 560, 100);
+        assertEquals(420f, spec[0] * 160f / spec[2], 3f);
+        assertEquals(832f, spec[1] * 160f / spec[2], 5f);
+    }
+
+    @Test public void completeWireRangeIsHonoredAndZeroStillDelegatesToOldHostAuto() {
+        int[] low = DisplayGeometryUtil.resolveStandaloneStreamSpec(2560, 1440, 106, 800, 1280, 160, 100);
+        int[] high = DisplayGeometryUtil.resolveStandaloneStreamSpec(1080, 1920, 600, 1440, 3200, 560, 100);
+        int[] scale = DisplayGeometryUtil.resolveStandaloneStreamSpec(1080, 1920, 320, 800, 1280, 160, 75);
+        int[] legacy = DisplayGeometryUtil.resolveStandaloneStreamSpec(1080, 1920, 0, 800, 1280, 160, 100);
+        assertEquals(106, low[2]);
+        assertEquals(600, high[2]);
+        assertEquals(240, scale[2]);
+        assertEquals(DisplayGeometryUtil.computeStandaloneAppDpi(1080, 1920, 800, 1280, 160, 100), legacy[2]);
     }
 }

@@ -75,7 +75,7 @@ public final class AppModel {
     public var isWindowFullscreen: Bool = false
     public var displayMode: OpalCastDisplayMode = .dex
     public var selectedPreset: DisplayResolutionPreset = .matchWindow
-    public var selectedDPI: Int = DisplayPresets.defaultDPI
+    public var selectedDPI: Int = DisplayPresets.automaticReceiverDPI
 
     // Background companion, notifications, media remote, calls & phone handoff
     public var companionState: CompanionConnectionState = .idle
@@ -195,7 +195,8 @@ public final class AppModel {
     @ObservationIgnored var fullscreenTransitionSafetyTask: Task<Void, Never>?
     @ObservationIgnored var isFullscreenTransitioning: Bool = false
     @ObservationIgnored var toastClearTask: Task<Void, Never>?
-    @ObservationIgnored var lastRequestedConfig: (width: Int, height: Int, dpi: Int, fps: Int)?
+    @ObservationIgnored var lastRequestedConfig: (width: Int, height: Int, dpi: Int)?
+    @ObservationIgnored var isMainCanvasLiveResizing = false
     @ObservationIgnored var lastCanvasSize: CGSize = Tuning.defaultCanvasSize
     @ObservationIgnored var lastBackingScale: CGFloat = 2.0
     @ObservationIgnored weak var mainDisplayWindow: NSWindow?
@@ -680,7 +681,7 @@ public final class AppModel {
             audioPlayer: audioPlayer,
             onVideoDisplayMode: { [weak self] mode in
                 guard let self, self.activeSessionGeneration == generation else { return }
-                self.displayMode = mode
+                self.updateCastVideoMode(mode)
             },
             onControlEvent: { [weak self] event in
                 guard let self, self.activeSessionGeneration == generation else { return }

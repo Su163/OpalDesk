@@ -693,7 +693,7 @@
 "settings.bitrate.sub_fmt" = "当前固定 %d Mbps · 随时可在投屏顶栏切换";
 "display.bitrate.help" = "实时切换投屏视频码率（自动 / 8–100 Mbps）";
 "settings.display_mode.sub" = "选择连接后优先进入独立电脑桌面或镜像模式";
-"settings.dpi.sub" = "数值越低视野越宽广，数值越高字体越清晰";
+"settings.dpi.sub" = "自动随接收画布调整；镜像不会改变手机原有的显示密度。";
 "settings.audio.sub" = "48kHz 立体声低延迟 AAC-LC 音频同步";
 "settings.hud.title" = "画面右上角性能浮标 (HUD)";
 "settings.hud.sub" = "实时显示 FPS、RTT 延迟、码率与输入通道状态";

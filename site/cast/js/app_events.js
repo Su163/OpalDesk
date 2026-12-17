@@ -1,3 +1,4 @@
+import { observeReceiverPixelRatio } from './cast_receiver_density.js';
 import { invalidateNativeTrayLanguage } from './native_tray_language.js';
 import { castInputPort } from './endpoint.js';
 import { buildTrustPageUrl } from './activation_client.js';
@@ -180,22 +181,31 @@ export class CastAppEvents {
     const ro = new ResizeObserver(() => {
       if (!this.authenticated || this.castPreviewActive) return;
       if (this.desktop?.enabled && this.isNativeFullscreen && typeof this.desktop.getCurrentWindowFullscreen === 'function') {
+        const currentSocket = this.ws;
         this.desktop.getCurrentWindowFullscreen().then((actual) => {
-          const actualFs = Boolean(actual);
-          if (this.isNativeFullscreen && !actualFs) {
+          if (this.ws === currentSocket && this.isNativeFullscreen && !actual) {
             this.isNativeFullscreen = false;
             this.syncFullscreenUi();
             if (this.receiverToolbarVisible === false && !this.exitingLocalFullscreenViaChip) this.revealReceiverToolbar?.();
-            clearTimeout(this.resizeDebounceTimer);
-            this.resizeDebounceTimer = setTimeout(() => this.applyLiveResizeConfig({ silent: true }), 260);
+            this.scheduleCastReceiverResize();
           }
         }).catch(() => {});
       }
-      if (this.resizeMode !== 'auto' && !this.isStageFullscreen()) return;
-      clearTimeout(this.resizeDebounceTimer);
-      this.resizeDebounceTimer = setTimeout(() => this.applyLiveResizeConfig(), 260);
+      this.scheduleCastReceiverResize();
     });
     ro.observe($('canvasWrap'));
+    observeReceiverPixelRatio(window, () => this.scheduleCastReceiverResize());
+  }
+
+  scheduleCastReceiverResize() {
+    if (!this.authenticated || this.castPreviewActive) return;
+    const socket = this.ws;
+    clearTimeout(this.resizeDebounceTimer);
+    this.resizeDebounceTimer = setTimeout(() => {
+      if (this.ws === socket && this.authenticated && !this.castPreviewActive) {
+        this.applyLiveResizeConfig({ silent: true, geometryOnly: true });
+      }
+    }, 260);
   }
 
   openTrustPopup(host, port) {

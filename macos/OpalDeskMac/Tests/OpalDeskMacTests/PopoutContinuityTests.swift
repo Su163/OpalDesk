@@ -137,7 +137,8 @@ struct PopoutContinuityTests {
         try await awaitCondition { window.isAuthenticated }
         let hello = try #require(peer.frames(in: 0).first { $0.type == .hello })
         let request = try #require(try JSONSerialization.jsonObject(with: hello.payload) as? [String: Any])
-        #expect(request["dpi"] as? Int == 280)
+        let initial = CoordinateMapper.popoutStreamGeometry(viewSize: PopoutAspectPreset.phone.windowSize)
+        #expect(request["dpi"] as? Int == initial.dpi)
         canvas.viewWillStartLiveResize()
         for size in [CGSize(width: 460, height: 720), CGSize(width: 560, height: 710), CGSize(width: 608, height: 712)] {
             canvas.frame.size = size

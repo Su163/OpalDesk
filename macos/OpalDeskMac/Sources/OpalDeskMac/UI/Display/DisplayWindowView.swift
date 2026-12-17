@@ -180,7 +180,8 @@ public struct DisplayWindowView: View {
                     onResize: { size, scale in
                         guard !windowDock.suppressesCanvasResize else { return }
                         model.handleCanvasResize(viewSize: size, backingScale: scale)
-                    }
+                    },
+                    onLiveResize: model.handleCanvasLiveResize
                 )
             )
             .onChange(of: model.injectStatus) { _, newStatus in

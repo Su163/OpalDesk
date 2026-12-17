@@ -2,7 +2,8 @@ import CoreGraphics
 
 /// Single source of truth for display, encoder, layout, pairing, and popout UI presets/bounds.
 public enum DisplayPresets {
-    public static let dpiOptions: [Int] = [160, 200, 240, 280, 320]
+    public static let automaticReceiverDPI: Int = 0
+    public static let dpiOptions: [Int] = [automaticReceiverDPI, 160, 200, 240, 280, 320]
     public static let defaultDPI: Int = 240
 
     public static let fpsOptions: [Int] = [60, 90, 120]

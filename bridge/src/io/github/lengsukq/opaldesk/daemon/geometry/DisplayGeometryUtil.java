@@ -102,8 +102,12 @@ public final class DisplayGeometryUtil {
         return Math.max(160, Math.min(440, Math.round(minEdge * 160f / targetDp)));
     }
 
+    // Existing OpalCast wire bounds; independent of the on-device settings range.
+    public static final int MIN_CAST_DPI = 80;
+    public static final int MAX_CAST_DPI = 640;
+
     public static int clampDpi(int dpi, int fallbackW, int fallbackH) {
-        if (dpi < 80 || dpi > 640) {
+        if (dpi < MIN_CAST_DPI || dpi > MAX_CAST_DPI) {
             return computeAutoDpi(fallbackW, fallbackH);
         }
         return dpi;
@@ -171,8 +175,8 @@ public final class DisplayGeometryUtil {
         int baseH = aligned[1];
         int clampedPct = io.github.lengsukq.opaldesk.input.DisplayTuningBounds.clampDpiScalePercent(dpiScalePct);
         int baseDpi;
-        if (reqDpi >= 120 && reqDpi <= MAX_DPI) {
-            baseDpi = Math.max(MIN_DPI, Math.min(MAX_DPI, Math.round(reqDpi * (clampedPct / 100f))));
+        if (reqDpi >= MIN_CAST_DPI && reqDpi <= MAX_CAST_DPI) {
+            baseDpi = Math.max(MIN_CAST_DPI, Math.min(MAX_CAST_DPI, Math.round(reqDpi * (clampedPct / 100f))));
         } else {
             baseDpi = computeStandaloneAppDpi(baseW, baseH, hostDisplayW, hostDisplayH, hostDisplayDpi, clampedPct);
         }
@@ -186,9 +190,10 @@ public final class DisplayGeometryUtil {
                         Math.round(baseW * scale),
                         Math.round(baseH * scale),
                         8);
-                // Compute effective actual ratio so logical dp (width / (dpi/160)) stays exact
-                float actualScale = (float) up[0] / (float) baseW;
-                int upDpi = Math.max(MIN_DPI, Math.min(MAX_DPI, Math.round(baseDpi * actualScale)));
+                // Scale pixel dimensions and density together, so Android's logical short edge
+                // (and screen-size class) stays stable after encoder alignment.
+                float actualScale = (float) Math.min(up[0], up[1]) / Math.min(baseW, baseH);
+                int upDpi = Math.max(MIN_CAST_DPI, Math.min(MAX_CAST_DPI, Math.round(baseDpi * actualScale)));
                 return new int[]{up[0], up[1], upDpi};
             }
         }
