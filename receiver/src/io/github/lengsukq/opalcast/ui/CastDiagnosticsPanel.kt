@@ -33,6 +33,14 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
         textSize = size
         setTextColor(pal.inkSecondary)
     }
+    fun LinearLayout.addBlock(view: View, space: Int = 10) {
+        addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(space)
+        })
+    }
+    fun TextView.setPanelPadding(inset: Int) {
+        setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
+    }
     fun copy(value: String) {
         (activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
             ?.setPrimaryClip(ClipData.newPlainText("OpalCast", value))
@@ -41,31 +49,48 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
     fun input(hintText: String) = EditText(activity).apply {
         hint = hintText
         setSingleLine(true)
-        textSize = 13f
+        minHeight = dp(48)
+        textSize = 14f
         setTextColor(pal.inkPrimary)
         setHintTextColor(pal.inkMuted)
-        background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 12, pal.border, 0.8f)
+        background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 16, pal.border, 0.8f)
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
     fun card(title: String, subtitle: String = "") = buildCastSectionCard(activity, pal, title, subtitle)
     fun action(title: String, primary: Boolean = false, callback: () -> Unit) =
         OpalCastTheme.buildPillButton(activity, title, if (primary) pal.accentSoft else pal.chipBg,
-            if (primary) pal.accent else pal.inkPrimary, bold = primary, onClick = callback)
+            if (primary) pal.accent else pal.inkPrimary, if (primary) pal.accentBorder else pal.border,
+            bold = primary, onClick = callback)
     val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     fun appendCard(view: View) {
         root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
         })
     }
-    val overview = card(tr("诊断与反馈", "Diagnostics & feedback"), "OpalCast ${BuildConfig.VERSION_NAME} ${BuildConfig.OPAL_BUILD_BATCH}")
-    val quota = label(activity.getString(R.string.feedback_quota, ReceiverFeedback.remaining(activity)))
-    overview.addView(quota)
+    val buildLabel = listOf("OpalCast ${BuildConfig.VERSION_NAME}", BuildConfig.OPAL_BUILD_BATCH)
+        .filter { it.isNotBlank() }.joinToString("  ·  ")
+    val overview = card(tr("帮助我们改进 OpalCast", "Help improve OpalCast"), buildLabel).apply {
+        background = OpalCastTheme.floatingBarSurface(activity, pal, 26)
+    }
+    val quota = label(activity.getString(R.string.feedback_quota, ReceiverFeedback.remaining(activity))).apply {
+        setTextColor(pal.accent)
+        background = OpalCastTheme.roundedDrawable(activity, pal.accentSoft, 14, pal.accentBorder, 0.8f)
+        setPanelPadding(10)
+    }
+    overview.addBlock(quota)
     val history = card(tr("反馈追踪", "Feedback tracking"), tr("通过反馈码查询处理状态及开发者回复", "Check status and developer replies by feedback code"))
     val historyList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val code = input(tr("输入 8 位反馈码", "Enter 8-character feedback code"))
-    val status = label("").apply { setLinkTextColor(pal.accent) }
+    val status = label("", 13f).apply {
+        visibility = View.GONE
+        setLinkTextColor(pal.accent)
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 16, pal.border, 0.8f)
+        setPanelPadding(12)
+    }
     var localRecords = emptyList<FeedbackRecord>()
     fun lookup(value: String) {
+        status.visibility = View.VISIBLE
         status.text = tr("查询中…", "Checking…")
         fun display(item: ReceiverFeedback.FeedbackStatus?) {
             if (activity.isDestroyed || activity.isFinishing) return
@@ -100,23 +125,35 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
         quota.text = activity.getString(R.string.feedback_quota, ReceiverFeedback.remaining(activity))
         historyList.removeAllViews()
         val records = ReceiverFeedback.history(activity)
-        if (records.isEmpty()) historyList.addView(label(tr("暂无反馈记录", "No feedback yet")))
+        if (records.isEmpty()) historyList.addBlock(label(tr("暂无反馈记录", "No feedback yet"), 13f).apply {
+            setPanelPadding(12)
+            background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 16, pal.border, 0.8f)
+        })
         records.forEach { record ->
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            row.addView(label("#$record", 13f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPanelPadding(10)
+                background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 16, pal.border, 0.8f)
+            }
+            row.addView(label("#$record", 14f).apply {
+                typeface = Typeface.MONOSPACE
+                setTextColor(pal.inkPrimary)
+            })
+            val actions = mutableListOf<View>()
             val local = localRecords.firstOrNull { it.owned && it.shortCode == record && it.replyNote.isNotBlank() }
             if (local != null) {
                 val title = if (local.replyUnread) tr("新回复", "New reply") else tr("回复", "Reply")
-                row.addView(action(title, primary = local.replyUnread) {
+                actions.add(action(title, primary = local.replyUnread) {
                     activity.startActivity(FeedbackReplyDetailActivity.intent(activity, local))
                 })
             }
-            row.addView(action(tr("查询", "Check")) { lookup(record) })
-            row.addView(action(tr("复制", "Copy")) { copy(record) })
-            historyList.addView(row)
+            actions.add(action(tr("查询", "Check")) { lookup(record) })
+            actions.add(action(tr("复制编号", "Copy code")) { copy(record) })
+            row.addView(OpalCastTheme.buildActionStrip(activity, *actions.toTypedArray()))
+            historyList.addBlock(row, 6)
         }
     }
-    overview.addView(OpalCastTheme.buildActionStrip(activity,
+    overview.addBlock(OpalCastTheme.buildActionStrip(activity,
         action(activity.getString(R.string.feedback_bug), true) { showReceiverFeedback(activity, FeedbackKind.BUG, ::refreshHistory) },
         action(activity.getString(R.string.feedback_feature)) { showReceiverFeedback(activity, FeedbackKind.FEATURE, ::refreshHistory) },
     ))
@@ -133,37 +170,57 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
             activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4120)
         })
     }
-    history.addView(historyList)
-    history.addView(code)
+    history.addBlock(code)
     history.addView(action(tr("查询反馈", "Find feedback")) { lookup(code.text.toString().trim()) })
-    history.addView(status)
+    history.addBlock(status)
+    history.addBlock(historyList, 2)
     refreshHistory()
-    appendCard(history)
 
     val live = card(tr("实时诊断日志", "Diagnostic logs"), tr("仅显示本应用经过脱敏的近期日志", "Recent sanitized logs from this app only"))
     var entries = emptyList<String>()
     val search = input(tr("搜索日志", "Search logs"))
-    val output = label("", 11.5f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
+    val output = label("", 12f).apply {
+        setTextIsSelectable(true)
+        setTextColor(pal.inkPrimary)
+        setLineSpacing(dp(3).toFloat(), 1f)
+        setPanelPadding(12)
+        background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 18, pal.border, 0.8f)
+    }
+    val count = label("", 12f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     var refreshed = false
+    var loading = false
     fun render() {
         val query = search.text.toString().trim()
         val matched = entries.filter { it.contains(query, ignoreCase = true) }
-        output.text = if (!refreshed) tr("点击刷新加载日志", "Tap refresh to load logs")
-            else if (matched.isEmpty()) tr("暂无匹配日志", "No matching logs")
-            else matched.asReversed().joinToString("\n\n")
+        count.text = when {
+            loading -> tr("正在读取日志…", "Reading logs…")
+            !refreshed -> tr("尚未读取", "Not loaded")
+            query.isBlank() -> tr("${entries.size} 条 · 最新在前", "${entries.size} entries · newest first")
+            else -> tr("匹配 ${matched.size} / ${entries.size} 条", "${matched.size} / ${entries.size} matching")
+        }
+        output.typeface = if (matched.isEmpty()) Typeface.DEFAULT else Typeface.MONOSPACE
+        output.text = when {
+            !refreshed -> tr("点击刷新加载日志", "Tap refresh to load logs")
+            entries.isEmpty() -> tr("暂无可显示的日志", "No logs available")
+            matched.isEmpty() -> tr("未找到匹配日志", "No matching logs")
+            else -> matched.asReversed().joinToString("\n\n")
+        }
     }
     fun report() = "OpalCast ${BuildConfig.VERSION_NAME} ${BuildConfig.OPAL_BUILD_BATCH}\n" + entries.joinToString("\n")
     val refresh = action(tr("刷新", "Refresh"), true) {
-        output.text = tr("加载中…", "Loading…")
+        if (loading) return@action
+        loading = true
+        render()
         ReceiverFeedback.refreshLogs { lines ->
             if (!activity.isFinishing && !activity.isDestroyed) {
                 entries = lines
                 refreshed = true
+                loading = false
                 render()
             }
         }
     }
-    live.addView(OpalCastTheme.buildActionStrip(activity, refresh,
+    live.addBlock(OpalCastTheme.buildActionStrip(activity, refresh,
         action(tr("复制", "Copy")) { copy(report()) },
         action(tr("分享", "Share")) {
             activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -172,15 +229,17 @@ internal fun buildCastDiagnosticsPanel(activity: Activity, pal: OpalCastPalette)
             }, tr("分享诊断日志", "Share diagnostic logs")))
         },
     ))
-    live.addView(search)
+    live.addBlock(search, 4)
+    live.addBlock(count, 8)
     search.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = render()
         override fun afterTextChanged(s: Editable?) = Unit
     })
-    live.addView(output)
+    live.addBlock(output, 6)
     render()
     appendCard(live)
+    appendCard(history)
     return root
 }
 
