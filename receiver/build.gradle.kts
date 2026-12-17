@@ -123,8 +123,8 @@ android {
         // 100% universal single APK across armeabi-v7a, arm64-v8a, x86, and x86_64.
         minSdk = 21
         targetSdk = 37
-        versionCode = 10043
-        versionName = "1.0.43"
+        versionCode = 10044
+        versionName = "1.0.44"
         buildConfigField("String", "RESOURCE_PACK_PUBLIC_ANCHOR", receiverConfigString(providers.gradleProperty("opalResourcePackPublicAnchor").orNull.orEmpty()))
         buildConfigField("String", "RESOURCE_PACK_CATALOG_ORIGIN", receiverConfigString(providers.gradleProperty("opalResourcePackOrigin").orNull.orEmpty()))
         buildConfigField("String", "RECEIVER_CERT_SHA256", "\"$receiverCertSha256\"")
