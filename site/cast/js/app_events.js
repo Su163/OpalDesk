@@ -1,4 +1,5 @@
 import { observeReceiverPixelRatio } from './cast_receiver_density.js';
+import { bindTargetFps } from './frame_rate.js';
 import { invalidateNativeTrayLanguage } from './native_tray_language.js';
 import { castInputPort } from './endpoint.js';
 import { buildTrustPageUrl } from './activation_client.js';
@@ -73,7 +74,8 @@ export class CastAppEvents {
     $('castHostInput')?.addEventListener('keydown', connectOnEnter);
     $('castPortInput')?.addEventListener('keydown', connectOnEnter);
     $('castCodecSelect')?.addEventListener('change', (e) => { saveCodecPref(e.target.value); this.persistCastPrefs({ preferredCodec: e.target.value }); });
-    $('castFpsSelect')?.addEventListener('change', (e) => this.persistCastPrefs({ targetFps: Number(e.target.value) || 60 }));
+    bindTargetFps($('castFpsSelect'), targetFps => this.persistCastPrefs({ targetFps }));
+    bindTargetFps($('liveFpsSelect'), () => this.applyLiveResizeConfig({ fpsOnly: true }));
     $('castBitrateSelect')?.addEventListener('change', () => {
       this.syncBitrateInputsUi('cast');
       const cfg = this.resolveSelectedBitrateConfig('castBitrateSelect', 'castCustomBitrateInput', { notifyOnClamp: true });

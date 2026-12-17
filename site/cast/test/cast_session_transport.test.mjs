@@ -70,12 +70,14 @@ test('real socket open sends HELLO on all desktop and browser transport paths, p
     }
     for (const [desktop, usb, adbAvailable] of [[true, false, true], [true, true, true], [true, true, false], [false, false, true], [false, true, true]]) {
       const { app, frames, errors } = setup(desktop, usb, adbAvailable);
+      elements.get('castFpsSelect').value = desktop ? '185' : '173';
       await startCastConnection(app, { codecOverride: 'h264', audioOverride: false });
       assert.ok(app.ws, `socket missing for desktop=${desktop} usb=${usb}: ${errors.join(' | ')}`);
       await app.ws.open();
       assert.equal(frames.length, 1);
       assert.equal(frames[0].type, TYPE_HELLO);
       assert.equal(frames[0].hello.preferredCodec, 'h264');
+      assert.equal(frames[0].hello.fps, desktop ? 185 : 173);
       assert.equal(frames[0].hello.audioEnabled, false);
       assert.equal(frames[0].hello.transportHint, usb ? 'usb' : 'wifi_tls');
       assert.equal(app.connected, true);

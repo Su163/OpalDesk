@@ -35,7 +35,7 @@ export default Object.freeze({
   'lang.en': 'English',
 
   'nav.pageTitle': 'OpalCast Web — 浏览器被投屏端 & 局域网免线激活中心',
-  'nav.pageDesc': 'OpalCast Web 接收端与局域网激活中心：零客户端安装，通过 GitHub Pages + WebCodecs 直连手机 60/120fps 无线投屏与免线激活。',
+  'nav.pageDesc': 'OpalCast Web 接收端与局域网激活中心：无需安装客户端，通过 WebCodecs 无线投屏，目标帧率最高可设为 185 FPS，支持免线激活。',
   'nav.imeAria': 'OpalCast 远端输入法桥',
   'nav.codecChecking': '检测 WebCodecs…',
   'nav.codecUnsupported': 'WebCodecs 不可用',

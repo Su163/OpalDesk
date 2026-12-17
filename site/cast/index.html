@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="nav.pageTitle">OpalCast Web — Browser Cast Receiver &amp; LAN Activation Hub</title>
-  <meta name="description" data-i18n-content="nav.pageDesc" content="OpalCast Web Cast receiver and LAN activation hub: zero-install 60/120fps wireless cast via WebCodecs and cable-free activation." />
+  <meta name="description" data-i18n-content="nav.pageDesc" content="OpalCast Web Cast receiver and LAN activation hub: zero-install wireless cast with a target of up to 185 FPS via WebCodecs and cable-free activation." />
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
   <script>
     (function () {
@@ -203,13 +203,8 @@
             </label>
             <label class="field">
               <span data-i18n="cast.fpsLabel">Target FPS</span>
-              <select id="castFpsSelect">
-                <option value="60" data-i18n="cast.fps60">60 Hz (Balanced)</option>
-                <option value="90" data-i18n="cast.fps90">90 Hz (Smooth)</option>
-                <option value="120" data-i18n="cast.fps120">120 Hz (Fluid)</option>
-                <option value="144" data-i18n="cast.fps144">144 Hz (High Refresh)</option>
-                <option value="165" data-i18n="cast.fps165">165 Hz (Ultra)</option>
-              </select>
+              <select id="castFpsSelect" aria-describedby="castFpsHint"></select>
+              <small class="fps-hint" id="castFpsHint" data-i18n="cast.fpsHint"></small>
             </label>
             <label class="field">
               <span data-i18n="cast.bitrateLabel">Quality / Bitrate</span>
@@ -717,14 +712,8 @@
         <button type="button" class="chip-btn" data-preset="1280x800" data-i18n="stage.preset720p">720p Saver</button>
       </div>
       <div class="pop-row">
-        <label><span data-i18n="stage.refreshRateLabel">Refresh Rate</span>
-          <select id="liveFpsSelect">
-            <option value="60">60 Hz</option>
-            <option value="90">90 Hz</option>
-            <option value="120">120 Hz</option>
-            <option value="144">144 Hz</option>
-            <option value="165">165 Hz</option>
-          </select>
+        <label><span data-i18n="cast.fpsLabel">Target FPS</span>
+          <select id="liveFpsSelect" aria-describedby="liveFpsHint"></select>
         </label>
         <label><span data-i18n="stage.bitrateLabel">Bitrate</span>
           <select id="liveBitrateSelect">
@@ -744,6 +733,7 @@
           </div>
         </label>
       </div>
+      <small class="fps-hint" id="liveFpsHint" data-i18n="cast.fpsHint"></small>
       <div class="pop-row">
         <label><span data-i18n="stage.dpiLabel">Display Density (DPI)</span>
           <select id="liveDpiSelect">
@@ -786,6 +776,16 @@
     </div>
   </div>
 
+  <dialog id="fpsDialog" class="glass-surface" aria-labelledby="fpsDialogTitle">
+    <form>
+      <label class="field"><strong id="fpsDialogTitle" data-i18n="cast.fpsLabel">Target FPS</strong>
+        <input id="fpsDraft" type="text" inputmode="numeric" placeholder="30–185 FPS" autocomplete="off" aria-describedby="fpsError fpsHelp" autofocus>
+      </label>
+      <small id="fpsError" role="alert" data-i18n="cast.fpsInvalid" hidden></small>
+      <small class="fps-hint" id="fpsHelp" data-i18n="cast.fpsHint"></small>
+      <div class="pop-row"><button type="button" class="ghost-btn compact" data-i18n="common.cancel">Cancel</button><button type="submit" class="primary-btn compact" data-i18n="cast.fpsApply">Set target</button></div>
+    </form>
+  </dialog>
   <link rel="stylesheet" href="./language-center.css">
   <script type="module" src="./js/app.js"></script>
   <script type="module" src="./js/workspace_ui.js"></script>

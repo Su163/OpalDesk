@@ -35,7 +35,7 @@ export default Object.freeze({
   'lang.en': 'English',
 
   'nav.pageTitle': 'OpalCast Web — Browser Cast Receiver & LAN Activation Hub',
-  'nav.pageDesc': 'OpalCast Web Cast receiver and LAN activation hub: zero-install 60/120fps wireless cast via WebCodecs and cable-free activation.',
+  'nav.pageDesc': 'OpalCast Web Cast receiver and LAN activation hub: zero-install wireless cast with a target of up to 185 FPS via WebCodecs and cable-free activation.',
   'nav.imeAria': 'OpalCast remote IME bridge',
   'nav.codecChecking': 'Checking WebCodecs…',
   'nav.codecUnsupported': 'WebCodecs Unavailable',

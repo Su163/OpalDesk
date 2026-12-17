@@ -129,7 +129,7 @@ class OpalCastWebApp extends CastAppEvents {
     this.authenticated = false;
     this.remoteWidth = 1920;
     this.remoteHeight = 1080;
-    this.remoteFps = 60;
+    this.remoteFps = 0; // Only rendered frame statistics are measurements.
     this.lastRttMs = 0;
     this.pingIdSeq = 1n;
     this.pingSentMap = new Map();
@@ -159,10 +159,9 @@ class OpalCastWebApp extends CastAppEvents {
     this.toastActionFn = null;
 
     this.video = new OpalVideoDecoder($('castCanvas'), {
-      onResize: (w, h, fps) => {
+      onResize: (w, h) => {
         this.remoteWidth = w;
         this.remoteHeight = h;
-        if (fps > 0) this.remoteFps = Math.round(fps);
         this.updateTelemetry();
       },
       onRequestIdr: () => this.sendOpalFrame(TYPE_REQUEST_IDR),
