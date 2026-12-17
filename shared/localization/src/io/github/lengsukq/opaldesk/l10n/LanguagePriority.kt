@@ -28,7 +28,7 @@ data class LanguagePriority private constructor(val tags: List<String>) {
             val trimmed = tag?.trim() ?: return null
             if (trimmed.length > 80 || trimmed.equals("system", true) || !tagPattern.matches(trimmed)) return null
             val locale = try {
-                Locale.Builder().setLanguageTag(trimmed.replace('_', '-')).build().stripExtensions()
+                Locale.Builder().setLanguageTag(trimmed.replace('_', '-')).clearExtensions().build()
             } catch (_: IllformedLocaleException) {
                 return null
             }

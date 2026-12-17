@@ -127,7 +127,7 @@ private class CastHandleEditor(
             }
         }.apply {
             max = range.last - range.first
-            minHeight = castDockDp(48)
+            minimumHeight = castDockDp(48)
             progressTintList = ColorStateList.valueOf(palette.accent)
             thumbTintList = progressTintList
         }
