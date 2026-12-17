@@ -38,14 +38,14 @@ class ShareToDeviceActivity : Activity() {
         if (uris.isEmpty() && !SharedContentPolicy.validText(text)) { fail(R.string.share_invalid); return }
         val targets = BackgroundDevicePool.shareTargets()
         if (targets.isEmpty()) { fail(R.string.remote_files_offline); return }
-        dialog = AlertDialog.Builder(this)
+        dialog = OpalCastTheme.dialogBuilder(this)
             .setTitle(if (uris.isEmpty()) R.string.share_clipboard_to_device else R.string.share_to_device)
             .setItems(targets.map { "${it.file.name} · ${it.file.fingerprint.takeLast(8)}" }.toTypedArray()) { _, index ->
                 val target = targets[index]
                 if (uris.isEmpty()) {
                     val url = SharedContentPolicy.webLink(text.trim())
                     if (url != null) {
-                        dialog = AlertDialog.Builder(this).setTitle(target.file.name).setMessage(url)
+                        dialog = OpalCastTheme.dialogBuilder(this).setTitle(target.file.name).setMessage(url)
                             .setPositiveButton(R.string.share_open_link) { _, _ -> sendText(target.route, url, true) }
                             .setNegativeButton(R.string.share_clipboard_to_device) { _, _ -> sendText(target.route, text, false) }
                             .setNeutralButton(android.R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.show()
@@ -61,7 +61,7 @@ class ShareToDeviceActivity : Activity() {
     }
 
     private fun confirm(target: BackgroundDevicePool.ShareTarget, uris: List<Uri>) {
-        dialog = AlertDialog.Builder(this).setTitle(target.file.name)
+        dialog = OpalCastTheme.dialogBuilder(this).setTitle(target.file.name)
             .setMessage(packString(R.string.share_confirm_files, uris.size))
             .setPositiveButton(android.R.string.ok) { _, _ -> send(target, uris) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }

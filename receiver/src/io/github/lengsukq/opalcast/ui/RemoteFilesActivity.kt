@@ -3,7 +3,6 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -79,11 +78,11 @@ class RemoteFilesActivity : Activity() {
         }
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = OpalCastTheme.homeSurface(this@RemoteFilesActivity, pal)
+            background = OpalCastTheme.featureSurface(this@RemoteFilesActivity, pal)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         titleLabel = TextView(this).apply {
-            text = peerName; textSize = 20f; setTextColor(pal.inkPrimary)
+            text = peerName; textSize = 24f; setTextColor(pal.inkPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
         headerCard.addView(titleLabel)
@@ -162,10 +161,10 @@ class RemoteFilesActivity : Activity() {
         list.setOnItemLongClickListener { _, _, pos, _ ->
             if (busy) return@setOnItemLongClickListener true
             val entry = entries.getOrNull(pos) ?: return@setOnItemLongClickListener true
-            AlertDialog.Builder(this).setTitle(entry.name)
+            OpalCastTheme.dialogBuilder(this).setTitle(entry.name)
                 .setItems(arrayOf(packString(R.string.remote_files_rename), packString(R.string.remote_files_delete))) { _, which ->
                     if (which == 0) promptName(entry)
-                    else AlertDialog.Builder(this).setMessage(packString(R.string.remote_files_delete_confirm, entry.name))
+                    else OpalCastTheme.dialogBuilder(this).setMessage(packString(R.string.remote_files_delete_confirm, entry.name))
                         .setPositiveButton(android.R.string.ok) { _, _ -> mutate { it.delete(entry.path) } }
                         .setNegativeButton(android.R.string.cancel, null).show()
                 }.show()
@@ -286,7 +285,7 @@ class RemoteFilesActivity : Activity() {
             val ready = if (it.optBoolean("ready")) " ✓" else ""
             "$direction ${it.optString("name")}$ready"
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(R.string.remote_files_queue)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.remote_files_queue)
             .setItems(labels) { _, index ->
                 if (!busy) { job = snapshot[index]; renderStatus() }
             }.setNegativeButton(android.R.string.cancel, null).show()
@@ -362,7 +361,7 @@ class RemoteFilesActivity : Activity() {
     }
     private fun promptName(entry: RemoteFileSession.Entry?) {
         val input = EditText(this).apply { setText(entry?.name.orEmpty()); isSingleLine = true }
-        AlertDialog.Builder(this).setTitle(if (entry == null) R.string.remote_files_folder else R.string.remote_files_rename)
+        OpalCastTheme.dialogBuilder(this).setTitle(if (entry == null) R.string.remote_files_folder else R.string.remote_files_rename)
             .setView(input).setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()

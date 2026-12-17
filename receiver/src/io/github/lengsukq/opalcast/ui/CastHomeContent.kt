@@ -67,7 +67,8 @@ internal fun CastHomeActivity.buildContent() {
     // ---- OpalDesk-Style Compact Large Title Header ----
     val headerBlock = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(4), dp(2), dp(4), dp(2))
+        background = OpalCastTheme.featureSurface(this@buildContent, pal)
+        setPadding(dp(18), dp(17), dp(18), dp(16))
     }
     val headerTopRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -77,7 +78,7 @@ internal fun CastHomeActivity.buildContent() {
     val headerTitleText = TextView(this).apply {
         text = packString(R.string.app_name)
         setTextColor(pal.inkPrimary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 31f)
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     val headerSubtitleText = TextView(this).apply {
@@ -230,12 +231,12 @@ internal fun CastHomeActivity.buildContent() {
     )
     val tabViews = navSpecs.map { (icon, label) ->
         val iconHolder = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(48)
+            minimumHeight = dp(52)
             isClickable = true
             isFocusable = true
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(if (wide) 10 else 3), dp(5), dp(if (wide) 10 else 3), dp(5))
         }
         val textView = TextView(this).apply {
             text = label
@@ -271,7 +272,7 @@ internal fun CastHomeActivity.buildContent() {
             container.addView(
                 OpalCastTheme.buildIconView(this, icon, tint, 18),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(6)
+                    if (wide) marginEnd = dp(6) else bottomMargin = dp(2)
                 },
             )
             labelView.setTextColor(tint)
@@ -280,7 +281,11 @@ internal fun CastHomeActivity.buildContent() {
             fun updateNavBackground(focused: Boolean) {
                 val bg = if (selected) pal.accentSoft else Color.TRANSPARENT
                 val border = if (focused) pal.accent else Color.TRANSPARENT
-                container.background = OpalCastTheme.roundedDrawable(this, bg, 24, border, if (focused) 2f else 0f)
+                container.background = if (selected && !focused) {
+                    OpalCastTheme.featureSurface(this, pal, 20)
+                } else {
+                    OpalCastTheme.roundedDrawable(this, bg, 20, border, if (focused) 2f else 0f)
+                }
             }
             container.setOnFocusChangeListener { _, focused -> updateNavBackground(focused) }
             updateNavBackground(container.hasFocus())

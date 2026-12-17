@@ -73,7 +73,7 @@ internal class RemoteAppPickerDialog(
         }
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = OpalCastTheme.homeSurface(activity, pal)
+            background = OpalCastTheme.floatingBarSurface(activity, pal, 28)
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
 
@@ -86,7 +86,7 @@ internal class RemoteAppPickerDialog(
         titleCol.addView(TextView(activity).apply {
             text = activity.packString(R.string.picker_title)
             setTextColor(pal.inkPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         })
         titleCol.addView(TextView(activity).apply {

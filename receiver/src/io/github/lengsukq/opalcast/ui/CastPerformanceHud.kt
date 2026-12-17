@@ -41,7 +41,7 @@ internal class CastPerformanceHud(
         setTextColor(0xFFE8EDF5.toInt())
         textSize = 12f
         typeface = Typeface.MONOSPACE
-        background = OpalCastTheme.roundedDrawable(context, 0xE6171E29.toInt(), 14, 0xFF52637C.toInt(), 1f)
+        background = OpalCastTheme.videoChromeSurface(context, 18)
         setPadding(castDockDp(12), castDockDp(8), castDockDp(12), castDockDp(8))
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END

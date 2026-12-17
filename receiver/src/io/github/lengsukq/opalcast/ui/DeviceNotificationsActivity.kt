@@ -81,7 +81,7 @@ class DeviceNotificationsActivity : Activity() {
     }
     private fun chooseAutoClipboard() {
         val sources = BackgroundDevicePool.clipboardSources()
-        AlertDialog.Builder(this).setTitle(R.string.device_clipboard_auto)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.device_clipboard_auto)
             .setItems((listOf(packString(R.string.device_clipboard_auto_off)) + sources.map { it.device }).toTypedArray()) { _, i ->
                 stopAutoClipboard()
                 autoClipboardRoute = if (i == 0) null else sources[i - 1].route
@@ -105,34 +105,30 @@ class DeviceNotificationsActivity : Activity() {
         }
         val headerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = OpalCastTheme.homeSurface(this@DeviceNotificationsActivity, pal)
+            background = OpalCastTheme.featureSurface(this@DeviceNotificationsActivity, pal)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         headerCard.addView(TextView(this).apply {
             text = packString(R.string.device_notifications)
-            textSize = 20f; setTextColor(pal.inkPrimary)
+            textSize = 24f; setTextColor(pal.inkPrimary)
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         })
         headerCard.addView(TextView(this).apply {
             text = packString(R.string.device_notifications_hint)
             setTextColor(pal.inkSecondary); textSize = 12.5f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        headerCard.addView(OpalCastTheme.buildPillButton(this, packString(R.string.device_clipboard), pal.chipBg, pal.inkPrimary, pal.border) {
-            chooseClipboardSource()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        headerCard.addView(OpalCastTheme.buildPillButton(this, packString(R.string.device_clipboard_auto), pal.chipBg, pal.inkPrimary, pal.border) {
-            chooseAutoClipboard()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        headerCard.addView(OpalCastTheme.buildPillButton(this, packString(R.string.device_media), pal.chipBg, pal.inkPrimary, pal.border) {
-            chooseMediaSource()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        headerCard.addView(OpalCastTheme.buildPillButton(this, packString(R.string.device_status_title), pal.chipBg, pal.inkPrimary, pal.border) {
-            chooseDeviceStatus()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        incomingShareButton = OpalCastTheme.buildPillButton(this, packString(R.string.incoming_shares), pal.chipBg, pal.inkPrimary, pal.border) {
-            chooseIncomingShare()
-        }
-        headerCard.addView(incomingShareButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        fun deviceAction(label: Int, action: () -> Unit) =
+            OpalCastTheme.buildPillButton(this, packString(label), pal.chipBg, pal.inkPrimary, pal.border, onClick = action)
+        incomingShareButton = deviceAction(R.string.incoming_shares) { chooseIncomingShare() }
+        val actions = OpalCastTheme.buildCommandGrid(
+            this,
+            deviceAction(R.string.device_clipboard) { chooseClipboardSource() },
+            deviceAction(R.string.device_clipboard_auto) { chooseAutoClipboard() },
+            deviceAction(R.string.device_media) { chooseMediaSource() },
+            deviceAction(R.string.device_status_title) { chooseDeviceStatus() },
+            incomingShareButton,
+        )
+        headerCard.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(headerCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         list = ListView(this).apply {
             divider = null
@@ -189,7 +185,7 @@ class DeviceNotificationsActivity : Activity() {
     private fun chooseIncomingShare() {
         val items = BackgroundDevicePool.incomingShares()
         if (items.isEmpty()) { Toast.makeText(this, R.string.incoming_shares_empty, Toast.LENGTH_SHORT).show(); return }
-        AlertDialog.Builder(this).setTitle(R.string.incoming_shares)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.incoming_shares)
             .setItems(items.map { "${it.device} · ${it.invitation.url ?: it.invitation.name}" }.toTypedArray()) { _, index ->
                 val item = items[index]
                 startActivity(Intent(this, ReceiveHostShareActivity::class.java).apply {
@@ -224,11 +220,11 @@ class DeviceNotificationsActivity : Activity() {
     private fun chooseDeviceStatus() {
         val sources = BackgroundDevicePool.shareTargets()
         if (sources.isEmpty()) { Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show(); return }
-        AlertDialog.Builder(this).setTitle(R.string.device_status_title)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.device_status_title)
             .setItems(sources.map { "${it.file.name} · ${it.file.fingerprint.takeLast(8)}" }.toTypedArray()) { _, index ->
                 val source = sources[index]
                 statusRoute = source.route
-                statusDialog = AlertDialog.Builder(this).setTitle(source.file.name)
+                statusDialog = OpalCastTheme.dialogBuilder(this).setTitle(source.file.name)
                     .setMessage(statusMessage(source.route))
                     .setPositiveButton(R.string.remote_files_refresh, null)
                     .setNegativeButton(android.R.string.cancel, null)
@@ -246,13 +242,13 @@ class DeviceNotificationsActivity : Activity() {
             Toast.makeText(this, R.string.device_media_empty, Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this).setTitle(R.string.device_media)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.device_media)
             .setItems(sources.map { "${it.device} · ${it.media.title.ifBlank { it.media.appLabel }}" }.toTypedArray()) { _, index ->
                 val source = sources[index]
                 val labels = arrayOf(packString(R.string.device_media_previous), packString(R.string.device_media_play),
                     packString(R.string.device_media_pause), packString(R.string.device_media_next))
                 val ops = arrayOf("previous", "play", "pause", "next")
-                AlertDialog.Builder(this).setTitle(source.device)
+                OpalCastTheme.dialogBuilder(this).setTitle(source.device)
                     .setItems(labels) { _, action ->
                         if (!BackgroundDevicePool.sendMediaAction(source.route, ops[action]))
                             Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show()
@@ -266,11 +262,11 @@ class DeviceNotificationsActivity : Activity() {
             Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this).setTitle(R.string.device_clipboard)
+        OpalCastTheme.dialogBuilder(this).setTitle(R.string.device_clipboard)
             .setItems(sources.map { it.device }.toTypedArray()) { _, index ->
                 val route = sources[index].route
                 BackgroundDevicePool.requestClipboard(route)
-                AlertDialog.Builder(this).setTitle(sources[index].device)
+                OpalCastTheme.dialogBuilder(this).setTitle(sources[index].device)
                     .setItems(arrayOf(packString(R.string.device_clipboard_receive), packString(R.string.device_clipboard_send),
                         packString(R.string.device_clipboard_receive_image), packString(R.string.device_clipboard_send_image))) { _, operation ->
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -400,7 +396,7 @@ class DeviceNotificationsActivity : Activity() {
         }
         if (item.optBoolean("canReply")) action(packString(R.string.device_notification_reply)) {
             val edit = EditText(this)
-            AlertDialog.Builder(this).setTitle(row.device).setView(edit)
+            OpalCastTheme.dialogBuilder(this).setTitle(row.device).setView(edit)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     val text = edit.text.toString().trim()
@@ -408,6 +404,6 @@ class DeviceNotificationsActivity : Activity() {
                 }.show()
         }
         if (labels.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(row.device).setItems(labels.toTypedArray()) { _, i -> handlers[i]() }.show()
+        OpalCastTheme.dialogBuilder(this).setTitle(row.device).setItems(labels.toTypedArray()) { _, i -> handlers[i]() }.show()
     }
 }
