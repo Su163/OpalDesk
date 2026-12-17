@@ -8,6 +8,15 @@ All notable changes to **OpalDesk** will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.43] - 2026-12-17
+
+- **Desktop:** add per-slot appearance setup, minimal window controls, Stage preview density and input refinements, and optional Android Home integration.
+- **Settings:** add selective import/export, consolidate experimental settings and support ordered fallback for signed language resources.
+- **Cast:** provide native macOS and Windows controls, receiver-driven DPI, custom frame-rate targets, workspace shortcuts, and improved standalone resize, transport recovery and Android diagnostics.
+- **Plugins:** update Moonlight and IPv6. CarPlay, ICCOA Carlink and AirPlay remain experimental. HiCar is not included.
+
+See [v1.0.43 release notes](scripts/v1.0.43-notes.md). Update both ends and reactivate the daemon.
+
 ## [1.0.42] - 2026-12-16
 
 - **Desktop:** select a mode before local, cast or external startup, customize menu bar and Dock icons, and retry Save and Exit after a matching desktop reconnects.
