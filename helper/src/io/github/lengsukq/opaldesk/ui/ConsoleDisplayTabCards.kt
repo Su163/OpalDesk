@@ -162,7 +162,7 @@ internal fun ConsoleExternalDisplayCard(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 detectedExtDisplays.forEach { d ->
                     androidx.compose.runtime.key(d.displayId) {
-                        if (d.transport == ExternalDisplayTransport.WIRED) {
+                        if (d.canShowWiredSingleApp) {
                             var pickSingleApp by remember { mutableStateOf(false) }
                             if (pickSingleApp) WiredSingleAppPicker(d) { pickSingleApp = false }
                             OpalButton(

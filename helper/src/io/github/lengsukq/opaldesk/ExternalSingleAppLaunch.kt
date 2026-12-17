@@ -25,7 +25,7 @@ internal fun validateWiredSingleAppSelection(
 ): Boolean {
     val target = findExternalDisplay(ctx, ctx.getSystemService(DisplayManager::class.java), displayId)
     val session = PhysicalSingleAppSession(displayId, app)
-    val valid = userInitiated && displayId > 0 && transport == ExternalDisplayTransport.WIRED &&
+    val valid = userInitiated && displayId > 0 && target?.transport == transport &&
         app.userId >= 0 && app.pkg.isNotBlank() && app.pkg != ctx.packageName && app.activityClass.isNotBlank() &&
         session.acceptsTarget(target)
     val error = when {

@@ -5,7 +5,7 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
-import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
+import io.github.lengsukq.opaldesk.external.ExternalDisplayPolicy
 import io.github.lengsukq.opaldesk.external.WirelessDisplayHelper
 import io.github.lengsukq.opaldesk.openWindowImpl
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -37,7 +37,7 @@ internal class PhysicalSingleAppSession(
 
     fun acceptsTarget(target: WirelessDisplayHelper.InspectedDisplay?): Boolean =
         target?.display?.displayId == displayId && target.display.isValid &&
-            target.transport == ExternalDisplayTransport.WIRED
+            ExternalDisplayPolicy.canShowWiredSingleApp(target.transport, target.displayType)
 
     fun ownsWindow(window: CompositorWindow, id: Int): Boolean =
         id > 0 && id == window.windowId && app.pkg == window.pkg && app.userId == window.userId &&

@@ -101,6 +101,10 @@ object ExternalDisplayPolicy {
         return if (displayType != TYPE_VIRTUAL) ExternalDisplayTransport.OTHER_EXTERNAL else null
     }
 
+    internal fun canShowWiredSingleApp(transport: ExternalDisplayTransport, displayType: Int): Boolean =
+        transport == ExternalDisplayTransport.WIRED ||
+            (transport == ExternalDisplayTransport.OTHER_EXTERNAL && displayType == TYPE_EXTERNAL)
+
     fun isAutoProjectable(transport: ExternalDisplayTransport?): Boolean =
         transport == ExternalDisplayTransport.WIRED || transport == ExternalDisplayTransport.WIRELESS_TV
 

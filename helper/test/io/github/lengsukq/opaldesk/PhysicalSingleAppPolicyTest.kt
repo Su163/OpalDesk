@@ -3,6 +3,8 @@ package io.github.lengsukq.opaldesk
 import io.github.lengsukq.opaldesk.compositor.InstalledAppEntry
 import io.github.lengsukq.opaldesk.compositor.PhysicalSingleAppSession
 import io.github.lengsukq.opaldesk.external.ExternalAutoLaunchTracker
+import io.github.lengsukq.opaldesk.external.ExternalDisplayPolicy
+import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowRect
@@ -43,6 +45,14 @@ class PhysicalSingleAppPolicyTest {
         assertFalse(session.acceptsHost(12L, display, remote = true, wireless = false))
         assertFalse(session.acceptsHost(12L, display, remote = false, wireless = true))
         assertFalse(session.acceptsTarget(null))
+    }
+
+    @Test fun offersSingleAppOnDirectOnlyWiredDisplaysButNotWirelessOrUnknownOutputs() {
+        val canShow = ExternalDisplayPolicy::canShowWiredSingleApp
+        assertTrue(canShow(ExternalDisplayTransport.WIRED, ExternalDisplayPolicy.TYPE_UNKNOWN))
+        assertTrue(canShow(ExternalDisplayTransport.OTHER_EXTERNAL, ExternalDisplayPolicy.TYPE_EXTERNAL))
+        assertFalse(canShow(ExternalDisplayTransport.OTHER_EXTERNAL, ExternalDisplayPolicy.TYPE_UNKNOWN))
+        assertFalse(canShow(ExternalDisplayTransport.WIRELESS_TV, ExternalDisplayPolicy.TYPE_WIFI))
     }
 
     @Test fun rendersOnlyItsIndependentInstanceOfTheChosenComponentAndProfile() {
