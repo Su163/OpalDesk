@@ -20,11 +20,14 @@ class CastTouchGamepadPortTest {
         assertEquals(TouchGamepadStatus.Unavailable, port.status())
         val probe = writes.single()
         assertEquals(OpalCastWireCodec.TYPE_PING, probe.type)
-        port.onPong(0x40, ByteArray(7))
+        assertEquals(0x10, probe.flags)
+        port.onPong(0x40, probe.data) // UDP fence is not a gamepad capability.
+        assertEquals(TouchGamepadStatus.Unavailable, port.status())
+        port.onPong(0x10, ByteArray(7))
         assertEquals(TouchGamepadStatus.Unavailable, port.status())
         port.onPong(0, probe.data)
         assertEquals(TouchGamepadStatus.Unavailable, port.status())
-        port.onPong(0x40, probe.data)
+        port.onPong(0x10, probe.data)
         assertEquals(TouchGamepadStatus.Ready, port.status())
 
         port.onControl(byteArrayOf(1, 2, 2))

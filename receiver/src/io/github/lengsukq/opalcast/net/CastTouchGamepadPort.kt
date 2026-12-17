@@ -15,7 +15,7 @@ internal class CastTouchGamepadPort(
     private companion object {
         const val CONTROL = 0x36
         const val REPORT = 0x37
-        const val CAPABILITY = 0x40
+        const val CAPABILITY = 0x10
         const val VERSION: Byte = 1
     }
     private val random by lazy { SecureRandom() }
