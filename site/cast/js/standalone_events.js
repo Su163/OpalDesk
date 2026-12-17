@@ -6,6 +6,16 @@ import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Tauri creates a window with inner_size before DWM extends its title bar.
+// Saving the outer frame here would add the caption again on every reopen.
+// The client fallback is *inside* a normal inner_size, so retain that band.
+export function standalonePreferenceSize(viewport, extendedHeight) {
+  return {
+    width: Math.round(viewport.innerWidth),
+    height: Math.round(viewport.innerHeight - extendedHeight),
+  };
+}
+
 export class StandaloneEvents {
   bindEvents() {
     $('closeAllStandaloneBtn')?.addEventListener('click', () => this.closeAllWindows());
@@ -75,16 +85,24 @@ export class StandaloneEvents {
       this.app.input.focusIme();
     });
 
+    let lastSize = standalonePreferenceSize(window, 0);
+    const transient = () => this.app.castPreviewActive || (this.desktop.enabled && (
+      !this.app.authenticated || this.app.isNativeFullscreen || document.fullscreenElement));
     // Remember user-resized standalone window geometry automatically
     window.addEventListener('resize', () => {
       if (this.app.sessionRole !== SESSION_ROLE_STANDALONE_APP || !this.app.standaloneAppPkg) return;
       clearTimeout(this.windowSizeSaveTimer);
-      if (this.app.castPreviewActive) return;
+      if (transient()) return;
       this.windowSizeSaveTimer = setTimeout(() => {
-        if (this.app.castPreviewActive) return;
-        const w = Math.round(window.outerWidth || window.innerWidth || 0);
-        const h = Math.round(window.outerHeight || window.innerHeight || 0);
+        if (transient()) return;
+        const size = this.desktop.enabled ? standalonePreferenceSize(window, this.app.popoutExtendedHeight || 0) : {
+          width: Math.round(window.outerWidth || window.innerWidth || 0),
+          height: Math.round(window.outerHeight || window.innerHeight || 0),
+        };
+        const { width: w, height: h } = size;
+        if (this.desktop.enabled && w === lastSize.width && h === lastSize.height) return;
         if (w >= MIN_WIN_WIDTH && h >= MIN_WIN_HEIGHT) {
+          lastSize = size;
           this.prefsStore.updatePref(this.app.standaloneDeviceKey, this.getCurrentStandaloneAppKey(), {
             customWidth: w,
             customHeight: h,

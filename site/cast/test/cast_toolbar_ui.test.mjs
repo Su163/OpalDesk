@@ -39,6 +39,11 @@ function makeFakeElement(id = '') {
       contains(c) { return classes.has(c); },
     },
     setAttribute(k, v) { attrs.set(k, String(v)); },
+    toggleAttribute(k, force) {
+      if (force) attrs.set(k, '');
+      else attrs.delete(k);
+      if (k === 'hidden') this.hidden = force;
+    },
     getAttribute(k) { return attrs.get(k) || null; },
     addEventListener(type, fn, opts) {
       if (!listeners.has(type)) listeners.set(type, []);
