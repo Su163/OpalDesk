@@ -219,6 +219,12 @@ public struct DisplayWindowView: View {
 
     @ViewBuilder
     private var canvasOverlays: some View {
+        if model.preferences.showHUDStats && model.isAuthenticated {
+            CastPerformanceHUD { compactCornerHUD }
+                .padding(OpalSpacing.md)
+                .padding(.top, hudExitClearance)
+                .allowsHitTesting(!isModalOverlayPresented)
+        }
         if model.preferences.showCastToolbar { topHoverControlBar }
         if !shouldShowToolbar && !isModalOverlayPresented && !model.workspaceQuick.isPanelOpen {
             fullscreenExitControls
@@ -226,18 +232,6 @@ public struct DisplayWindowView: View {
 
         if model.isMainWindowRecording || model.isMicEnabled || model.isCameraEnabled {
             captureStatus
-        }
-
-        if model.preferences.showHUDStats && model.isAuthenticated {
-            VStack {
-                HStack {
-                    Spacer()
-                    compactCornerHUD
-                }
-                Spacer()
-            }
-            .padding(OpalSpacing.md)
-            .allowsHitTesting(false)
         }
 
         if !model.isAuthenticated || model.videoMetrics.totalFramesDecoded == 0 {
@@ -337,7 +331,13 @@ public struct DisplayWindowView: View {
         .help(OpalL10n.text("display.rec.pill_help"))
     }
 
-    // MARK: - Optional Top-Right Performance HUD
+    // MARK: - Optional movable performance HUD
+
+    private var hudExitClearance: CGFloat {
+        guard model.isWindowFullscreen || model.canExitRemoteFullscreen else { return 0 }
+        let top = model.isWindowFullscreen ? ToolbarLayout.fullscreenTopPadding : ToolbarLayout.windowedTopPadding
+        return top + OpalControlSize.iconButtonCompact + 2 * OpalSpacing.xxs
+    }
 
     private var compactCornerHUD: some View {
         let fps = Int(model.videoMetrics.currentFPS.rounded())
@@ -366,6 +366,8 @@ public struct DisplayWindowView: View {
             }
         }
         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .foregroundStyle(.white.opacity(0.86))
         .padding(.horizontal, 12)
         .padding(.vertical, 5)

@@ -221,7 +221,7 @@
 "settings.dpi.label" = "默认显示密度 (DPI)";
 "settings.section.overlay" = "辅助显示";
 "settings.audio.toggle" = "默认开启手机音频回传";
-"settings.hud.toggle" = "在画面右上角显示实时 FPS / RTT / 码率 / UHID 性能浮标 (HUD)";
+"settings.hud.toggle" = "显示实时 FPS / RTT / 码率 / UHID 性能浮标 (HUD)";
 "settings.section.input_engine" = "输入注入引擎";
 "settings.input_engine.label" = "输入引擎模式";
 "settings.input_engine.auto" = "自动（优先系统注入，受限时切换 UHID）";
@@ -697,8 +697,8 @@
 "settings.display_mode.sub" = "选择连接后优先进入独立电脑桌面或镜像模式";
 "settings.dpi.sub" = "自动随接收画布调整；镜像不会改变手机原有的显示密度。";
 "settings.audio.sub" = "48kHz 立体声低延迟 AAC-LC 音频同步";
-"settings.hud.title" = "画面右上角性能浮标 (HUD)";
-"settings.hud.sub" = "实时显示 FPS、RTT 延迟、码率与输入通道状态";
+"settings.hud.title" = "性能浮标 (HUD)";
+"settings.hud.sub" = "实时显示 FPS、延迟和码率。拖动或按方向键移动，双击或按回车键回到右上角。";
 "settings.companion.group_footer" = "后台随行零视频编码开销，关闭主窗口后在菜单栏静默维持剪贴板同步、通知同步、媒体控制、通话浮窗与手机文件管理通道。";
 "settings.companion.auto_sub" = "免开投屏大窗即可保持通知、文件与媒体控制在线";
 "settings.notifications.sub" = "支持行内快捷回复、通用动作按钮与点击弹出小窗";

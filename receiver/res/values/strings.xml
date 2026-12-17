@@ -272,6 +272,7 @@
     <string name="workspace_favorite">Add to favorites</string>
     <string name="workspace_unfavorite">Remove from favorites</string>
     <string name="workspace_performance">Performance</string>
+    <string name="workspace_hud_hint">Drag or use the arrow keys to move. Double-tap or press Enter to return to the top right.</string>
     <string name="workspace_decoded_fps">Decoder output: %1$d fps</string>
     <string name="workspace_details">Device details</string>
     <string name="workspace_back_devices">Back to devices</string>

@@ -272,6 +272,7 @@
     <string name="workspace_favorite">添加收藏</string>
     <string name="workspace_unfavorite">取消收藏</string>
     <string name="workspace_performance">性能监控</string>
+    <string name="workspace_hud_hint">拖动或按方向键移动，双击或按回车键回到右上角。</string>
     <string name="workspace_decoded_fps">解码输出：%1$d fps</string>
     <string name="workspace_details">设备详情</string>
     <string name="workspace_back_devices">返回设备</string>

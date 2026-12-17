@@ -1,4 +1,5 @@
 import { DEFAULT_CAST_PORT, parseCastPort } from './endpoint.js';
+import { bindPerformanceHud } from './cast_performance_hud.js';
 // Local workspace UI. No protocol or remote input changes.
 import {t} from './i18n.js';
 import {chooseDeviceRows, selectionFromRow, updatePickerRail, showDeviceFileAccess, openSelectedDeviceFiles, trustedFileIdentity} from './device_lobby.js';
@@ -338,6 +339,7 @@ function install() {
     $('workspaceSettingsEmpty').hidden = !settingsSearch.value.trim() || matches > 0;
   });
   const stats = $('workspaceStatsHud'), statsText = $('workspaceStatsText'), statsButton = $('tbStatsBtn');
+  bindPerformanceHud(stage, stats);
   statsButton?.addEventListener('click', () => {
     stats.hidden = !stats.hidden;
     statsButton.setAttribute('aria-pressed', String(!stats.hidden));

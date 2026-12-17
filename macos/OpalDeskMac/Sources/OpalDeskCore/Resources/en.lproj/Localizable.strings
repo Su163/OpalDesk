@@ -698,7 +698,7 @@
 "settings.dpi.sub" = "Auto follows the receiving canvas, not the phone display. In mirror mode the phone keeps its own density.";
 "settings.audio.sub" = "48 kHz low-latency stereo AAC-LC audio streaming";
 "settings.hud.title" = "Performance HUD";
-"settings.hud.sub" = "Show live FPS, RTT latency, bitrate, and input channel";
+"settings.hud.sub" = "Move the FPS, RTT and bitrate overlay by dragging or using the arrow keys. Double-click or press Return to reset.";
 "settings.companion.group_footer" = "Zero video encoding overhead. Silently maintains Clipboard Sync, Notification Sync, Media Controls, Call HUD, and Phone Files in the Menu Bar.";
 "settings.companion.auto_sub" = "Keep notifications, files, and media online without opening a cast window";
 "settings.notifications.sub" = "Supports inline reply, notification actions, and click-to-popout";

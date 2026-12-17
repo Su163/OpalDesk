@@ -683,7 +683,11 @@
       </div>
     </div>
 
-    <aside id="workspaceStatsHud" class="workspace-stats-hud" hidden aria-live="off"><strong data-i18n="workspace.performance">Performance</strong><div id="workspaceStatsText" class="mono"></div></aside>
+    <div class="workspace-hud-region">
+      <div id="workspaceStatsHud" class="workspace-stats-hud" hidden role="button" tabindex="0" aria-live="off" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home Enter" data-i18n-title="stage.moveHud">
+        <strong data-i18n="workspace.performance">Performance</strong><div id="workspaceStatsText" class="mono"></div>
+      </div>
+    </div>
 
     <!-- Waiting for Phone Consent Modal -->
     <div id="approvalOverlay" class="stage-overlay workspace-pairing" role="dialog" aria-modal="true" aria-labelledby="approvalTitle" hidden>
