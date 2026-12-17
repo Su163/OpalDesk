@@ -1,0 +1,98 @@
+.virtual-gamepad {
+  --pad-key: #ffffff18;
+  --pad-outline: #ffffff26;
+  --pad-accent: #a6d8ff;
+  box-sizing: border-box;
+  width: min(34rem, 100%);
+  padding: 14px;
+  color: #f5f8ff;
+  background: #152034f5;
+  border: 1px solid var(--pad-outline);
+  border-radius: 22px;
+  box-shadow: 0 12px 30px #0006;
+  font: 500 13px/1.25 system-ui, sans-serif;
+  isolation: isolate;
+  user-select: none;
+}
+.virtual-gamepad__header,
+.virtual-gamepad__shoulders,
+.virtual-gamepad__surface,
+.virtual-gamepad__middle,
+.virtual-gamepad__stick-zone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.virtual-gamepad__header strong { margin-inline-end: auto; font-size: 15px; }
+.virtual-gamepad__shoulders { margin-block: 10px; justify-content: space-between; }
+.virtual-gamepad__shoulders :nth-child(2) { margin-inline-end: auto; }
+.virtual-gamepad__surface { justify-content: space-between; flex-wrap: wrap; }
+.virtual-gamepad__middle, .virtual-gamepad__stick-zone { flex-direction: column; }
+.virtual-gamepad__middle .virtual-gamepad__button { min-width: 45px; font-size: 11px; }
+.virtual-gamepad__button, .virtual-gamepad__chrome {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--pad-outline);
+  border-radius: 13px;
+  color: inherit;
+  background: var(--pad-key);
+  font: inherit;
+  cursor: pointer;
+}
+.virtual-gamepad__button, .virtual-gamepad__stick { touch-action: none; }
+.virtual-gamepad__button:focus-visible, .virtual-gamepad__chrome:focus-visible {
+  outline: 2px solid var(--pad-accent);
+  outline-offset: 2px;
+}
+.virtual-gamepad__button.is-held, .virtual-gamepad__chrome[aria-pressed="true"] {
+  color: #0b1b2f;
+  background: var(--pad-accent);
+}
+.virtual-gamepad__diamond {
+  display: grid;
+  grid-template-columns: repeat(3, 40px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 2px;
+}
+.virtual-gamepad__diamond > button:nth-child(1) { grid-area: 1 / 2; }
+.virtual-gamepad__diamond > button:nth-child(2) { grid-area: 2 / 1; }
+.virtual-gamepad__diamond > button:nth-child(3) { grid-area: 2 / 3; }
+.virtual-gamepad__diamond > button:nth-child(4) { grid-area: 3 / 2; }
+.virtual-gamepad__stick {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: clamp(54px, 10vw, 75px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--pad-outline);
+  background: #03091195;
+  cursor: grab;
+}
+.virtual-gamepad__cap {
+  width: 54%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #90a6c4;
+  border: 1px solid var(--pad-outline);
+  pointer-events: none;
+}
+.virtual-gamepad__stick.is-held .virtual-gamepad__cap { background: var(--pad-accent); }
+.virtual-gamepad[data-layout="modern"] .virtual-gamepad__surface > :nth-child(1) { order: 2; }
+.virtual-gamepad[data-layout="modern"] .virtual-gamepad__surface > :nth-child(2) { order: 1; }
+.virtual-gamepad[data-layout="modern"] .virtual-gamepad__surface > :nth-child(3) { order: 3; }
+.virtual-gamepad[data-layout="modern"] .virtual-gamepad__surface > :nth-child(4) { order: 4; }
+.virtual-gamepad[data-layout="modern"] .virtual-gamepad__surface > :nth-child(5) { order: 5; }
+.virtual-gamepad[data-layout="classic"] {
+  --pad-key: #e6d4eb22;
+  --pad-accent: #edd0ff;
+  background: #2b2336f5;
+}
+@media (pointer: coarse) {
+  .virtual-gamepad__button, .virtual-gamepad__chrome { min-width: 44px; min-height: 44px; }
+  .virtual-gamepad__diamond { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); }
+}
