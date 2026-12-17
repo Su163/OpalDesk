@@ -130,14 +130,14 @@ final class OpalCastStandaloneSessionHandler {
                 if (allTids != null && !allTids.isEmpty()) {
                     for (Integer tid : allTids) {
                         if (tid != null && tid > 0) {
-                            Cleanup.run("remote task", () -> displayDriver.removeTask(tid));
+                            Cleanup.run("remote task", () -> displayDriver.removeTaskOnOwnedDisplay(tid, oldDisplayId));
                         }
                     }
                 } else {
                     String expectedPkg = standalone ? appPackage : BridgeBuildConfig.HELPER_PACKAGE;
                     int topTid = displayDriver.findTopTaskIdOnDisplay(oldDisplayId, expectedPkg);
                     if (topTid > 0) {
-                        displayDriver.removeTask(topTid);
+                        displayDriver.removeTaskOnOwnedDisplay(topTid, oldDisplayId);
                     }
                 }
             }
@@ -264,6 +264,14 @@ final class OpalCastStandaloneSessionHandler {
                 reqW, reqH, requestedDpi, hostW, hostH, hostDpi, config.resolveEffectiveWindowScalePct(appPkg));
     }
 
+    void sampleStandaloneResize(ActiveRemoteSession s, StandaloneCastGeometry previous) {
+        StandaloneCastGeometry actual = StandaloneCastGeometry.committed(s);
+        if (!s.standalone || actual.equals(previous)) return;
+        System.out.println("OPALDESK_STANDALONE_GEOMETRY sid=" + s.sessionId + " display=" + s.displayId
+                + " requested=" + s.standaloneRequest + " actual=" + previous + "->" + actual);
+        displayDriver.sampleStandaloneResize(s.displayId);
+    }
+
     void setupSession(int sessionId, int sinkType, OpalCastProtocol.HelloMsg hello) {
         boolean mirror = hello != null && !hello.isStandaloneApp() && !hello.isCompanion()
                 && !hello.isAppCatalog() && hello.displayMode == OpalCastProtocol.DISPLAY_MODE_MIRROR;
@@ -355,6 +363,10 @@ final class OpalCastStandaloneSessionHandler {
                     return;
                 }
             }
+            System.out.println("OPALDESK_STANDALONE_TASK_READY sid=" + s.sessionId
+                    + " display=" + s.displayId + " taskId=" + (targetTask > 0 ? targetTask : taskId)
+                    + " liveTaskConfirmed=" + (targetTask > 0) + " actual=" + StandaloneCastGeometry.committed(s));
+            if (s.sink != null) s.sink.requestKeyFrame();
             callbacks.onCompositorWindowsChanged();
         } else {
             server.disconnectSession(sessionId, "app_package_missing");
@@ -438,6 +450,7 @@ final class OpalCastStandaloneSessionHandler {
             boolean standalone,
             OpalCastProtocol.HelloMsg hello) {
         if (standalone) {
+            s.standaloneRequest = new StandaloneCastGeometry(hello.width, hello.height, hello.dpi);
             int[] spec = resolveStandaloneStreamSpec(s.appPackage, hello.width, hello.height, hello.dpi);
             s.width = spec[0];
             s.height = spec[1];

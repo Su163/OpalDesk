@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -51,6 +52,7 @@ final class RemoteSessionRegistry {
     // disconnect cleanup and any asynchronous display construction have both returned.
     private final java.util.Set<Integer> cleanupPending = new java.util.HashSet<>();
     private final java.util.Set<Integer> setupPending = new java.util.HashSet<>();
+    private final LinkedHashMap<Integer, String> standaloneCleanup = new LinkedHashMap<>();
     // Reserve a logical slot during AUTH_RESULT without publishing a half-open session.
     private final LinkedHashMap<ClientSession, RegistrationOutcome> reservations = new LinkedHashMap<>();
     private long projectionGeneration;
@@ -93,7 +95,37 @@ final class RemoteSessionRegistry {
     }
 
     void finishTransportCleanup(int sessionId) {
-        synchronized (sessionLock) { cleanupPending.remove(sessionId); }
+        synchronized (sessionLock) {
+            cleanupPending.remove(sessionId);
+            if (standaloneCleanup.remove(sessionId) != null) sessionLock.notifyAll();
+        }
+    }
+
+    /** A replacement cannot move/relaunch an app while its previous display is being torn down. */
+    boolean awaitStandalonePredecessor(ClientSession current, long timeoutMs) {
+        if (!OpalCastProtocol.SESSION_ROLE_STANDALONE_APP.equalsIgnoreCase(current.sessionRole)) return true;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        synchronized (sessionLock) {
+            while (!current.isClosed() && standaloneSessions.get(current.sessionId) == current) {
+                if (!hasOlderStandaloneLocked(current)) return true;
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) return false;
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(sessionLock, remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return false;
+        }
+    }
+
+    private boolean hasOlderStandaloneLocked(ClientSession current) {
+        for (var entry : standaloneCleanup.entrySet()) {
+            if (entry.getKey() < current.sessionId && current.appKey.equals(entry.getValue())) return true;
+        }
+        return false;
     }
 
     int nextSessionId() {
@@ -318,6 +350,10 @@ final class RemoteSessionRegistry {
                     ClientSession previous = result.replacedSession;
                     if (previous != null) group.remove(previous.sessionId, previous);
                     group.put(current.sessionId, current);
+                    if (group == standaloneSessions) {
+                        standaloneCleanup.put(current.sessionId, current.appKey);
+                        sessionLock.notifyAll();
+                    }
                 }
                 cleanupPending.add(current.sessionId);
             }

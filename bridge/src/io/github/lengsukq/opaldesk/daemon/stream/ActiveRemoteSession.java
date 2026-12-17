@@ -31,6 +31,8 @@ final class ActiveRemoteSession {
     volatile int initialWidth = 1920;
     volatile int initialHeight = 1080;
     volatile int initialDpi = 220;
+    // Receiver request space, not the encoder/VirtualDisplay's supersampled geometry.
+    volatile StandaloneCastGeometry standaloneRequest;
     volatile int dexWidth = 1920;
     volatile int dexHeight = 1080;
     volatile int dexDpi = 220;
