@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import android.content.Context
 import io.github.lengsukq.opaldesk.net.Ipv6TlsPinStore
@@ -412,8 +413,8 @@ class OpalCastPeerClient(
         sendResizeConfig(w, h, dpi, fps = 0, bitrateKbps = bitrateKbps ?: preferredBitrateKbps)
     }
     fun sendResizeConfig(width: Int, height: Int, dpi: Int, fps: Int = reqFps, bitrateKbps: Int = 0) {
-        val alignedW = (width.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
-        val alignedH = (height.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
+        val alignedW = CastReceiverDensity.wireDimension(width)
+        val alignedH = CastReceiverDensity.wireDimension(height)
         val wireDpi = CastReceiverDensity.wireDpi(dpi)
         val resolvedBitrate = if (bitrateKbps > 0) {
             bitrateKbps.coerceIn(MIN_BITRATE_KBPS, MAX_MANUAL_BITRATE_KBPS)
@@ -424,7 +425,7 @@ class OpalCastPeerClient(
         bb.putShort(alignedW.toShort())
         bb.putShort(alignedH.toShort())
         bb.putShort(wireDpi.toShort())
-        bb.putShort((if (fps == 0) 0 else fps.coerceIn(30, 120) * 100).toShort())
+        bb.putShort(FrameRatePolicy.resizeFpsX100(fps).toShort())
         bb.putInt(resolvedBitrate)
         bb.put(0xFF.toByte())
         bb.put(0xFF.toByte())

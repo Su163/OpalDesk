@@ -543,6 +543,8 @@ internal fun CastHomeActivity.buildContent() {
     videoCard.addView(codecSelector, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = dp(8)
     })
+    val fpsSelector = buildCastFrameRateSelector(this, pal)
+    videoCard.addView(fpsSelector, cardMargins())
     val rate = ReceiverPrefs.getPreferredBitrateKbps(this)
     val value = if (rate == 0) packString(R.string.workspace_auto) else "${rate / 1000} Mbps"
     val bitrateLabel = TextView(this).apply {
@@ -674,6 +676,7 @@ internal fun CastHomeActivity.buildContent() {
 
     val rows = mapOf(
         CastSetting.CODEC to listOf(codecStatusText, codecSelector),
+        CastSetting.FPS to listOf(fpsSelector),
         CastSetting.BITRATE to listOf(bitrateLabel, bitrateSelector),
         CastSetting.THEME to listOf(themeLabel, themeSelector),
         CastSetting.TOOLBAR to listOf(toolbarSettings),
@@ -685,7 +688,7 @@ internal fun CastHomeActivity.buildContent() {
         CastSetting.ABOUT to listOf(aboutCard),
     )
     val groups = listOf(
-        Triple(videoSectionTitle, videoCard, listOf(CastSetting.CODEC, CastSetting.BITRATE)),
+        Triple(videoSectionTitle, videoCard, listOf(CastSetting.CODEC, CastSetting.FPS, CastSetting.BITRATE)),
         Triple(securitySectionTitle, securityCard, listOf(CastSetting.TRUST)),
         Triple(appearanceSectionTitle, appearanceCard, listOf(CastSetting.THEME, CastSetting.LANGUAGE, CastSetting.TOOLBAR)),
         Triple(aboutSectionTitle, aboutCard, listOf(CastSetting.ABOUT)),

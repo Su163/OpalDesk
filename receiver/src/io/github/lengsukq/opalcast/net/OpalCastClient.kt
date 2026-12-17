@@ -420,18 +420,12 @@ class OpalCastClient(
         sendResizeConfig(w, h, dpi, fps = 0, bitrateKbps = bitrateKbps ?: preferredBitrateKbps)
     }
     fun sendResizeConfig(width: Int, height: Int, dpi: Int, fps: Int = reqFps, bitrateKbps: Int = 0) {
-        val alignedW = (width.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
-        val alignedH = (height.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
-        val wireDpi = CastReceiverDensity.wireDpi(dpi)
-        val resolvedBitrate = if (bitrateKbps > 0) {
-            bitrateKbps.coerceIn(ReceiverPolicy.MIN_BITRATE_KBPS, MAX_MANUAL_BITRATE_KBPS)
-        } else {
-            0
-        }
+        val resolvedBitrate = bitrateKbps.takeIf { it > 0 }
+            ?.coerceIn(ReceiverPolicy.MIN_BITRATE_KBPS, MAX_MANUAL_BITRATE_KBPS) ?: 0
         enqueue(
             OpalCastWireCodec.TYPE_RESIZE_CONFIG,
             0,
-            OpalCastWireCodec.encodeResizeConfig(alignedW, alignedH, wireDpi, fps, resolvedBitrate),
+            OpalCastWireCodec.encodeResizeConfig(width, height, dpi, fps, resolvedBitrate),
         )
     }
 

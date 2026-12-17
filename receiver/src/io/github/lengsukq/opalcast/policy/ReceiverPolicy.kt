@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.policy
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import io.github.lengsukq.opaldesk.net.CastPort
 import java.util.Locale
@@ -255,6 +256,8 @@ object ReceiverPolicy {
     fun parseHostPort(rawInput: String?, defaultPort: Int = DEFAULT_CAST_PORT): CastPort.Endpoint? =
         CastPort.parseEndpoint(rawInput?.trim(), defaultPort)
 
+    fun maxTargetFps(sdkInt: Int) = if (sdkInt >= 28) FrameRatePolicy.MAX_TARGET else 60
+
     /**
      * Computes an aspect-ratio-preserving stream request spec for Android phones, tablets,
      * and TV boxes across low-end 720p to high-refresh 2.5K/3K displays.
@@ -288,8 +291,7 @@ object ReceiverPolicy {
         val scaledDpi = CastReceiverDensity.forCanvas(
             outW, outH, displayW, displayH, densityDpi / 160f,
         )
-        val maxFps = if (sdkInt >= 28) 120 else 60
-        val cleanFps = refreshRateHz.roundToInt().coerceIn(60, maxFps)
+        val cleanFps = FrameRatePolicy.autoRate(refreshRateHz).coerceAtMost(maxTargetFps(sdkInt))
         return PeerCastRequestSpec(width = outW, height = outH, dpi = scaledDpi, fps = cleanFps)
     }
 
@@ -310,7 +312,7 @@ object ReceiverPolicy {
     ): Int {
         val safeW = width.coerceAtLeast(320)
         val safeH = height.coerceAtLeast(320)
-        val safeFps = fps.coerceIn(30, 120)
+        val safeFps = fps.coerceIn(FrameRatePolicy.MIN_TARGET, FrameRatePolicy.MAX_TARGET)
         val pixels = safeW.toLong() * safeH.toLong()
         val highFps = safeFps >= 85
         val maxCap = if (isUsbTether) MAX_USB_TETHER_BITRATE_KBPS else MAX_WIFI_BITRATE_KBPS
@@ -354,7 +356,7 @@ object UplinkCoalescer {
     const val TOUCH_MOVE = 2
 
     private const val MIN_OPERATING_RATE_FPS = 60
-    private const val MAX_OPERATING_RATE_FPS = 165
+    private const val MAX_OPERATING_RATE_FPS = FrameRatePolicy.MAX_TARGET
     private const val FALLBACK_NON_LOW_LATENCY_FPS = 120
 
     data class DecoderConfigPlan(

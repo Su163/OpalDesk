@@ -44,7 +44,7 @@ import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 
 /**
  * Fullscreen hardware-accelerated OpalCast v1.1 Receiver Workstation (Android 5.0–17, API 21–37).
- * Zero AndroidX / Compose dependencies for instant cold start and zero GC churn at 60–120fps.
+ * Zero AndroidX / Compose dependencies for instant cold start and zero GC churn at high frame rates.
  */
 class CastViewerActivity : Activity() {
     companion object {
@@ -188,7 +188,7 @@ class CastViewerActivity : Activity() {
         reqWidth = spec.width
         reqHeight = spec.height
         reqDpi = spec.dpi
-        reqFps = spec.fps
+        reqFps = ReceiverPrefs.requestedFps(this, spec.fps)
         videoW = reqWidth
         videoH = reqHeight
         selectedBitrateKbps = ReceiverPrefs.getPreferredBitrateKbps(this)
@@ -366,7 +366,7 @@ class CastViewerActivity : Activity() {
                     selectedBitrateKbps = kbps
                     ReceiverPrefs.setPreferredBitrateKbps(this, kbps)
                     refreshToolbarStates(imeVis = imeBridgeView.isImeVisible)
-                    client?.sendResizeConfig(videoW, videoH, reqDpi, videoFps, kbps)
+                    client?.sendResizeConfig(0, 0, 0, fps = 0, bitrateKbps = kbps)
                 },
                 onToggleBlackout = ::toggleBlackout,
                 onToggleIme = { imeBridgeView.toggleIme() },

@@ -50,5 +50,8 @@ internal object CastReceiverDensity {
         }
     }
 
+    /** Zero means unchanged, so media-only changes cannot create a minimum-size display. */
+    fun wireDimension(pixels: Int): Int = if (pixels <= 0) 0 else pixels.coerceIn(320, 3840) and 7.inv()
+
     fun wireDpi(dpi: Int): Int = if (dpi <= 0) 0 else dpi.coerceIn(allowedDpi)
 }

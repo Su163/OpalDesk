@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.geometry;
 
+import io.github.lengsukq.opaldesk.input.FrameRatePolicy;
+
 /**
  * Pure Java 11 geometry math for the Universal Per-Window Compositor:
  * dimension alignment, DPI clamping, work-area constraints, cascade placement, and snap zones.
@@ -13,8 +15,8 @@ public final class DisplayGeometryUtil {
     public static final int MAX_ENCODER_SHORT_EDGE = 2160;
     public static final int MIN_DPI = 120;
     public static final int MAX_DPI = 560;
-    public static final float MIN_FPS = 24.0f;
-    public static final float MAX_FPS = 165.0f;
+    public static final float MIN_FPS = FrameRatePolicy.MIN_DISPLAY;
+    public static final float MAX_FPS = FrameRatePolicy.MAX_TARGET;
 
     public static final int TOP_BAR_HEIGHT_DP = 0;
     public static final int WINDOW_CHROME_HEADER_DP = 36;
@@ -695,7 +697,7 @@ public final class DisplayGeometryUtil {
     }
 
     public static float clampFps(float fps, float fallback) {
-        if (!Float.isFinite(fps) || fps <= 0f) return fallback;
+        if (!Float.isFinite(fps) || fps <= 0f) fps = Float.isFinite(fallback) && fallback > 0f ? fallback : 60f;
         return Math.max(MIN_FPS, Math.min(MAX_FPS, fps));
     }
 
