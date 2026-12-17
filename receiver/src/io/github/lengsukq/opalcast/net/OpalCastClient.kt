@@ -355,8 +355,6 @@ class OpalCastClient(
             runCatching { pendingUdpSocket?.close() }
             runCatching { socket?.close() }
             runCatching { usbPipe?.close() }
-            remoteFiles?.disconnect()
-            runCatching { usbPipe?.close() }
             mediaDecoder.releaseAll()
             remoteFiles?.disconnect()
         }
@@ -592,7 +590,6 @@ class OpalCastClient(
             socket = ssl
             // stop() may have run while DNS/TLS was in flight.
             if (stopping.get() || closed.get() || !running.get()) return
-            if (stopping.get() || closed.get() || !running.get()) return
             val input = BufferedInputStream(pipe?.input ?: requireNotNull(ssl).inputStream, 131_072)
             val output = BufferedOutputStream(pipe?.output ?: requireNotNull(ssl).outputStream, 65_536)
 
@@ -690,12 +687,11 @@ class OpalCastClient(
             runCatching { udpReceiver?.stop() }
             runCatching { pendingUdpSocket?.close() }
             runCatching { socket?.close() }
+            runCatching { usbPipe?.close() }
             mediaDecoder.releaseAll()
             if (isMediaSession) CastTargetGate.shared.release(this)
-            if (desktopEnded) {
-                runCatching { usbPipe?.close() }
-                listener.onRemoteDesktopEnded()
-            } else listener.onDisconnected(disconnectReason)
+            if (desktopEnded) listener.onRemoteDesktopEnded()
+            else listener.onDisconnected(disconnectReason)
         }
     }
     internal val av1FallbackRetry = io.github.lengsukq.opaldesk.net.Av1FallbackRetry()

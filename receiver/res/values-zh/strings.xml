@@ -318,5 +318,6 @@
     <string name="cast_single_app_fullscreen">单应用全屏</string>
     <string name="cast_single_app_invalid">无法打开所选应用，请重新选择。</string>
     <string name="cast_single_app_busy">请先结束当前投屏，再打开单应用全屏。</string>
-    <string name="cast_single_app_wireless_only">当前仅支持无线连接的单应用全屏。</string>
+    <string name="cast_single_app_usb_unavailable">USB 连接不可用。请重新连接数据线，再选择设备。</string>
+    <string name="cast_single_app_connecting_usb">正在通过 USB ADB 连接…</string>
 </resources>

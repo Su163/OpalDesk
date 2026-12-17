@@ -101,7 +101,7 @@ class CastHomeActivity : Activity() {
 
     private val touchGamepadSheet = CastTouchGamepadSheet(this)
     private var workspaceBackCallback: Any? = null
-    internal data class WorkspaceDevice(val title: String, val host: String, val port: Int)
+    internal data class WorkspaceDevice(val title: String, val host: String, val port: Int, val usbTetherFingerprint: String? = null)
     internal var selectedDevice: WorkspaceDevice? = null
     private var deviceListScrollY = 0
     private var returnFocusTag: String? = null
@@ -151,7 +151,7 @@ class CastHomeActivity : Activity() {
             it.getIntArray("scroll")?.let { a -> a.copyInto(pageScroll, endIndex = minOf(a.size, pageScroll.size)) }
             deviceListScrollY = it.getInt("listY")
             it.getString("host")?.let { host ->
-                selectedDevice = WorkspaceDevice(it.getString("label") ?: host, host, it.getInt("port"))
+                selectedDevice = WorkspaceDevice(it.getString("label") ?: host, host, it.getInt("port"), it.getString("usbTetherFingerprint"))
             }
         }
         buildContent()
@@ -174,6 +174,7 @@ class CastHomeActivity : Activity() {
             outState.putString("host", it.host)
             outState.putInt("port", it.port)
             outState.putString("label", it.title)
+            outState.putString("usbTetherFingerprint", it.usbTetherFingerprint)
         }
     }
 
@@ -361,7 +362,7 @@ class CastHomeActivity : Activity() {
         for ((index, peer) in filtered.withIndex()) {
             val subtitle = "${peer.host}:${peer.port} · ${peer.interfaceName}" +
                 if (peer.shortFingerprint.isNotBlank()) " · ${peer.shortFingerprint}" else ""
-            gridRow = addDeviceCard(usbPeersContainer, gridRow, index, buildPeerRow(pal, peer.displayName, subtitle, peer.host, peer.port))
+            gridRow = addDeviceCard(usbPeersContainer, gridRow, index, buildPeerRow(pal, peer.displayName, subtitle, peer.host, peer.port, usbTetherFingerprint = peer.fullFingerprint))
         }
     }
 
@@ -427,7 +428,14 @@ class CastHomeActivity : Activity() {
         return row
     }
 
-    private fun buildPeerRow(pal: OpalCastPalette, title: String, subtitle: String, host: String, port: Int): LinearLayout {
+    private fun buildPeerRow(
+        pal: OpalCastPalette,
+        title: String,
+        subtitle: String,
+        host: String,
+        port: Int,
+        usbTetherFingerprint: String? = null,
+    ): LinearLayout {
         val detail = connectionLabel(host, port) + " · " + subtitle
         val targetTag = "peer:" + Ipv6PairingLink.formatEndpoint(host, port)
         val card = LinearLayout(this).apply {
@@ -439,7 +447,7 @@ class CastHomeActivity : Activity() {
             isFocusable = true
             minimumHeight = dp(48)
             contentDescription = listOf(title, detail, packString(R.string.workspace_details)).joinToString(", ")
-            setOnClickListener { showDeviceWorkspace(title, host, port, targetTag) }
+            setOnClickListener { showDeviceWorkspace(title, host, port, targetTag, usbTetherFingerprint) }
             val inset = if (deviceLayout == 2) 16 else 12
             setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
         }
@@ -472,10 +480,10 @@ class CastHomeActivity : Activity() {
         return card
     }
 
-    internal fun showDeviceWorkspace(title: String, host: String, port: Int, originTag: String) {
+    internal fun showDeviceWorkspace(title: String, host: String, port: Int, originTag: String, usbTetherFingerprint: String? = null) {
         deviceListScrollY = rootScroll.scrollY
         returnFocusTag = originTag
-        val device = WorkspaceDevice(title, host, port)
+        val device = WorkspaceDevice(title, host, port, usbTetherFingerprint)
         selectedDevice = device
         renderDeviceWorkspace(device)
         selectPage(0)
@@ -551,11 +559,9 @@ class CastHomeActivity : Activity() {
             }.apply { tag = "apps" },
         )
         panel.addView(castActions)
-        if (CastSingleAppLaunch.supportsWirelessRoute(this, host)) {
-            panel.addView(OpalCastTheme.buildPillButton(
-                this, packString(R.string.cast_single_app_fullscreen), pal.accentSoft, pal.accent,
-            ) { openSingleAppPicker(host, port, title) }, tightCardMargins())
-        }
+        panel.addView(OpalCastTheme.buildPillButton(
+            this, packString(R.string.cast_single_app_fullscreen), pal.accentSoft, pal.accent,
+        ) { openSingleAppPicker(host, port, title, device.usbTetherFingerprint) }, tightCardMargins())
         deviceDetail.addView(panel, cardMargins())
 
         addWorkspaceDeviceTools(pal, host, port, title, touchGamepadSheet)
@@ -687,37 +693,20 @@ class CastHomeActivity : Activity() {
         else showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
     }
 
-    internal fun openSingleAppPicker(host: String, port: Int, label: String) {
-        if (!canOpenSingleApp(host)) return
-        showAppPicker(RemoteAppPickerDialog(this, host, port, label, onFullscreenApp = { entry, token ->
-            if (!canOpenSingleApp(host)) false
-            else {
-                val app = CastSingleAppTarget.create(entry.pkg, entry.cls, entry.userId, entry.label)
-                if (app == null) {
-                    Toast.makeText(this, R.string.cast_single_app_invalid, Toast.LENGTH_SHORT).show()
-                    false
-                } else {
-                    launchingViewer = true
-                    startActivity(CastSingleAppLaunch.intent(this, host, port, label, app, token))
-                    true
-                }
-            }
-        }))
+    internal fun startSingleAppViewer(intent: Intent) {
+        launchingViewer = true
+        startActivity(intent)
     }
 
-    private fun canOpenSingleApp(host: String): Boolean {
+    internal fun canOpenSingleApp(): Boolean {
         if (launchingViewer || switchAttempt != null || activeFloating != null || CastTargetGate.shared.hasActiveMedia()) {
-            Toast.makeText(this, R.string.cast_single_app_busy, Toast.LENGTH_SHORT).show()
-            return false
-        }
-        if (!CastSingleAppLaunch.supportsWirelessRoute(this, host)) {
-            Toast.makeText(this, R.string.cast_single_app_wireless_only, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, packString(R.string.cast_single_app_busy), Toast.LENGTH_SHORT).show()
             return false
         }
         return true
     }
 
-    private fun showAppPicker(picker: RemoteAppPickerDialog) {
+    internal fun showAppPicker(picker: RemoteAppPickerDialog) {
         activeAppPicker?.dismiss()
         activeAppPicker = picker
         picker.show { if (activeAppPicker === picker) activeAppPicker = null }

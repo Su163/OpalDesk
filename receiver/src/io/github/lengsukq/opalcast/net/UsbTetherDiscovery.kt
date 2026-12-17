@@ -19,7 +19,6 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLContext
@@ -37,7 +36,10 @@ object UsbTetherDiscovery {
     private val probeExec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "OpalCastUsbProbe").apply { isDaemon = true }
     }
-    private val networkByHost = ConcurrentHashMap<String, Network>()
+    internal data class DeviceBinding(val network: Network, val fingerprint: String)
+
+    @Volatile
+    private var bindingsByHost: Map<String, DeviceBinding> = emptyMap()
     private val listeners = CopyOnWriteArrayList<(List<UsbTetherPolicy.DiscoveredUsbTetherPeer>, Boolean) -> Unit>()
 
     @Volatile
@@ -102,7 +104,7 @@ object UsbTetherDiscovery {
                 try { cm.unregisterNetworkCallback(cb) } catch (_: Throwable) {}
             }
         }
-        networkByHost.clear()
+        bindingsByHost = emptyMap()
         publish(emptyList(), false)
     }
 
@@ -116,8 +118,11 @@ object UsbTetherDiscovery {
 
     fun resolveBoundNetworkForHost(host: String?): Network? {
         val key = host?.trim().orEmpty()
-        return if (key.isEmpty()) null else networkByHost[key]
+        return bindingsByHost[key]?.network
     }
+
+    internal fun resolveDeviceBinding(host: String, port: Int): DeviceBinding? =
+        if (port == UsbTetherPolicy.DEFAULT_CAST_PORT) bindingsByHost[host.trim()] else null
 
     private fun scanEthernetGatewaysNow() {
         val cm = cmRef ?: return
@@ -125,18 +130,17 @@ object UsbTetherDiscovery {
         try {
             val candidates = collectEthernetGatewayCandidates(cm)
             val found = ArrayList<UsbTetherPolicy.DiscoveredUsbTetherPeer>()
-            val freshBindings = HashMap<String, Network>()
+            val freshBindings = HashMap<String, DeviceBinding>()
             for ((network, candidate) in candidates) {
                 if (!active) break
                 val peer = probeCandidate(network, candidate)
                 if (peer != null) {
                     found.add(peer)
-                    freshBindings[peer.host] = network
+                    freshBindings[peer.host] = DeviceBinding(network, peer.fullFingerprint)
                 }
             }
             if (active) {
-                networkByHost.clear()
-                networkByHost.putAll(freshBindings)
+                bindingsByHost = freshBindings
                 publish(found, false)
             }
         } catch (_: Throwable) {

@@ -17,10 +17,13 @@ import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 internal fun CastViewerActivity.startPeerSession() {
     val singleAppRequest = singleApp
     val app = singleAppRequest?.target
-    if (CastSingleAppLaunch.requested(intent) &&
-        (app == null || !CastSingleAppLaunch.supportsWirelessRoute(this, targetHost))) {
-        Toast.makeText(this, R.string.cast_single_app_invalid, Toast.LENGTH_SHORT).show()
-        finish()
+    val route = singleAppRequest?.route
+    if (CastSingleAppLaunch.requested(intent) && route == null) {
+        rejectSingleAppLaunch(R.string.cast_single_app_invalid)
+        return
+    }
+    if (route != null && !route.isAvailable(this, targetHost, targetPort)) {
+        rejectSingleAppLaunch(R.string.cast_single_app_usb_unavailable)
         return
     }
     val generation = ++sessionGeneration
@@ -33,15 +36,19 @@ internal fun CastViewerActivity.startPeerSession() {
     client = null
     connected = false
     refreshPerformanceHud()
-    displayMode = initialDisplayMode
+    displayMode = if (app != null) OpalCastClient.DISPLAY_MODE_DEX else initialDisplayMode
     remoteBlackout = false
     chrome.overlayTitle.text = app?.label ?: peerName
-    chrome.overlaySubtitle.text = packString(R.string.viewer_connecting_tls)
+    chrome.overlaySubtitle.text = packString(
+        if (route == CastSingleAppRoute.UsbAdb) R.string.cast_single_app_connecting_usb else R.string.viewer_connecting_tls,
+    )
     chrome.overlayRetryBtn.visibility = View.GONE
     chrome.overlayCard.visibility = View.VISIBLE
 
     val usbForward = io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.isRoute(targetHost)
-    val boundNet = if (!usbForward && usbAdbFingerprint.isEmpty() && ReceiverPrefs.isUsbTetherEnabled(this)) {
+    val boundNet = if (route != null) {
+        route.network
+    } else if (!usbForward && usbAdbFingerprint.isEmpty() && ReceiverPrefs.isUsbTetherEnabled(this)) {
         UsbTetherDiscovery.resolveBoundNetworkForHost(targetHost)
     } else {
         null
@@ -69,8 +76,9 @@ internal fun CastViewerActivity.startPeerSession() {
         appUserId = app?.userId ?: 0,
         exclusiveMedia = app != null,
         audioEnabled = true,
-        initialDisplayMode = initialDisplayMode,
+        initialDisplayMode = displayMode,
         targetNetwork = boundNet,
+        expectedDeviceFingerprint = route?.fingerprint.orEmpty(),
         preferredCodec = AndroidApiCompat.resolvePreferredCastCodec(ReceiverPrefs.getVideoCodecPref(this)),
         preferredBitrateKbps = selectedBitrateKbps,
         defaultDisconnectReason = packString(R.string.client_disconnected),
@@ -84,7 +92,9 @@ internal fun CastViewerActivity.startPeerSession() {
 
             override fun onAuthenticated(peerName: String, authToken: String, permanent: Boolean, certFingerprint: String) {
                 val resolvedName = peerName.ifBlank { targetLabel }
-                if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this@startPeerSession, targetHost, targetPort, resolvedName)
+                if (usbAdbFingerprint.isEmpty() && route !is CastSingleAppRoute.UsbTether) {
+                    ReceiverPrefs.recordRecentPeer(this@startPeerSession, targetHost, targetPort, resolvedName)
+                }
                 updateSession {
                     this@startPeerSession.peerName = resolvedName
                     connected = true
@@ -293,13 +303,22 @@ internal fun CastViewerActivity.readReceiverWindowSpec(): io.github.lengsukq.opa
 
 internal fun CastViewerActivity.restoreSingleAppRequest(): Boolean {
     if (!CastSingleAppLaunch.requested(intent)) return true
-    if (usbAdbFingerprint.isEmpty() && CastSingleAppLaunch.supportsWirelessRoute(this, targetHost)) {
+    if (usbAdbFingerprint.isEmpty() && usbAdbSecret.isEmpty()) {
         singleApp = CastSingleAppLaunch.take(intent, targetHost, targetPort)
-        if (singleApp != null) return true
+        val route = singleApp?.route
+        if (route != null) {
+            if (route.isAvailable(this, targetHost, targetPort)) return true
+            rejectSingleAppLaunch(R.string.cast_single_app_usb_unavailable)
+            return false
+        }
     }
-    Toast.makeText(this, R.string.cast_single_app_invalid, Toast.LENGTH_SHORT).show()
-    finish()
+    rejectSingleAppLaunch(R.string.cast_single_app_invalid)
     return false
+}
+
+private fun CastViewerActivity.rejectSingleAppLaunch(message: Int) {
+    Toast.makeText(this, packString(message), Toast.LENGTH_SHORT).show()
+    finish()
 }
 
 internal fun CastViewerActivity.updateStatusLabel() {

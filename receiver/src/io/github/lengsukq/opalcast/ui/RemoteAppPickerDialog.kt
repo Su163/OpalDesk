@@ -48,6 +48,7 @@ internal class RemoteAppPickerDialog(
     private val quickLaunchAppKey: String? = null,
     private val onFavoritesChanged: () -> Unit = {},
     private val externalCatalog: Boolean = false,
+    private val fullscreenRoute: CastSingleAppRoute? = null,
     private val onFullscreenApp: ((OpalCastClient.RemoteAppEntry, String) -> Boolean)? = null,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -207,7 +208,9 @@ internal class RemoteAppPickerDialog(
     }
 
     private fun createCatalogClient(): OpalCastClient {
-        val boundNet = if (ReceiverPrefs.isUsbTetherEnabled(activity)) {
+        val boundNet = if (fullscreenRoute != null) {
+            fullscreenRoute.network
+        } else if (ReceiverPrefs.isUsbTetherEnabled(activity)) {
             UsbTetherDiscovery.resolveBoundNetworkForHost(host)
         } else {
             null
@@ -231,6 +234,7 @@ internal class RemoteAppPickerDialog(
             sessionRole = OpalCastClient.SESSION_ROLE_APP_CATALOG,
             audioEnabled = false,
             targetNetwork = boundNet,
+            expectedDeviceFingerprint = fullscreenRoute?.fingerprint.orEmpty(),
             defaultDisconnectReason = activity.packString(R.string.client_disconnected),
             defaultRejectedMessage = activity.packString(R.string.client_rejected),
             listener = object : OpalCastClient.Listener {

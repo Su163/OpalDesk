@@ -318,5 +318,6 @@
     <string name="cast_single_app_fullscreen">Single app · Full screen</string>
     <string name="cast_single_app_invalid">Couldn’t open the selected app. Select it again.</string>
     <string name="cast_single_app_busy">End the current cast before opening a full-screen app.</string>
-    <string name="cast_single_app_wireless_only">Full-screen app casting is available over the network, not USB.</string>
+    <string name="cast_single_app_usb_unavailable">USB connection unavailable. Reconnect the cable and select the device again.</string>
+    <string name="cast_single_app_connecting_usb">Connecting over USB ADB…</string>
 </resources>

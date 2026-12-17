@@ -184,7 +184,9 @@ class CastViewerActivity : Activity() {
         if (!restoreSingleAppRequest()) return
         displayMode = initialDisplayMode
         peerName = targetLabel
-        if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this, targetHost, targetPort, targetLabel)
+        if (usbAdbFingerprint.isEmpty() && singleApp?.route !is CastSingleAppRoute.UsbTether) {
+            ReceiverPrefs.recordRecentPeer(this, targetHost, targetPort, targetLabel)
+        }
 
         val spec = readReceiverWindowSpec()
         reqWidth = spec.width

@@ -1,9 +1,15 @@
 package io.github.lengsukq.opalcast
 
+import android.net.Network
 import io.github.lengsukq.opalcast.net.CastTargetGate
+import io.github.lengsukq.opalcast.net.UsbTetherDiscovery
 import io.github.lengsukq.opalcast.net.OpalCastClient
+import io.github.lengsukq.opalcast.net.OpalCastUdpReceiver
 import io.github.lengsukq.opalcast.ui.CastSingleAppLaunch
+import io.github.lengsukq.opalcast.ui.CastSingleAppRoute
 import io.github.lengsukq.opalcast.ui.CastSingleAppTarget
+import java.io.IOException
+import java.net.DatagramSocket
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -26,10 +32,49 @@ class CastSingleAppTargetTest {
 
     @Test fun approvalTokenIsConsumedOnlyForInitialAttempt() {
         val app = requireNotNull(CastSingleAppTarget.create("com.example", "", 0, ""))
-        val request = CastSingleAppLaunch.Request(app, "one-time")
+        val request = CastSingleAppLaunch.Request(app, CastSingleAppRoute.NetworkCast, "one-time")
         assertEquals("one-time", request.takeHandoverToken())
         assertEquals("", request.takeHandoverToken())
         assertEquals(app, request.target)
+    }
+
+    @Test fun usbAdbNeverResolvesAsNetworkOrChangesToTether() {
+        fun select(online: Boolean, requireUsbTether: Boolean = false) = CastSingleAppRoute.select(
+            usbAdbEndpoint = true,
+            requireUsbTether = requireUsbTether,
+            adbOnline = { online },
+            tetherBinding = { error("ADB route cannot try a network") },
+        )
+        assertSame(CastSingleAppRoute.UsbAdb, select(online = true))
+        assertNull(select(online = false))
+        assertNull(select(online = true, requireUsbTether = true))
+    }
+
+    @Test fun tetherRetainsExactSocketBindingAndCertificateForCatalogAndPlayback() {
+        val discovered = UsbTetherDiscovery.DeviceBinding(Network::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance(), "ab".repeat(32))
+        val route = CastSingleAppRoute.select(false, true, { error("Not ADB") }, { discovered })
+        assertEquals(CastSingleAppRoute.UsbTether(discovered), route)
+        assertSame(discovered.network, route?.network)
+        assertEquals(discovered.fingerprint, route?.fingerprint)
+    }
+
+    @Test fun explicitlySelectedTetherCannotFallBackToLan() {
+        fun select(requireUsbTether: Boolean) =
+            CastSingleAppRoute.select(false, requireUsbTether, { error("Not ADB") }, { null })
+        assertNull(select(requireUsbTether = true))
+        assertSame(CastSingleAppRoute.NetworkCast, select(requireUsbTether = false))
+    }
+
+    @Test fun failedTetherUdpBindingClosesSocketInsteadOfSwitchingInterfaces() {
+        DatagramSocket(null).use { socket ->
+            val offered = OpalCastUdpReceiver.bindSelectedNetwork(socket) { throw IOException("network lost") }
+            assertNull(offered)
+            assertTrue(socket.isClosed)
+        }
+        DatagramSocket(null).use { socket ->
+            assertSame(socket, OpalCastUdpReceiver.bindSelectedNetwork(socket) { assertSame(socket, it) })
+            assertFalse(socket.isClosed)
+        }
     }
 
     @Test fun fullscreenNeverClaimsOverAnotherCastEvenAtSameEndpoint() {

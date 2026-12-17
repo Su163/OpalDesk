@@ -3,12 +3,57 @@ package io.github.lengsukq.opalcast.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Network
 import android.os.SystemClock
 import io.github.lengsukq.opalcast.net.OpalCastClient
 import io.github.lengsukq.opalcast.net.UsbTetherDiscovery
 import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 import io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes
 import java.util.UUID
+
+/** Keep the catalog and playback on the same transport; a lost cable must not fall back to LAN. */
+internal sealed interface CastSingleAppRoute {
+    val network: Network? get() = null
+    val fingerprint: String get() = ""
+
+    data object NetworkCast : CastSingleAppRoute
+    data object UsbAdb : CastSingleAppRoute
+    data class UsbTether(val binding: UsbTetherDiscovery.DeviceBinding) : CastSingleAppRoute {
+        override val network: Network get() = binding.network
+        override val fingerprint: String get() = binding.fingerprint
+    }
+
+    fun isAvailable(context: Context, host: String, port: Int): Boolean = when (this) {
+        NetworkCast -> !UsbAdbForwardRoutes.isRoute(host)
+        UsbAdb -> port == UsbAdbForwardRoutes.PORT && UsbAdbForwardRoutes.isOnline(host)
+        is UsbTether -> ReceiverPrefs.isUsbTetherEnabled(context) &&
+            UsbTetherDiscovery.resolveDeviceBinding(host, port) == binding
+    }
+
+    companion object {
+        fun select(context: Context, host: String, port: Int, requireUsbTether: Boolean): CastSingleAppRoute? =
+            select(
+                usbAdbEndpoint = UsbAdbForwardRoutes.isRoute(host),
+                requireUsbTether = requireUsbTether,
+                adbOnline = { UsbAdb.isAvailable(context, host, port) },
+                tetherBinding = {
+                    if (ReceiverPrefs.isUsbTetherEnabled(context)) UsbTetherDiscovery.resolveDeviceBinding(host, port)
+                    else null
+                },
+            )
+
+        internal fun select(
+            usbAdbEndpoint: Boolean,
+            requireUsbTether: Boolean,
+            adbOnline: () -> Boolean,
+            tetherBinding: () -> UsbTetherDiscovery.DeviceBinding?,
+        ): CastSingleAppRoute? {
+            if (usbAdbEndpoint) return UsbAdb.takeIf { !requireUsbTether && adbOnline() }
+            val tether = tetherBinding()?.takeIf { it.fingerprint.isNotEmpty() }
+            return tether?.let(::UsbTether) ?: NetworkCast.takeUnless { requireUsbTether }
+        }
+    }
+}
 
 internal data class CastSingleAppTarget private constructor(
     val packageName: String,
@@ -36,7 +81,7 @@ internal object CastSingleAppLaunch {
     private const val EXTRA_TICKET = "io.github.lengsukq.opalcast.SINGLE_APP_TICKET"
     private const val MAX_LIFETIME_MS = 30_000L
 
-    internal data class Request(val target: CastSingleAppTarget, private var token: String) {
+    internal data class Request(val target: CastSingleAppTarget, val route: CastSingleAppRoute, private var token: String) {
         fun takeHandoverToken(): String = token.also { token = "" }
     }
 
@@ -47,9 +92,17 @@ internal object CastSingleAppLaunch {
     fun requested(intent: Intent): Boolean = intent.hasExtra(EXTRA_TICKET)
 
     @Synchronized
-    fun intent(activity: Activity, host: String, port: Int, peerLabel: String, app: CastSingleAppTarget, token: String): Intent {
+    fun intent(
+        activity: Activity,
+        host: String,
+        port: Int,
+        peerLabel: String,
+        app: CastSingleAppTarget,
+        route: CastSingleAppRoute,
+        token: String,
+    ): Intent {
         val id = UUID.randomUUID().toString()
-        pending = Pending(id, host, port, SystemClock.elapsedRealtime() + MAX_LIFETIME_MS, Request(app, token))
+        pending = Pending(id, host, port, SystemClock.elapsedRealtime() + MAX_LIFETIME_MS, Request(app, route, token))
         return Intent(activity, CastViewerActivity::class.java)
             .putExtra(CastViewerActivity.EXTRA_HOST, host)
             .putExtra(CastViewerActivity.EXTRA_PORT, port)
@@ -68,8 +121,4 @@ internal object CastSingleAppLaunch {
         pending = null
         return launch.request
     }
-
-    fun supportsWirelessRoute(context: Context, host: String): Boolean =
-        !UsbAdbForwardRoutes.isRoute(host) &&
-            !(ReceiverPrefs.isUsbTetherEnabled(context) && UsbTetherDiscovery.resolveBoundNetworkForHost(host) != null)
 }
