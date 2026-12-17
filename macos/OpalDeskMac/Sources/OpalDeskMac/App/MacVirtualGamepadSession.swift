@@ -14,12 +14,17 @@ final class MacVirtualGamepadSession {
     @ObservationIgnored private var sequence: Int32 = 0
     @ObservationIgnored private var latest = VirtualGamepadSample()
     private let capability: UInt8 = 0x40
+    @ObservationIgnored private let isForeground: () -> Bool
+
+    init(isForeground: @escaping () -> Bool = { NSApp?.isActive == true }) {
+        self.isForeground = isForeground
+    }
 
     func attach(send: @escaping (OpalCastFrame) -> Bool) {
         detach()
         self.send = send
         tick = 0
-        if NSApp.isActive { probe() }
+        if isForeground() { probe() }
         timer = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
@@ -30,7 +35,7 @@ final class MacVirtualGamepadSession {
     }
 
     private func heartbeat() {
-        guard NSApp.isActive else { leave(); return }
+        guard isForeground() else { leave(); return }
         switch phase {
         case .granted: report(latest)
         case .unavailable, .ready:
@@ -76,7 +81,7 @@ final class MacVirtualGamepadSession {
     }
 
     func request() {
-        guard NSApp.isActive, phase == .ready,
+        guard isForeground(), phase == .ready,
               send?(OpalCastFrame(type: .virtualGamepadControl, payload: Data([1, 1]))) == true else { return }
         phase = .waiting
     }
@@ -107,6 +112,10 @@ final class MacVirtualGamepadSession {
         else if phase != .waiting { return }
         _ = send?(OpalCastFrame(type: .virtualGamepadControl, payload: Data([1, 2])))
         phase = .closing
+    }
+
+    func foregroundDidChange(_ active: Bool) {
+        if !active { leave() }
     }
 
     func detach() {

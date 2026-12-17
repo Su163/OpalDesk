@@ -21,3 +21,39 @@ struct VirtualGamepadPanelTests {
         #expect(cx == 0 && cy == 0)
     }
 }
+
+import OpalDeskCore
+
+@MainActor
+struct MacVirtualGamepadLeaseTests {
+    @Test func focusExitReleasesOnlyTheGrantedPeerAndRejectsLateGrant() throws {
+        let playerOne = MacVirtualGamepadSession(isForeground: { true })
+        let playerTwo = MacVirtualGamepadSession(isForeground: { true })
+        var first: [OpalCastFrame] = []
+        var second: [OpalCastFrame] = []
+        playerOne.attach { first.append($0); return true }
+        playerTwo.attach { second.append($0); return true }
+        defer { playerOne.detach(); playerTwo.detach() }
+
+        // Unsolicited grant and a PONG with no capability never activate.
+        let firstProbe = try #require(first.last)
+        _ = playerOne.receive(.init(type: .virtualGamepadControl, payload: Data([1, 2, 1])))
+        _ = playerOne.receive(.init(type: .pong, payload: firstProbe.payload))
+        #expect(playerOne.phase == .unavailable)
+        let secondProbe = try #require(second.last)
+        _ = playerTwo.receive(.init(type: .pong, flags: secondProbe.flags, payload: secondProbe.payload))
+        playerTwo.request()
+        _ = playerTwo.receive(.init(type: .virtualGamepadControl, payload: Data([1, 2, 2])))
+        #expect(playerTwo.phase == .granted(2))
+        playerTwo.report(.init(buttons: VirtualGamepadButton.south.mask, lx: 3200))
+
+        let untouchedCount = first.count
+        playerTwo.foregroundDidChange(false)
+        #expect(first.count == untouchedCount)
+        #expect(second.suffix(2).map(\.type) == [.virtualGamepadState, .virtualGamepadControl])
+        #expect(second.dropLast().last?.payload == MacVirtualGamepadSession.encode(3, .init()))
+        #expect(second.last?.payload == Data([1, 2]))
+        _ = playerTwo.receive(.init(type: .virtualGamepadControl, payload: Data([1, 2, 2])))
+        #expect(playerTwo.phase == .closing)
+    }
+}

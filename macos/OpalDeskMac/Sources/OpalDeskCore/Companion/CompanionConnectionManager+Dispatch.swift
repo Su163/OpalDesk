@@ -5,6 +5,10 @@ import os
 
 extension CompanionConnectionManager {
     func handleInboundFrame(_ frame: OpalCastFrame, generation: UInt64) {
+        if frame.type == .virtualGamepadControl || (frame.type == .pong && frame.flags & 0x40 != 0) {
+            deliverCompanionVirtualGamepadFrame(frame, generation: generation)
+            return
+        }
         switch frame.type {
         case .authResult:
             do {
@@ -242,6 +246,8 @@ extension CompanionConnectionManager {
             }
             s.activeTarget = target
             s.isAuthenticated = true
+            s.permanentGamepadAuthGeneration = auth.permanent ? generation : nil
+            s.virtualGamepadObservers.removeAll()
             s.scopedNotificationItems.removeAll()
             s.scopedNotificationSeen = false
             s.scopedCanDial = nil
