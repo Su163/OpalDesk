@@ -58,6 +58,13 @@ class OpalPcmRingProcessor extends AudioWorkletProcessor {
 registerProcessor('opal-pcm-ring', OpalPcmRingProcessor);
 `;
 
+const stages = () => ({
+  configs: 0, received: 0, enqueued: 0, decoded: 0, posted: 0,
+  decoderErrors: 0, configureErrors: 0, droppedUnconfigured: 0,
+  droppedBacklog: 0, droppedContext: 0, sinkErrors: 0,
+  lastReceivedAt: null, lastPostedAt: null,
+});
+
 export class OpalAudioPlayer {
   constructor({ onStateChange } = {}) {
     this.onStateChange = onStateChange || (() => {});
@@ -73,10 +80,15 @@ export class OpalAudioPlayer {
     this.asc = null;
     this.initPromise = null;
     this.generation = 0;
+    this.stages = stages();
+    this.previousAudioSummary = '';
   }
 
   async configure(audioConfig) {
+    this.stages.configs++;
+
     if (typeof AudioDecoder === 'undefined' || typeof AudioContext === 'undefined') {
+      this.stages.configureErrors++;
       return false;
     }
     const gen = this.generation;
@@ -101,6 +113,7 @@ export class OpalAudioPlayer {
           },
           error: () => {
             if (gen === this.generation && this.decoder === decoder) {
+              this.stages.decoderErrors++;
               this.configured = false;
             }
           },
@@ -117,15 +130,26 @@ export class OpalAudioPlayer {
       this.emitState();
       return true;
     } catch {
-      if (gen === this.generation) this.configured = false;
+      if (gen === this.generation) {
+        this.stages.configureErrors++;
+        this.configured = false;
+      }
       return false;
     }
   }
 
   decodeFrame(aacAu, timestampUs) {
-    if (!this.configured || !this.decoder || this.decoder.state !== 'configured') return;
     if (!aacAu || aacAu.byteLength === 0) return;
-    if (this.decoder.decodeQueueSize > 8) return;
+    this.stages.received++;
+    this.stages.lastReceivedAt = performance.now();
+    if (!this.configured || !this.decoder || this.decoder.state !== 'configured') {
+      this.stages.droppedUnconfigured++;
+      return;
+    }
+    if (this.decoder.decodeQueueSize > 8) {
+      this.stages.droppedBacklog++;
+      return;
+    }
     try {
       this.decoder.decode(
         new EncodedAudioChunk({
@@ -134,8 +158,9 @@ export class OpalAudioPlayer {
           data: aacAu,
         })
       );
+      this.stages.enqueued++;
     } catch {
-      // Drop malformed AU safely
+      this.stages.decoderErrors++;
     }
   }
 
@@ -242,8 +267,10 @@ export class OpalAudioPlayer {
   }
 
   handleAudioData(audioData) {
+    this.stages.decoded++;
     try {
       if (!this.workletNode || !this.audioCtx || this.audioCtx.state !== 'running') {
+        this.stages.droppedContext++;
         return;
       }
       const frames = audioData.numberOfFrames;
@@ -268,8 +295,10 @@ export class OpalAudioPlayer {
         }
       }
       this.workletNode.port.postMessage({ type: 'pcm', left, right }, [left.buffer, right.buffer]);
+      this.stages.posted++;
+      this.stages.lastPostedAt = performance.now();
     } catch {
-      // Ignore transient format copy mismatch
+      this.stages.sinkErrors++;
     } finally {
       audioData.close();
     }
@@ -283,7 +312,24 @@ export class OpalAudioPlayer {
     });
   }
 
+  currentAudioSummary() {
+    const { lastReceivedAt, lastPostedAt, ...counts } = this.stages;
+    const now = performance.now();
+    const age = (at) => at === null ? '-' : Math.round(now - at);
+    const counters = Object.entries(counts).map(([key, value]) => key + '=' + value).join(' ');
+    return counters + ' decoder=' + (this.decoder?.state ?? 'none')
+      + ' output=' + (this.audioCtx?.state ?? 'none') + ' muted=' + this.muted
+      + ' lastReceivedMs=' + age(lastReceivedAt) + ' lastPostedMs=' + age(lastPostedAt);
+  }
+
+  diagnosticSummary() {
+    const current = 'Audio: ' + this.currentAudioSummary();
+    return this.previousAudioSummary ? current + ' | Previous audio: ' + this.previousAudioSummary : current;
+  }
+
   reset() {
+    if (this.stages.configs || this.stages.received) this.previousAudioSummary = this.currentAudioSummary();
+    this.stages = stages();
     this.generation += 1;
     this.configured = false;
     this.initPromise = null;

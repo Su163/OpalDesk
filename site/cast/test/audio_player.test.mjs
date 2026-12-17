@@ -25,7 +25,9 @@ function installAudioMocks(t) {
       connect(gain) { return gain; }
       disconnect() {}
     },
+    EncodedAudioChunk: class { constructor(data) { Object.assign(this, data); } },
     AudioDecoder: class {
+      decode() {}
       constructor(callbacks) { Object.assign(this, callbacks); decoders.push(this); }
       configure() { this.state = 'configured'; }
       close() { this.state = 'closed'; }
@@ -104,4 +106,28 @@ test('a superseded worklet failure cannot clear a newer audio configuration', as
   rejectPrevious(new Error('Previous worklet failed'));
   assert.equal(await previous, false);
   assert.equal(player.configured, true);
+});
+
+test('audio diagnostics track decode, output and the preceding session', async (t) => {
+  const { contexts, decoders } = installAudioMocks(t);
+  const player = new OpalAudioPlayer();
+  t.after(() => player.reset());
+  const au = new Uint8Array([1, 2, 3]);
+  assert.equal(await player.configure(config), true);
+  player.decodeFrame(au, 1);
+  decoders[0].output(pcm());
+  contexts[0].state = 'suspended';
+  decoders[0].output(pcm());
+  decoders[0].decodeQueueSize = 9;
+  player.decodeFrame(au, 2);
+  decoders[0].error(new Error('test'));
+  player.decodeFrame(au, 3);
+  const summary = player.diagnosticSummary();
+  assert.match(summary, /configs=1 received=3 enqueued=1 decoded=2 posted=1/);
+  assert.match(summary, /decoderErrors=1/);
+  assert.match(summary, /droppedUnconfigured=1 droppedBacklog=1 droppedContext=1/);
+  assert.match(summary, /output=suspended/);
+  player.reset();
+  player.reset();
+  assert.match(player.diagnosticSummary(), /Audio: configs=0 .*Previous audio: configs=1 received=3/);
 });
