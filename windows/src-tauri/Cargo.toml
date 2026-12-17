@@ -1,6 +1,6 @@
 [package]
 name = "opaldesk-windows"
-version = "1.0.43"
+version = "1.0.44"
 description = "OpalCast Windows Controller (Tauri v2 + Edge WebView2)"
 authors = ["Lengsu"]
 license = "MIT"
