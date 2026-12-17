@@ -11,12 +11,16 @@ import io.github.lengsukq.opaldesk.daemon.gamepad.VirtualGamepadSession;
 import io.github.lengsukq.opaldesk.daemon.input.UhidVirtualGamepad;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.util.SimpleJson;
+import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
+import io.github.lengsukq.opaldesk.daemon.plugin.InputLabPack;
 import java.io.IOException;
 import java.util.Objects;
 
 /** Signed Helper + matching current desktop owner are verified before this entry point. */
 final class VirtualGamepadTransactions {
     private static final int STATUS = 0, BEGIN = 1, JOIN_LOCAL = 2, REQUESTS = 3, APPROVE = 4, STATE = 5, LEAVE = 6, END = 7;
+    private static final int AUTHORITY_TTL_MS = 2000;
+    private volatile long authorityDeadline;
     private final CompositorEngine compositor;
     private final VirtualGamepadGateway gamepad = VirtualGamepadGateway.INSTANCE;
 
@@ -33,20 +37,12 @@ final class VirtualGamepadTransactions {
     }
 
     boolean dispatch(Parcel data, Parcel reply, long generation) {
-        if (reply == null || data.dataAvail() < 12 || data.dataAvail() > 32) return false;
+        if (reply == null || data.dataAvail() < 12 || data.dataAvail() > 12 + 8 + InputLabPack.MAX_BYTES) return false;
         int op = data.readInt();
         long nonce = data.readLong();
         if (nonce <= 0) { reply.writeInt(0); return true; }
-        if (op == BEGIN && data.dataAvail() == 4) {
-            WindowSession window = compositor.getFocusedLiveWindow();
-            int selected = data.readInt();
-            boolean ok = false;
-            if (window != null && window.windowId == selected && window.displayId > 0 && window.taskId > 0
-                    && window.vdUniqueId != null && !window.vdUniqueId.isEmpty() && UhidVirtualGamepad.canAttempt()) {
-                ok = gamepad.begin(new VirtualGamepadSession.Target(selected, window.displayId, window.taskId,
-                        window.vdUniqueId, generation), nonce);
-            }
-            reply.writeInt(ok ? 1 : 0);
+        if (op == BEGIN) {
+            reply.writeInt(begin(data, generation, nonce) ? 1 : 0);
             return true;
         }
         if (op == APPROVE && data.dataAvail() == 4) {
@@ -58,7 +54,9 @@ final class VirtualGamepadTransactions {
             data.setDataPosition(data.dataPosition() - 4);
             byte[] payload = new byte[VirtualGamepadReport.SIZE];
             data.readByteArray(payload);
-            reply.writeInt(gamepad.localReport(generation, nonce, payload) ? 1 : 0);
+            boolean accepted = gamepad.localReport(generation, nonce, payload);
+            if (accepted) authorityDeadline = SystemClock.elapsedRealtime() + AUTHORITY_TTL_MS;
+            reply.writeInt(accepted ? 1 : 0);
             return true;
         }
         if (data.dataAvail() != 0) { reply.writeInt(0); return true; }
@@ -80,8 +78,27 @@ final class VirtualGamepadTransactions {
         return true;
     }
 
+    private synchronized boolean begin(Parcel data, long generation, long nonce) {
+        if (data.dataAvail() < 8 || gamepad.available()) return false;
+        int selected = data.readInt();
+        int size = data.readInt();
+        if (size <= 0 || size > InputLabPack.MAX_BYTES || data.dataAvail() != ((size + 3) & ~3)) return false;
+        data.setDataPosition(data.dataPosition() - 4);
+        byte[] bundle = new byte[size];
+        data.readByteArray(bundle);
+        if ((InputLabPack.verify(bundle, BridgeBuildConfig.OFFICIAL_PLUGIN_PUBLIC_KEY) & InputLabPack.VIRTUAL_GAMEPAD) == 0)
+            return false;
+        WindowSession window = compositor.getFocusedLiveWindow();
+        if (window == null || window.windowId != selected || window.displayId <= 0 || window.taskId <= 0
+                || window.vdUniqueId == null || window.vdUniqueId.isEmpty() || !UhidVirtualGamepad.canAttempt()) return false;
+        authorityDeadline = SystemClock.elapsedRealtime() + AUTHORITY_TTL_MS;
+        return gamepad.begin(new VirtualGamepadSession.Target(selected, window.displayId, window.taskId,
+                window.vdUniqueId, generation), nonce);
+    }
+
     private boolean isTargetCurrent(VirtualGamepadSession.Target target) {
-        if (!DesktopOwnership.INSTANCE.replayReady(target.desktopGeneration)) return false;
+        if (SystemClock.elapsedRealtime() >= authorityDeadline
+                || !DesktopOwnership.INSTANCE.replayReady(target.desktopGeneration)) return false;
         WindowSession current = compositor.getFocusedLiveWindow();
         return current != null && current.isLive() && !current.isMinimized() && current.windowId == target.wid
                 && current.displayId == target.display && current.taskId == target.task

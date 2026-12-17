@@ -1,0 +1,12 @@
+{
+  "id": "input-lab",
+  "title": "Input Lab",
+  "channel": "beta",
+  "format": "OPIL",
+  "version": 1,
+  "hostApi": 1,
+  "artifact": "opaldesk-input-lab-v1.opinput",
+  "signer": "official-ec",
+  "features": ["physical_gamepad", "advanced_mapping", "bluetooth_remote", "virtual_gamepad"],
+  "executable": false
+}

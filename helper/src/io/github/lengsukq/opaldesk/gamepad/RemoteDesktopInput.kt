@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.gamepad
 
+import io.github.lengsukq.opaldesk.input.InputLabPrefs
+import io.github.lengsukq.opaldesk.input.InputLabFeature
 import android.content.Context
 import android.hardware.input.InputManager
 import android.os.Handler
@@ -85,10 +87,12 @@ internal class RemoteDesktopInput(
     private val uiKeys = mutableMapOf<Int, Long>()
     private var listening = false
     private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private fun enabledByPolicy() = InputLabPrefs.active(context, InputLabFeature.BLUETOOTH_REMOTE)
+    private val onPolicyChanged = { if (!enabledByPolicy()) reset() }
     private var heldBack = 0L
     private var longBack = false
     private val lockFromBack = Runnable {
-        if (heldBack != 0L && admittedProfile == RemoteControlPreferences.load(context) &&
+        if (enabledByPolicy() && heldBack != 0L && admittedProfile == RemoteControlPreferences.load(context) &&
             target()?.hasWindowFocus() == true) {
             longBack = true
             window.toggle()
@@ -96,6 +100,7 @@ internal class RemoteDesktopInput(
     }
 
     fun reset() {
+        InputLabPrefs.unwatch(onPolicyChanged)
         window.close(notify = false)
         if (listening) input?.unregisterInputDeviceListener(this)
         listening = false
@@ -111,6 +116,7 @@ internal class RemoteDesktopInput(
     override fun onInputDeviceRemoved(deviceId: Int) { if (deviceId == admittedDevice) reset() }
 
     fun key(event: KeyEvent): Boolean {
+        if (!enabledByPolicy()) return false
         val device = event.device?.takeIf(InputDevice::isRemoteCandidate) ?: return false
         val profile = RemoteControlPreferences.load(context)
         if (admittedProfile != null && admittedProfile != profile) reset()
@@ -121,6 +127,7 @@ internal class RemoteDesktopInput(
         if (!listening) {
             input?.registerInputDeviceListener(this, handler)
             listening = true
+            InputLabPrefs.watch(context, onPolicyChanged)
         }
 
         val code = event.keyCode

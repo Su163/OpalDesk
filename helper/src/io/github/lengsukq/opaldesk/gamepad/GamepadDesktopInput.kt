@@ -11,6 +11,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import io.github.lengsukq.opaldesk.input.GamepadBindingSuspension
+import io.github.lengsukq.opaldesk.input.InputLabPrefs
+import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
@@ -29,18 +31,20 @@ internal class GamepadDesktopInput(
     private val remote = RemoteDesktopInput(context, target) { grantProvider() }
     private val lock = GamepadWindowLock(target, { grantProvider() },
         onBeforeChange = ::neutralize, onUnlock = ::neutralize)
+    private fun physicalEnabled() = InputLabPrefs.active(context, InputLabFeature.PHYSICAL_GAMEPAD)
+    private val onPolicyChanged = { if (!physicalEnabled()) resetPhysical() }
     private var chordMask = 0
     private var chordFired = false
     private var axesRequireNeutral = false
     private val holdChord = Runnable {
-        if (chordMask == CHORD_BOTH && !paused && canRoute() && profile == GamepadPreferences.profile.value) {
+        if (chordMask == CHORD_BOTH && !paused && canRoute() && physicalEnabled() && profile == GamepadPreferences.profile.value) {
             chordFired = true
             lock.toggle()
         }
     }
     private val health = object : Runnable {
         override fun run() {
-            if (!canRoute() || profile != GamepadPreferences.profile.value) {
+            if (!canRoute() || !physicalEnabled() || profile != GamepadPreferences.profile.value) {
                 reset()
                 return
             }
@@ -138,6 +142,11 @@ internal class GamepadDesktopInput(
 
     fun reset() {
         remote.reset()
+        resetPhysical()
+    }
+
+    private fun resetPhysical() {
+        InputLabPrefs.unwatch(onPolicyChanged)
         lock.close(notify = false)
         neutralize()
         if (listening) {
@@ -164,7 +173,7 @@ internal class GamepadDesktopInput(
     override fun doFrame(frameTimeNanos: Long) {
         tickPending = false
         val expected = profile
-        if (!canRoute() || expected == null || expected != GamepadPreferences.profile.value || paused) {
+        if (!canRoute() || !physicalEnabled() || expected == null || expected != GamepadPreferences.profile.value || paused) {
             reset()
             return
         }
@@ -197,7 +206,7 @@ internal class GamepadDesktopInput(
             needsNeutral = wasSelected != null
             profile = settings
         }
-        if (!settings.enabled || !canRoute() || device.descriptor != settings.device || settings.device.isBlank()) return null
+        if (!settings.enabled || !physicalEnabled() || !canRoute() || device.descriptor != settings.device || settings.device.isBlank()) return null
         if (activeDevice != device.id) {
             if (activeDevice != -1) reset()
             activeDevice = device.id
@@ -205,6 +214,7 @@ internal class GamepadDesktopInput(
         if (!listening) {
             manager?.registerInputDeviceListener(this, handler)
             listening = true
+            InputLabPrefs.watch(context, onPolicyChanged)
             handler.postDelayed(health, 120)
             if (!paused) grantProvider()?.let { GamepadBindingSuspension.enter(this, it) }
         }

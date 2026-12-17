@@ -53,7 +53,8 @@ class RemoteTrackpadActivity : ComponentActivity() {
 
     private fun showTouchGamepad() {
         touchGamepadDialog?.dismiss()
-        TouchGamepadDialog(this, HostTouchGamepadPort.forFocusedWindow()).also { dialog ->
+        TouchGamepadDialog(this, HostTouchGamepadPort.forFocusedWindow(this),
+            io.github.lengsukq.opaldesk.input.InputLabPrefs.classicLayout(this)).also { dialog ->
             touchGamepadDialog = dialog
             dialog.setOnDismissListener { if (touchGamepadDialog === dialog) touchGamepadDialog = null }
             dialog.show()

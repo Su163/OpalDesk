@@ -20,14 +20,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** A host-owned dialog. It never grabs system input or creates a transport. */
-class TouchGamepadDialog(private val owner: Activity, port: TouchGamepadPort?) : Dialog(owner) {
+class TouchGamepadDialog(private val owner: Activity, port: TouchGamepadPort?, preferClassic: Boolean = false) : Dialog(owner) {
     private val admin = port as? TouchGamepadAdmin
     private var invites = emptyList<TouchGamepadInvite>()
     private val inviteStrip = linear(LinearLayout.VERTICAL)
     private val input = TouchGamepadUiSession(port)
     private val handler = Handler(Looper.getMainLooper())
     private val preferences = owner.getSharedPreferences("opal_touch_gamepad", 0)
-    private var classic = preferences.getBoolean("classic", false)
+    private var classic = preferences.getBoolean("classic", preferClassic)
     private var state = TouchGamepadState()
     private var status: TouchGamepadStatus = TouchGamepadStatus.Unavailable
     private var heartbeat = 0L

@@ -1,11 +1,14 @@
 package io.github.lengsukq.opaldesk.external
 
+import android.content.Context
 import android.os.Parcel
 import android.os.SystemClock
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.gamepadpanel.*
+import io.github.lengsukq.opaldesk.input.InputLabPrefs
+import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.writeDesktopGrant
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import org.json.JSONArray
@@ -16,6 +19,7 @@ import java.util.concurrent.RejectedExecutionException
 
 /** Pins the panel to its starting grant and focused live game window. */
 internal class HostTouchGamepadPort private constructor(
+    private val context: Context,
     private val grant: DesktopRenderGrant,
     private val windowId: Int,
 ) : TouchGamepadPort, TouchGamepadAdmin {
@@ -30,11 +34,12 @@ internal class HostTouchGamepadPort private constructor(
         private const val END = 7
         private val entropy = java.security.SecureRandom()
 
-        fun forFocusedWindow(): HostTouchGamepadPort? {
+        fun forFocusedWindow(context: Context): HostTouchGamepadPort? {
+            if (!InputLabPrefs.active(context, InputLabFeature.VIRTUAL_GAMEPAD)) return null
             val grant = DesktopSessionCoordinator.commandGrant() ?: return null
             val window = BridgeClient.sceneFlow.value.focusedWindow
                 ?.takeIf { it.isLive && !it.isMinimized && it.taskVerified } ?: return null
-            return HostTouchGamepadPort(grant, window.windowId)
+            return HostTouchGamepadPort(context.applicationContext, grant, window.windowId)
         }
     }
 
@@ -48,8 +53,12 @@ internal class HostTouchGamepadPort private constructor(
     private var sequence = 0
     private var roundNonce = 0L
 
+    private fun permitted() = InputLabPrefs.active(context, InputLabFeature.VIRTUAL_GAMEPAD)
+    private val onPolicyChanged = { if (!permitted()) leave() }
+    init { InputLabPrefs.watch(context, onPolicyChanged) }
+
     override fun status(): TouchGamepadStatus {
-        if (stopped || !DesktopSessionCoordinator.isCurrent(grant)) return TouchGamepadStatus.Unavailable
+        if (stopped || !permitted() || !DesktopSessionCoordinator.isCurrent(grant)) return TouchGamepadStatus.Unavailable
         val now = SystemClock.uptimeMillis()
         if (phase is TouchGamepadStatus.Active && now >= nextRefresh) {
             nextRefresh = now + 700
@@ -62,10 +71,11 @@ internal class HostTouchGamepadPort private constructor(
         if (stopped || phase !in setOf(TouchGamepadStatus.Ready, TouchGamepadStatus.Denied)) return
         phase = TouchGamepadStatus.Waiting
         if (!execute {
+            val pack = InputLabPrefs.activePolicy(context, InputLabFeature.VIRTUAL_GAMEPAD) ?: return@execute
             if (stopped) return@execute
             roundNonce = (entropy.nextLong() and Long.MAX_VALUE).coerceAtLeast(1)
             sequence = 0
-            val begun = number(BEGIN) { writeInt(windowId) } == 1
+            val begun = number(BEGIN) { writeInt(windowId); writeByteArray(pack) } == 1
             val slot = if (begun) number(JOIN) else 0
             if (slot !in 1..4 && begun) number(END)
             if (!stopped) phase = if (slot in 1..4) TouchGamepadStatus.Active(slot) else TouchGamepadStatus.Denied
@@ -73,8 +83,8 @@ internal class HostTouchGamepadPort private constructor(
     }
 
     override fun sendState(state: TouchGamepadState): Boolean =
-        !stopped && phase is TouchGamepadStatus.Active && execute {
-            if (stopped || phase !is TouchGamepadStatus.Active) return@execute
+        !stopped && permitted() && phase is TouchGamepadStatus.Active && execute {
+            if (stopped || !permitted() || phase !is TouchGamepadStatus.Active) return@execute
             if (number(STATE) { writeByteArray(state.encoded(++sequence)) } != 1) {
                 number(RELEASE)
                 number(END)
@@ -87,7 +97,7 @@ internal class HostTouchGamepadPort private constructor(
     override fun approve(invite: TouchGamepadInvite) {
         if (stopped || phase !is TouchGamepadStatus.Active || invite !in invites) return
         execute {
-            if (!stopped && phase is TouchGamepadStatus.Active) {
+            if (!stopped && permitted() && phase is TouchGamepadStatus.Active) {
                 number(APPROVE) { writeInt(invite.sessionId) }
                 refreshInvites()
             }
@@ -97,6 +107,7 @@ internal class HostTouchGamepadPort private constructor(
     override fun leave() {
         if (stopped) return
         stopped = true
+        InputLabPrefs.unwatch(onPolicyChanged)
         invites = emptyList()
         worker.queue.clear()
         worker.execute {

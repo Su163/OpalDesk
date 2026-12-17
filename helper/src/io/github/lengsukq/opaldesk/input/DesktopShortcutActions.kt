@@ -58,5 +58,5 @@ internal object GamepadBindingSuspension {
     fun active(): Boolean = lease?.let(DesktopSessionCoordinator::isCurrent) == true
 
     fun available(rules: List<InputBindingRule>): List<InputBindingRule> =
-        if (active()) emptyList() else rules
+        if (active()) emptyList() else InputLabPrefs.allowedActions(rules)
 }
