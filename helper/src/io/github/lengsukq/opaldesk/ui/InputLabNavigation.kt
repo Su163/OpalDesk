@@ -1,0 +1,36 @@
+package io.github.lengsukq.opaldesk.ui
+
+import io.github.lengsukq.opaldesk.input.InputBindingAction
+import io.github.lengsukq.opaldesk.input.InputLabFeature
+import io.github.lengsukq.opaldesk.input.InputLabStatus
+
+internal enum class InputLabPage(val feature: InputLabFeature? = null) {
+    PACK,
+    PHYSICAL(InputLabFeature.PHYSICAL_GAMEPAD),
+    VIRTUAL(InputLabFeature.VIRTUAL_GAMEPAD),
+    ADVANCED(InputLabFeature.ADVANCED_MAPPING),
+    REMOTE(InputLabFeature.BLUETOOTH_REMOTE);
+
+    fun back(): InputLabPage? = if (this == PACK) null else PACK
+}
+
+internal enum class InputLabCatalogState {
+    ABSENT, INCOMPATIBLE, CHANNEL_OFF, INSTALLED_OFF, INSTALLED;
+
+    companion object {
+        fun resolve(hasPackage: Boolean, verified: Boolean, betaSelected: Boolean, active: Boolean): InputLabCatalogState =
+            when {
+                !hasPackage -> ABSENT
+                !verified -> INCOMPATIBLE
+                !betaSelected -> CHANNEL_OFF
+                !active -> INSTALLED_OFF
+                else -> INSTALLED
+            }
+    }
+}
+
+internal fun InputLabStatus.canConfigure(feature: InputLabFeature): Boolean =
+    installed && betaSelected && feature in supported
+
+internal fun InputBindingAction.isAdvancedInputLabAction(): Boolean =
+    this == InputBindingAction.MUTE_MEDIA || this == InputBindingAction.LAUNCH_APP

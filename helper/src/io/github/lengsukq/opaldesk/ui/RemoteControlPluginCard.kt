@@ -22,10 +22,9 @@ import io.github.lengsukq.opaldesk.gamepad.isRemoteCandidate
 import io.github.lengsukq.opaldesk.input.InputBindingAction
 
 @Composable
-internal fun RemoteControlPluginCard(isZh: Boolean) {
+internal fun RemoteControlSettings(isZh: Boolean) {
     val context = LocalContext.current
     var profile by remember(context) { mutableStateOf(RemoteControlPreferences.load(context)) }
-    var expanded by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<RemoteKey?>(null) }
     var choosingApp by remember { mutableStateOf(false) }
     val devices = rememberInputDevices(InputDevice::isRemoteCandidate)
@@ -37,13 +36,6 @@ internal fun RemoteControlPluginCard(isZh: Boolean) {
     }
     Column(Modifier.fillMaxWidth().workspaceGlass(OpalShapes.card).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OpalText(if (isZh) "遥控器控制 · 实验性" else "Remote control · Experimental",
-            fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        OpalText(if (isZh) "蓝牙／USB · 本机和有线外接桌面" else "Bluetooth / USB · local and wired desktops",
-            color = OpalPalette.TextSecondary, fontSize = 12.sp)
-        OpalButton(if (expanded) { if (isZh) "收起" else "Close" } else { if (isZh) "配置" else "Configure" },
-            { expanded = !expanded }, filled = false, compact = true)
-        if (!expanded) return@Column
         val chosen = devices.any { it.descriptor == profile.device }
         OpalSwitchRow(if (isZh) "启用遥控器" else "Enable remote control",
             if (isZh) "只接管所选设备送到 OpalDesk 的按键。" else "Only keys delivered to OpalDesk from the selected device are handled.",

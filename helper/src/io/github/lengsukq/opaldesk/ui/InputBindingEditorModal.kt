@@ -72,6 +72,7 @@ import java.util.Locale
 fun InputBindingEditorModal(
     existingRules: List<InputBindingRule> = emptyList(),
     editingRule: InputBindingRule? = null,
+    allowedActions: List<InputBindingAction> = InputBindingAction.entries,
     onDismiss: () -> Unit,
     onSave: (InputBindingRule) -> Unit,
 ) {
@@ -91,7 +92,8 @@ fun InputBindingEditorModal(
     }
     var selectedAction by remember(editingRule?.id) {
         mutableStateOf(
-            editingRule?.let { InputBindingAction.fromId(it.actionId) } ?: InputBindingAction.BACK,
+            editingRule?.let { InputBindingAction.fromId(it.actionId) }?.takeIf { it in allowedActions }
+                ?: allowedActions.firstOrNull() ?: InputBindingAction.BACK,
         )
     }
     var rightClickPackages by remember(editingRule?.id) {
@@ -425,7 +427,7 @@ fun InputBindingEditorModal(
                             .desktopVerticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        InputBindingAction.entries.forEach { action ->
+                        allowedActions.forEach { action ->
                             val selected = action == selectedAction
                             val rowShape = RoundedCornerShape(11.dp)
                             Row(
@@ -495,7 +497,7 @@ fun InputBindingEditorModal(
                             isEditing -> "保存修改"
                             else -> "保存映射"
                         },
-                        enabled = capturedEvent != null &&
+                        enabled = capturedEvent != null && selectedAction in allowedActions &&
                             (selectedAction != InputBindingAction.LAUNCH_APP || launchPackage != null),
                         accent = if (conflictingRule != null) OpalPalette.AccentAmber else OpalPalette.AccentBlue,
                         onClick = {

@@ -38,28 +38,14 @@ import io.github.lengsukq.opaldesk.gamepad.isPhysicalGamepad
 import io.github.lengsukq.opaldesk.gamepad.isLockChord
 
 @Composable
-internal fun GamepadPluginCard(isZh: Boolean) {
+internal fun GamepadMappingSettings(isZh: Boolean) {
     val context = LocalContext.current
     val initial = remember(context) { GamepadPreferences.load(context) }
     val profile by GamepadPreferences.profile.collectAsState(initial)
-    var expanded by remember { mutableStateOf(false) }
-    fun copy(next: GamepadProfile) { GamepadPreferences.save(context, next) }
-    Column(
-        Modifier.fillMaxWidth().workspaceGlass(OpalShapes.card).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                OpalText(if (isZh) "手柄映射 · 实验性" else "Gamepad mapping · Experimental",
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                OpalText(if (isZh) "安卓主机内置 · 本机和有线外接桌面" else "Built into Android Host · local and wired desktops",
-                    color = OpalPalette.TextSecondary, fontSize = 12.sp)
-            }
-            OpalButton(if (expanded) (if (isZh) "收起" else "Close") else (if (isZh) "配置" else "Configure"),
-                { expanded = !expanded }, filled = false, compact = true)
+    MacGlassSectionCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(13.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            GamepadPluginEditor(profile, isZh) { GamepadPreferences.save(context, it) }
         }
-        if (expanded) GamepadPluginEditor(profile, isZh, ::copy)
     }
 }
 

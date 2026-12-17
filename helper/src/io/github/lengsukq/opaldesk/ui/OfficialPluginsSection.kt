@@ -55,6 +55,7 @@ internal fun OfficialPluginsSection(
     navController: ConsoleNavigationController? = null,
     onOpenMoonlightLab: (() -> Unit)? = null,
     installedOnly: Boolean = false,
+    extraCatalog: @Composable () -> Unit = {},
 ) {
     val openMoonlightLab = onOpenMoonlightLab ?: navController?.let { controller ->
         { controller.jumpToSection(2, ConsoleSectionKeys.LABS_MOONLIGHT) }
@@ -324,6 +325,8 @@ internal fun OfficialPluginsSection(
                 }
             }
         }
+
+        extraCatalog()
 
         val vehicles = plugins.filter {
             it.key.connector != null && it.key != io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id.AIRPLAY &&

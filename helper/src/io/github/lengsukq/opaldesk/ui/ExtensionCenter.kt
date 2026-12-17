@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +36,20 @@ internal fun ExtensionCenter(
     onOpenMoonlightLab: (() -> Unit)? = null,
     onOpenWidgets: (() -> Unit)? = null,
 ) {
-    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ExtensionPage.OFFICIAL) }
+    var selected by rememberSaveable { mutableStateOf(ExtensionPage.OFFICIAL) }
+    var inputLabPage by rememberSaveable { mutableStateOf<InputLabPage?>(null) }
+    val inputLabStatus = observeInputLabStatus()
+    val deepLink = navController?.highlightedSectionKey == INPUT_LAB_SECTION
+    LaunchedEffect(deepLink) {
+        if (deepLink) inputLabPage = InputLabPage.PACK
+    }
+    val currentInputLab = inputLabPage
+    if (currentInputLab != null) {
+        BackHandler { inputLabPage = currentInputLab.back() }
+        InputLabDetails(currentInputLab, inputLabStatus, connected, isZh,
+            back = { inputLabPage = currentInputLab.back() }, navigate = { inputLabPage = it })
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OpalText(packText("extensions.title", "Extension Center", "扩展中心", isZh), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         ExtensionTabs(
@@ -47,10 +63,15 @@ internal fun ExtensionCenter(
             onSelect = { selected = ExtensionPage.entries[it] },
         )
         if (selected == ExtensionPage.OFFICIAL || selected == ExtensionPage.INSTALLED) {
-            GamepadPluginCard(isZh)
-            RemoteControlPluginCard(isZh)
             OfficialPluginsSection(connected, isZh, navController, onOpenMoonlightLab,
-                installedOnly = selected == ExtensionPage.INSTALLED)
+                installedOnly = selected == ExtensionPage.INSTALLED,
+                extraCatalog = {
+                    val visible = if (selected == ExtensionPage.INSTALLED) inputLabStatus.hasPackage
+                    else inputLabStatus.betaSelected || inputLabStatus.hasPackage
+                    if (visible) InputLabCatalogRow(inputLabStatus, isZh, navController) {
+                        inputLabPage = InputLabPage.PACK
+                    }
+                })
         }
         if (selected != ExtensionPage.OFFICIAL) {
             ResourcePacksSection(selected, isZh, onOpenWidgets)
