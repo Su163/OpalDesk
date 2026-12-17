@@ -16,7 +16,7 @@ class AirPlayExtensionTest {
     fun extensionMetadataAndSettingsContract() {
         val ext = AirPlayExtensionImpl()
         assertEquals(3, ext.apiVersion())
-        val keys = ext.settings().options.map { it.key }.toSet()
+        val keys = ext.settings().options.map { it.id }.toSet()
         assertTrue(keys.containsAll(setOf("manual_host", "resolution", "fps", "bitrate", "pairing_mode", "audio")))
     }
 

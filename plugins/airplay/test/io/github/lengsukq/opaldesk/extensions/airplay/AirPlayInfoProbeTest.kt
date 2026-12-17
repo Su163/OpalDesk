@@ -6,6 +6,29 @@ import org.junit.Test
 
 class AirPlayInfoProbeTest {
     @Test
+    fun savedTargetsRespectReceiverCapabilitiesAndEncoderBounds() {
+        val display = ReceiverDisplay(1280, 720, 30, 6_000_000)
+        val settings = mapOf("resolution" to "1440p", "fps" to "60", "bitrate" to "16")
+        assertEquals(AirPlayVideoProfile(1280, 720, 30, 6_000_000), AirPlayVideoProfile.resolve(display, settings))
+        val huge = ReceiverDisplay(Int.MAX_VALUE, Int.MAX_VALUE, 185, 0)
+        val bounded = AirPlayVideoProfile.resolve(huge, emptyMap())
+        assertEquals(4096, bounded.width)
+        assertEquals(4096, bounded.height)
+        assertEquals(60, bounded.fps)
+    }
+
+    @Test
+    fun relayRespectsManualAndReceiverBitratesBelowHostDefault() {
+        fun read(rate: Int, setting: String): Int {
+            val bytes = java.nio.ByteBuffer.allocate(4).putInt(rate).array()
+            return AirPlayRelay.readBitrate(java.io.DataInputStream(bytes.inputStream()), mapOf("bitrate" to setting))
+        }
+        assertEquals(4000, read(6000, "4"))
+        assertEquals(6000, read(6000, "16"))
+        assertTrue(runCatching { read(Int.MAX_VALUE, "16") }.isFailure)
+    }
+
+    @Test
     fun unescapesDnsOctalAndParses64BitFeatures() {
         assertEquals("Living Room TV", AirPlayDiscovery.unescapeDnsLabel("Living\\032Room\\032TV"))
         assertEquals(0x1E_5A7FFFF7L, AirPlayDiscovery.parseFeaturesBitmask("0x5A7FFFF7,0x1E"))

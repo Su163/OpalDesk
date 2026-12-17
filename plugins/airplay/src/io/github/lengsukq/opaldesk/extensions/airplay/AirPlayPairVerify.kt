@@ -1,7 +1,6 @@
 package io.github.lengsukq.opaldesk.extensions.airplay
 
 import java.io.IOException
-import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.util.Arrays
 
@@ -102,11 +101,11 @@ internal object AirPlayPairVerify {
             val receiverId = requireField(innerM2, AirPlayPairSetup.TAG_IDENTIFIER, 1, 255)
             val receiverProof = requireField(innerM2, AirPlayPairSetup.TAG_SIGNATURE, 64, 64)
             if (!MessageDigest.isEqual(peer.id, receiverId)) {
-                throw GeneralSecurityException("AirPlay peer identity mismatch")
+                throw AirPlayAuthFailure("airplay_identity_changed")
             }
             val peerMessage = AirPlayCrypto.concat(remoteEphemeral, receiverId, ephemeral.publicKey)
             if (!AirPlayCrypto.ed25519Verify(peer.publicKey, peerMessage, receiverProof)) {
-                throw GeneralSecurityException("AirPlay peer signature rejected")
+                throw AirPlayAuthFailure("airplay_identity_changed")
             }
 
             val localMessage = AirPlayCrypto.concat(ephemeral.publicKey, local.id, remoteEphemeral)

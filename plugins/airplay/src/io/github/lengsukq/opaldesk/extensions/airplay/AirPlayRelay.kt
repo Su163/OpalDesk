@@ -22,6 +22,20 @@ internal object AirPlayRelay {
     const val AUDIO = 2
     const val IDR = 3
 
+    // Host API 3 passes dimensions/FPS but not the negotiated bitrate. Carry it only
+    // over the private local control pair before the daemon prepares the encoder.
+    fun readBitrate(input: DataInputStream, settings: Map<String, String>): Int {
+        val negotiated = input.readInt()
+        require(negotiated in 500..32_000)
+        val ceiling = settings["bitrate"]?.toIntOrNull()?.takeIf { it in 2..32 } ?: 32
+        return minOf(negotiated, ceiling * 1000)
+    }
+
+    fun receiveTimeout(fd: ParcelFileDescriptor, milliseconds: Long) {
+        Os.setsockoptTimeval(fd.fileDescriptor, OsConstants.SOL_SOCKET, OsConstants.SO_RCVTIMEO,
+            android.system.StructTimeval.fromMillis(milliseconds))
+    }
+
     class Frame(val video: Boolean, val key: Boolean, val pts: Long, val data: ByteArray) {
         fun write(output: DataOutputStream) {
             output.writeByte(if (!video) 0 else if (key) 2 else 1)
@@ -89,11 +103,15 @@ internal class AirPlayRemoteDesktop(private val host: ProjectionConnector.Host) 
             }
             control = channel
         }
+        val output = DataOutputStream(BufferedOutputStream(FileOutputStream(channel.fileDescriptor)))
+        output.writeInt(profile.bitrateKbps)
+        output.flush()
+        AirPlayRelay.receiveTimeout(channel, 15_000)
         if (FileInputStream(channel.fileDescriptor).read() != 1) {
             close()
             return false
         }
-        val output = DataOutputStream(BufferedOutputStream(FileOutputStream(channel.fileDescriptor)))
+        AirPlayRelay.receiveTimeout(channel, 0)
         synchronized(this) {
             if (closed) return false
             commands = output

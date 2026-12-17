@@ -100,16 +100,16 @@ internal class AirPlayTimingServer(
 
 /**
  * UDP AirPlay type-100 48 kHz 16-bit stereo PCM RTP audio sender.
- * Supports optional ChaCha20-Poly1305 encryption when an audio key is negotiated.
+ * Only available with a pairing-derived encryption key.
  */
 internal class AirPlayAudioSender(
     private val peer: InetAddress,
     private val remotePort: Int,
-    audioKey: ByteArray? = null,
+    audioKey: ByteArray,
     socketFactory: () -> DatagramSocket = { DatagramSocket(0) },
 ) : Closeable {
     private val socket: DatagramSocket = socketFactory()
-    private val keyCopy: ByteArray? = audioKey?.clone()
+    private val keyCopy: ByteArray = audioKey.clone()
     private val closed = AtomicBoolean(false)
     private var seq = 0
     private var timestamp = 0L
@@ -147,7 +147,7 @@ internal class AirPlayAudioSender(
         timestamp += frames
 
         val payload = pcm.copyOfRange(offset, offset + length)
-        val key = keyCopy ?: return header + payload
+        val key = keyCopy
         val aad = header.copyOfRange(4, 12)
         val nonce = AirPlayCrypto.nonce64(nonceCounter++)
         val sealed = try {
@@ -164,7 +164,7 @@ internal class AirPlayAudioSender(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        keyCopy?.let { Arrays.fill(it, 0) }
+        Arrays.fill(keyCopy, 0)
         runCatching { socket.close() }
     }
 

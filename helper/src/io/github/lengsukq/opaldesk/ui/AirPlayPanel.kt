@@ -1,5 +1,8 @@
 package io.github.lengsukq.opaldesk.ui
 
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -64,7 +67,14 @@ internal fun AirPlayPanel(version: Long, zh: Boolean) {
 @Composable
 private fun AirPlayStart(version: Long, session: ProjectionStatus, zh: Boolean) {
     val context = LocalContext.current
-    if (session.state == State.FAILED) {
+    var denied by remember(version) { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        if (granted) Connection.start(context, Id.AIRPLAY, version, false)
+    }
+    if (denied) {
+        AirPlayHint(if (zh) "请在系统设置中允许本地网络访问后重试。" else "Allow local network access in system settings, then retry.")
+    } else if (session.state == State.FAILED) {
         OpalText(airPlayFailure(session.detail, zh),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color = OpalPalette.AccentDanger, fontSize = 13.sp, lineHeight = 19.sp)
@@ -74,7 +84,10 @@ private fun AirPlayStart(version: Long, session: ProjectionStatus, zh: Boolean) 
     }
     WorkspaceAction(
         if (zh) "扫描局域网 AirPlay 设备" else "Scan LAN AirPlay receivers",
-        { Connection.start(context, Id.AIRPLAY, version, false) },
+        {
+            if (Build.VERSION.SDK_INT >= 37) permission.launch("android.permission.ACCESS_LOCAL_NETWORK")
+            else Connection.start(context, Id.AIRPLAY, version, false)
+        },
         Modifier.fillMaxWidth(),
         primary = true,
     )

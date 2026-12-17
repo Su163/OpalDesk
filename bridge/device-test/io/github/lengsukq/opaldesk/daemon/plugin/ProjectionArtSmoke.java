@@ -42,6 +42,9 @@ final class ProjectionArtSmoke {
                 Os.setsockoptTimeval(fd.getFileDescriptor(), OsConstants.SOL_SOCKET,
                         OsConstants.SO_RCVTIMEO, StructTimeval.fromMillis(5000));
             session.start();
+            if (id == OfficialPluginVerifier.Id.AIRPLAY) {
+                new java.io.DataOutputStream(new java.io.FileOutputStream(control[0].getFileDescriptor())).writeInt(8000);
+            }
             if (new FileInputStream(control[0].getFileDescriptor()).read() != 1) throw new AssertionError("No desktop");
             if (framedH264) {
                 new java.io.FileOutputStream(control[0].getFileDescriptor()).write(1);

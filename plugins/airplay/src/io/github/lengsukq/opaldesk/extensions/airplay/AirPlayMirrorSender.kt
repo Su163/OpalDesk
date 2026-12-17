@@ -22,19 +22,18 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * AirPlay screen mirroring TCP video stream sender.
  * Frames H.264 Annex-B bitstreams into 128-byte AirPlay mirroring packets (avcC config + AVCC frames),
- * patches SPS level_idc >= 4.0 when needed, supports ChaCha20-Poly1305, AES-128-CTR, and plaintext
+ * patches SPS level_idc >= 4.0 when needed, supports ChaCha20-Poly1305 and AES-128-CTR
  * modes, and sends 1-second keepAlive packets with rolling stats.
  */
 internal class AirPlayMirrorSender(
     private val socket: Socket,
     private val width: Int,
     private val height: Int,
-    private val cipherMode: CipherMode = CipherMode.Plain,
+    private val cipherMode: CipherMode,
     private val onFailure: () -> Unit = {},
 ) : Closeable {
 
     sealed class CipherMode {
-        object Plain : CipherMode()
         class ChaCha20(val key: ByteArray) : CipherMode()
         class AesCtr(val key: ByteArray, val iv: ByteArray) : CipherMode()
     }
@@ -97,7 +96,7 @@ internal class AirPlayMirrorSender(
             }
             if (!configSent || vclNals.isEmpty()) return true
             val body = packAvccNals(vclNals)
-            writePacket(opcode = OPCODE_FRAME, payload = body, ptsUs = ptsUs, encrypt = cipherMode !is CipherMode.Plain)
+            writePacket(opcode = OPCODE_FRAME, payload = body, ptsUs = ptsUs, encrypt = true)
             framesSent.incrementAndGet()
             bytesSent.addAndGet(body.size.toLong())
             return true
@@ -134,7 +133,7 @@ internal class AirPlayMirrorSender(
             height = if (opcode == OPCODE_CONFIG) height else 0,
         )
         when {
-            !encrypt || cipherMode is CipherMode.Plain -> {
+            !encrypt -> {
                 out.write(header)
                 if (payload.isNotEmpty()) out.write(payload)
             }
@@ -172,7 +171,6 @@ internal class AirPlayMirrorSender(
                 Arrays.fill(cipherMode.key, 0)
                 Arrays.fill(cipherMode.iv, 0)
             }
-            CipherMode.Plain -> Unit
         }
         runCatching { socket.close() }
     }

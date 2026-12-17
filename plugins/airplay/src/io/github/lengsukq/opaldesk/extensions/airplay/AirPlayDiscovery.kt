@@ -82,12 +82,11 @@ internal class AirPlayDiscovery(
         acquireMulticastLock()
         for (type in SERVICE_TYPES) {
             val listener = createDiscoveryListener(type)
-            listeners.add(listener)
             runCatching {
                 nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
-            }
+            }.onSuccess { listeners.add(listener) }
         }
-        return true
+        return listeners.isNotEmpty()
     }
 
     fun snapshot(): List<AirPlayReceiver> = receiversById.values.toList()

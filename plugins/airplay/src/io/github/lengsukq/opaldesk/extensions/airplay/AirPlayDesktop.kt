@@ -37,8 +37,6 @@ internal class AirPlayDesktop(
     }
     private val done = CountDownLatch(1)
     private val queue = ArrayBlockingQueue<AirPlayRelay.Frame>(12)
-    private val bitrateKbps = ((settings["bitrate"]?.toIntOrNull()?.coerceIn(2, 32) ?: 16) * 1000)
-        .coerceAtLeast(profile.bitrateKbps.coerceAtLeast(2000))
 
     @Volatile private var active = false
     @Volatile private var writeStartedNs = 0L
@@ -49,6 +47,10 @@ internal class AirPlayDesktop(
     override fun start() {
         workers.execute {
             try {
+                val input = DataInputStream(BufferedInputStream(FileInputStream(control.fileDescriptor)))
+                AirPlayRelay.receiveTimeout(control, 10_000)
+                val bitrateKbps = AirPlayRelay.readBitrate(input, settings)
+                AirPlayRelay.receiveTimeout(control, 0)
                 val config = ProjectionResources.VideoProfile(
                     profile.width,
                     profile.height,
@@ -69,7 +71,6 @@ internal class AirPlayDesktop(
                     }
                 }, 1, 1, TimeUnit.SECONDS)
 
-                val input = DataInputStream(BufferedInputStream(FileInputStream(control.fileDescriptor)))
                 FileOutputStream(control.fileDescriptor).write(1)
                 while (!closed.get()) {
                     when (input.readUnsignedByte()) {

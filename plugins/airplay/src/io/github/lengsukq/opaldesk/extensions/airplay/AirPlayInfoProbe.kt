@@ -12,7 +12,7 @@ internal data class AirPlayVideoProfile(
     val fps: Int,
     val bitrateBps: Int,
 ) {
-    val bitrateKbps: Int get() = (bitrateBps / 1000).coerceAtLeast(1000)
+    val bitrateKbps: Int get() = bitrateBps / 1000
 
     companion object {
         const val DEFAULT_WIDTH = 1920
@@ -31,10 +31,12 @@ internal data class AirPlayVideoProfile(
 
         /** Computes adaptive video profile from probed receiver display and optional user settings. */
         fun resolve(display: ReceiverDisplay?, settings: Map<String, String>): AirPlayVideoProfile {
-            var width = display?.width?.takeIf { it > 0 } ?: DEFAULT_WIDTH
-            var height = display?.height?.takeIf { it > 0 } ?: DEFAULT_HEIGHT
-            var fps = display?.maxFps?.takeIf { it in 15..120 } ?: DEFAULT_FPS
-            var bitrate = display?.maxBitrateBps?.takeIf { it > 0 } ?: estimateBitrate(width, height, fps)
+            val maxWidth = display?.width?.takeIf { it > 0 }?.coerceAtMost(4096)
+            val maxHeight = display?.height?.takeIf { it > 0 }?.coerceAtMost(4096)
+            var width = maxWidth ?: DEFAULT_WIDTH
+            var height = maxHeight ?: DEFAULT_HEIGHT
+            val maxFps = display?.maxFps?.takeIf { it > 0 }?.coerceAtMost(60) ?: DEFAULT_FPS
+            val maxRate = display?.maxBitrateBps?.takeIf { it > 0 }?.coerceAtMost(32_000_000)
 
             // User resolution override
             when (settings["resolution"]) {
@@ -42,15 +44,20 @@ internal data class AirPlayVideoProfile(
                 "720p" -> { width = 1280; height = 720 }
                 "1440p" -> { width = 2560; height = 1440 }
             }
-            settings["fps"]?.toIntOrNull()?.takeIf { it in 15..120 }?.let { fps = it }
-            settings["bitrate"]?.toIntOrNull()?.takeIf { it in 2..32 }?.let { bitrate = it * 1_000_000 }
+            // A saved preference is a target, not permission to exceed the receiver limits.
+            width = minOf(width, maxWidth ?: width)
+            height = minOf(height, maxHeight ?: height)
+            val targetFps = settings["fps"]?.toIntOrNull()?.takeIf { it in 15..120 } ?: DEFAULT_FPS
+            val fps = minOf(targetFps, maxFps)
+            val targetMbps = settings["bitrate"]?.toIntOrNull()?.takeIf { it in 2..32 }
+            val requested = targetMbps?.times(1_000_000) ?: maxRate ?: estimateBitrate(width, height, fps)
+            val bitrate = minOf(requested, maxRate ?: requested)
+            require(bitrate >= 500_000) { "Receiver bitrate below encoder minimum" }
 
             // Enforce minimum bounds & even alignment
             val landscape = width >= height
             width = alignEven(width, if (landscape) MIN_LONG_EDGE else MIN_SHORT_EDGE)
             height = alignEven(height, if (landscape) MIN_SHORT_EDGE else MIN_LONG_EDGE)
-            fps = fps.coerceIn(15, 60)
-            bitrate = bitrate.coerceIn(2_000_000, 32_000_000)
             return AirPlayVideoProfile(width, height, fps, bitrate)
         }
 

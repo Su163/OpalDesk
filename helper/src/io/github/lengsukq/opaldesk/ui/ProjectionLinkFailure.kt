@@ -60,10 +60,10 @@ internal fun projectionLinkFailureMessage(code: String, zh: Boolean): String? {
             "Could not connect to the AirPlay receiver. Check LAN connectivity and port settings.")
         "airplay_pair_pin" -> text("AirPlay PIN 码校验未通过。请核对接收端屏幕上显示的数字并重试。",
             "AirPlay PIN verification failed. Check the digits shown on the receiver screen and retry.")
-        "airplay_pair_rejected" -> text("接收端拒绝了 AirPlay 配对。请在接收端确认允许隔空播放连接。",
-            "The receiver rejected AirPlay pairing. Check its AirPlay access permissions.")
-        "airplay_verify" -> text("已保存的 AirPlay 配对凭证验证失败。请忘记配对后重新配对。",
-            "Saved AirPlay pairing verification failed. Forget the receiver and pair again.")
+        "airplay_pair_rejected" -> text("未能建立加密配对。请确认接收端允许隔空播放，或切换到 PIN 配对。",
+            "Encrypted pairing failed. Check the receiver permissions or try PIN pairing.")
+        "airplay_verify" -> text("未能验证已保存的配对。请检查网络并重试，确认设备身份后可手动忘记配对。",
+            "Could not verify the saved pairing. Check the network. Only forget a receiver after confirming its identity.")
         "airplay_identity_changed" -> text("接收端公钥身份已变化，已阻止连接。请确认设备后忘记旧配对再重连。",
             "Receiver identity changed and was blocked. Confirm the device and forget the old pairing.")
         "airplay_setup" -> text("AirPlay 会话协商失败。接收端可能不支持当前视频参数或已达连接上限。",

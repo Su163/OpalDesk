@@ -15,7 +15,6 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
-import java.util.Arrays
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -81,14 +80,14 @@ class AirPlayConnector : ProjectionConnector {
         }
         discovery = engine
         if (!engine.start() && receivers.isEmpty()) {
-            fail("airplay_discovery_failed")
+            fail("airplay_nsd")
         }
     }
 
     override fun select(id: String) {
         if (closed.get() || !selectedOnce.compareAndSet(false, true)) return
         val receiver = receivers[id] ?: run {
-            fail("airplay_unreachable")
+            fail("airplay_connect")
             return
         }
         runCatching { discovery?.close() }
@@ -112,19 +111,20 @@ class AirPlayConnector : ProjectionConnector {
 
     override fun connectUsb(accessory: UsbAccessory, device: ParcelFileDescriptor) {
         runCatching { device.close() }
-        fail("airplay_unreachable")
+        fail("airplay_connect")
     }
 
     private fun connectAndStream(receiver: AirPlayReceiver) {
         try {
             host.state(State.JOINING, receiver.name)
             val probe = AirPlayInfoProbe.probe(receiver)
-            val controlPort = probe?.controlPort ?: receiver.port.takeIf { it in 1..65535 } ?: 7000
-            val videoProfile = AirPlayVideoProfile.resolve(probe?.display, settings)
+                ?: return fail("airplay_probe")
+            if (closed.get()) return
+            val controlPort = probe.controlPort
+            val videoProfile = AirPlayVideoProfile.resolve(probe.display, settings)
             val peerAddr = InetAddress.getByName(receiver.host)
 
-            val socket = Socket()
-            socket.connect(InetSocketAddress(peerAddr, controlPort), 5_000)
+            val socket = openSocket(peerAddr, controlPort)
             val sessionId = UUID.randomUUID().toString().uppercase(Locale.US)
             val clientInstance = randomHex(8)
             val rtsp = AirPlayRtspClient(socket, sessionId, clientInstance, 8_000)
@@ -132,15 +132,13 @@ class AirPlayConnector : ProjectionConnector {
 
             val keys = authenticate(rtsp, receiver, probe)
             sessionKeys = keys
-            if (keys != null) {
-                rtsp.enableEncryption(keys.controlWriteKey(), keys.controlReadKey())
-            }
             if (closed.get()) return
+            rtsp.enableEncryption(keys.controlWriteKey(), keys.controlReadKey())
 
             host.state(State.NEGOTIATING, receiver.name)
             val timing = AirPlayTimingServer(allowedPeer = peerAddr)
             if (!timing.start()) {
-                fail("airplay_setup_failed")
+                fail("airplay_setup")
                 return
             }
             timingServer = timing
@@ -164,7 +162,7 @@ class AirPlayConnector : ProjectionConnector {
                 ),
             )
             if (setupPhase1.statusCode !in 200..299) {
-                fail("airplay_setup_failed")
+                fail("airplay_setup")
                 return
             }
 
@@ -196,41 +194,40 @@ class AirPlayConnector : ProjectionConnector {
 
             val setupPhase2 = rtsp.setupPlist(streamUri, mapOf("streams" to streamList))
             if (setupPhase2.statusCode !in 200..299) {
-                fail("airplay_setup_failed")
+                fail("airplay_setup")
                 return
             }
             val parsedStreams = parseSetupStreams(setupPhase2.body)
             val videoPort = parsedStreams.videoPort
             if (videoPort !in 1..65535) {
-                fail("airplay_setup_failed")
+                fail("airplay_setup")
                 return
             }
 
             val recordResp = rtsp.record(streamUri)
             if (recordResp.statusCode !in 200..299) {
-                fail("airplay_stream_failed")
+                fail("airplay_stream")
                 return
             }
 
-            val videoSocket = Socket()
-            videoSocket.connect(InetSocketAddress(peerAddr, videoPort), 5_000)
-            val cipherMode = if (keys != null) {
-                AirPlayMirrorSender.CipherMode.ChaCha20(keys.streamKey(streamConnectionId))
-            } else {
-                AirPlayMirrorSender.CipherMode.Plain
-            }
+            val videoSocket = openSocket(peerAddr, videoPort)
+            val cipherMode = AirPlayMirrorSender.CipherMode.ChaCha20(keys.streamKey(streamConnectionId))
             val sender = AirPlayMirrorSender(
                 socket = videoSocket,
                 width = videoProfile.width,
                 height = videoProfile.height,
                 cipherMode = cipherMode,
-                onFailure = { fail("airplay_stream_failed") },
+                onFailure = { fail("airplay_stream") },
             )
             mirrorSender = sender
 
             if (wantAudio && parsedStreams.audioPort in 1..65535) {
-                val audioKey = keys?.streamKey(streamConnectionId + 1L)
-                audioSender = AirPlayAudioSender(peerAddr, parsedStreams.audioPort, audioKey)
+                val audioKey = keys.streamKey(streamConnectionId + 1L)
+                try {
+                    audioSender = AirPlayAudioSender(peerAddr, parsedStreams.audioPort, audioKey)
+                } finally {
+                    audioKey.fill(0)
+                }
             }
 
             val remoteDesktop = AirPlayRemoteDesktop(host)
@@ -244,11 +241,11 @@ class AirPlayConnector : ProjectionConnector {
                     override fun onPcm(samples: ByteArray, length: Int): Boolean =
                         audioSender?.sendPcm(samples, length) ?: true
 
-                    override fun onEnded() = fail("airplay_stream_failed")
+                    override fun onEnded() = fail("airplay_stream")
                 },
             )
             if (!ok || !remoteDesktop.activate()) {
-                fail("airplay_stream_failed")
+                fail("airplay_stream")
                 return
             }
             if (audioSender != null) remoteDesktop.startAudio()
@@ -256,22 +253,42 @@ class AirPlayConnector : ProjectionConnector {
             feedbackExec.scheduleWithFixedDelay({
                 if (!closed.get()) {
                     try {
-                        rtsp.feedback()
+                        if (rtsp.feedback().statusCode !in 200..299) fail("airplay_stream")
                     } catch (_: IOException) {
-                        fail("airplay_stream_failed")
+                        fail("airplay_stream")
                     }
                 }
             }, 2, 2, TimeUnit.SECONDS)
 
             host.state(State.STREAMING, "${videoProfile.width}×${videoProfile.height}@${videoProfile.fps}")
-        } catch (e: TimeoutException) {
-            fail("airplay_pin_timeout")
-        } catch (e: GeneralSecurityException) {
-            fail("airplay_pair_failed")
-        } catch (e: IOException) {
-            fail("airplay_unreachable")
+        } catch (e: AirPlayAuthFailure) {
+            fail(e.reason)
+        } catch (_: TimeoutException) {
+            fail("airplay_timeout")
+        } catch (_: java.net.SocketTimeoutException) {
+            fail("airplay_timeout")
+        } catch (_: GeneralSecurityException) {
+            fail("airplay_pair_pin")
+        } catch (_: IOException) {
+            fail("airplay_connect")
         } catch (_: Exception) {
-            fail("airplay_stream_failed")
+            fail("airplay_stream")
+        } finally {
+            // Close late allocations if cancellation raced a synchronous connect or pairing call.
+            if (closed.get()) cleanup()
+        }
+    }
+
+    private fun openSocket(peer: InetAddress, port: Int): Socket {
+        val socket = Socket()
+        try {
+            if (closed.get()) throw IOException("Session cancelled")
+            socket.connect(InetSocketAddress(peer, port), 5_000)
+            if (closed.get()) throw IOException("Session cancelled")
+            return socket
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            throw e
         }
     }
 
@@ -279,7 +296,7 @@ class AirPlayConnector : ProjectionConnector {
         rtsp: AirPlayRtspClient,
         receiver: AirPlayReceiver,
         probe: ReceiverProbeResult?,
-    ): AirPlayPairVerify.SessionKeys? {
+    ): AirPlayPairVerify.SessionKeys {
         val mode = settings["pairing_mode"] ?: "auto"
         val transport = AirPlayPairSetup.Transport { req ->
             val resp = rtsp.postTlv("/pair-setup", req)
@@ -292,59 +309,71 @@ class AirPlayConnector : ProjectionConnector {
             resp.body
         }
 
-        // 1. Try saved Ed25519 credentials first
-        if (mode != "transient") {
-            val saved = loadSavedPairing(receiver.id)
-            if (saved != null) {
-                host.state(State.AUTHENTICATING, receiver.name)
+        val capabilities = probe?.features?.takeIf { it != 0L } ?: receiver.features
+        host.state(State.AUTHENTICATING, receiver.name)
+        return AirPlayHandshake.authenticate(
+            remembered = pairStore.has(receiver.id),
+            mode = mode,
+            transientAdvertised = receiver.copy(features = capabilities).supportsTransientPairing(),
+            verifyRemembered = {
+                val saved = loadSavedPairing(receiver.id) ?: throw AirPlayAuthFailure("airplay_verify")
                 try {
-                    return AirPlayPairVerify.verify(saved.first, saved.second, verifyTransport)
-                } catch (_: Exception) {
-                    pairStore.forget(receiver.id)
+                    AirPlayPairVerify.verify(saved.first, saved.second, verifyTransport)
+                } finally {
+                    saved.first.seed.fill(0)
                 }
-            }
-        }
-
-        val features = probe?.features?.takeIf { it != 0L } ?: receiver.features
-        val supportsTransient = (features and (1L shl 48)) != 0L || (features and (1L shl 51)) != 0L
-
-        // 2. Try transient pairing if allowed and not forced to PIN
-        if (mode != "pin" && (supportsTransient || mode == "transient" || receiver.isLegacyHappyCastEndpoint)) {
-            host.state(State.AUTHENTICATING, receiver.name)
-            try {
+            },
+            transient = {
                 val shared = AirPlayPairSetup.pairTransient(transport)
-                return AirPlayPairVerify.SessionKeys.fromSharedSecret(shared)
-            } catch (_: Exception) {
-                if (mode == "transient" || receiver.isLegacyHappyCastEndpoint) {
-                    // Legacy HappyCast / unencrypted receiver fallback
-                    return null
+                try {
+                    AirPlayPairVerify.SessionKeys.fromSharedSecret(shared)
+                } finally {
+                    shared.fill(0)
                 }
-            }
-        }
+            },
+            pairPin = {
+                val start = rtsp.request("POST", "/pair-pin-start")
+                if (start.statusCode !in 200..299) throw AirPlayAuthFailure("airplay_pair_rejected")
+                pairWithPin(receiver, transport, verifyTransport)
+            },
+        )
+    }
 
-        // 3. Full HAP PIN pairing (M1-M6) -> persist Ed25519 peer -> /pair-verify
-        runCatching { rtsp.request("POST", "/pair-pin-start") }
+    private fun pairWithPin(
+        receiver: AirPlayReceiver,
+        transport: AirPlayPairSetup.Transport,
+        verifyTransport: AirPlayPairSetup.Transport,
+    ): AirPlayPairVerify.SessionKeys {
         val localId = UUID.randomUUID().toString().toByteArray(StandardCharsets.UTF_8)
         val localSeed = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val localIdentity = AirPlayPairVerify.Identity(localId, localSeed)
-        val peer = AirPlayPairSetup.pairWithPin(
-            localId = localId,
-            localSeed = localSeed,
-            pinProvider = {
-                val future = CompletableFuture<CharArray>()
-                pinFuture = future
-                host.state(State.PAIRING, receiver.name)
-                try {
-                    future.get(90, TimeUnit.SECONDS)
-                } finally {
-                    pinFuture = null
-                }
-            },
-            transport = transport,
-        )
-        savePairing(receiver.id, localIdentity, peer)
-        host.state(State.AUTHENTICATING, receiver.name)
-        return AirPlayPairVerify.verify(localIdentity, peer, verifyTransport)
+        try {
+            val peer = AirPlayPairSetup.pairWithPin(
+                localId = localId,
+                localSeed = localSeed,
+                pinProvider = {
+                    val future = CompletableFuture<CharArray>()
+                    pinFuture = future
+                    if (closed.get()) throw IOException("Pairing cancelled")
+                    host.state(State.PAIRING, receiver.name.removePrefix("trust:").filterNot {
+                        it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()
+                    })
+                    try {
+                        future.get(90, TimeUnit.SECONDS)
+                    } finally {
+                        pinFuture = null
+                    }
+                },
+                transport = transport,
+            )
+            host.state(State.AUTHENTICATING, receiver.name)
+            val verified = AirPlayPairVerify.verify(localIdentity, peer, verifyTransport)
+            if (!closed.get()) savePairing(receiver.id, localIdentity, peer)
+            return verified
+        } finally {
+            localIdentity.seed.fill(0)
+            localSeed.fill(0)
+        }
     }
 
     private fun savePairing(
@@ -360,7 +389,11 @@ class AirPlayConnector : ProjectionConnector {
                 4 to peer.publicKey,
             ),
         )
-        runCatching { pairStore.save(receiverId, blob) }
+        try {
+            runCatching { pairStore.save(receiverId, blob) }
+        } finally {
+            blob.fill(0)
+        }
     }
 
     private fun loadSavedPairing(receiverId: String): Pair<AirPlayPairVerify.Identity, AirPlayPairVerify.TrustedPeer>? {
@@ -389,6 +422,7 @@ class AirPlayConnector : ProjectionConnector {
         host.state(State.CLOSED, "")
     }
 
+    @Synchronized
     private fun cleanup() {
         pinFuture?.cancel(true)
         pinFuture = null
@@ -404,6 +438,7 @@ class AirPlayConnector : ProjectionConnector {
         runCatching { timingServer?.close() }
         timingServer = null
         val uri = activeStreamUri
+        activeStreamUri = null
         if (uri != null) {
             runCatching { rtspClient?.teardown(uri) }
         }
