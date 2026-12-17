@@ -5,7 +5,7 @@ import os
 
 extension CompanionConnectionManager {
     func handleInboundFrame(_ frame: OpalCastFrame, generation: UInt64) {
-        if frame.type == .virtualGamepadControl || (frame.type == .pong && frame.flags & 0x40 != 0) {
+        if frame.type == .virtualGamepadControl || (frame.type == .pong && frame.flags == OpalCastProtocol.virtualGamepadCapabilityFlag) {
             deliverCompanionVirtualGamepadFrame(frame, generation: generation)
             return
         }

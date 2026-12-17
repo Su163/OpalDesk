@@ -13,7 +13,6 @@ final class MacVirtualGamepadSession {
     @ObservationIgnored private var tick = 0
     @ObservationIgnored private var sequence: Int32 = 0
     @ObservationIgnored private var latest = VirtualGamepadSample()
-    private let capability: UInt8 = 0x40
     @ObservationIgnored private let isForeground: () -> Bool
 
     init(isForeground: @escaping () -> Bool = { NSApp?.isActive == true }) {
@@ -48,18 +47,19 @@ final class MacVirtualGamepadSession {
     private func probe() {
         let id = nextProbe
         nextProbe &-= 1
-        if send?(OpalCastFrame(type: .ping, flags: capability,
+        if send?(OpalCastFrame(type: .ping, flags: OpalCastProtocol.virtualGamepadCapabilityFlag,
                               payload: PingPongPayload(pingId: id).encode())) == true {
             challenge = id
         }
     }
 
     func receive(_ frame: OpalCastFrame) -> Bool {
-        if frame.type == .pong, frame.payload.count == 8,
+        if frame.type == .pong, (frame.flags == 0 || frame.flags == OpalCastProtocol.virtualGamepadCapabilityFlag),
+           frame.payload.count == 8,
            let ping = try? PingPongPayload.decode(from: frame.payload), ping.pingId == challenge {
             challenge = nil
             if phase == .unavailable || phase == .ready {
-                phase = (frame.flags & capability) == 0 ? .unavailable : .ready
+                phase = frame.flags == OpalCastProtocol.virtualGamepadCapabilityFlag ? .ready : .unavailable
             }
             return true
         }

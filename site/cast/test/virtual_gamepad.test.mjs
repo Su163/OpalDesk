@@ -39,7 +39,7 @@ test("sticks retain signed bounded radial magnitudes and release independently",
 });
 
 import {eligibleDesktopGamepad} from "../js/desktop_virtual_gamepad.js";
-import {VirtualGamepadSession, GAMEPAD_CONTROL, GAMEPAD_STATE} from "../js/virtual_gamepad_session.js";
+import {VirtualGamepadSession, GAMEPAD_CONTROL, GAMEPAD_STATE, GAMEPAD_CAPABILITY_FLAG} from "../js/virtual_gamepad_session.js";
 import {TYPE_PING, TYPE_PONG, SESSION_ROLE_DESKTOP} from "../js/protocol.js";
 
 test("desktop requires a native, exact authenticated permanent TLS peer", () => {
@@ -63,11 +63,15 @@ test("matched flagged challenge and explicit lease only; close sends neutral the
   pad.probe();
   assert.equal(frames.at(-1).type, TYPE_PING);
   const challenge = frames.at(-1).payload;
-  assert.equal(pad.receive({type: TYPE_PONG, flags: 0x40, payload: Uint8Array.of(0)}), false);
+  assert.equal(frames.at(-1).flags, 0x10);
+  // Existing UDP fence/progress packets do not complete a gamepad challenge.
+  assert.equal(pad.receive({type: TYPE_PONG, flags: 0x40, payload: challenge}), false);
+  assert.equal(pad.receive({type: TYPE_PONG, flags: 0x20, payload: challenge}), false);
+  assert.equal(pad.receive({type: TYPE_PONG, flags: GAMEPAD_CAPABILITY_FLAG, payload: Uint8Array.of(0)}), false);
   pad.receive({type: TYPE_PONG, flags: 0, payload: challenge});
   assert.equal(pad.request(), false);
   pad.probe();
-  pad.receive({type: TYPE_PONG, flags: 0x40, payload: frames.at(-1).payload});
+  pad.receive({type: TYPE_PONG, flags: GAMEPAD_CAPABILITY_FLAG, payload: frames.at(-1).payload});
   assert.equal(pad.request(), true);
   assert.equal(frames.at(-1).type, GAMEPAD_CONTROL);
   assert.equal(pad.report(), false);

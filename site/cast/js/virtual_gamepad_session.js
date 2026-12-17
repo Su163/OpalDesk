@@ -1,7 +1,7 @@
 import {TYPE_PING, TYPE_PONG, encodePingPong, decodePingPong} from "./protocol.js";
 import {neutralGamepadState} from "./virtual_gamepad_state.js";
 
-const CAPABILITY = 0x40;
+export const GAMEPAD_CAPABILITY_FLAG = 0x10; // UDP video owns PING/PONG flags 0x20 and 0x40.
 export const GAMEPAD_CONTROL = 0x36;
 export const GAMEPAD_STATE = 0x37;
 const VERSION = 1, REQUEST = 1, LEAVE = 2;
@@ -41,15 +41,16 @@ export class VirtualGamepadSession {
   probe() {
     if (this.phase !== "unavailable" && this.phase !== "ready") return;
     this.probeId = this.id--;
-    if (!this.send(TYPE_PING, CAPABILITY, encodePingPong(this.probeId))) this.probeId = null;
+    if (!this.send(TYPE_PING, GAMEPAD_CAPABILITY_FLAG, encodePingPong(this.probeId))) this.probeId = null;
   }
 
   receive(frame) {
-    if (frame.type === TYPE_PONG && frame.payload?.length === 8 &&
+    if (frame.type === TYPE_PONG && (frame.flags === 0 || frame.flags === GAMEPAD_CAPABILITY_FLAG) &&
+        frame.payload?.length === 8 &&
         decodePingPong(frame.payload) === this.probeId) {
       this.probeId = null;
       if (this.phase === "unavailable" || this.phase === "ready") {
-        this.set((frame.flags & CAPABILITY) !== 0 ? "ready" : "unavailable");
+        this.set(frame.flags === GAMEPAD_CAPABILITY_FLAG ? "ready" : "unavailable");
       }
       return true;
     }

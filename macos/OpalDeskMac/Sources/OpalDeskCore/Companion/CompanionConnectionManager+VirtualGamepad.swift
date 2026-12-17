@@ -1,5 +1,10 @@
 import Foundation
 
+public extension OpalCastProtocol {
+    /// 0x20 and 0x40 are reserved for UDP media progress/fences.
+    static let virtualGamepadCapabilityFlag: UInt8 = 0x10
+}
+
 extension CompanionConnectionManager {
     public struct VirtualGamepadRoute: Equatable, Sendable {
         public let fingerprint: String
@@ -35,7 +40,7 @@ extension CompanionConnectionManager {
 
     public func sendVirtualGamepad(_ frame: OpalCastFrame, on route: VirtualGamepadRoute) -> Bool {
         guard frame.type == .virtualGamepadControl || frame.type == .virtualGamepadState ||
-            (frame.type == .ping && frame.flags == 0x40 && frame.payload.count == 8),
+            (frame.type == .ping && frame.flags == OpalCastProtocol.virtualGamepadCapabilityFlag && frame.payload.count == 8),
             let session = transport as? OpalCastSession else { return false }
         return state.withLock { s in
             guard validateVirtualGamepadRoute(route, s), let generation = session.connectedGeneration else { return false }

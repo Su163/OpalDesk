@@ -37,6 +37,8 @@ struct MacVirtualGamepadLeaseTests {
 
         // Unsolicited grant and a PONG with no capability never activate.
         let firstProbe = try #require(first.last)
+        #expect(firstProbe.flags == 0x10)
+        #expect(!playerOne.receive(.init(type: .pong, flags: 0x40, payload: firstProbe.payload)))
         _ = playerOne.receive(.init(type: .virtualGamepadControl, payload: Data([1, 2, 1])))
         _ = playerOne.receive(.init(type: .pong, payload: firstProbe.payload))
         #expect(playerOne.phase == .unavailable)
