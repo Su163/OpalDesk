@@ -13,7 +13,7 @@ class CarlinkCandidateTest {
 
     @Test fun keepsNameOnlyCandidatesButLabelsServiceAnnouncementsWithoutFullAddress() {
         val id = "12:34:56:78:9A:BC"
-        assertEquals("Auto · 9A:BC", carlinkLabel("Auto", id, false))
+        assertEquals("BLE · Auto · 9A:BC", carlinkLabel("Auto", id, false))
         assertEquals("ICCOA · Auto · 9A:BC", carlinkLabel("Auto", id, true))
         assertEquals("ICCOA · Carlink · 9A:BC", carlinkLabel(" ", id, true))
     }
