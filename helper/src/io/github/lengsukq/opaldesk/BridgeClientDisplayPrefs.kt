@@ -270,7 +270,9 @@ internal fun BridgeClient.setGlobalCustomDpiAsyncImpl(ctx: Context?, globalCusto
     val updated = ProfileConfigStore.setWorkingGlobalCustomDpi(globalCustomDpi)
     val gen = globalDpiGen.incrementAndGet()
     dpiExec.execute {
-        if (globalDpiGen.get() != gen) return@execute
+        val current = ProfileConfigStore.workingConfig
+        if (globalDpiGen.get() != gen || current.id != updated.id ||
+            current.globalCustomDpi != updated.globalCustomDpi) return@execute
         val svc = getService() ?: return@execute
         transact(
             svc,
@@ -292,11 +294,13 @@ internal fun BridgeClient.setGlobalCustomDpiAsyncImpl(ctx: Context?, globalCusto
 internal fun BridgeClient.setAppCustomDpiAsyncImpl(ctx: Context?, pkg: String, customDpi: Int) {
     bindAppContext(ctx)
     val clamped = ProfileConfigStore.normalizeAppDisplayPreference(customDpi)
-    ProfileConfigStore.persistWorkingAppDisplayPreference(ctx, pkg, clamped)
-    val gen = globalDpiGen.incrementAndGet()
-    appDpiGenByPkg[pkg] = gen
+    val updated = ProfileConfigStore.persistWorkingAppDisplayPreference(ctx, pkg, clamped)
+    // App edits must not cancel a queued global DPI update. Coalesce only within this package.
+    val gen = appDpiGenByPkg.merge(pkg, 1L, Long::plus)
     dpiExec.execute {
-        if (appDpiGenByPkg[pkg] != gen) return@execute
+        val current = ProfileConfigStore.workingConfig
+        if (appDpiGenByPkg[pkg] != gen || current.id != updated.id ||
+            (current.appCustomDpis[pkg] ?: 0) != clamped) return@execute
         val svc = getService() ?: return@execute
         transact(
             svc,

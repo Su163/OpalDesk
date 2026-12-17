@@ -23,3 +23,19 @@ internal fun carlinkLabel(name: String?, address: String, advertised: Boolean): 
     }
     return "$display · " + address.takeLast(5)
 }
+
+/** Combine advertisement and scan response independently; neither is proof of identity. */
+internal class CarlinkScanBook {
+    private data class Candidate(val name: String?, val service: Boolean)
+    private val devices = mutableMapOf<String, Candidate>()
+
+    fun update(id: String, name: String?, service: Boolean): String? {
+        val old = devices[id]
+        if (old == null && devices.size >= MAX_CANDIDATES) return null
+        val next = Candidate(name?.takeUnless { it.isBlank() } ?: old?.name, service || old?.service == true)
+        if (!next.service && (next.name == null || (old == null && devices.size >= MAX_GENERIC_CANDIDATES))) return null
+        if (old == next) return null
+        devices[id] = next
+        return carlinkLabel(next.name, id, next.service)
+    }
+}

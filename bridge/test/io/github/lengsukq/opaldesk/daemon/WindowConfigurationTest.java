@@ -69,6 +69,46 @@ public class WindowConfigurationTest {
     }
 
     @Test
+    public void fixedDpiSurvivesResizeAndAppliesOnlyToMatchingPackageIncludingClones() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "fixed-dpi.conf"));
+        cfg.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 2560, 1600, 240);
+        cfg.updateDisplayPrefs(cfg.getTargetFps(), 100, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+        cfg.setGlobalCustomDpi(240);
+        RecordingDriver driver = new RecordingDriver();
+        FakeRuntime runtime = new FakeRuntime(driver.events);
+        CompositorEngine engine = new CompositorEngine(cfg, new VirtualDisplayPool(driver, 4, false), runtime, null);
+        String pkg = "test.notes";
+        int primary = engine.openOrFocusWindow(pkg, "", 0, 100, 100, 700, 1000);
+        int clone = engine.openOrFocusWindow(pkg, "", 999, 800, 100, 1500, 900);
+        int sibling = engine.openOrFocusWindow("test.other", "", 0, 0, 0, 0);
+        assertTrue(primary > 0 && clone > 0 && primary != clone);
+        int display = engine.attachWindowSurface(primary, new Object(), 0, 0, 0, 60f);
+        WindowSession before = engine.getWindowSnapshot(primary);
+        int launches = runtime.launchCount;
+
+        cfg.setAppCustomDpi(pkg, 275);
+        engine.reapplyAppDpi(pkg);
+        assertEquals(275, engine.getWindowSnapshot(primary).contentDpi);
+        assertEquals(275, engine.getWindowSnapshot(clone).contentDpi);
+        assertEquals(240, engine.getWindowSnapshot(sibling).contentDpi);
+        assertEquals(before.frame.width(), engine.getWindowSnapshot(primary).frame.width());
+        assertEquals(before.frame.height(), engine.getWindowSnapshot(primary).frame.height());
+        int resizes = driver.resizeCount;
+        engine.reapplyAppDpi(pkg);
+        assertEquals(resizes, driver.resizeCount);
+        assertTrue(engine.performWindowAction(primary, BridgeProtocol.WIN_ACTION_TOGGLE_MAXIMIZE, null));
+        assertEquals(275, engine.getWindowSnapshot(primary).contentDpi);
+        assertEquals(display, engine.getWindowSnapshot(primary).displayId);
+        assertEquals(before.taskId, engine.getWindowSnapshot(primary).taskId);
+        assertEquals(launches, runtime.launchCount);
+
+        cfg.setAppCustomDpi(pkg, 0);
+        engine.reapplyAppDpi(pkg);
+        assertEquals(240, engine.getWindowSnapshot(primary).contentDpi);
+        assertEquals(240, engine.getWindowSnapshot(clone).contentDpi);
+    }
+
+    @Test
     public void testPerAppLastClosedWindowBoundsPersistenceAndRestore() throws Exception {
         File confF = new File(tmpDir.getRoot(), "bounds_main.conf");
         File profF = new File(tmpDir.getRoot(), "bounds_prof.conf");

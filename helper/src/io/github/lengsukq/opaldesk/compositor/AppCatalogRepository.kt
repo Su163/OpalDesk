@@ -122,6 +122,45 @@ object AppCatalogRepository {
         }
     }
 
+    /** HOME must not wait for the desktop engine or query other profiles to launch a local app. */
+    internal suspend fun loadDeviceLaunchers(ctx: Context, forceReload: Boolean = false): List<InstalledAppEntry> {
+        observePackages(ctx)
+        if (!forceReload) cachedApps.takeIf { it.isNotEmpty() }?.let { return it.filterNot { entry -> entry.isSecondaryProfile } }
+        return withContext(Dispatchers.IO) {
+            val collator = Collator.getInstance(Locale.getDefault())
+            queryDeviceLaunchers(ctx.applicationContext, HashSet()).apply {
+                sortWith { a, b -> collator.compare(a.label, b.label) }
+            }
+        }
+    }
+
+    private fun queryDeviceLaunchers(appCtx: Context, seenKeys: MutableSet<String>): ArrayList<InstalledAppEntry> {
+        val selfPkg = appCtx.packageName
+        val pm = appCtx.packageManager
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = pm.queryIntentActivities(query, 0)
+        val out = ArrayList<InstalledAppEntry>(resolved.size + 16)
+
+        for (ri in resolved) {
+            val ai = ri.activityInfo ?: continue
+            val pkg = ai.packageName ?: continue
+            if (pkg == selfPkg || pkg == "com.android.systemui") continue
+            val key = AppProfileKey.format(pkg, 0)
+            if (!seenKeys.add(key)) continue
+            val label = ri.loadLabel(pm).toString().trim().ifEmpty { pkg }
+            out.add(
+                InstalledAppEntry(
+                    pkg = pkg,
+                    activityClass = ai.name.orEmpty(),
+                    label = label,
+                    userId = 0,
+                    profileType = AppProfileKey.PROFILE_PRIMARY,
+                ),
+            )
+        }
+        return out
+    }
+
     suspend fun loadLaunchableApps(ctx: Context, forceReload: Boolean = false): List<InstalledAppEntry> {
         observePackages(ctx)
         val daemonReady = BridgeClient.isBinderAliveFast()
@@ -133,31 +172,10 @@ object AppCatalogRepository {
         }
         return withContext(Dispatchers.IO) {
             val appCtx = ctx.applicationContext
-            val pm = appCtx.packageManager
             val selfPkg = appCtx.packageName
-            val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val resolved = pm.queryIntentActivities(query, 0)
             val collator = Collator.getInstance(Locale.getDefault())
             val seenKeys = HashSet<String>()
-            val out = ArrayList<InstalledAppEntry>(resolved.size + 16)
-
-            for (ri in resolved) {
-                val ai = ri.activityInfo ?: continue
-                val pkg = ai.packageName ?: continue
-                if (pkg == selfPkg || pkg == "com.android.systemui") continue
-                val key = AppProfileKey.format(pkg, 0)
-                if (!seenKeys.add(key)) continue
-                val label = ri.loadLabel(pm).toString().trim().ifEmpty { pkg }
-                out.add(
-                    InstalledAppEntry(
-                        pkg = pkg,
-                        activityClass = ai.name.orEmpty(),
-                        label = label,
-                        userId = 0,
-                        profileType = AppProfileKey.PROFILE_PRIMARY,
-                    ),
-                )
-            }
+            val out = queryDeviceLaunchers(appCtx, seenKeys)
 
             // Secondary profiles (Dual Apps user 999 / 95 / 128, Work Profile, Clone Profile, Private Space):
             // 1. Prefer shell daemon uid=2000 scan (sees OEM dual-app user 999 hidden from non-default launchers).

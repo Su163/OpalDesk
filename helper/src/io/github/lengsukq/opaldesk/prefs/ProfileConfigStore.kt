@@ -141,9 +141,10 @@ object ProfileConfigStore {
     const val DEFAULT_TOP_CROP_DP = 28
     const val MIN_TOP_CROP_DP = 0
     const val MAX_TOP_CROP_DP = 48
-    private const val STORE_FILE_NAME = "opaldesk_profiles_v1.json"
+    internal const val STORE_FILE_NAME = "opaldesk_profiles_v1.json"
 
-    private val lock = Any()
+    internal val lock = Any()
+    internal fun publishImport(state: ProfileStoreState) = persistSlotsLocked(null, state)
 
     @Volatile
     private var hydrated = false

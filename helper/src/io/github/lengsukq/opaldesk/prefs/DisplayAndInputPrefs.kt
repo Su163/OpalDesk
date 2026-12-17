@@ -23,24 +23,24 @@ internal object DisplayAndInputPrefs {
     private const val KEY_EXTERNAL_PROJECTION_MODE = "external_projection_mode_v1"
     private const val KEY_EXTERNAL_ROTATION_DEGREES = "external_wired_rotation_degrees_v1"
     private const val KEY_EXTERNAL_OVERSCAN_PCT = "external_overscan_pct_v1"
-    private const val KEY_DESKTOP_SHORTCUTS = "desktop_shortcut_pkgs"
-    private const val KEY_DOCK_PINNED = "dock_pinned_pkgs_v2"
-    private const val KEY_WALLPAPER_PRESET = "desktop_wallpaper_preset"
+    internal const val KEY_DESKTOP_SHORTCUTS = "desktop_shortcut_pkgs"
+    internal const val KEY_DOCK_PINNED = "dock_pinned_pkgs_v2"
+    internal const val KEY_WALLPAPER_PRESET = "desktop_wallpaper_preset"
     private const val KEY_CUSTOM_WALLPAPER_PATH = "custom_wallpaper_path"
     private const val KEY_EXTERNAL_UI_SCALE = "external_ui_scale"
     private const val KEY_TRACKPAD_SENSITIVITY = "trackpad_sensitivity"
-    private const val KEY_THEME_MODE = "appearance_theme_mode"
+    internal const val KEY_THEME_MODE = "appearance_theme_mode"
     private const val KEY_MOUSE_TARGET = "physical_mouse_target"
     private const val KEY_WIRED_STABILITY_COMPAT = "wired_stability_compat_v1"
     private const val KEY_DOCK_VISIBLE = "dock_visible_v1"
     private const val KEY_TOP_BAR_VISIBLE = "top_bar_visible_v1"
-    private const val KEY_DOCK_OPACITY = "dock_opacity_v1"
-    private const val KEY_DOCK_SCALE = "dock_scale_v1"
+    internal const val KEY_DOCK_OPACITY = "dock_opacity_v1"
+    internal const val KEY_DOCK_SCALE = "dock_scale_v1"
     private const val KEY_GLOBAL_SHORTCUTS_ENABLED = "global_shortcuts_enabled_v1"
     private const val KEY_DISABLED_SHORTCUT_IDS = "disabled_shortcut_ids_v1"
-    private const val KEY_SHOW_DESKTOP_GUIDE_ICON = "show_desktop_guide_icon_v1"
-    private const val KEY_SHOW_DESKTOP_DEX_SETTINGS_ICON = "show_desktop_dex_settings_icon"
-    private const val KEY_SWAP_WINDOW_HEADER_BUTTONS = "swap_window_header_buttons_v1"
+    internal const val KEY_SHOW_DESKTOP_GUIDE_ICON = "show_desktop_guide_icon_v1"
+    internal const val KEY_SHOW_DESKTOP_DEX_SETTINGS_ICON = "show_desktop_dex_settings_icon"
+    internal const val KEY_SWAP_WINDOW_HEADER_BUTTONS = "swap_window_header_buttons_v1"
     private const val KEY_CUSTOM_RES_PRESETS = "custom_resolution_presets_v1"
     private const val KEY_DEX_IME_DISPLAY_MODE = "dex_ime_display_mode_v1"
     private const val KEY_DEX_LOCKED_IME_ID = "dex_locked_ime_id_v1"
@@ -49,7 +49,7 @@ internal object DisplayAndInputPrefs {
     private const val KEY_AUTO_BRIDGE_IME_ON_CAST = "auto_bridge_ime_on_cast_v1"
     private const val KEY_SPOTLIGHT_RECENTS = "spotlight_recent_ids_v1"
 
-    private val DEFAULT_PINNED = listOf(
+    internal val DEFAULT_PINNED = listOf(
         "com.android.chrome",
         "com.android.vending",
         "com.android.settings",
@@ -150,19 +150,32 @@ internal object DisplayAndInputPrefs {
     private val _spotlightRecentsFlow = MutableStateFlow<List<String>>(emptyList())
     val spotlightRecentsFlow: StateFlow<List<String>> = _spotlightRecentsFlow.asStateFlow()
 
-    fun hydrate(p: SharedPreferences) {
-        _wiredStabilityCompatibilityFlow.value = p.getBoolean(KEY_WIRED_STABILITY_COMPAT, false)
+    internal fun reloadPortable(p: SharedPreferences) {
         _themeModeFlow.value = p.getInt(KEY_THEME_MODE, AppPrefs.THEME_LIGHT)
             .coerceIn(AppPrefs.THEME_LIGHT, AppPrefs.THEME_DARK)
         _wallpaperPresetFlow.value = p.getInt(KEY_WALLPAPER_PRESET, 0).coerceIn(0, 3)
+        _desktopShortcutsFlow.value = loadPkgList(p, KEY_DESKTOP_SHORTCUTS)
+        _dockPinnedFlow.value = loadPkgList(p, KEY_DOCK_PINNED)
+        _dockOpacityFlow.value = DockAppearancePolicy.clampOpacity(
+            p.getFloat(KEY_DOCK_OPACITY, DockAppearancePolicy.DEFAULT_OPACITY),
+        )
+        _dockScaleFlow.value = DockAppearancePolicy.clampScale(
+            p.getFloat(KEY_DOCK_SCALE, DockAppearancePolicy.DEFAULT_SCALE),
+        )
+        _showDesktopGuideIconFlow.value = p.getBoolean(KEY_SHOW_DESKTOP_GUIDE_ICON, true)
+        _showDesktopDexSettingsIconFlow.value = p.getBoolean(KEY_SHOW_DESKTOP_DEX_SETTINGS_ICON, true)
+        _swapWindowHeaderButtonsFlow.value = p.getBoolean(KEY_SWAP_WINDOW_HEADER_BUTTONS, false)
+    }
+
+    fun hydrate(p: SharedPreferences) {
+        reloadPortable(p)
+        _wiredStabilityCompatibilityFlow.value = p.getBoolean(KEY_WIRED_STABILITY_COMPAT, false)
         _customWallpaperPathFlow.value = p.getString(KEY_CUSTOM_WALLPAPER_PATH, "").orEmpty()
         _trackpadSensitivityFlow.value = p.getFloat(KEY_TRACKPAD_SENSITIVITY, AppPrefs.DEFAULT_TRACKPAD_SENSITIVITY)
             .coerceIn(AppPrefs.MIN_TRACKPAD_SENSITIVITY, AppPrefs.MAX_TRACKPAD_SENSITIVITY)
         _externalUiScaleFlow.value = DesktopScalePolicy.sanitize(p.getFloat(KEY_EXTERNAL_UI_SCALE, 1.25f), external = true)
         _mouseTargetFlow.value = p.getInt(KEY_MOUSE_TARGET, AppPrefs.MOUSE_TARGET_EXTERNAL)
             .coerceIn(AppPrefs.MOUSE_TARGET_LOCAL, AppPrefs.MOUSE_TARGET_EXTERNAL)
-        _desktopShortcutsFlow.value = loadPkgList(p, KEY_DESKTOP_SHORTCUTS)
-        _dockPinnedFlow.value = loadPkgList(p, KEY_DOCK_PINNED)
         _autoShowPhoneTrackpadFlow.value = p.getBoolean(KEY_AUTO_SHOW_PHONE_TRACKPAD, true)
         _autoEnterDexFlow.value = p.getBoolean(KEY_AUTO_ENTER_DEX, false)
         _externalProjectionModeFlow.value = p.getInt(KEY_EXTERNAL_PROJECTION_MODE, AppPrefs.PROJECTION_MODE_AUTO)
@@ -174,19 +187,10 @@ internal object DisplayAndInputPrefs {
             .coerceIn(AppPrefs.MIN_OVERSCAN_PCT, AppPrefs.MAX_OVERSCAN_PCT)
         _dockVisibleFlow.value = p.getBoolean(KEY_DOCK_VISIBLE, true)
         _topBarVisibleFlow.value = p.getBoolean(KEY_TOP_BAR_VISIBLE, false)
-        _dockOpacityFlow.value = DockAppearancePolicy.clampOpacity(
-            p.getFloat(KEY_DOCK_OPACITY, DockAppearancePolicy.DEFAULT_OPACITY),
-        )
-        _dockScaleFlow.value = DockAppearancePolicy.clampScale(
-            p.getFloat(KEY_DOCK_SCALE, DockAppearancePolicy.DEFAULT_SCALE),
-        )
         _globalShortcutsEnabledFlow.value = p.getBoolean(KEY_GLOBAL_SHORTCUTS_ENABLED, true)
         _disabledShortcutIdsFlow.value = WorkstationShortcutCatalog.parseDisabledIds(
             p.getString(KEY_DISABLED_SHORTCUT_IDS, null),
         )
-        _showDesktopGuideIconFlow.value = p.getBoolean(KEY_SHOW_DESKTOP_GUIDE_ICON, true)
-        _showDesktopDexSettingsIconFlow.value = p.getBoolean(KEY_SHOW_DESKTOP_DEX_SETTINGS_ICON, true)
-        _swapWindowHeaderButtonsFlow.value = p.getBoolean(KEY_SWAP_WINDOW_HEADER_BUTTONS, false)
         _customResolutionPresetsFlow.value = CustomResolutionPolicy.parsePresets(
             p.getString(KEY_CUSTOM_RES_PRESETS, null),
         )

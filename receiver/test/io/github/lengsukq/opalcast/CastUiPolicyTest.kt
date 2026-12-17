@@ -12,6 +12,9 @@ class CastUiPolicyTest {
         assertEquals(listOf(CastSetting.BITRATE), matches("quality Mbps"))
         assertEquals(listOf(CastSetting.TRUST), matches("安全 信任"))
         assertEquals(listOf(CastSetting.LANGUAGE), matches("English"))
+        assertEquals(listOf(CastSetting.TOOLBAR), matches("悬浮球 透明度"))
+        assertEquals(listOf(CastSetting.TOOLBAR), matches("idle opacity"))
+        assertEquals(listOf(CastSetting.TOOLBAR), matches("toolbar size"))
         assertEquals(CastSetting.entries.filterNot { it == CastSetting.AV1 || it == CastSetting.USB }, matches(""))
         assertTrue(matches("not-a-setting").isEmpty())
     }

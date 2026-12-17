@@ -91,7 +91,14 @@ object DesktopThemePrefs {
     internal fun previewChrome(transform: ((DesktopChromeAppearance) -> DesktopChromeAppearance)?) {
         chromePreview.value = transform?.invoke(state.value.chrome)?.normalized()
     }
-    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("desktop_theme_v1", Context.MODE_PRIVATE)
+    internal const val PREFS_NAME = "desktop_theme_v1"
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    internal fun reloadAfterImport(ctx: Context) = synchronized(lock) {
+        hydrated = false
+        chromePreview.value = null
+        observe(ctx)
+    }
 
     fun observe(ctx: Context): kotlinx.coroutines.flow.StateFlow<DesktopThemeConfig> {
         synchronized(lock) {

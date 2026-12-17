@@ -16,9 +16,10 @@ import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys as Keys
 import io.github.lengsukq.opaldesk.search.SpotlightItem
 
 internal enum class ConsoleSettingsPage(val zh: String, val en: String, vararg val sections: String) {
-    DESKTOP("桌面与启动", "Desktop & startup", Keys.STARTUP_APPS, Keys.SLOTS_AUTO_LAYOUT),
+    DESKTOP("桌面与启动", "Desktop & startup", Keys.STARTUP_APPS, Keys.SYSTEM_HOME, Keys.SLOTS_AUTO_LAYOUT),
     MEDIA("音频与媒体", "Audio & media", Keys.AUDIO_MEDIA),
     COMPANION("通知与设备协同", "Notifications & devices", Keys.NOTIFICATIONS_COMPANION),
+    BACKUP("备份与恢复", "Backup & restore", Keys.BACKUP),
     LABS("实验室", "Labs", Keys.LABS, Keys.USB_TETHER_BETA, Keys.LABS_AV1, Keys.LABS_GESTURES, Keys.LABS_PERIPHERAL, Keys.LABS_MOONLIGHT),
     LANGUAGE("语言", "Language", Keys.LANGUAGE),
     ADVANCED("高级设置与自动化", "Advanced & automation", Keys.ENGINE_LOWLEVEL, Keys.AUTOMATION),
@@ -61,6 +62,7 @@ internal fun SpotlightItem.withSettingsDestination(zh: Boolean): SpotlightItem {
     val key = sectionKey ?: return this
     val page = ConsoleSettingsPage.forSection(key)
     val english = when (key) {
+        Keys.SYSTEM_HOME -> "Default home app"
         Keys.STARTUP_APPS -> "Startup & app list"
         Keys.SLOTS_AUTO_LAYOUT -> "Profiles & automatic layout"
         Keys.ENGINE_LOWLEVEL -> "Input routing & display limits"
@@ -70,6 +72,7 @@ internal fun SpotlightItem.withSettingsDestination(zh: Boolean): SpotlightItem {
         Keys.NOTIFICATIONS_COMPANION -> "Notifications, calls & Bluetooth"
         Keys.APP_UPDATE_GUIDE -> "Updates, guides & FAQ"
         Keys.LANGUAGE -> "Language"
+        Keys.BACKUP -> "Backup & restore"
         Keys.LABS -> "Labs"
         Keys.USB_TETHER_BETA -> "USB tethering (Beta)"
         Keys.LABS_AV1 -> "Prefer AV1 when receiving"

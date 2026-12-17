@@ -89,10 +89,12 @@ object ConsoleSectionKeys {
 
     // Tab 2: 系统设置
     const val NOTIFICATIONS_COMPANION = "tab2_notifications_companion"
+    const val SYSTEM_HOME = "tab2_system_home"
     const val STARTUP_APPS = "tab2_startup_apps"
     const val APP_UPDATE_GUIDE = "tab2_app_update_guide"
     const val SLOTS_AUTO_LAYOUT = "tab2_slots_auto_layout"
     const val AUDIO_MEDIA = "tab2_audio_media"
+    const val BACKUP = "tab2_backup"
     const val LABS = "tab2_labs"
     const val USB_TETHER_BETA = "tab2_usb_tether_beta" // Legacy deep link now opens Labs.
     const val LABS_AV1 = "tab2_labs_av1"
@@ -125,10 +127,12 @@ object ConsoleSectionKeys {
         KEYBOARD_SHORTCUTS,
         DEX_IME,
         NOTIFICATIONS_COMPANION,
+        SYSTEM_HOME,
         STARTUP_APPS,
         APP_UPDATE_GUIDE,
         SLOTS_AUTO_LAYOUT,
         AUDIO_MEDIA,
+        BACKUP,
         LABS,
         USB_TETHER_BETA,
         LABS_AV1,

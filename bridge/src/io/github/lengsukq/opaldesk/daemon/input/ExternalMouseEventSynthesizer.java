@@ -153,6 +153,35 @@ class ExternalMouseEventSynthesizer {
         return flags;
     }
 
+    /** Both screens must be awake, physical and unambiguous. Never target a virtual Cast display. */
+    boolean onlyWiredMonitor(int external) {
+        if (services == null || services.displayManager == null || services.isHostScreenOff()) return false;
+        int seen = 0;
+        for (android.view.Display display : services.displayManager.getDisplays()) {
+            int id = display.getDisplayId();
+            if (id != 0 && getDisplayPhysicalPort(id) < 0) continue;
+            if (!display.isValid() || display.getState() != android.view.Display.STATE_ON
+                    || (id != 0 && id != external)) return false;
+            if (id == external && (display.getFlags() & android.view.Display.FLAG_PRIVATE) != 0) return false;
+            seen++;
+        }
+        return seen == 2;
+    }
+
+    boolean confirmsMouse(int deviceId, String key, int displayId) {
+        InputDevice selected = null;
+        for (int id : services.inputManager.getInputDeviceIds()) {
+            InputDevice device = services.inputManager.getInputDevice(id);
+            if (device == null || !key.equals(device.getDescriptor())) continue;
+            if (id != deviceId || selected != null || !io.github.lengsukq.opaldesk.input.MouseCrossing.dedicated(
+                    device.getName(), device.getSources(), device.getKeyboardType(),
+                    device.isVirtual(), device.isExternal())) return false;
+            selected = device;
+        }
+        Integer actual = BetaPeripheralRouter.associatedDisplay(selected);
+        return actual != null && actual == displayId;
+    }
+
     CandidateScanResult scanCandidateDevices() {
         int[] ids = services.inputManager.getInputDeviceIds();
         ArrayList<InputDevice> liveDevices = new ArrayList<>();

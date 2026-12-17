@@ -219,7 +219,14 @@ internal fun DexInputImeSettingsSection(
         OpalSegmentedRow(
             options = listOf(packText("ui.dex_settings_sections_secondary.host_screen.c82c9a4a", "Host Screen", "手机本机屏", isZh), packText("ui.dex_settings_sections_secondary.external_dex.cb1862bb", "External DeX", "外接 DeX 屏", isZh)),
             selectedIndex = mouseTarget.coerceIn(AppPrefs.MOUSE_TARGET_LOCAL, AppPrefs.MOUSE_TARGET_EXTERNAL),
-            onSelect = { AppPrefs.setMouseTarget(ctx, it) },
+            onSelect = { mode ->
+                AppPrefs.setMouseTarget(ctx, mode)
+                val session = io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value
+                if (session.isPhysicalActive && !session.isRemoteCastDisplay && !session.isWirelessDisplay) {
+                    io.github.lengsukq.opaldesk.external.ExternalInputRescue.clear()
+                    io.github.lengsukq.opaldesk.BridgeClient.setMouseTargetAsync(mode, session.displayId)
+                }
+            },
         )
     }
 

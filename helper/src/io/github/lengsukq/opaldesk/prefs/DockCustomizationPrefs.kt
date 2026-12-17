@@ -66,15 +66,15 @@ data class DockCustomizationConfig(
  */
 object DockCustomizationStore {
 
-    private const val PREFS_NAME = "opaldesk_dock_customization_prefs"
-    private const val KEY_SIZE_PRESET = "dock_size_preset"
+    internal const val PREFS_NAME = "opaldesk_dock_customization_prefs"
+    internal const val KEY_SIZE_PRESET = "dock_size_preset"
     private const val KEY_POSITION = "dock_position"
-    private const val KEY_FLOATING_STYLE = "dock_floating_style"
-    private const val KEY_AUTO_HIDE = "dock_auto_hide"
-    private const val KEY_AUTO_HIDE_DELAY_SEC = "dock_auto_hide_delay_sec"
-    private const val KEY_SHOW_RUNNING_APPS = "dock_show_running_apps"
-    private const val KEY_SHOW_RUNNING_DOTS = "dock_show_running_dots"
-    private const val KEY_GLASS_STYLE = "dock_glass_style"
+    internal const val KEY_FLOATING_STYLE = "dock_floating_style"
+    internal const val KEY_AUTO_HIDE = "dock_auto_hide"
+    internal const val KEY_AUTO_HIDE_DELAY_SEC = "dock_auto_hide_delay_sec"
+    internal const val KEY_SHOW_RUNNING_APPS = "dock_show_running_apps"
+    internal const val KEY_SHOW_RUNNING_DOTS = "dock_show_running_dots"
+    internal const val KEY_GLASS_STYLE = "dock_glass_style"
     private const val KEY_DOCK_WIDGET_IDS = "dock_widget_ids"
     private const val KEY_ORB_MODE = "dock_orb_mode"
     private const val KEY_ORB_SNAP_TO_EDGE = "dock_orb_snap_to_edge"
@@ -101,6 +101,11 @@ object DockCustomizationStore {
             _stateFlow.value = readFromPrefs(prefs(context))
             hydrated = true
         }
+    }
+
+    internal fun reloadAfterImport(context: Context) = synchronized(lock) {
+        _stateFlow.value = readFromPrefs(prefs(context))
+        hydrated = true
     }
 
     fun observe(context: Context): StateFlow<DockCustomizationConfig> {

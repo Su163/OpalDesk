@@ -79,7 +79,6 @@ import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalLiquidGlassScrimBackdrop
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -234,7 +233,10 @@ internal fun ExposeWindowSwitcherOverlay(
     onDismiss: () -> Unit,
 ) {
     val dismissInteraction = remember { MutableInteractionSource() }
-    val headerPx = with(LocalDensity.current) { CompositorGeometry.HEADER_HEIGHT_DP.dp.toPx() }
+    val compactHeaderPx = LocalWorkspaceWindowChrome.current.compactHeightPx
+    val headerPx = if (compactHeaderPx > 0) compactHeaderPx.toFloat() else with(LocalDensity.current) {
+        io.github.lengsukq.opaldesk.protocol.CompositorGeometry.HEADER_HEIGHT_DP.dp.toPx()
+    }
     // Freeze the empty/list branch during retirement if the invoked action closes every window.
     val lastHadWindows = remember { mutableStateOf(windows.isNotEmpty()) }
     androidx.compose.runtime.SideEffect { if (isOpen) lastHadWindows.value = windows.isNotEmpty() }

@@ -33,10 +33,15 @@ final class DeviceTransactions {
                 int appBaseDpi = -1;
                 boolean nativeLocalAppDensity = false;
                 boolean geometryOwned = false;
+                long rendererGeneration = 0L;
+                int compactHeaderPx = -1;
                 if (data.dataAvail() > 0) {
                     appBaseDpi = data.readInt();
                     nativeLocalAppDensity = data.readInt() != 0;
-                    geometryOwned = DesktopOwnership.INSTANCE.beginSurface(data.readStrongBinder(), data.readLong(), false);
+                    var owner = data.readStrongBinder();
+                    rendererGeneration = data.readLong();
+                    if (data.dataAvail() == Integer.BYTES) compactHeaderPx = data.readInt();
+                    geometryOwned = DesktopOwnership.INSTANCE.beginSurface(owner, rendererGeneration, compactHeaderPx >= 0);
                     if (!geometryOwned) {
                         if (reply != null) reply.writeInt(0);
                         return true;
@@ -55,13 +60,12 @@ final class DeviceTransactions {
                 boolean prevNativeLocal = self.config.usesNativeLocalAppDensity();
                 self.config.updateRuntimeConfig(inputMode, maxVd, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
                         leftDockInsetDp, rightDockInsetDp, appBaseDpi, nativeLocalAppDensity);
-                if (prevCanvasW != self.config.getCanvasWidth() || prevCanvasH != self.config.getCanvasHeight()) {
-                    self.compositor.refitAppOrientationWindows();
-                }
-                if (prevCanvasDpi != self.config.getCanvasDpi()
+                boolean canvasChanged = prevCanvasW != self.config.getCanvasWidth() || prevCanvasH != self.config.getCanvasHeight();
+                boolean densityChanged = prevCanvasDpi != self.config.getCanvasDpi()
                         || prevAppBaseDpi != self.config.getCanvasAppBaseDpi()
-                        || prevNativeLocal != self.config.usesNativeLocalAppDensity()) {
-                    self.compositor.reapplyWindowDpiScale();
+                        || prevNativeLocal != self.config.usesNativeLocalAppDensity();
+                self.compositor.applyWorkspaceGeometry(canvasChanged, densityChanged, rendererGeneration, compactHeaderPx);
+                if (densityChanged) {
                     System.out.println("OPALDESK_DENSITY canvas=" + self.config.getCanvasDpi()
                             + " appBase=" + self.config.getCanvasAppBaseDpi()
                             + " nativeLocal=" + self.config.usesNativeLocalAppDensity());

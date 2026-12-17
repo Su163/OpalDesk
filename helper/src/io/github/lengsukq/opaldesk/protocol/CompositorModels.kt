@@ -452,6 +452,8 @@ data class CompositorScene(
     val resourceProtected: Boolean = false,
     val reclaimedCount: Long = 0,
     val quotaRecoveryCount: Long = 0,
+    val chromeRendererGeneration: Long = 0,
+    val compactHeaderPx: Int = 0,
 ) {
     // One immutable scene is shared by the renderer, input and background readers.
     // The wire parser already orders windows; copied/replayed scenes need not be ordered.
@@ -610,6 +612,8 @@ object CompositorSceneParser {
                 resourceProtected = root.optBoolean("resourceProtected", false),
                 reclaimedCount = root.optLong("reclaimedCount", 0),
                 quotaRecoveryCount = root.optLong("quotaRecoveryCount", 0),
+                chromeRendererGeneration = root.optLong("chromeRendererGeneration", 0L),
+                compactHeaderPx = root.optInt("compactHeaderPx", 0).coerceAtLeast(0),
             )
         } catch (_: Throwable) {
             CompositorScene()

@@ -33,7 +33,7 @@ object AppPrefs {
     const val DEFAULT_OVERSCAN_PCT = 0f
     const val MAX_SPOTLIGHT_RECENTS = 5
 
-    private const val PREFS_NAME = "opaldesk_v2_prefs"
+    internal const val PREFS_NAME = "opaldesk_v2_prefs"
 
     @Volatile
     private var flowsHydrated = false
@@ -268,8 +268,10 @@ object AppPrefs {
     fun getMouseTarget(ctx: Context?): Int =
         DisplayAndInputPrefs.getMouseTarget(ctx)
 
-    fun setMouseTarget(ctx: Context?, mode: Int) =
+    fun setMouseTarget(ctx: Context?, mode: Int) {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.stop()
         DisplayAndInputPrefs.setMouseTarget(ctx, mode)
+    }
 
     fun getOrCreatePeerClientId(ctx: Context?): String =
         CastAndCompanionPrefs.getOrCreatePeerClientId(ctx)

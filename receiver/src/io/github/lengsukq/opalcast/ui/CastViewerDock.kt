@@ -1,15 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
-import io.github.lengsukq.opaldesk.l10n.packString
-
-import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
-import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opaldesk.window.CastDockAnchor
 import io.github.lengsukq.opaldesk.window.CastDockBounds
 import io.github.lengsukq.opaldesk.window.CastDockEdge
@@ -17,67 +9,9 @@ import io.github.lengsukq.opaldesk.window.CastDockGeometry
 import io.github.lengsukq.opaldesk.window.CastDockPoint
 import io.github.lengsukq.opaldesk.window.CastDockPreferences
 import io.github.lengsukq.opaldesk.window.CastDockSize
-import io.github.lengsukq.opaldesk.window.castDockDp
 import io.github.lengsukq.opaldesk.window.castDockViewBounds
 import io.github.lengsukq.opaldesk.window.installCastDockGesture
 import kotlin.math.roundToInt
-
-/** Compact, focusable hit target with a thinner visual when tucked to an edge. */
-internal class CastDockHandle(context: Context, private val palette: OpalCastPalette) : TextView(context) {
-    var edge: CastDockEdge? = null
-        set(value) { if (field != value) { field = value; invalidate() } }
-    private var mediaActive = false
-    private val glass = OpalCastTheme.floatingBarSurface(context, palette, 99)
-    private val focus = OpalCastTheme.roundedDrawable(context, palette.bgCard, 99, palette.accent, 2f)
-    private val icon = CastToolbarIcon(
-        CastToolbarGlyph.EXPAND, castDockDp(16), ColorStateList.valueOf(palette.inkPrimary),
-    )
-    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.emerald }
-
-    init {
-        contentDescription = context.packString(R.string.viewer_toolbar_handle)
-        minWidth = castDockDp(48)
-        minHeight = castDockDp(48)
-        isFocusable = true
-        setOnFocusChangeListener { _, _ -> invalidate() }
-    }
-
-    fun showMediaActive(active: Boolean) {
-        if (mediaActive == active) return
-        mediaActive = active
-        contentDescription = if (active) context.packString(R.string.viewer_toolbar_handle) + ". " +
-            context.packString(R.string.cast_edge_av_active) else context.packString(R.string.viewer_toolbar_handle)
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val short = castDockDp(24)
-        val inset = castDockDp(2)
-        val left = if (edge == CastDockEdge.RIGHT) width - short else inset
-        val right = if (edge == CastDockEdge.LEFT) short else width - inset
-        val top = if (edge == CastDockEdge.BOTTOM) height - short else inset
-        val bottom = if (edge == CastDockEdge.TOP) short else height - inset
-        val surface = if (isFocused || isActivated) focus else glass
-        surface.setBounds(left, top, right, bottom)
-        surface.draw(canvas)
-        val x = (left + right) / 2
-        val y = (top + bottom) / 2
-        val radius = icon.intrinsicWidth / 2
-        val save = canvas.save()
-        canvas.rotate(when (edge) {
-            CastDockEdge.LEFT -> -90f
-            CastDockEdge.RIGHT -> 90f
-            CastDockEdge.BOTTOM -> 180f
-            else -> 0f
-        }, x.toFloat(), y.toFloat())
-        icon.setBounds(x - radius, y - radius, x + radius, y + radius)
-        icon.draw(canvas)
-        canvas.restoreToCount(save)
-        if (mediaActive) canvas.drawCircle(x + castDockDp(7).toFloat(), y + castDockDp(6).toFloat(),
-            castDockDp(2).toFloat(), light)
-    }
-}
 
 internal class CastViewerDock(
     private val root: FrameLayout,

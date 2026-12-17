@@ -761,6 +761,14 @@ class ExternalDesktopActivity : ComponentActivity() {
         desktopSessionAdmitted = false
     }
 
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
+        return super.dispatchGenericMotionEvent(ev)
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
+        return super.dispatchTouchEvent(ev)
+    }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!desktopSessionAdmitted || isFinishing) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN)

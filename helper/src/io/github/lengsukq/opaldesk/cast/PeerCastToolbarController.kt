@@ -58,6 +58,7 @@ import io.github.lengsukq.opaldesk.ui.OpalTopPillDivider
 import io.github.lengsukq.opaldesk.ui.OpalTopPillIconButton
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import io.github.lengsukq.opaldesk.window.CastDockPreferences
+import io.github.lengsukq.opaldesk.window.CastHandleStyle
 import io.github.lengsukq.opaldesk.window.CastToolbarVisibility
 import io.github.lengsukq.opaldesk.window.castFullscreenActions
 
@@ -72,6 +73,8 @@ internal fun PeerCastViewerContent(
     videoH: Int,
     toolbarMode: CastToolbarVisibility,
     toolbarHit: PeerToolbarHit,
+    handleStyle: CastHandleStyle,
+    toolbarRecovery: Boolean,
     localImmersive: Boolean,
     onExitLocalFullscreen: () -> Unit,
     isMirrorMode: Boolean,
@@ -393,6 +396,7 @@ internal fun PeerCastViewerContent(
             ) {
                 PeerCollapsedToolbarGrip(
                     edge = dock.anchor.edge, highlight = dock.preview != null,
+                    style = handleStyle, keepVisible = toolbarRecovery || dock.draft != null || toolbarHit.focused,
                     mic = micEnabled, camera = cameraEnabled,
                     modifier = Modifier.peerToolbarDrag(dock, bounds, collapsedSize, collapsedPosition, onToolbarDrag),
                     onClick = onToggleToolbar,

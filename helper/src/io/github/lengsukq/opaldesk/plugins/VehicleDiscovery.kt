@@ -47,7 +47,10 @@ internal class VehicleDiscovery(
             val plugin = vehicleHint(record != null, name, services,
                 record == null && device.bluetoothClass?.deviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO)
             if (plugin != null && plugin in installed) {
-                found(VehicleCandidate(plugin, device.address, name?.take(48) ?: plugin.value,
+                val label = name.orEmpty().filterNot {
+                    it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()
+                }.trim().take(48).ifBlank { plugin.value }
+                found(VehicleCandidate(plugin, device.address, label,
                     plugin == Id.CARPLAY && device.bondState != BluetoothDevice.BOND_BONDED))
             }
         }.onFailure { OpalLogStore.w("Projection", "candidate_read_failed") }
@@ -55,7 +58,10 @@ internal class VehicleDiscovery(
 
     private val scan = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            result.scanRecord?.let { report(result.device, it) }
+            if (result.isConnectable) result.scanRecord?.let { report(result.device, it) }
+        }
+        override fun onBatchScanResults(results: MutableList<ScanResult>) {
+            results.forEach { onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, it) }
         }
         override fun onScanFailed(errorCode: Int) = OpalLogStore.w("Projection", "nearby_ble_failed=$errorCode")
     }
@@ -88,7 +94,8 @@ internal class VehicleDiscovery(
         OpalLogStore.i("Projection", "nearby start plugins=${installed.size}")
         if (Id.ICCOA in installed) runCatching {
             scanner = radio.bluetoothLeScanner
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setLegacy(!radio.isLeExtendedAdvertisingSupported).build()
             scanner?.startScan(null, settings, scan)
         }.onFailure { OpalLogStore.w("Projection", "nearby_ble_unavailable") }
         if (Id.CARPLAY in installed) runCatching {

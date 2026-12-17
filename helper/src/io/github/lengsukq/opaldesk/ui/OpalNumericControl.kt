@@ -8,6 +8,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,8 +50,10 @@ internal fun OpalNumericControl(
     step: Float = 0f,
     exactDpi: Boolean = false,
     commitUnchanged: Boolean = false,
+    resetLabel: String? = null,
 ) {
     fun format(v: Float) = String.format(Locale.US, "%.${decimals}f", v * displayFactor)
+    val focus = LocalFocusManager.current
     val committed = NumericValuePolicy.normalize(value, range, step)
     var text by remember(value, range) { mutableStateOf(format(committed)) }
     var dragText by remember { mutableStateOf<String?>(null) }
@@ -62,22 +67,32 @@ internal fun OpalNumericControl(
         text = format(next)
         if (commitUnchanged || next != committed) onCommit(next)
     }
+    fun applyText() {
+        if (dragText != null) return
+        if (exactDpi) {
+            val dpi = NumericValuePolicy.parseDpi(text) ?: return
+            commit(dpi.toFloat())
+            focus.clearFocus()
+        } else parsed?.let(::commit)
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (exactDpi) {
                 DpiTextField(dragText ?: text, { text = it }, format(committed), Modifier.weight(1f),
-                    enabled = dragText == null, onDone = { parsed?.let(::commit) })
+                    enabled = dragText == null, label = stringResource(R.string.display_dpi_global_label),
+                    onDone = ::applyText)
             } else {
                 OpalTextInput(value = dragText ?: text, onValueChange = { if (dragText == null) text = it.take(16) },
                     placeholder = format(committed), modifier = Modifier.weight(1f))
             }
             if (suffix.isNotEmpty()) OpalText(suffix, fontSize = 11.sp, color = OpalPalette.TextSecondary)
             OpalButton(label = stringResource(R.string.numeric_apply), compact = true,
-                enabled = parsed != null, onClick = { parsed?.let { commit(it) } })
-            OpalButton(label = stringResource(R.string.numeric_reset), compact = true,
+                enabled = parsed != null && dragText == null, onClick = ::applyText)
+            OpalButton(label = resetLabel ?: stringResource(R.string.numeric_reset), compact = true,
                 filled = false, onClick = { commit(defaultValue) })
         }
+        if (exactDpi && dragText == null && parsed == null) DpiInputError()
         OpalGlassSlider(value = committed, valueRange = range, onCommit = ::commit,
             onDraft = { next -> dragText = next?.let { format(NumericValuePolicy.normalize(it, range, step)) } },
             modifier = Modifier.fillMaxWidth())
@@ -95,32 +110,46 @@ private fun DpiTextField(
     placeholder: String,
     modifier: Modifier,
     enabled: Boolean,
+    label: String,
     onDone: () -> Unit,
 ) {
     OpalTextInput(
         value = value, onValueChange = onValueChange, placeholder = placeholder,
-        modifier = modifier, enabled = enabled,
+        modifier = modifier.semantics { contentDescription = label }, enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { if (enabled) onDone() }),
     )
 }
 
+@Composable
+private fun DpiInputError() {
+    OpalText(stringResource(R.string.dpi_integer_required, ProfileConfigStore.MIN_DPI, ProfileConfigStore.MAX_DPI),
+        color = OpalPalette.AccentDanger, fontSize = 11.sp)
+}
+
 /** Only absolute overrides belong in the field. Percentages use a separate tagged encoding. */
 @Composable
 internal fun AppDpiInput(pkg: String, preference: Int, enabled: Boolean = true, onCommit: (Int) -> Unit) {
+    val focus = LocalFocusManager.current
+    val label = stringResource(R.string.app_dpi_fixed)
     var text by remember(pkg, preference) {
         mutableStateOf(preference.takeIf { it in ProfileConfigStore.MIN_DPI..ProfileConfigStore.MAX_DPI }?.toString().orEmpty())
     }
     val dpi = NumericValuePolicy.parseDpi(text)
     fun applyDpi() {
-        if (enabled && dpi != null && dpi != preference) onCommit(dpi)
+        if (!enabled) return
+        val next = NumericValuePolicy.parseDpi(text) ?: return
+        text = next.toString()
+        focus.clearFocus()
+        if (next != preference) onCommit(next)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OpalText(stringResource(R.string.app_display_editor_density), fontSize = 12.sp)
+        OpalText(label, fontSize = 12.sp)
         DpiTextField(text, { text = it }, "${ProfileConfigStore.MIN_DPI}–${ProfileConfigStore.MAX_DPI}",
-            Modifier.weight(1f), enabled, ::applyDpi)
+            Modifier.weight(1f), enabled, label, ::applyDpi)
         OpalButton(label = stringResource(R.string.numeric_apply), compact = true,
             enabled = enabled && dpi != null && dpi != preference, onClick = ::applyDpi)
     }
+    if (text.isNotEmpty() && dpi == null) DpiInputError()
 }

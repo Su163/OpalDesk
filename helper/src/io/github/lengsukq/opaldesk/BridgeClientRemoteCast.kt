@@ -39,8 +39,12 @@ internal fun BridgeClient.reconcileAdvertisement() {
     }
 }
 
+/** Entry points that claim an idle desktop must distinguish an IPC failure from a genuine idle reply. */
+internal fun BridgeClient.readFreshRemoteStatusOrNull(): RemoteStreamStatus? =
+    synchronized(remoteIoLock) { readRemoteStatus() }
+
 internal fun BridgeClient.refreshRemoteStatusImpl(requireFresh: Boolean = false): RemoteStreamStatus {
-    val status = synchronized(remoteIoLock) { readRemoteStatus() }
+    val status = readFreshRemoteStatusOrNull()
         ?: return if (requireFresh) RemoteStreamStatus() else _remoteStatusFlow.value
     if (!requireFresh) {
         maybeAutoApplyCustomResolutionToRemote(status)

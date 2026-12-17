@@ -132,6 +132,27 @@ public final class BridgeBinderService extends Binder {
                 if (reply != null) reply.writeFloat(fps);
                 return true;
             }
+            case BridgeProtocol.TX_MOUSE_CROSSING: {
+                // A current renderer grant alone is not enough: forbid local fallback and Cast displays.
+                if (reply == null || data.dataAvail() < 16) return false;
+                int external = data.readInt(), device = data.readInt(), source = data.readInt();
+                String descriptor = data.readString();
+                if (data.dataAvail() != 0 || descriptor == null || descriptor.isEmpty()
+                        || descriptor.length() > 256 || external <= 0 || device <= 0 || mouseRouter == null
+                        || DesktopOwnership.INSTANCE.activePhysicalRendererDisplayId() != external) {
+                    reply.writeInt(0);
+                    return true;
+                }
+                boolean castActive = remoteBridge != null && remoteBridge.hasAnyActiveSession();
+                long identity = Binder.clearCallingIdentity();
+                try {
+                    int result = mouseRouter.crossMouse(external, device, descriptor, source, castActive);
+                    reply.writeInt(result + 1); // 0 = refused, 1 = host, otherwise displayId + 1
+                } finally {
+                    Binder.restoreCallingIdentity(identity);
+                }
+                return true;
+            }
             case BridgeProtocol.TX_REMOTE_INPUT_HIT_MAP: {
                 int source = data.readInt();
                 boolean enabled = data.readInt() != 0;
@@ -202,6 +223,7 @@ public final class BridgeBinderService extends Binder {
                 // An optional display ID denotes a confirmed user exit, never a lifecycle teardown.
                 int endCastDisplay = data.dataAvail() >= Integer.BYTES ? data.readInt() : -1;
                 boolean ok = DesktopOwnership.INSTANCE.releaseConfirmed(owner, token, () -> {
+                    if (mouseRouter != null) mouseRouter.clearMouseCrossing();
                     inputRouter.clearRemoteInputHitMap(token);
                     AndroidDisplayDriver driver = displayDriver;
                     if (driver != null) {

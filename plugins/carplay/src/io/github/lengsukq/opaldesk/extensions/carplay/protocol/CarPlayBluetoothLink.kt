@@ -42,8 +42,10 @@ internal object CarPlayBluetoothLink {
             val session=Iap2SenderSession(channel,log={},bluetoothMac=bluetoothMac,deviceName=deviceName,
                 onWifiCredentials={if(!closed.get())onWifi.accept(it)},onEndpointUpdate={if(!closed.get())onEndpoint.accept(it)},
                 accessoryAuthenticator=trust,rememberMfi=false,onMilestone=diagnostics::reached)
-            val result=session.run()
-            if(!channel.isAlive)throw IOException("iAP2 link ended during bring-up")
+            // A single, correlated re-identification is allowed for optional HID / EA only.
+            // The upstream allowlist rejects any attempt to omit identity or challenge proof.
+            val result = session.run(allowIdentificationDowngrade = true)
+            result.requireHandoff(channel.isAlive)
             val worker=Thread({try{session.pumpIncomingForever()}finally{closed.set(true);channel.close()}},"carplay-iap2-control").apply{isDaemon=true}
             worker.start()
             return object:CarPlayExtension.BluetoothLink {

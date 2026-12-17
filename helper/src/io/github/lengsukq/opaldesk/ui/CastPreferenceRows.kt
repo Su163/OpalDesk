@@ -76,10 +76,11 @@ internal fun CastToolbarVisibilitySetting() {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         OpalText(text = stringResource(R.string.cast_tools_title), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         OpalSegmentedRow(
-            options = listOf(stringResource(R.string.cast_edge_off), stringResource(R.string.cast_edge_on)),
+            options = listOf(stringResource(R.string.cast_tools_hide), stringResource(R.string.cast_tools_show)),
             selectedIndex = if (visible) 1 else 0,
             onSelect = { visible = it == 1; preferences.toolbarVisible = visible },
         )
-        OpalText(text = stringResource(R.string.cast_tools_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        if (visible) CastHandleSettings(preferences)
+        else OpalText(text = stringResource(R.string.cast_tools_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
     }
 }

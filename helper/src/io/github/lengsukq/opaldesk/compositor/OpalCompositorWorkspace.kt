@@ -471,6 +471,10 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     val effectiveDockInsetDp = dockEdgeInsets.bottom
     val effectiveTopBarDp = TopMenuBarPolicy.resolveEffectiveTopBarDp(topBarVisible)
     val effectiveTopWorkInsetDp = effectiveTopBarDp + dockEdgeInsets.top
+    val rail = remember(canvasW, canvasH, densityVal, isCompactWidth, stagePrefs, dockEdgeInsets, effectiveTopWorkInsetDp) {
+        StageRailPlan.resolve(canvasW, canvasH, densityVal, isCompactWidth, stagePrefs,
+            dockEdgeInsets.left, dockEdgeInsets.right, effectiveTopWorkInsetDp, dockEdgeInsets.bottom)
+    }
     SideEffect {
         ui.windowDockInsets = dockEdgeInsets
         ui.windowTopInsetDp = effectiveTopWorkInsetDp
@@ -585,7 +589,15 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
 
     // Sync physical canvas dimensions, effective DPI & dynamic top/bottom insets with daemon compositor
     val geometryGrant = LocalDesktopRenderGrant.current
-    LaunchedEffect(status.connected, geometryGrant, canvasW, canvasH, dpiInt, appBaseDpi, dockEdgeInsets, effectiveTopWorkInsetDp) {
+    val allowMinimal = supportsMinimalWindowChrome(ui.workMode, rail.workArea != null)
+    val requestedHeaderPx = windowChromeRequestPx(profileState.workingConfig.windowChromeStyle, allowMinimal, density)
+    val windowChrome = workspaceWindowChrome(allowMinimal, requestedHeaderPx > 0, scene, geometryGrant?.generation)
+    // Don't change live buffer geometry underneath a strict saved-layout replay.
+    val headerConfig = requestedHeaderPx.takeIf {
+        ui.workspaceModeResolved && (!ui.memory.busy || scene.windows.isEmpty())
+    } ?: -1
+    LaunchedEffect(status.connected, geometryGrant, canvasW, canvasH, dpiInt, appBaseDpi,
+        dockEdgeInsets, effectiveTopWorkInsetDp, headerConfig) {
         if (status.connected && geometryGrant != null && canvasW >= 360 && canvasH >= 360) {
             BridgeClient.updateCompositorConfigAsync(
                 canvasW = canvasW,
@@ -598,11 +610,12 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
                 topBarInsetDp = effectiveTopWorkInsetDp.roundToInt(),
                 leftDockInsetDp = dockEdgeInsets.left.roundToInt(),
                 rightDockInsetDp = dockEdgeInsets.right.roundToInt(),
+                compactHeaderPx = headerConfig,
             )
         }
     }
     // WorkspaceMemoryCoordinator owns the only launch ticket for all three modes.
-
+    CompositionLocalProvider(LocalWorkspaceWindowChrome provides windowChrome) {
     DockShortcutDragHost(
         ui = ui,
         density = densityVal,
@@ -616,6 +629,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     ) {
     WorkspaceWindowLayer(
         ui = ui,
+        rail = rail,
         directInputAllowed = directInputAllowed,
         trayInfo = trayInfo,
         spotlightController = spotlightController,
@@ -694,5 +708,6 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
             onOpenConsole = onOpenConsole,
             onOpenConsoleSection = onOpenConsoleSection,
         )
+    }
     }
 }

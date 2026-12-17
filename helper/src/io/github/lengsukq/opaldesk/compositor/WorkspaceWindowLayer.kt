@@ -53,8 +53,6 @@ import io.github.lengsukq.opaldesk.bar.BarKind
 import io.github.lengsukq.opaldesk.bar.rememberDockIcons
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
-import io.github.lengsukq.opaldesk.prefs.currentWindowChromeStyle
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -89,6 +87,7 @@ internal fun rememberWorkspaceNotificationCount(): State<Int> {
 @Composable
 internal fun BoxScope.WorkspaceWindowLayer(
     ui: WorkspaceUiState,
+    rail: StageRailPlan,
     directInputAllowed: Boolean,
     trayInfo: SystemTrayInfo,
     spotlightController: OpalSpotlightController,
@@ -140,10 +139,6 @@ internal fun BoxScope.WorkspaceWindowLayer(
         orbMode = dockCustom.orbMode,
         position = effectiveDockPos,
     )
-    val rail = remember(canvasW, canvasH, density.density, isCompactWidth, stagePrefs, dockEdgeInsets, effectiveTopWorkInsetDp) {
-        StageRailPlan.resolve(canvasW, canvasH, density.density, isCompactWidth, stagePrefs,
-            dockEdgeInsets.left, dockEdgeInsets.right, effectiveTopWorkInsetDp, dockEdgeInsets.bottom)
-    }
     val stageWorkArea = rail.workArea.takeIf { ui.stageRequested || ui.stage.groups != null }
     SideEffect {
         ui.stage.workArea = stageWorkArea
@@ -196,7 +191,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         if (previousKnownIds != knownIds) previousKnownIds = knownIds
     }
     val visualGeometry = remember { WindowVisualGeometryRegistry() }
-    val minimalChrome = currentWindowChromeStyle() == WindowChromeStyle.MINIMAL && !ui.multitaskRequested
+    val minimalChrome = LocalWorkspaceWindowChrome.current.minimal
     val headerGrant = LocalDesktopRenderGrant.current
     val minimalKeys = rememberMinimalWindowKeys(ui, headerGrant, minimalChrome && fullscreenWin == null)
     val closeArea = if (minimalChrome) with(density) {

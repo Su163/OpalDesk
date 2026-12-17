@@ -221,7 +221,11 @@ internal fun CompositorWindowFrameNode(
 
     val frameWidthDp = with(density) { activeFrame.width.coerceAtLeast(minEdge).toDp() }
     val frameHeightDp = with(density) { activeFrame.height.coerceAtLeast(minEdge).toDp() }
-    val headerHeightPx = if (isFullscreen || managed) 0 else with(density) { CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx() }
+    val headerHeightPx = when {
+        isFullscreen || managed -> 0
+        minimal -> LocalWorkspaceWindowChrome.current.captionPx(density)
+        else -> with(density) { CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx() }
+    }
     val currentHeaderHeightPx by rememberUpdatedState(headerHeightPx)
     val managedChrome by rememberUpdatedState(managed)
     val previewChrome by rememberUpdatedState(multitaskPreview)
@@ -397,7 +401,7 @@ internal fun CompositorWindowFrameNode(
                 val latestToggleFill by rememberUpdatedState<() -> Unit>(::toggleFill)
                 val titleDrag = Modifier.onGloballyPositioned { titleCoords = it }
                     .pointerInput(window.windowId, canvasW, canvasH, minimal, minimalCloseHost, minimalScope, densityVal, cancelEpoch,
-                        windowFocused.takeIf { minimal }) {
+                        headerHeightPx, windowFocused.takeIf { minimal }) {
                         var lastTapMs = 0L
                         val tapHistory = MinimalHeaderTapHistory()
                         awaitEachGesture {
@@ -406,7 +410,7 @@ internal fun CompositorWindowFrameNode(
                             // declined DOWN on the Main pass.
                             val secondary = currentEvent.buttons.isSecondaryPressed
                             if (minimal && (minimalScope?.isCurrent(currentWin.windowId) != true ||
-                                currentEvent.changes.size != 1 ||
+                                !minimalGripContains(down.position, size) || currentEvent.changes.size != 1 ||
                                 down.type == PointerType.Mouse && !secondary && !currentEvent.buttons.isPrimaryPressed)) return@awaitEachGesture
                             down.consume()
                             val rootPosition = { point: Offset -> titleCoords?.localToRoot(point) ?: point }
@@ -635,7 +639,7 @@ internal fun CompositorWindowFrameNode(
                         }
                     }
                 if (minimal) {
-                    MinimalWindowHeader(activeFrame,
+                    MinimalWindowHeader(activeFrame, with(density) { headerHeightPx.toDp() },
                         stageWorkArea?.left ?: with(density) { leftDockInsetDp.dp.roundToPx() },
                         stageWorkArea?.right ?: canvasW - with(density) { rightDockInsetDp.dp.roundToPx() },
                         window.focused, showHold, window.title, ctx.getString(
@@ -659,7 +663,7 @@ internal fun CompositorWindowFrameNode(
                     }
                 }
 
-                Box(Modifier.fillMaxWidth().height(0.75.dp).background(OpalPalette.DividerColor))
+                if (!minimal) Box(Modifier.fillMaxWidth().height(0.75.dp).background(OpalPalette.DividerColor))
             }
 
             // One mounted surface; fixed render resolutions fit inside the window without stretching.

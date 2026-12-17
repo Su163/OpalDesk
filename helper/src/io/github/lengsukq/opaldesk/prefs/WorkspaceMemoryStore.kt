@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** One app-private file, one writer. A failed write cannot publish a successful save to the UI. */
 internal class WorkspaceMemoryFile(private val directory: File) {
-    private val file = File(directory, "opaldesk_workspaces_v1.json")
+    companion object { const val NAME = "opaldesk_workspaces_v1.json" }
+    private val file = File(directory, NAME)
 
     fun read(persistMigration: Boolean = false, legacy: () -> WorkspaceMemoryState): WorkspaceMemoryState {
         if (!file.exists()) {
@@ -67,6 +68,13 @@ internal open class WorkspaceMemoryRepository(private var storage: WorkspaceMemo
         }
         storage = disk
         mutable.value = initial
+    }
+
+    @Synchronized internal fun publishImport(next: WorkspaceMemoryState) {
+        for ((key, value) in next.records) {
+            if (mutable.value.records[key] != value) epochs.incrementAndGet(index(key.slotId, key.mode))
+        }
+        mutable.value = next
     }
 
     @Synchronized private fun update(ctx: Context?, transform: (WorkspaceMemoryState) -> WorkspaceMemoryState?): Boolean {

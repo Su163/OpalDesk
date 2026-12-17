@@ -17,6 +17,27 @@ import org.junit.Test
 
 class ProfileConfigStoreTest {
 
+    @Test fun legacyAbsoluteDpiAndTaggedPercentageRemainDistinctAcrossSlotReloads() {
+        val legacyJson = """
+            {"version":4,"activeProfileId":1,"profiles":[
+                {"id":0,"appCustomDpis":{"test.notes":240}},
+                {"id":1,"appCustomDpis":{"test.notes":1100,"test.map":275,"test.auto":0,"test.bad":999}}
+            ]}
+        """.trimIndent()
+        val migrated = requireNotNull(ProfileConfigStore.fromJson(legacyJson))
+        val reloaded = requireNotNull(ProfileConfigStore.fromJson(ProfileConfigStore.toJson(migrated)))
+        val fixed = reloaded.slots[0].appCustomDpis.getValue("test.notes")
+        val adaptive = reloaded.activeSavedSlot.appCustomDpis.getValue("test.notes")
+        assertEquals("240 DPI", ProfileConfigStore.appDisplayPreferenceLabel(fixed))
+        assertEquals("100%", ProfileConfigStore.appDisplayPreferenceLabel(adaptive))
+        assertEquals(100, ProfileConfigStore.appScalePercent(fixed, 240))
+        assertEquals(100, ProfileConfigStore.appScalePercent(adaptive, 240))
+        assertEquals(60, ProfileConfigStore.appScalePercent(fixed, 400))
+        assertEquals(100, ProfileConfigStore.appScalePercent(adaptive, 400))
+        assertEquals(setOf("test.notes=1100", "test.map=275"), reloaded.workingConfig.formatAppDpisForDaemon().lines().toSet())
+    }
+
+
     @Test fun startupModeRoundTripsBySlotAndMigratesOldStagePreference() {
         val slots = ProfileConfigStore.defaultSlots().mapIndexed { index, slot ->
             slot.copy(startupMode = WorkspaceLaunchMode.entries[index % 3])

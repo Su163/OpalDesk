@@ -13,6 +13,9 @@ import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
 
 class OpalDeskApplication : Application() {
     override fun attachBaseContext(base: Context) {
+        if (!io.github.lengsukq.opaldesk.prefs.BackupJournal.recover(base)) {
+            android.util.Log.e("Backup", "Pending settings recovery; restore is disabled until the next startup")
+        }
         super.attachBaseContext(OpalLocalePolicy.wrapContext(base))
     }
 

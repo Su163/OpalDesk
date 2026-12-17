@@ -130,7 +130,7 @@
     <string name="toast_not_in_external_or_cast">Not currently on external display or desktop cast</string>
     <string name="toast_open_dev_settings_manual">Open System Settings → Developer Options manually</string>
     <string name="toast_open_tether_settings_manual">Open System Settings → Portable Hotspot / USB Tethering</string>
-    <string name="toast_host_screen_unsupported">Physical screen-off unavailable. Outside mirroring, select the black overlay manually.</string>
+    <string name="toast_host_screen_unsupported">Physical screen-off request failed. Retry or select the black overlay when not mirroring.</string>
     <string name="toast_host_screen_on">Host display restore requested</string>
     <string name="toast_host_screen_off_hint">Physical screen-off requested. If the screen stays on, you can select the black overlay.</string>
     <string name="toast_host_screen_off_short">Physical screen-off requested</string>

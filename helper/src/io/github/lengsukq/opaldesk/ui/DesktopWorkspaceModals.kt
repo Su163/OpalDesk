@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,11 +47,10 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.compositor.InstalledAppEntry
 import io.github.lengsukq.opaldesk.compositor.rememberCatalogAppIcon
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.prefs.ProfileStoreState
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import kotlin.math.roundToInt
-
-private val DPI_PRESET_OPTIONS = listOf(160, 200, 240, 320, 400)
 
 /**
  * Unified Exit & Save-to-Slot confirmation modal used both when exiting Desktop ("退出 DeX")
@@ -298,10 +298,7 @@ private fun ExitSlotPickerList(
     }
 }
 
-/**
- * One per-app display editor. Crop is a transient TextureView preview until Apply;
- * DPI is staged so dragging never triggers repeated VirtualDisplay configuration changes.
- */
+/** Percentage drags commit on release; absolute DPI commits only on Apply or IME Done. */
 @Composable
 fun PerAppDpiEditorModal(
     pkg: String,
@@ -314,6 +311,7 @@ fun PerAppDpiEditorModal(
     modifier: Modifier = Modifier,
     isOpen: Boolean = true,
     panelModifier: Modifier = Modifier,
+    liveDpi: Int? = null,
 ) {
     val scale = ProfileConfigStore.appScalePercent(currentCustomDpi, baseDpi, globalScalePercent)
     var draft by remember(pkg) { mutableStateOf<Float?>(null) }
@@ -357,9 +355,12 @@ fun PerAppDpiEditorModal(
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OpalText(stringResource(R.string.app_display_editor_scale), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        val label = if (draft == null && currentCustomDpi > 0) {
-                            ProfileConfigStore.appDisplayPreferenceLabel(currentCustomDpi)
-                        } else "${(draft ?: scale.toFloat()).roundToInt()}%"
+                        val preview = draft
+                        val label = when {
+                            preview != null -> "${(preview / 5f).roundToInt() * 5}%"
+                            currentCustomDpi > 0 -> ProfileConfigStore.appDisplayPreferenceLabel(currentCustomDpi)
+                            else -> stringResource(R.string.app_display_editor_follow_global)
+                        }
                         OpalText(label, fontSize = 13.sp,
                             fontWeight = FontWeight.Bold, color = OpalPalette.AccentBlue)
                     }
@@ -368,18 +369,9 @@ fun PerAppDpiEditorModal(
                     OpalGlassSlider(value = scale.toFloat(), valueRange = 50f..200f,
                         onCommit = { commit((it / 5f).roundToInt() * 5) },
                         onDraft = { draft = it }, modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(75, 100, 125, 150).forEach { preset ->
-                            OpalButton(label = "$preset%", compact = true,
-                                filled = currentCustomDpi == ProfileConfigStore.encodeAppScalePercent(preset),
-                                enabled = isOpen, onClick = { commit(preset) }, modifier = Modifier.weight(1f))
-                        }
-                    }
+                    AppScalePresets(currentCustomDpi, ::commit)
                     AppDpiInput(pkg, currentCustomDpi, isOpen, onChange)
-                    if (currentCustomDpi == 0) {
-                        OpalText(stringResource(R.string.app_display_editor_follow_global),
-                            fontSize = 11.sp, color = OpalPalette.TextSecondary)
-                    }
+                    DpiStatusLine(liveDpi, currentCustomDpi)
                 }
                 PerAppRenderResolutionEditor(pkg, isOpen)
                 val monitoredApps by io.github.lengsukq.opaldesk.prefs.PerformanceHudPrefs.enabledApps.collectAsState()
@@ -404,7 +396,7 @@ fun PerAppDpiEditorModal(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OpalButton(label = stringResource(R.string.app_display_editor_reset), enabled = isOpen,
+                    OpalButton(label = stringResource(R.string.app_display_editor_follow_global), enabled = isOpen && currentCustomDpi != 0,
                         compact = true, filled = false, onClick = { onChange(0) }, modifier = Modifier.weight(1f))
                     OpalButton(label = stringResource(R.string.app_display_editor_done), enabled = isOpen,
                         compact = true, onClick = onDismiss, modifier = Modifier.weight(1f))
@@ -416,8 +408,8 @@ fun PerAppDpiEditorModal(
 
 /**
  * Compact in-DeX live-preview floating DPI panel (no opaque scrim so open windows remain visible
- * while adjusting Global DPI or currently open window DPI in real time). All edits mutate the
- * active working profile and are saved alongside the desktop layout into the selected slot on exit.
+ * while adjusting DPI in real time). App overrides persist immediately for the active slot;
+ * global DPI remains a working change until the user saves the slot.
  */
 @Composable
 fun DexDpiSettingsPopover(
@@ -428,13 +420,18 @@ fun DexDpiSettingsPopover(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    val storeState by ProfileConfigStore.stateFlow.collectAsState()
+    val storeState = ProfileConfigStore.stateFlow.collectAsState().value
     val working = storeState.workingConfig
     val activeSlot = storeState.activeSavedSlot
 
     val appLabelByPkg = remember(allApps) { allApps.associate { it.pkg to it.label } }
-    val openByPkg = remember(openWindows) { openWindows.associateBy { it.pkg } }
-    val distinctOpenWindows = remember(openWindows) { openWindows.distinctBy { it.pkg } }
+    // DPI is per package within the slot. Prefer a focused, live instance for the readout.
+    val openByPkg = remember(openWindows) {
+        openWindows.groupBy { it.pkg }.mapValues { (_, windows) ->
+            windows.firstOrNull { it.isLive && it.focused } ?: windows.firstOrNull { it.isLive } ?: windows.first()
+        }
+    }
+    val distinctOpenWindows = openByPkg.values
 
     val shape = OpalShapes.panel
     val cardShape = OpalShapes.card
@@ -466,19 +463,19 @@ fun DexDpiSettingsPopover(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                OpalText(text = "实时 DPI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                OpalText(text = stringResource(R.string.app_dpi_live), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 OpalStatusBadge(
-                    label = if (storeState.hasUnsavedChanges) "槽位 ${activeSlot.id + 1} · 未保存" else "槽位 ${activeSlot.id + 1}",
+                    label = stringResource(if (storeState.hasUnsavedChanges) R.string.app_dpi_slot_unsaved else R.string.app_dpi_slot, activeSlot.id + 1),
                     color = if (storeState.hasUnsavedChanges) OpalPalette.AccentAmber else OpalPalette.AccentBlue,
                 )
             }
-            OpalButton(label = "完成", compact = true, filled = false, onClick = onDismiss)
+            OpalButton(label = stringResource(R.string.app_display_editor_done), compact = true, filled = false, onClick = onDismiss)
         }
 
         GlobalDpiControlCard(
-            globalCustomDpi = working.globalCustomDpi,
+            profile = storeState,
             cardShape = cardShape,
-            onCommitDpi = { dpi -> BridgeClient.setGlobalCustomDpiAsync(ctx, dpi) },
+            onCommitDpi = { dpi -> if (storeState.isCurrentDpiSlot()) BridgeClient.setGlobalCustomDpiAsync(ctx, dpi) },
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -488,13 +485,13 @@ fun DexDpiSettingsPopover(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 OpalText(
-                    text = "当前窗口 (${distinctOpenWindows.size})",
+                    text = stringResource(R.string.app_dpi_windows, distinctOpenWindows.size),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = OpalPalette.TextSecondary,
                 )
                 OpalText(
-                    text = "拖动松手实时生效",
+                    text = stringResource(R.string.app_dpi_release),
                     fontSize = 10.sp,
                     color = OpalPalette.TextMuted,
                 )
@@ -502,25 +499,27 @@ fun DexDpiSettingsPopover(
 
             if (distinctOpenWindows.isEmpty()) {
                 OpalText(
-                    text = "打开任意应用后，可在此实时拖动调节它的独立 DPI",
+                    text = stringResource(R.string.app_dpi_open_hint),
                     fontSize = 11.sp,
                     color = OpalPalette.TextMuted,
                 )
             } else {
                 distinctOpenWindows.forEach { win ->
-                    OpenWindowDpiControlCard(
-                        win = win,
-                        customDpi = working.appCustomDpis[win.pkg] ?: 0,
-                        baseDpi = BridgeClient.sceneFlow.value.canvasDpi,
-                        globalScalePercent = if (working.globalCustomDpi > 0)
-                            ProfileConfigStore.appScalePercent(working.globalCustomDpi, BridgeClient.sceneFlow.value.canvasDpi)
-                            else working.windowDpiScalePct,
-                        cropDp = working.appTopCropDps[win.pkg] ?: 0,
-                        cardShape = cardShape,
-                        onCommitDpi = { dpi -> BridgeClient.setAppCustomDpiAsync(ctx, win.pkg, dpi) },
-                        onToggleTopCrop = { ProfileConfigStore.toggleWorkingAppTopCrop(win.pkg) },
-                        onUpdateTopCropDp = { dp -> ProfileConfigStore.setWorkingAppTopCropDp(win.pkg, dp) },
-                    )
+                    key(storeState.activeSlotId, storeState.loadRevision, win.pkg) {
+                        OpenWindowDpiControlCard(
+                            win = win,
+                            customDpi = working.appCustomDpis[win.pkg] ?: 0,
+                            baseDpi = BridgeClient.sceneFlow.value.canvasDpi,
+                            globalScalePercent = if (working.globalCustomDpi > 0)
+                                ProfileConfigStore.appScalePercent(working.globalCustomDpi, BridgeClient.sceneFlow.value.canvasDpi)
+                                else working.windowDpiScalePct,
+                            cropDp = working.appTopCropDps[win.pkg] ?: 0,
+                            cardShape = cardShape,
+                            onCommitDpi = { dpi -> if (storeState.isCurrentDpiSlot()) BridgeClient.setAppCustomDpiAsync(ctx, win.pkg, dpi) },
+                            onToggleTopCrop = { ProfileConfigStore.toggleWorkingAppTopCrop(win.pkg) },
+                            onUpdateTopCropDp = { dp -> ProfileConfigStore.setWorkingAppTopCropDp(win.pkg, dp) },
+                        )
+                    }
                 }
             }
         }
@@ -530,7 +529,7 @@ fun DexDpiSettingsPopover(
             ClosedAppDpiOverridesSection(
                 closedOverrides = closedOverrides,
                 appLabelByPkg = appLabelByPkg,
-                onRemoveOverride = { pkg -> BridgeClient.setAppCustomDpiAsync(ctx, pkg, 0) },
+                onRemoveOverride = { pkg -> if (storeState.isCurrentDpiSlot()) BridgeClient.setAppCustomDpiAsync(ctx, pkg, 0) },
             )
         }
     }
@@ -538,15 +537,12 @@ fun DexDpiSettingsPopover(
 
 @Composable
 private fun GlobalDpiControlCard(
-    globalCustomDpi: Int,
+    profile: ProfileStoreState,
     cardShape: RoundedCornerShape,
     onCommitDpi: (Int) -> Unit,
 ) {
+    val globalCustomDpi = profile.workingConfig.globalCustomDpi
     val isCustomGlobal = globalCustomDpi > 0
-    var draftGlobalDpi by remember(globalCustomDpi) {
-        mutableIntStateOf(globalCustomDpi.coerceAtLeast(ProfileConfigStore.MIN_DPI))
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -561,9 +557,9 @@ private fun GlobalDpiControlCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            OpalText(text = "全局 DPI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            OpalText(text = stringResource(R.string.display_dpi_global_label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             OpalText(
-                text = if (isCustomGlobal) "$draftGlobalDpi DPI" else "自动适配",
+                text = if (isCustomGlobal) "$globalCustomDpi DPI" else stringResource(R.string.display_dpi_auto),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -571,40 +567,13 @@ private fun GlobalDpiControlCard(
             )
         }
         OpalSegmentedRow(
-            options = listOf("自动适配", "自定义"),
+            options = listOf(stringResource(R.string.display_dpi_auto), stringResource(R.string.app_display_editor_custom)),
             selectedIndex = if (isCustomGlobal) 1 else 0,
-            onSelect = { idx ->
-                if (idx == 0) {
-                    onCommitDpi(0)
-                } else {
-                    val initDpi = if (globalCustomDpi > 0) globalCustomDpi else 240
-                    draftGlobalDpi = initDpi
-                    onCommitDpi(initDpi)
-                }
-            },
+            onSelect = { idx -> if ((idx == 1) != isCustomGlobal) onCommitDpi(if (idx == 1) 240 else 0) },
         )
         if (isCustomGlobal) {
-            OpalNumericControl(
-                value = globalCustomDpi.toFloat(), range = ProfileConfigStore.MIN_DPI.toFloat()..ProfileConfigStore.MAX_DPI.toFloat(),
-                defaultValue = 240f, suffix = " DPI", step = 1f, exactDpi = true,
-
-                onCommit = { onCommitDpi(it.roundToInt()) },
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DPI_PRESET_OPTIONS.forEach { preset ->
-                    OpalButton(
-                        label = "$preset",
-                        compact = true,
-                        filled = draftGlobalDpi == preset,
-                        accent = if (draftGlobalDpi == preset) OpalPalette.AccentBlue else OpalPalette.TextSecondary,
-                        onClick = {
-                            draftGlobalDpi = preset
-                            onCommitDpi(preset)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            GlobalDpiInput(globalCustomDpi, profile, onCommitDpi)
+            GlobalDpiPresets(globalCustomDpi, onCommitDpi)
         }
     }
 }
@@ -662,7 +631,7 @@ private fun OpenWindowDpiControlCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 OpalText(
-                    text = if (customDpi > 0) ProfileConfigStore.appDisplayPreferenceLabel(customDpi) else "$effectiveScale%",
+                    text = if (customDpi > 0) ProfileConfigStore.appDisplayPreferenceLabel(customDpi) else stringResource(R.string.app_display_editor_follow_global),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -670,7 +639,7 @@ private fun OpenWindowDpiControlCard(
                 )
                 if (customDpi > 0) {
                     OpalText(
-                        text = "重置",
+                        text = stringResource(R.string.app_display_editor_follow_global),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = OpalPalette.AccentAmber,
@@ -682,15 +651,19 @@ private fun OpenWindowDpiControlCard(
                 }
             }
         }
-        OpalNumericControl(
-            value = effectiveScale.toFloat(),
-            range = 50f..200f,
-            defaultValue = 100f, suffix = "%", step = 5f,
-            // A matching percentage still replaces a fixed DPI with a responsive preference.
-            commitUnchanged = customDpi in ProfileConfigStore.MIN_DPI..ProfileConfigStore.MAX_DPI,
-            onCommit = { onCommitDpi(ProfileConfigStore.encodeAppScalePercent(it.roundToInt())) },
-        )
+        key(customDpi) {
+            OpalNumericControl(
+                value = effectiveScale.toFloat(),
+                range = 50f..200f,
+                defaultValue = 100f, suffix = "%", step = 5f,
+                // A matching percentage still replaces a fixed DPI with a responsive preference.
+                commitUnchanged = customDpi == 0 || customDpi in ProfileConfigStore.MIN_DPI..ProfileConfigStore.MAX_DPI,
+                resetLabel = "100%",
+                onCommit = { onCommitDpi(ProfileConfigStore.encodeAppScalePercent(it.roundToInt())) },
+            )
+        }
         AppDpiInput(win.pkg, customDpi, onCommit = onCommitDpi)
+        DpiStatusLine(win.contentDpi.takeIf { win.isLive }, customDpi)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
                 modifier = Modifier
@@ -703,13 +676,13 @@ private fun OpenWindowDpiControlCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 OpalText(
-                    text = "裁切顶部状态栏留白",
+                    text = stringResource(R.string.app_display_editor_crop),
                     fontSize = 10.5.sp,
                     color = if (isCropTop) OpalPalette.AccentBlue else OpalPalette.TextSecondary,
                     fontWeight = if (isCropTop) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 OpalText(
-                    text = if (isCropTop) "${cropDp}dp · 点击关闭" else "关闭",
+                    text = if (isCropTop) stringResource(R.string.app_dpi_crop_active, cropDp) else stringResource(R.string.app_dpi_crop_off),
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isCropTop) OpalPalette.AccentBlue else OpalPalette.TextMuted,
@@ -734,7 +707,7 @@ private fun ClosedAppDpiOverridesSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OpalText(
-            text = "已存独立 DPI · 未打开 (${closedOverrides.size})",
+            text = stringResource(R.string.app_dpi_inactive, closedOverrides.size),
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = OpalPalette.TextSecondary,
@@ -778,7 +751,7 @@ private fun ClosedAppDpiOverridesSection(
                         color = OpalPalette.AccentBlue,
                     )
                     OpalText(
-                        text = "移除",
+                        text = stringResource(R.string.app_dpi_remove),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = OpalPalette.AccentDanger,

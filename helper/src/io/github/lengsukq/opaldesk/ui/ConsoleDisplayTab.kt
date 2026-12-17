@@ -337,7 +337,7 @@ fun ConsoleDisplaySettingsTab(
 
         // 5. Collapsible: Per-App & Global Custom DPI
         ConsolePerAppDpiCard(
-            workingProfile = workingProfile,
+            profileState = profileState,
             navController = navController,
         )
 

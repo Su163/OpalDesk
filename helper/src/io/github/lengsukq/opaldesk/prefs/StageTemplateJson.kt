@@ -1,7 +1,8 @@
 package io.github.lengsukq.opaldesk.prefs
 
 /** Strict, bounded JSON grammar validation before parsing untrusted portable layouts. */
-internal class StageTemplateJson(private val source: String) {
+internal class StageTemplateJson(private val source: String, private val maxNodes: Int = Int.MAX_VALUE) {
+    private var nodes = 0
     private var cursor = 0
     private fun ws() { while (cursor < source.length && source[cursor] in " \t\r\n") cursor++ }
     private fun take(c: Char): Boolean { ws(); return if (source.getOrNull(cursor) == c) { cursor++; true } else false }
@@ -35,7 +36,7 @@ internal class StageTemplateJson(private val source: String) {
         error("unterminated string")
     }
     private fun value(depth: Int) {
-        require(depth <= 16)
+        require(depth <= 16 && ++nodes <= maxNodes)
         ws()
         when (source.getOrNull(cursor)) {
             '{' -> {

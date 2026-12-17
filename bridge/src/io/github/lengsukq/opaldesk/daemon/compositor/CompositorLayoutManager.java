@@ -37,9 +37,12 @@ final class CompositorLayoutManager {
                 || WindowContract.PRES_FULLSCREEN.equals(ws.presentation));
     }
 
+    private static final int MAX_HEADER_CANVAS_DIVISOR = 10;
     private final DaemonConfig config;
     private final CompositorEngine.AppRuntimeBridge runtimeBridge;
     private int nextZOrder = 1;
+    private long chromeRendererGeneration;
+    private int compactHeaderPx;
 
     CompositorLayoutManager(
             DaemonConfig config,
@@ -48,12 +51,41 @@ final class CompositorLayoutManager {
         this.runtimeBridge = runtimeBridge;
     }
 
-    int[] computeWindowSpecLocked(IntRect frame, boolean fullscreen, String pkg) {
+    long chromeRendererGenerationLocked() { return chromeRendererGeneration; }
+    int compactHeaderPxLocked() { return compactHeaderPx; }
+
+    boolean updateChromeLocked(long generation, int requestedHeaderPx) {
+        if (generation <= 0 || requestedHeaderPx < 0
+                || requestedHeaderPx > config.getCanvasHeight() / MAX_HEADER_CANVAS_DIVISOR) return false;
+        if (chromeRendererGeneration == generation && compactHeaderPx == requestedHeaderPx) return false;
+        chromeRendererGeneration = generation;
+        compactHeaderPx = requestedHeaderPx;
+        return true;
+    }
+
+    boolean resetChromeLocked() {
+        if (chromeRendererGeneration == 0) return false;
+        chromeRendererGeneration = 0;
+        compactHeaderPx = 0;
+        return true;
+    }
+
+    private int windowHeaderPxLocked() {
+        return compactHeaderPx > 0 ? compactHeaderPx
+                : DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, config.getCanvasDpi());
+    }
+
+    IntRect initialWindowFrameLocked(int cascade, int preset) {
+        return WindowSnapGeometry.computeInitialWindowFrame(cascade, config.getCanvasWidth(), config.getCanvasHeight(),
+                config.getCanvasDpi(), config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
+                config.getDockReservedLeftDp(), config.getDockReservedRightDp(), preset, windowHeaderPxLocked());
+    }
+
+    int[] computeWindowSpecLocked(IntRect frame, boolean withoutChrome, String pkg) {
         int[] pinned = config.getAppRenderResolution(pkg);
-        int[] spec = DisplayGeometryUtil.resolveWindowBufferSpec(
+        int[] spec = DisplayGeometryUtil.resolveWindowBufferSpecWithHeader(
                 frame,
-                config.getCanvasDpi(),
-                fullscreen,
+                withoutChrome ? 0 : windowHeaderPxLocked(),
                 config.resolveEffectiveWindowScalePct(pkg),
                 runtimeBridge.getHostDisplayDpi(),
                 config.resolveEffectiveCustomDpi(pkg),
@@ -232,9 +264,7 @@ final class CompositorLayoutManager {
             ws.presentation = WindowContract.PRES_FLOATING;
             ws.frame = (ws.restoreFrame != null && !ws.restoreFrame.isEmpty())
                     ? WindowSnapGeometry.clampWindowFrame(ws.restoreFrame, canvasW, canvasH, canvasDpi, topBarInsetDp)
-                    : WindowSnapGeometry.computeInitialWindowFrame(
-                            0, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                            config.getDockReservedLeftDp(), config.getDockReservedRightDp());
+                    : initialWindowFrameLocked(0, WindowSnapGeometry.PRESET_PORTRAIT);
         } else {
             if (WindowContract.PRES_FLOATING.equals(ws.presentation)) {
                 ws.restoreFrame = ws.frame;
@@ -268,7 +298,7 @@ final class CompositorLayoutManager {
             int[] baseSpec = computeWindowSpecLocked(base, fullscreen, ws.pkg);
             if (direction != AppOrientationPolicy.FREE
                     && (baseSpec[1] > baseSpec[0]) != (direction == AppOrientationPolicy.PORTRAIT)) {
-                int header = fullscreen ? 0 : DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, dpi);
+                int header = fullscreen ? 0 : windowHeaderPxLocked();
                 float aspect = direction == AppOrientationPolicy.PORTRAIT ? 9f / 16f : 16f / 9f;
                 int width = Math.min(base.width(), Math.round(Math.max(1, base.height() - header) * aspect));
                 int height = Math.min(base.height(), Math.round(width / aspect) + header);
@@ -302,7 +332,7 @@ final class CompositorLayoutManager {
             int bottom = config.getDockReservedBottomDp(), top = config.getTopBarReservedDp();
             int left = config.getDockReservedLeftDp(), right = config.getDockReservedRightDp();
             IntRect work = WindowSnapGeometry.computeWorkArea(cw, ch, dpi, bottom, top, left, right);
-            IntRect preset = WindowSnapGeometry.computeInitialWindowFrame(0, cw, ch, dpi, bottom, top, left, right,
+            IntRect preset = initialWindowFrameLocked(0,
                     wantPortrait ? WindowSnapGeometry.PRESET_PORTRAIT : WindowSnapGeometry.PRESET_DESKTOP);
             int x = Math.max(work.left, Math.min(work.right - preset.width(), (base.left + base.right - preset.width()) / 2));
             int y = Math.max(work.top, Math.min(work.bottom - preset.height(), (base.top + base.bottom - preset.height()) / 2));
@@ -391,9 +421,7 @@ final class CompositorLayoutManager {
                     ? ws.preFullscreenFrame : ws.restoreFrame;
             ws.frame = (target != null && !target.isEmpty())
                     ? WindowSnapGeometry.clampWindowFrame(target, canvasW, canvasH, canvasDpi, topBarInsetDp)
-                    : WindowSnapGeometry.computeInitialWindowFrame(
-                            0, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
-                            config.getDockReservedLeftDp(), config.getDockReservedRightDp());
+                    : initialWindowFrameLocked(0, WindowSnapGeometry.PRESET_PORTRAIT);
         }
         ws.preFullscreenFrame = null;
         ws.preFullscreenPresentation = null;
