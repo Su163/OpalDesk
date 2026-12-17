@@ -416,8 +416,8 @@ class OpalCastClient(
         if (closed.get() || jpeg.isEmpty() || outQueue.remainingCapacity() <= 32) return
         outQueue.offer(UplinkFrame(OpalCastWireCodec.TYPE_CAMERA_FRAME, 0, SystemClock.elapsedRealtimeNanos() / 1000L, jpeg))
     }
-    internal val sendFloatingResizeConfig = CastReceiverDensity.resizeUpdates(reqWidth, reqHeight, reqDpi) { w, h, dpi ->
-        sendResizeConfig(w, h, dpi)
+    internal val sendReceiverGeometry = CastReceiverDensity.resizeUpdates(reqWidth, reqHeight, reqDpi) { w, h, dpi ->
+        sendResizeConfig(w, h, dpi, fps = 0)
     }
     fun sendResizeConfig(width: Int, height: Int, dpi: Int, fps: Int = reqFps, bitrateKbps: Int = 0) {
         val alignedW = (width.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)

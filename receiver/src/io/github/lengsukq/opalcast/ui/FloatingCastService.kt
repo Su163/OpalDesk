@@ -655,7 +655,7 @@ class FloatingCastService : Service() {
 
     private fun commitRemoteResize() {
         val (streamW, streamH, reqDpi) = FloatingCastGestureHandler.computeStreamSpecForView(expandedW, expandedH, resources.displayMetrics.density)
-        client?.sendFloatingResizeConfig(streamW, streamH, reqDpi)
+        client?.sendReceiverGeometry(streamW, streamH, reqDpi)
     }
 
     @Suppress("DEPRECATION")

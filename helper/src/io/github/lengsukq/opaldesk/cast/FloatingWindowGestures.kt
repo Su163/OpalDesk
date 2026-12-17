@@ -113,7 +113,7 @@ internal fun PeerFloatingAppService.toggleOrientation() {
 
 internal fun PeerFloatingAppService.commitRemoteResize() {
     val (streamW, streamH, reqDpi) = computeStreamSpecForView(expandedW, expandedH)
-    client?.sendFloatingResizeConfig(streamW, streamH, reqDpi)
+    client?.sendReceiverGeometry(streamW, streamH, reqDpi)
 }
 
 internal fun PeerFloatingAppService.computeStreamSpecForView(viewW: Int, viewH: Int): Triple<Int, Int, Int> =

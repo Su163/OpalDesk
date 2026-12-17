@@ -408,8 +408,8 @@ class OpalCastPeerClient(
         if (outQueue.remainingCapacity() <= 32) return
         outQueue.offer(OpalPeerUplinkFrame(TYPE_CAMERA_FRAME, 0, SystemClock.elapsedRealtimeNanos() / 1000L, jpeg))
     }
-    internal val sendFloatingResizeConfig = CastReceiverDensity.resizeUpdates(reqWidth, reqHeight, reqDpi) { w, h, dpi ->
-        sendResizeConfig(w, h, dpi)
+    internal val sendReceiverGeometry = CastReceiverDensity.resizeUpdates(reqWidth, reqHeight, reqDpi) { w, h, dpi ->
+        sendResizeConfig(w, h, dpi, fps = 0)
     }
     fun sendResizeConfig(width: Int, height: Int, dpi: Int, fps: Int = reqFps, bitrateKbps: Int = 0) {
         val alignedW = (width.coerceIn(320, 3840) and 7.inv()).coerceAtLeast(320)
@@ -424,7 +424,7 @@ class OpalCastPeerClient(
         bb.putShort(alignedW.toShort())
         bb.putShort(alignedH.toShort())
         bb.putShort(wireDpi.toShort())
-        bb.putShort((fps.coerceIn(30, 120) * 100).toShort())
+        bb.putShort((if (fps == 0) 0 else fps.coerceIn(30, 120) * 100).toShort())
         bb.putInt(resolvedBitrate)
         bb.put(0xFF.toByte())
         bb.put(0xFF.toByte())

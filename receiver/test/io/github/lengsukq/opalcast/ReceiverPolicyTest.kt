@@ -18,6 +18,37 @@ import org.junit.Test
 class ReceiverPolicyTest {
 
     @Test
+    fun viewerGeometryRechecksTheSameSessionAfterConfigurationSettles() {
+        val tasks = mutableListOf<Runnable>()
+        val follow = io.github.lengsukq.opaldesk.window.CastViewerGeometryFollow<Any>(tasks::add)
+        val original = Any()
+        var current: Any? = original
+        var sample = Triple(1152, 2560, 448)
+        val sent = mutableListOf<Triple<Int, Int, Int>>()
+        val sendGeometry = io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(1152, 2560, 448) { w, h, d ->
+            sent.add(Triple(w, h, d))
+        }
+        val schedule = { follow.schedule({ current }, { sample }) { _, (w, h, dpi) -> sendGeometry(w, h, dpi) } }
+        schedule() // Unchanged stable bounds: keyboard/chrome only.
+        tasks.removeAt(0).run()
+        assertTrue(sent.isEmpty())
+        schedule()
+        sample = Triple(2000, 1200, 240)
+        schedule()
+        tasks.forEach { it.run() }
+        tasks.clear()
+        assertEquals(listOf(sample), sent)
+        schedule()
+        sample = Triple(1920, 1080, 160)
+        current = Any() // A queued update must not land on a replacement connection.
+        tasks.removeAt(0).run()
+        current = null // Mirror / disconnected: the viewer does not own remote geometry.
+        schedule()
+        assertTrue(tasks.isEmpty())
+        assertEquals(1, sent.size)
+    }
+
+    @Test
     fun floatingGeometrySendsOnlyChangedSamplesPerHello() {
         val writes = mutableListOf<Triple<Int, Int, Int>>()
         val start = { io.github.lengsukq.opaldesk.window.CastReceiverDensity.resizeUpdates(544, 1440, 272) { w, h, dpi ->

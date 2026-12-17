@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.cast
 
+import io.github.lengsukq.opaldesk.window.CastViewerGeometryFollow
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -198,16 +199,7 @@ class PeerCastViewerActivity : ComponentActivity() {
             BridgeClient.setWifiStreamEnabledAsync(false)
         }
 
-        val dm = resources.displayMetrics
-        val bounds = runCatching { windowManager.currentWindowMetrics.bounds }.getOrNull()
-        val rawW = bounds?.width()?.takeIf { it > 0 } ?: dm.widthPixels
-        val rawH = bounds?.height()?.takeIf { it > 0 } ?: dm.heightPixels
-        val peerSpec = io.github.lengsukq.opaldesk.external.CustomResolutionPolicy.computePeerCastRequestSpec(
-            displayW = rawW,
-            displayH = rawH,
-            densityDpi = dm.densityDpi,
-            refreshRateHz = display?.mode?.refreshRate ?: 60f,
-        )
+        val peerSpec = readReceiverWindowSpec()
         reqWidth = peerSpec.width
         reqHeight = peerSpec.height
         reqDpi = peerSpec.dpi
@@ -438,6 +430,31 @@ class PeerCastViewerActivity : ComponentActivity() {
         }
     }
 
+    private fun readReceiverWindowSpec(): io.github.lengsukq.opaldesk.external.PeerCastRequestSpec {
+        val dm = resources.displayMetrics
+        val bounds = runCatching { windowManager.currentWindowMetrics.bounds }.getOrNull()
+        val rawW = bounds?.width()?.takeIf { it > 0 } ?: dm.widthPixels
+        val rawH = bounds?.height()?.takeIf { it > 0 } ?: dm.heightPixels
+        return io.github.lengsukq.opaldesk.external.CustomResolutionPolicy.computePeerCastRequestSpec(
+            displayW = rawW,
+            displayH = rawH,
+            densityDpi = dm.densityDpi,
+            refreshRateHz = display?.mode?.refreshRate ?: 60f,
+        )
+    }
+
+    private val geometryFollow = CastViewerGeometryFollow<OpalCastPeerClient>()
+    private fun scheduleReceiverGeometry() = geometryFollow.schedule(
+        current = { client.takeIf { connected && displayMode == OpalCastPeerClient.DISPLAY_MODE_DEX && !isDestroyed && !isFinishing } },
+        read = { readReceiverWindowSpec().let { Triple(it.width, it.height, it.dpi) } },
+        send = { peer, (w, h, dpi) -> peer.sendReceiverGeometry(w, h, dpi) },
+    )
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        scheduleReceiverGeometry()
+    }
+
     private var sessionGeneration = 0L
 
     private fun startPeerSession() {
@@ -501,6 +518,7 @@ class PeerCastViewerActivity : ComponentActivity() {
                         OpalPeerCastMutex.updateReceivingPeerName(peerName)
                         this@PeerCastViewerActivity.peerName = peerName.ifBlank { targetLabel }
                         connected = true
+                        scheduleReceiverGeometry()
                         errorText = ""
                         statusText = "已连接 · 等待画面关键帧"
                     }
@@ -587,6 +605,7 @@ class PeerCastViewerActivity : ComponentActivity() {
                 override fun onDisplayModeChanged(displayMode: Int) {
                     updateSession {
                         this@PeerCastViewerActivity.displayMode = displayMode
+                        scheduleReceiverGeometry()
                         if (connected) {
                             val modePrefix = if (displayMode == OpalCastPeerClient.DISPLAY_MODE_MIRROR) "镜像 · " else ""
                             statusText = "${modePrefix}${videoW}×${videoH} @ ${videoFps}Hz"

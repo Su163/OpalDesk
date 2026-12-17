@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.ui
 
+import io.github.lengsukq.opaldesk.window.CastViewerGeometryFollow
 import io.github.lengsukq.opaldesk.l10n.packString
 import android.Manifest
 import android.annotation.SuppressLint
@@ -183,16 +184,7 @@ class CastViewerActivity : Activity() {
         peerName = targetLabel
         if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this, targetHost, targetPort, targetLabel)
 
-        val dm = resources.displayMetrics
-        val (rawW, rawH) = AndroidApiCompat.resolveWindowBoundsPx(this)
-        val activeDisplay = AndroidApiCompat.resolveActivityDisplay(this)
-        val spec = ReceiverPolicy.computePeerCastRequestSpec(
-            displayW = rawW,
-            displayH = rawH,
-            densityDpi = dm.densityDpi,
-            refreshRateHz = AndroidApiCompat.resolveDisplayRefreshRateHz(activeDisplay),
-            sdkInt = Build.VERSION.SDK_INT,
-        )
+        val spec = readReceiverWindowSpec()
         reqWidth = spec.width
         reqHeight = spec.height
         reqDpi = spec.dpi
@@ -277,9 +269,17 @@ class CastViewerActivity : Activity() {
         }
     }
 
+    private val geometryFollow = CastViewerGeometryFollow<OpalCastClient>()
+    internal fun scheduleReceiverGeometry() = geometryFollow.schedule(
+        current = { client.takeIf { connected && displayMode == OpalCastClient.DISPLAY_MODE_DEX && !isDestroyed && !isFinishing } },
+        read = { readReceiverWindowSpec().let { Triple(it.width, it.height, it.dpi) } },
+        send = { peer, (w, h, dpi) -> peer.sendReceiverGeometry(w, h, dpi) },
+    )
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         rootFrame.post { updateSurfaceAspectBounds() }
+        scheduleReceiverGeometry()
     }
 
     @SuppressLint("ClickableViewAccessibility")

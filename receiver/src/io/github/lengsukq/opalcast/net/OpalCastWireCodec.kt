@@ -82,7 +82,7 @@ internal class OpalCastWireCodec {
                 .putShort(width.toShort())
                 .putShort(height.toShort())
                 .putShort(wireDpi.toShort())
-                .putShort((fps.coerceIn(30, 120) * 100).toShort())
+                .putShort((if (fps == 0) 0 else fps.coerceIn(30, 120) * 100).toShort())
                 .putInt(bitrateKbps)
                 .put(0xFF.toByte())
                 .put(0xFF.toByte())
