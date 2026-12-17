@@ -94,7 +94,9 @@ internal class GamepadWindowLock(
         picker = false
         pickerChoices = emptyList()
         pickerRows = emptyList()
-        // Use the *current* dimensions of the same exact task on release; a replaced task is never addressed.
+        // The fresh window supplies the Binder's expected display size and exact task identity.
+        // Retain the original view transform and contact signature: if display size changed,
+        // the daemon recognizes this rejected terminal as that same contact and cancels it.
         if (previous != null && previous.downTime != 0L) {
             matchingWindow(previous, true)?.let { send(previous, it, MotionEvent.ACTION_CANCEL) }
         }

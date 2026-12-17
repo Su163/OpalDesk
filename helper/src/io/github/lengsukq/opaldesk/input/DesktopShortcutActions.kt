@@ -7,7 +7,7 @@ import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.openWindowImpl
 
 /** Host-only action arguments are limited to a primary-profile Android launcher package. */
-internal data class DesktopShortcutApp private constructor(val pkg: String) {
+internal class DesktopShortcutApp private constructor(val pkg: String) {
     companion object {
         private val name = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         fun parse(raw: String?): DesktopShortcutApp? = raw?.trim()?.takeIf {
