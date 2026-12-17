@@ -265,8 +265,8 @@ struct OpalCastV11AndPopoutTests {
         #expect(phone.height % 16 == 0)
         #expect(phone.width == 848)
         #expect(phone.height == 1680)
-        #expect(phone.dpi == 320)
-        #expect(phone.smallestWidthDp >= 400 && phone.smallestWidthDp <= 440)
+        #expect(phone.dpi == 280)
+        #expect(phone.smallestWidthDp >= 460 && phone.smallestWidthDp <= 500)
 
         // Foldable size (640x820 pt @ 2x Retina)
         let foldable = CoordinateMapper.popoutStreamGeometry(
@@ -294,7 +294,10 @@ struct OpalCastV11AndPopoutTests {
         )
         #expect(nonRetina.width >= 600)
         #expect(nonRetina.height >= 1200)
-        #expect(nonRetina.dpi >= CoordinateMapper.popoutMinDPI && nonRetina.dpi <= CoordinateMapper.popoutMaxDPI)
+        #expect(nonRetina.dpi == 220)
+        #expect(nonRetina.smallestWidthDp >= 440 && nonRetina.smallestWidthDp < 600)
+        let narrow = CoordinateMapper.popoutStreamGeometry(viewSize: CGSize(width: 320, height: 620))
+        #expect(narrow.smallestWidthDp >= 390 && narrow.smallestWidthDp < 600)
     }
 
     @Test("AdbDevice.isWirelessAdb accurately distinguishes USB serials vs wireless ADB endpoints")

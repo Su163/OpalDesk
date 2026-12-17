@@ -152,8 +152,8 @@ public enum CoordinateMapper {
     /// Computes crisp 16-pixel-aligned resolution and matching phone/foldable/tablet Android DPI
     /// for a standalone popout window of `viewSize` (in macOS points).
     ///
-    /// Keeps 1 macOS pt ≈ 1 Android dp so dragging a window from phone (`420×840`) to foldable (`640×820`)
-    /// or tablet (`920×640`) triggers authentic responsive app layouts while maintaining consistent typography.
+    /// Compact canvases get a little more logical room without increasing the
+    /// number of encoded pixels. Foldable/tablet sizes retain their 1 pt ≈ 1 dp layout.
     public static func popoutStreamGeometry(
         viewSize: CGSize,
         backingScale: CGFloat = 2.0,
@@ -178,10 +178,12 @@ public enum CoordinateMapper {
         let width = alignTo16(Int(rawWidth.rounded()))
         let height = alignTo16(Int(rawHeight.rounded()))
 
-        // Compute DPI from short edge so Android smallestWidthDp matches window short edge (clamped >= 360dp).
         let shortPx = Double(min(width, height))
         let shortPt = min(safeW, safeH)
-        let targetShortDp = min(max(shortPt, 360.0), 900.0)
+        // Fade the adjustment out as the available desktop space grows, without
+        // moving a phone canvas into Android's 600dp tablet breakpoint.
+        let compactAllowance = min(48.0, max(0.0, (560.0 - shortPt) * 0.35))
+        let targetShortDp = min(max(shortPt + compactAllowance, 400.0), 900.0)
         let rawDpi = shortPx * 160.0 / targetShortDp
         let steppedDpi = Int((rawDpi / 20.0).rounded()) * 20
         let dpi = min(max(steppedDpi, popoutMinDPI), popoutMaxDPI)

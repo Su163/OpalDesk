@@ -39,6 +39,12 @@ public struct DisplayCanvasConfig: Equatable, Sendable {
     }
 }
 
+/// The native drag is distinct from passive canvas relayout, display changes and preset animations.
+public enum CanvasLiveResize {
+    case began
+    case ended(CGSize, CGFloat)
+}
+
 /// Grouped input, resize, hover, drag-drop, and shortcut callbacks for `InteractiveDisplayNSView`.
 @MainActor
 public struct DisplayCanvasCallbacks {
@@ -49,6 +55,7 @@ public struct DisplayCanvasCallbacks {
     public let onFilesDropped: ([URL]) -> Void
     public let onDragHoverChange: (Bool) -> Void
     public let onResize: (CGSize, CGFloat) -> Void
+    public let onLiveResize: ((CanvasLiveResize) -> Void)?
     public let onTopEdgeHover: (Bool) -> Void
     public let onCursorClearedTopZone: (() -> Void)?
     public let onCanvasInteract: (() -> Void)?
@@ -69,7 +76,8 @@ public struct DisplayCanvasCallbacks {
         onCanvasInteract: (() -> Void)? = nil,
         onTogglePin: (() -> Void)? = nil,
         onThreeFingerSwipe: ((ThreeFingerSwipeDirection) -> Void)? = nil,
-        onEdgeGestureChange: ((TrackpadEdgeZone?) -> Void)? = nil
+        onEdgeGestureChange: ((TrackpadEdgeZone?) -> Void)? = nil,
+        onLiveResize: ((CanvasLiveResize) -> Void)? = nil
     ) {
         self.onMouse = onMouse
         self.onTouch = onTouch
@@ -78,6 +86,7 @@ public struct DisplayCanvasCallbacks {
         self.onFilesDropped = onFilesDropped
         self.onDragHoverChange = onDragHoverChange
         self.onResize = onResize
+        self.onLiveResize = onLiveResize
         self.onTopEdgeHover = onTopEdgeHover
         self.onCursorClearedTopZone = onCursorClearedTopZone
         self.onCanvasInteract = onCanvasInteract

@@ -302,6 +302,16 @@ public final class DisplayCanvasNSView: NSView {
         reportCurrentSize()
     }
 
+    public override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        callbacks.onLiveResize?(.began)
+    }
+
+    public override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        callbacks.onLiveResize?(.ended(bounds.size, window?.backingScaleFactor ?? Metrics.fallbackBackingScale))
+    }
+
     public override func layout() {
         super.layout()
         CATransaction.begin()

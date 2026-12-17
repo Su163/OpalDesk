@@ -76,14 +76,12 @@ public struct PopoutAppWindowView: View {
                             isDragOverCanvas = hovering
                         }
                     },
-                    onResize: { size, scale in
-                        guard !windowDock.suppressesCanvasResize else { return }
-                        controller.handleCanvasResize(viewSize: size, backingScale: scale)
-                    },
+                    onResize: controller.handleCanvasResize,
                     onTogglePin: {
                         controller.togglePinnedOnTop()
                         if showsFloatingControls { toolbar.revealTemporarily(hideAfter: 1.4) }
-                    }
+                    },
+                    onLiveResize: controller.handleCanvasLiveResize
                 )
             )
 
