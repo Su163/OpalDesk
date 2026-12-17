@@ -1,25 +1,23 @@
-name: Build & Publish Windows Release
-
+name: Verify OpalCast Windows & Web beta (build only)
+run-name: OpalDesk R8 Windows & Web (build only)
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Target GitHub Release tag to attach Windows installers to (leave empty for current versionName)'
-        required: false
-        default: ''
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-publish-windows:
-    name: Build & Upload Windows Client to Release
+  verify-windows:
+    if: github.repository == 'Su163/OpalDesk' && github.ref == 'refs/heads/beta/verify-windows-web-1.0.43-r8-publish'
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 28b8f4c5533ed62ac0bb043db921bc94be7e60a5
+          persist-credentials: false
 
       - name: Build, Test & Package OpalCast Windows Installers
         id: package_windows
@@ -30,9 +28,9 @@ jobs:
           OPALDESK_FEEDBACK_STATUS_URL: ${{ secrets.OPALDESK_FEEDBACK_STATUS_URL }}
         run: |
           VER="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' helper/build.gradle.kts | head -n 1)"
-          VER="${VER:-0.0.1}"
-          TAG="${{ inputs.release_tag }}"
-          TAG="${TAG:-v${VER}}"
+          test "$(git rev-parse HEAD)" = "28b8f4c5533ed62ac0bb043db921bc94be7e60a5"
+          test "$VER" = "1.0.43"
+          TAG="v${VER}-r8"
 
           if ! command -v cargo >/dev/null 2>&1; then
             rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
@@ -66,9 +64,9 @@ jobs:
           fi
 
           mkdir -p build/out
-          SETUP_NAME="OpalCast_${TAG}-windows-x64-setup.exe"
-          MSI_NAME="OpalCast_${TAG}-windows-x64.msi"
-          PORTABLE_NAME="OpalCast_${TAG}-windows-x64-portable.zip"
+          SETUP_NAME="${TAG}-OpalCast-Windows-x64-setup.exe"
+          MSI_NAME="${TAG}-OpalCast-Windows-x64.msi"
+          PORTABLE_NAME="${TAG}-OpalCast-Windows-x64-portable.zip"
           cp -f "$NSIS_EXE" "build/out/$SETUP_NAME"
           cp -f "$MSI_PKG" "build/out/$MSI_NAME"
           node windows/scripts/prepare-adb.mjs --portable "build/out/$PORTABLE_NAME"
@@ -79,17 +77,104 @@ jobs:
           echo "WIN_PORTABLE_PATH=build/out/$PORTABLE_NAME" >> "$GITHUB_ENV"
           ls -lh build/out
 
-      - name: Upload Windows Installers to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: Check platform packages without publishing
         shell: bash
         run: |
-          if gh release view "$TARGET_TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TARGET_TAG" "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH" --clobber --repo "$REPO"
-          else
-            gh release create "$TARGET_TAG" "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH" \
-              --repo "$REPO" \
-              --title "OpalCast Windows ${TARGET_TAG}" \
-              --generate-notes
-          fi
+          for file in "$WIN_SETUP_PATH" "$WIN_MSI_PATH" "$WIN_PORTABLE_PATH"; do
+            test -s "$file"
+            sha256sum "$file"
+          done
+          python -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); bad = z.testzip(); sys.exit("Invalid portable ZIP" if not z.namelist() or bad is not None else 0)' "$WIN_PORTABLE_PATH"
+
+      - name: Record Windows version, integrity and signing status
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne "28b8f4c5533ed62ac0bb043db921bc94be7e60a5") { throw "Unexpected source SHA" }
+          $version = (Get-Content -Raw windows/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($version -ne "1.0.43") { throw "Unexpected Windows product version: $version" }
+          $files = @()
+          foreach ($p in @($env:WIN_SETUP_PATH, $env:WIN_MSI_PATH, $env:WIN_PORTABLE_PATH)) {
+            $file = Get-Item -LiteralPath $p
+            $status = $null
+            if ($file.Extension -in @(".exe", ".msi")) {
+              $status = [string](Get-AuthenticodeSignature -LiteralPath $p).Status
+              if ($status -notin @("Valid", "NotSigned")) { throw "Unexpected Authenticode result: $status" }
+            }
+            $files += [ordered]@{ name = $file.Name; size = $file.Length; sha256 = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant(); authenticode = $status }
+          }
+          [ordered]@{ sourceCommit = $sha; version = $version; revision = "r8"; assets = $files } |
+            ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 build/out/windows-r8-verification.json
+
+      - name: Upload verified Windows build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpalCast-Windows-r8
+          path: |
+            ${{ env.WIN_SETUP_PATH }}
+            ${{ env.WIN_MSI_PATH }}
+            ${{ env.WIN_PORTABLE_PATH }}
+            build/out/windows-r8-verification.json
+          if-no-files-found: error
+          retention-days: 14
+
+  verify-web:
+    if: github.repository == 'Su163/OpalDesk' && github.ref == 'refs/heads/beta/verify-windows-web-1.0.43-r8-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout exact R8 product source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 28b8f4c5533ed62ac0bb043db921bc94be7e60a5
+          persist-credentials: false
+
+      - name: Test browser modules and package the static site without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "28b8f4c5533ed62ac0bb043db921bc94be7e60a5"
+          node --version
+          node --test site/cast/test/*.test.mjs site/film/timeline.test.mjs
+          mkdir -p build/out
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          site = Path("site")
+          out = Path("build/out")
+          package = out / "v1.0.43-r8-OpalCast-Web.zip"
+          provenance = {"sourceCommit": "28b8f4c5533ed62ac0bb043db921bc94be7e60a5", "version": "1.0.43", "revision": "r8"}
+          required = {"index.html", "classic.html", "film/player.js", "cast/index.html"}
+          with ZipFile(package, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
+              for file in sorted(site.rglob("*")):
+                  member = file.relative_to(site)
+                  if file.is_symlink():
+                      raise RuntimeError(f"Unexpected symlink in site: {member}")
+                  if not file.is_file() or "test" in member.parts or file.name.endswith(".test.mjs"):
+                      continue
+                  archive.write(file, member.as_posix())
+              archive.writestr("opaldesk-beta-build.json", json.dumps(provenance) + "\n")
+          with ZipFile(package) as archive:
+              assert required.issubset(archive.namelist())
+              assert archive.testzip() is None
+          provenance["assets"] = [{
+              "name": package.name,
+              "size": package.stat().st_size,
+              "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
+          }]
+          (out / "web-r8-verification.json").write_text(json.dumps(provenance, indent=2) + "\n")
+          PY
+
+      - name: Upload verified Web artifact only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpalCast-Web-r8
+          path: |
+            build/out/v1.0.43-r8-OpalCast-Web.zip
+            build/out/web-r8-verification.json
+          if-no-files-found: error
+          retention-days: 14
