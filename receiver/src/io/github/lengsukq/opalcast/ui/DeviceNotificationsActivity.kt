@@ -3,10 +3,10 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.widget.*
@@ -24,7 +24,7 @@ class DeviceNotificationsActivity : Activity() {
     private val listener: () -> Unit = { render() }
     private val imageWorker = Executors.newSingleThreadExecutor()
     private var pendingImageRoute: Long? = null
-    private var statusDialog: AlertDialog? = null
+    private var statusDialog: OpalCastDialog? = null
     private var statusRoute: Long? = null
     private lateinit var incomingShareButton: TextView
     private var autoClipboardRoute: Long? = null
@@ -229,7 +229,7 @@ class DeviceNotificationsActivity : Activity() {
                     .setPositiveButton(R.string.remote_files_refresh, null)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setOnDismissListener { statusRoute = null; statusDialog = null }.show()
-                statusDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                statusDialog?.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
                     if (!BackgroundDevicePool.requestDeviceStatus(source.route))
                         Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show()
                 }
@@ -395,7 +395,7 @@ class DeviceNotificationsActivity : Activity() {
             if (label.isNotBlank()) action(label) { send("invoke_action", index = remote.optInt("index", i)) }
         }
         if (item.optBoolean("canReply")) action(packString(R.string.device_notification_reply)) {
-            val edit = EditText(this)
+            val edit = OpalCastDialog.styledInput(this)
             OpalCastTheme.dialogBuilder(this).setTitle(row.device).setView(edit)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok) { _, _ ->

@@ -1,12 +1,14 @@
 package io.github.lengsukq.opalcast.ui
 
-import android.app.AlertDialog
 import android.content.Context
+import android.content.DialogInterface
 import android.os.Build
 import android.text.InputType
+import android.util.TypedValue
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.lengsukq.opalcast.R
@@ -58,7 +60,7 @@ internal fun buildCastFrameRateSelector(context: Context, pal: OpalCastPalette):
             }
             choices.addView(track, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = OpalCastTheme.dp(context, 5) })
+            ).apply { topMargin = OpalCastTheme.dp(context, 6) })
         }
     }
     refresh(ReceiverPrefs.getPreferredFps(context))
@@ -66,30 +68,50 @@ internal fun buildCastFrameRateSelector(context: Context, pal: OpalCastPalette):
 }
 
 private fun showFrameRateInput(context: Context, fps: Int, ceiling: Int, onCommit: (Int) -> Unit) {
+    val pal = OpalCastTheme.resolve(context)
+    val dp = { v: Int -> OpalCastTheme.dp(context, v) }
     val min = FrameRatePolicy.MIN_TARGET
-    val input = EditText(context).apply {
+    val input = OpalCastDialog.styledInput(context, pal, hintText = "$min–$ceiling FPS").apply {
         // Ask the IME for digits without stripping minus signs or punctuation from pasted text.
         setRawInputType(InputType.TYPE_CLASS_NUMBER)
         imeOptions = EditorInfo.IME_ACTION_DONE
-        hint = "$min–$ceiling FPS"
-        if (fps > 0) { setText(fps.toString()); selectAll() }
+        if (fps > 0) {
+            setText(fps.toString())
+            selectAll()
+        }
     }
-    val dialog = AlertDialog.Builder(context)
-        .setTitle(context.packString(R.string.target_fps_custom) + " FPS")
-        .setView(LinearLayout(context).apply {
-            val padding = OpalCastTheme.dp(context, 20)
-            setPadding(padding, 0, padding, 0)
-            addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    val errorLabel = TextView(context).apply {
+        setTextColor(pal.danger)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        visibility = View.GONE
+    }
+    val content = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(errorLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
         })
+    }
+    val dialog = OpalCastTheme.dialogBuilder(context)
+        .setTitle(context.packString(R.string.target_fps_custom) + " FPS")
+        .setMessage("$min–$ceiling FPS")
+        .setView(content)
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(android.R.string.ok, null)
-        .show()
+        .create()
+    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    dialog.show()
     fun apply() {
         val value = FrameRatePolicy.parseCustom(input.text.toString(), ceiling)
-        if (value == null) input.error = context.packString(R.string.target_fps_invalid, min, ceiling)
-        else { dialog.dismiss(); onCommit(value) }
+        if (value == null) {
+            errorLabel.text = context.packString(R.string.target_fps_invalid, min, ceiling)
+            errorLabel.visibility = View.VISIBLE
+        } else {
+            dialog.dismiss()
+            onCommit(value)
+        }
     }
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { apply() }
+    dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener { apply() }
     input.setOnEditorActionListener { _, action, _ ->
         (action == EditorInfo.IME_ACTION_DONE).also { if (it) apply() }
     }
