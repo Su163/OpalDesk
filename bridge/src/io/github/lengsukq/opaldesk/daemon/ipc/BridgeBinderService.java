@@ -47,6 +47,7 @@ public final class BridgeBinderService extends Binder {
     volatile DexImeManager imeManager;
     volatile Runnable imePolicySyncTrigger;
     volatile BetaPeripheralRouter betaPeripheralRouter;
+    private final VirtualGamepadTransactions gamepad;
 
     public void bindBetaPeripheralRouter(BetaPeripheralRouter router) {
         this.betaPeripheralRouter = router;
@@ -71,6 +72,7 @@ public final class BridgeBinderService extends Binder {
         this.taskApi = taskApi;
         this.remoteBridge = remoteBridge;
         this.shutdownTrigger = shutdownTrigger;
+        this.gamepad = new VirtualGamepadTransactions(services, compositor);
         peers = new PeerControlTransactions(remoteBridge);
         profiles = new WindowProfileTransactions(config, compositor);
         attachInterface(null, BridgeProtocol.BINDER_DESC);
@@ -116,6 +118,11 @@ public final class BridgeBinderService extends Binder {
         }
         try {
         switch (code) {
+            case BridgeProtocol.TX_VIRTUAL_GAMEPAD: {
+                long identity = Binder.clearCallingIdentity();
+                try { return gamepad.dispatch(data, reply, windowGrantGeneration); }
+                finally { Binder.restoreCallingIdentity(identity); }
+            }
             case BridgeProtocol.TX_GET_DEVICE_HARDWARE: {
                 if (reply != null) reply.writeString(hardware.request());
                 return true;

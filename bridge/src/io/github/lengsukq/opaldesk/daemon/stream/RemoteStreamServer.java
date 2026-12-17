@@ -487,6 +487,7 @@ public final class RemoteStreamServer {
         } finally {
             try {
                 current.close(accepted ? "Session closed" : outcome.admission.message);
+                CastVirtualGamepad.disconnected(current);
                 if (committed) sessions.unregisterSession(current);
                 if (notifiedConnect && listener != null) {
                     listener.onSessionDisconnected(sessionId, sinkType, current.sessionRole, current.closeReason);
