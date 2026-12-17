@@ -1,5 +1,6 @@
 package io.github.lengsukq.opalcast.net
 
+import io.github.lengsukq.opalcast.diagnostics.CastSessionTrace
 import io.github.lengsukq.opaldesk.window.CastReceiverDensity
 import android.content.Context
 import io.github.lengsukq.opaldesk.net.Ipv6TlsPinStore
@@ -572,6 +573,7 @@ class OpalCastClient(
 
     private fun ioLoop() {
         if (isMediaSession) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
+        val trace = CastSessionTrace(safeUptimeMillis())
         var desktopEnded = false
         var disconnectReason = defaultDisconnectReason
         try {
@@ -634,6 +636,7 @@ class OpalCastClient(
             }.toString().toByteArray(StandardCharsets.UTF_8)
             wireCodec.writeFrame(output, OpalCastWireCodec.TYPE_HELLO, 0, SystemClock.elapsedRealtimeNanos() / 1000L, helloJson)
             output.flush()
+            trace.waitingForApproval()
 
             if (usbForward || usbAdbFingerprint.isNotEmpty()) {
                 // ADB and reverse lease authentication do not require wireless pairing.
@@ -670,6 +673,7 @@ class OpalCastClient(
                     closed.set(true)
                     break
                 }
+                if (frame.type == OpalCastWireCodec.TYPE_AUTH_RESULT) trace.authResult(frame.payload.firstOrNull())
                 handleDownlinkFrame(frame, peerFp, ssl)
             }
             txThread.interrupt()
@@ -677,11 +681,12 @@ class OpalCastClient(
         } catch (t: Throwable) {
             if (!closed.get()) {
                 val msg = t.message ?: t.javaClass.simpleName
-                Log.w(TAG, "Cast session error (role=$sessionRole): $msg")
+                Log.w(TAG, trace.failed(t))
                 disconnectReason = msg
                 listener.onError(msg)
             }
         } finally {
+            if (isMediaSession) trace.finish(desktopEnded, stopping.get(), udpReceiver != null, safeUptimeMillis())
             running.set(false)
             closed.set(true)
             runCatching { udpReceiver?.stop() }

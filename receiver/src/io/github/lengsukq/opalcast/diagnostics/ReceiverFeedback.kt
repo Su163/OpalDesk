@@ -47,12 +47,13 @@ internal object ReceiverDiagnosticLogs {
     }
 
     fun collect(): List<String> {
+        val sessionEnds = CastSessionDiagnostics.recent.snapshot()
         val pid = android.os.Process.myPid()
         val process = runCatching {
             val command = mutableListOf("logcat", "-d", "-t", "800", "-v", "threadtime")
             if (Build.VERSION.SDK_INT >= 24) command += "--pid=$pid"
             ProcessBuilder(command).redirectErrorStream(true).start()
-        }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return sessionEnds
         val deadline = watchdog.schedule({ process.destroy() }, 3, TimeUnit.SECONDS)
         val lines = ArrayDeque<String>()
         try {
@@ -70,7 +71,7 @@ internal object ReceiverDiagnosticLogs {
             deadline.cancel(false)
             process.destroy()
         }
-        return lines.toList()
+        return (lines.toList() + sessionEnds).takeLast(200)
     }
 }
 
