@@ -19,7 +19,7 @@ internal fun carlinkLabel(name: String?, address: String, advertised: Boolean): 
     val display = when {
         advertised -> "ICCOA · $label"
         label.startsWith("ICCOA ·") -> "「$label」"
-        else -> label
+        else -> "BLE · $label"
     }
     return "$display · " + address.takeLast(5)
 }

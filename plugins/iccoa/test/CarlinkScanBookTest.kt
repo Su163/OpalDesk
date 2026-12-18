@@ -9,7 +9,7 @@ class CarlinkScanBookTest {
     @Test fun lateNameAndLateServiceProduceTheSameReceiver() {
         val nameFirst = CarlinkScanBook()
         assertNull(nameFirst.update(id, "", false))
-        assertEquals("Unit · 44:55", nameFirst.update(id, "Unit", false))
+        assertEquals("BLE · Unit · 44:55", nameFirst.update(id, "Unit", false))
         val complete = nameFirst.update(id, null, true)
         assertEquals("ICCOA · Unit · 44:55", complete)
         val serviceFirst = CarlinkScanBook()
