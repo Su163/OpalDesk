@@ -80,6 +80,32 @@ class WorkspaceSnapshotPolicyTest {
         assertNull(WorkspaceSnapshotPolicy.entry(old, desktop, multi, true, false).attached)
     }
 
+    @Test fun continueLastHonorsSavedModeWithRetainedDexWindowsWithoutReplayingApps() {
+        val savedStage = WorkspaceSnapshot(stage, stage = SavedStageWorkspace(true,
+            groups = listOf(SavedStageGroup(1, "Work", listOf(entry(1)))), activeGroupId = 1))
+        val savedMulti = WorkspaceSnapshot(multi, windows = listOf(entry(1)))
+        val occupied = scene(window(1), window(2).copy(state = BridgeProtocol.WinState.MINIMIZED))
+        for (snapshot in listOf(savedStage, savedMulti)) {
+            val resumed = WorkspaceSnapshotPolicy.confirmedHomeEntry(occupied, desktop, snapshot.mode, snapshot)!!
+            assertEquals(snapshot.mode, resumed.mode)
+            assertEquals(desktop, resumed.attached)
+            assertTrue(resumed.switchesOwner)
+            assertFalse(resumed.replaysSavedApps)
+            val cold = WorkspaceSnapshotPolicy.confirmedHomeEntry(scene(), desktop, snapshot.mode, snapshot)!!
+            assertTrue(cold.replaysSavedApps)
+        }
+    }
+
+    @Test fun continueLastStillRejectsStaleOrMismatchedSnapshot() {
+        val retained = scene(window(1))
+        val fromSlotOne = HomeWorkspaceChoice(1, multi, expected = WorkspaceSnapshot(multi, windows = listOf(entry(1))))
+        val wrongSlot = fromSlotOne.resolve(2, WorkspaceMemoryState())
+        val stale = fromSlotOne.resolve(1, WorkspaceMemoryState())
+        for (resolved in listOf(wrongSlot, stale, WorkspaceSnapshot(desktop, windows = listOf(entry(1))))) {
+            assertNull(WorkspaceSnapshotPolicy.confirmedHomeEntry(retained, desktop, multi, resolved))
+        }
+    }
+
     @Test fun adoptedTransientFrameCannotBecomeADesktopLayout() {
         val w = window(1).copy(multitaskFrame = true)
         val fit = MultitaskFit(1, w.appKey, w.frame, 77)
