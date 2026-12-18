@@ -297,7 +297,7 @@ internal object DesktopSessionCoordinator {
 
     fun resolve(remote: RemoteStreamStatus, external: ExternalDesktopSession, held: DesktopSessionMode): DesktopSessionMode {
         val observed = DesktopSessionPolicy.resolve(
-            remoteConnected = remote.connected,
+            remoteConnected = remote.connected || remote.hasActiveProjectionDesktop,
             remoteDesktop = remote.hasActiveDesktopCast,
             moonlightActive = remote.moonlightActive,
             physicalActive = external.isPhysicalActive,

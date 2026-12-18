@@ -247,6 +247,7 @@ class ProjectionConnectionService : Service() {
                     if (state == State.STREAMING) streamed = true
                     val limit = if (id == Id.CARPLAY && state == State.PAIRING && detail.startsWith("trust:")) 160 else 80
                     status.value = ProjectionStatus(id, state, detail.take(limit), wired = wired)
+                    if (state == State.STREAMING) scope.launch(Dispatchers.IO) { BridgeClient.refreshRemoteStatus() }
                 }
             }
         }
@@ -278,6 +279,7 @@ class ProjectionConnectionService : Service() {
                     }
                     current = null
                     status.value = if (cancelled) ProjectionStatus() else ProjectionStatus(id, state, detail.take(80), wired = wired)
+                    BridgeClient.ioExec.execute { BridgeClient.refreshRemoteStatus() }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }

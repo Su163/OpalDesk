@@ -95,6 +95,7 @@ private fun BridgeClient.readRemoteStatus(): RemoteStreamStatus? {
             moonlightEnabled = if (r.dataAvail() >= 4) r.readInt() != 0 else false,
             moonlightActive = if (r.dataAvail() >= 4) r.readInt() != 0 else false,
             publicIpv6PluginAvailable = if (r.dataAvail() >= 4) r.readInt() != 0 else true,
+            projectionTrackpadToken = if (r.dataAvail() >= Long.SIZE_BYTES) r.readLong() else 0L,
         )
     }?.takeIf { publishRemoteStatus(svc, it) }
 }
@@ -164,7 +165,7 @@ internal fun BridgeClient.setCastAudioBitrateAsyncImpl(ctx: Context?, bitrate: I
 }
 
 private fun BridgeClient.maybeAutoApplyCustomResolutionToRemote(st: RemoteStreamStatus) {
-    if (!st.hasActiveDesktopCast || st.desktopDisplayId <= 0) {
+    if (!st.connected || !st.hasActiveDesktopCast) {
         lastAutoResAppliedRemoteDisplayId = -1
         remoteCustomResolutionOverriddenDisplayId = -1
         return
@@ -362,9 +363,22 @@ internal fun BridgeClient.revokeTrustedPeerAsyncImpl(clientId: String, onDone: (
 }
 
 internal fun BridgeClient.disconnectRemoteStreamAsyncImpl() {
+    val remote = remoteStatusFlow.value
+    val capturedBinder = currentBinderFast()
+    if (remote.hasActiveProjectionDesktop &&
+        io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService.status.value.state ==
+            io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.State.STREAMING) {
+        io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService.stop()
+    }
     ioExec.execute {
-        val svc = getService() ?: return@execute
-        transact(svc, BridgeProtocol.Tx.DISCONNECT_REMOTE_STREAM, oneway = false, writeArgs = {}) { it.readInt() }
+        val svc = capturedBinder?.takeIf(::isCurrentBinderFast) ?: return@execute
+        if (!remote.hasActiveProjectionDesktop && remoteStatusFlow.value.hasActiveProjectionDesktop) return@execute
+        transact(svc, BridgeProtocol.Tx.DISCONNECT_REMOTE_STREAM, oneway = false, writeArgs = {
+            if (remote.hasActiveProjectionDesktop) {
+                it.writeInt(remote.desktopDisplayId)
+                it.writeLong(remote.projectionTrackpadToken)
+            }
+        }) { it.readInt() }
         refreshRemoteStatus()
     }
 }

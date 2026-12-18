@@ -159,7 +159,7 @@ internal fun ConsoleDashboardTab(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val stage = hostSessionStage(status.connected, remote.connected, remote.hasActiveDesktopCast,
+        val stage = hostSessionStage(status.connected, remote.connected || remote.hasActiveProjectionDesktop, remote.hasActiveDesktopCast,
             physicalExtActive, status.restartRequired)
         HostSessionHero(
             stage = stage, status = status, remote = remote, extDisplay = extDisplay,

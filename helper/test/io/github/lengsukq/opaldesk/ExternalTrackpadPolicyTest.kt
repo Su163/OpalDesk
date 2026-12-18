@@ -684,4 +684,21 @@ class ExternalTrackpadPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun projectionDesktopUsesCastControlsOnlyWithAnActiveOwnedDisplay() {
+        val external = ExternalDesktopSession()
+        val canvasOnly = RemoteStreamStatus(desktopDisplayId = 9)
+        val projection = canvasOnly.copy(projectionTrackpadToken = 123)
+        assertFalse(canvasOnly.hasActiveDesktopCast)
+        assertEquals(TrackpadTargetMode.NONE, ExternalTrackpadPolicy.resolveTrackpadTarget(canvasOnly, external))
+        assertTrue(projection.hasActiveDesktopCast)
+        assertTrue(projection.blocksPeerReceiving)
+        assertFalse(projection.connected)
+        assertEquals(TrackpadTargetMode.REMOTE_CAST, ExternalTrackpadPolicy.resolveTrackpadTarget(projection, external))
+        assertEquals(TrackpadTargetMode.REMOTE_CAST, ExternalTrackpadPolicy.resolveTrackpadTarget(
+            projection.copy(moonlightActive = true), external))
+        assertEquals(TrackpadTargetMode.NONE, ExternalTrackpadPolicy.resolveTrackpadTarget(
+            projection.copy(desktopDisplayId = 0), external))
+    }
 }

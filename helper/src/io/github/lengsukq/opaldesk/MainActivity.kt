@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.lengsukq.opaldesk.adb.ShizukuBootstrap
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
 import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
@@ -38,8 +40,11 @@ import io.github.lengsukq.opaldesk.wallpaper.WallpaperPickerHandler
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalSpotlightController
 import io.github.lengsukq.opaldesk.ui.OpalTheme
+import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector
+import io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import io.github.lengsukq.opaldesk.ui.packText
 import io.github.lengsukq.opaldesk.l10n.packString
@@ -131,6 +136,7 @@ class MainActivity : ComponentActivity() {
         BridgeClient.requestBinder(this)
         scheduleSilentAutoBootstrapIfConfigured()
         applyLaunchIntentFlags(intent, isColdCreate = savedInstanceState == null)
+        observeProjectionTrackpad()
 
         setContent {
             OpalTheme {
@@ -361,6 +367,26 @@ class MainActivity : ComponentActivity() {
         } catch (e: android.content.ActivityNotFoundException) {
             OpalLogStore.w("DesktopLaunch", "Local desktop activity unavailable", e)
             Toast.makeText(this, R.string.toast_desktop_launch_denied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private var openedProjectionTrackpad = 0L
+
+    private fun observeProjectionTrackpad() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                combine(BridgeClient.remoteStatusFlow, ProjectionConnectionService.status) { remote, projection ->
+                    remote.projectionTrackpadToken.takeIf {
+                        remote.hasActiveProjectionDesktop &&
+                            (projection.state == ProjectionConnector.State.STREAMING || remote.moonlightActive)
+                    }
+                }.collect { token ->
+                    if (token != null && token != openedProjectionTrackpad &&
+                        ExternalTrackpadLauncher.openPhoneTrackpad(this@MainActivity)) {
+                        openedProjectionTrackpad = token
+                    }
+                }
+            }
         }
     }
 
