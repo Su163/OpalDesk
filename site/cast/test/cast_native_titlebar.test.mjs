@@ -82,3 +82,70 @@ test('reopening a Windows popout never adds DWM or outer chrome to its saved siz
   assert.deepEqual(standalonePreferenceSize(regular, 0), saved);
   assert.deepEqual(standalonePreferenceSize(extended, 26), saved);
 });
+
+test('desktop caption ignores DWM-induced client resizes but retries a real external change', async t => {
+  const calls = [];
+  const timers = new Map();
+  const listeners = new Map();
+  let serial = 0;
+  let allow = false;
+  const stage = {
+    hidden: false,
+    style: { setProperty() {} },
+    classList: { toggle() {}, remove() {} },
+  };
+  const view = {
+    outerWidth: 1600, outerHeight: 1000, innerHeight: 960, devicePixelRatio: 1,
+    addEventListener: (name, listener) => listeners.set(name, listener),
+  };
+  const globals = { window: view, document: { getElementById: () => stage },
+    MutationObserver: class { observe() {} } };
+  for (const [key, value] of Object.entries(globals)) {
+    const old = globalThis[key];
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+    globalThis[key] = value;
+  }
+  t.mock.method(globalThis, 'setTimeout', fn => { timers.set(++serial, fn); return serial; });
+  t.mock.method(globalThis, 'clearTimeout', id => timers.delete(id));
+  const tick = async () => {
+    const callbacks = [...timers.values()];
+    timers.clear();
+    await Promise.all(callbacks.map(fn => fn()));
+  };
+  const resize = () => listeners.get('resize')();
+  const app = { authenticated: true, sessionRole: 'desktop', desktop: {
+    enabled: true,
+    invoke: async (command, { enabled }) => {
+      assert.equal(command, 'set_cast_titlebar');
+      calls.push(enabled);
+      // Windows can resize WebView2's *client* area when the DWM probe
+      // installs/restores the caption, without changing the outer frame.
+      if (enabled) resize();
+      return enabled && allow ? { height: 26, captionInset: 138 } : null;
+    },
+  } };
+  bindCastNativeTitlebar(app);
+  await app.syncNativeCastTitlebar();
+  view.innerHeight -= 26;
+  resize();
+  await tick(); await tick();
+  assert.deepEqual(calls, [true], 'a rejected native band keeps its floating fallback');
+  assert.equal(app.hasNativeCastTitlebar, false);
+
+  allow = true;
+  view.outerWidth += 120;
+  resize(); resize();
+  await tick(); await tick();
+  assert.deepEqual(calls, [true, true], 'genuine window resize retries once');
+  assert.equal(app.hasNativeCastTitlebar, true);
+  view.devicePixelRatio = 1.25;
+  resize(); await tick(); await tick();
+  assert.deepEqual(calls, [true, true, true], 'moving to another display scale retries');
+
+  app.isNativeFullscreen = true;
+  await app.syncNativeCastTitlebar();
+  app.isNativeFullscreen = false;
+  await app.syncNativeCastTitlebar();
+  await tick();
+  assert.deepEqual(calls, [true, true, true, false, true], 'explicit fullscreen transitions still take effect');
+});

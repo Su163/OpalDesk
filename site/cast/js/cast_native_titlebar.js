@@ -112,10 +112,12 @@ export function bindCastNativeTitlebar(app) {
   app.syncNativeCastTitlebar = sync;
   new MutationObserver(() => sync()).observe(stage, { attributes: true, attributeFilter: ['hidden'] });
   window.addEventListener('resize', () => {
-    // Reframing the non-client area may dispatch another WebView resize
-    // even on failure. Do not retry DWM endlessly for that same outer frame.
-    if (popout && lastFrame === frameKey()) return;
-    lastFrame = frameKey();
+    // Installing or restoring the DWM band can resize WebView2's client
+    // area without an outer window/DPI change, in the main window as well
+    // as popouts. Retrying that notification can reframe the window forever.
+    const nextFrame = frameKey();
+    if (lastFrame === nextFrame) return;
+    lastFrame = nextFrame;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(sync, 120);
   });
