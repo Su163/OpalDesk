@@ -28,9 +28,10 @@ public class ClipboardSyncServiceTest {
         final long[] version = {1};
         ClipboardSyncService.ClipboardBackend backend = new ClipboardSyncService.ClipboardBackend() {
             public ClipboardSyncService.ClipboardSnapshot capturePrimaryClip() { return snapshot[0]; }
-            public void setPlainText(String label, String text) {
+            public boolean setPlainText(String label, String text) {
                 snapshot[0] = new ClipboardSyncService.ClipboardSnapshot(null, text, null,
                         ClipboardSyncService.TEMP_PASTE_LABEL.equals(label), ++version[0]);
+                return true;
             }
             public void restorePrimaryClip(ClipboardSyncService.ClipboardSnapshot value) { snapshot[0] = value; }
             public void sleepMs(long millis) {}
@@ -61,7 +62,7 @@ public class ClipboardSyncServiceTest {
         };
         ClipboardSyncService service = new ClipboardSyncService(null, new ClipboardSyncService.ClipboardBackend() {
             @Override public ClipboardSyncService.ClipboardSnapshot capturePrimaryClip() { return snapshot[0]; }
-            @Override public void setPlainText(String label, String text) { throw new AssertionError(); }
+            @Override public boolean setPlainText(String label, String text) { throw new AssertionError(); }
             @Override public void restorePrimaryClip(ClipboardSyncService.ClipboardSnapshot value) { throw new AssertionError(); }
             @Override public void sleepMs(long millis) { throw new AssertionError(); }
         });
@@ -91,10 +92,11 @@ public class ClipboardSyncServiceTest {
             }
 
             @Override
-            public void setPlainText(String label, String text) {
+            public boolean setPlainText(String label, String text) {
                 events.add("SET:" + label + "=" + text);
                 currentClipLabel[0] = label;
                 currentClipText[0] = text;
+                return true;
             }
 
             @Override
@@ -111,7 +113,11 @@ public class ClipboardSyncServiceTest {
         };
 
         ClipboardSyncService svc = new ClipboardSyncService(null, backend);
-        svc.pasteText("你好世界", () -> events.add("PASTE_KEY:" + currentClipText[0]));
+        assertEquals(ClipboardSyncService.TextCommitOutcome.PASTE_DISPATCHED,
+                svc.pasteText("你好世界", () -> {
+                    events.add("PASTE_KEY:" + currentClipText[0]);
+                    return ClipboardSyncService.TextCommitOutcome.PASTE_DISPATCHED;
+                }, () -> true, svc));
 
         assertEquals("user-secret-note", currentClipText[0]);
         assertTrue(events.contains("SET:" + ClipboardSyncService.TEMP_PASTE_LABEL + "=你好世界"));
@@ -119,6 +125,66 @@ public class ClipboardSyncServiceTest {
         assertTrue(events.contains("RESTORE:user-secret-note"));
         assertTrue("Paste key must run BEFORE clipboard restore",
                 events.indexOf("PASTE_KEY:你好世界") < events.indexOf("RESTORE:user-secret-note"));
+    }
+
+    @Test public void failedOrSilentlyIgnoredWriteCannotPasteOldClipboard() {
+        PasteBackend backend = new PasteBackend();
+        ClipboardSyncService service = new ClipboardSyncService(null, backend);
+        backend.writeAccepted = false;
+        assertEquals(ClipboardSyncService.TextCommitOutcome.WRITE_FAILED,
+                service.pasteText("你好", ClipboardSyncServiceTest::unexpectedPaste, () -> true, service));
+        backend.writeAccepted = true;
+        backend.writeVisible = false;
+        assertEquals(ClipboardSyncService.TextCommitOutcome.CLIP_NOT_VERIFIED,
+                service.pasteText("你好", ClipboardSyncServiceTest::unexpectedPaste, () -> true, service));
+        assertEquals("old", backend.clip.plainText);
+    }
+
+    @Test public void changedClipboardIsNeitherPastedNorRestored() {
+        PasteBackend backend = new PasteBackend();
+        ClipboardSyncService service = new ClipboardSyncService(null, backend);
+        backend.onSleep = () -> backend.clip = PasteBackend.snapshot("new copy", false);
+        assertEquals(ClipboardSyncService.TextCommitOutcome.CLIP_NOT_VERIFIED,
+                service.pasteText("你好", ClipboardSyncServiceTest::unexpectedPaste, () -> true, service));
+        assertEquals("new copy", backend.clip.plainText);
+    }
+
+    @Test public void lostSessionOrTargetPreventsPasteAndRestoresOldClip() {
+        PasteBackend backend = new PasteBackend();
+        ClipboardSyncService service = new ClipboardSyncService(null, backend);
+        java.util.concurrent.atomic.AtomicBoolean authorized = new java.util.concurrent.atomic.AtomicBoolean(true);
+        backend.onSleep = () -> authorized.set(false);
+        assertEquals(ClipboardSyncService.TextCommitOutcome.SESSION_CHANGED,
+                service.pasteText("你好", ClipboardSyncServiceTest::unexpectedPaste, authorized::get, service));
+        assertEquals("old", backend.clip.plainText);
+        boolean[] sameFocus = {true};
+        backend.onSleep = () -> sameFocus[0] = false;
+        assertEquals(ClipboardSyncService.TextCommitOutcome.TARGET_CHANGED,
+                service.pasteText("你好",
+                    () -> sameFocus[0] ? unexpectedPaste() : ClipboardSyncService.TextCommitOutcome.TARGET_CHANGED,
+                    () -> true, service));
+        assertEquals("old", backend.clip.plainText);
+    }
+
+    private static ClipboardSyncService.TextCommitOutcome unexpectedPaste() { throw new AssertionError("No Ctrl+V expected"); }
+
+    private static final class PasteBackend implements ClipboardSyncService.ClipboardBackend {
+        private ClipboardSyncService.ClipboardSnapshot clip = snapshot("old", false);
+        private boolean writeAccepted = true;
+        private boolean writeVisible = true;
+        private Runnable onSleep = () -> {};
+
+        private static ClipboardSyncService.ClipboardSnapshot snapshot(String text, boolean temporary) {
+            return new ClipboardSyncService.ClipboardSnapshot(null, text, null, temporary);
+        }
+
+        @Override public ClipboardSyncService.ClipboardSnapshot capturePrimaryClip() { return clip; }
+        @Override public boolean setPlainText(String label, String text) {
+            if (writeAccepted && writeVisible) clip = snapshot(text, ClipboardSyncService.TEMP_PASTE_LABEL.equals(label));
+            return writeAccepted;
+        }
+        @Override public void restorePrimaryClip(ClipboardSyncService.ClipboardSnapshot prior) { clip = prior; }
+        @Override public void sleepMs(long millis) { onSleep.run(); }
     }
 
     @Test

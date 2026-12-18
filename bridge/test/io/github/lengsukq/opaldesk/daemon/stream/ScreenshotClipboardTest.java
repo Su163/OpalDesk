@@ -24,7 +24,7 @@ public final class ScreenshotClipboardTest implements ClipboardSyncService.Clipb
     }
 
     public ClipboardSyncService.ClipboardSnapshot capturePrimaryClip() { return clip; }
-    public void setPlainText(String label, String text) { fail("No local text write"); }
+    public boolean setPlainText(String label, String text) { throw new AssertionError("No local text write"); }
     public void restorePrimaryClip(ClipboardSyncService.ClipboardSnapshot old) { fail("No local write"); }
     public void sleepMs(long millis) { fail("No sleep"); }
     public void sendClipboardPush(long seq, String text) { fail("A URI must not clear the peer clipboard"); }

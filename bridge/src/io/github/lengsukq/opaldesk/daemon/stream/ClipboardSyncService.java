@@ -61,7 +61,7 @@ public final class ClipboardSyncService {
 
     interface ClipboardBackend {
         ClipboardSnapshot capturePrimaryClip();
-        void setPlainText(String label, String text);
+        boolean setPlainText(String label, String text);
         void restorePrimaryClip(ClipboardSnapshot snapshot);
         default void clearPrimaryClip() { setPlainText("OpalDesk", ""); }
         void sleepMs(long millis);
@@ -82,8 +82,8 @@ public final class ClipboardSyncService {
         }
 
         @Override
-        public void setPlainText(String label, String text) {
-            AndroidServices.setPrimaryClip(ClipData.newPlainText(label, text));
+        public boolean setPlainText(String label, String text) {
+            return AndroidServices.setPrimaryClip(ClipData.newPlainText(label, text));
         }
 
         @Override
@@ -236,47 +236,68 @@ public final class ClipboardSyncService {
         synchronized (clipboardLock) {
             synchronized (deliveryLock) {
                 if (!authorized.getAsBoolean()) return;
-                backend.setPlainText("OpalDesk", text);
+                if (!backend.setPlainText("OpalDesk", text)) return;
                 markRemoteWrite(text, null);
             }
         }
     }
 
-    /** Only the IME fallback uses a temporary clipboard transaction. */
-    void pasteText(String text, Runnable pasteKey) { pasteText(text, pasteKey, () -> true, clipboardLock); }
+    enum TextCommitOutcome {
+        DIRECT, INVALID, SESSION_CHANGED, CLIPBOARD_PROFILE_MISMATCH, WRITE_FAILED,
+        CLIP_NOT_VERIFIED, TARGET_CHANGED, KEY_REJECTED, PASTE_DISPATCHED
+    }
 
-    void pasteText(String text, Runnable pasteKey, BooleanSupplier authorized, Object deliveryLock) {
-        if (text == null || text.isEmpty() || pasteKey == null) return;
+    /** Only the IME fallback uses a temporary clipboard transaction. */
+    TextCommitOutcome pasteText(String text, java.util.function.Supplier<TextCommitOutcome> pasteKey,
+            BooleanSupplier authorized, Object deliveryLock) {
+        if (text == null || text.isEmpty()) return TextCommitOutcome.INVALID;
         synchronized (clipboardLock) {
             ClipboardSnapshot prior;
             synchronized (deliveryLock) {
-                if (!authorized.getAsBoolean()) return;
+                if (!authorized.getAsBoolean()) return TextCommitOutcome.SESSION_CHANGED;
                 prior = backend.capturePrimaryClip();
-                backend.setPlainText(TEMP_PASTE_LABEL, text);
+                if (!backend.setPlainText(TEMP_PASTE_LABEL, text)) return TextCommitOutcome.WRITE_FAILED;
                 pasteInProgress = true;
             }
-        try {
-            backend.sleepMs(PASTE_SETTLE_BEFORE_KEY_MS);
-            pasteKey.run();
-            backend.sleepMs(PASTE_SETTLE_AFTER_KEY_MS);
-        } finally {
-            synchronized (clipboardLock) {
+            try {
+                backend.sleepMs(PASTE_SETTLE_BEFORE_KEY_MS);
+                TextCommitOutcome outcome = dispatchVerifiedPaste(text, pasteKey, authorized, deliveryLock);
+                if (outcome == TextCommitOutcome.PASTE_DISPATCHED) backend.sleepMs(PASTE_SETTLE_AFTER_KEY_MS);
+                return outcome;
+            } finally {
                 try {
-                    ClipboardSnapshot current = backend.capturePrimaryClip();
-                    // Never overwrite a real copy performed by the user during the fallback paste.
-                    if (current != null && current.isTempPasteClip && Objects.equals(text, current.plainText)) {
-                        if (prior != null && !prior.isTempPasteClip) backend.restorePrimaryClip(prior);
-                        else backend.clearPrimaryClip();
-                        ClipboardSnapshot restored = backend.capturePrimaryClip();
-                        if (prior == null || sameContent(prior, restored)) {
-                            baseline = restored;
-                            initialized = true;
-                        }
-                    }
-                } finally { pasteInProgress = false; }
+                    restoreAfterPaste(prior, text);
+                } finally {
+                    pasteInProgress = false;
+                }
             }
         }
+    }
+
+    private TextCommitOutcome dispatchVerifiedPaste(String text, java.util.function.Supplier<TextCommitOutcome> pasteKey,
+            BooleanSupplier authorized, Object deliveryLock) {
+        synchronized (deliveryLock) {
+            if (!authorized.getAsBoolean()) return TextCommitOutcome.SESSION_CHANGED;
+            // A successful Binder call does not mean the system made the requested clip visible.
+            if (!isTemporaryText(backend.capturePrimaryClip(), text)) return TextCommitOutcome.CLIP_NOT_VERIFIED;
+            return pasteKey.get();
         }
+    }
+
+    private void restoreAfterPaste(ClipboardSnapshot prior, String text) {
+        // Never overwrite a real copy performed by the user during the fallback paste.
+        if (!isTemporaryText(backend.capturePrimaryClip(), text)) return;
+        if (prior != null && !prior.isTempPasteClip) backend.restorePrimaryClip(prior);
+        else backend.clearPrimaryClip();
+        ClipboardSnapshot restored = backend.capturePrimaryClip();
+        if (prior == null || sameContent(prior, restored)) {
+            baseline = restored;
+            initialized = true;
+        }
+    }
+
+    private static boolean isTemporaryText(ClipboardSnapshot snapshot, String text) {
+        return snapshot != null && snapshot.isTempPasteClip && Objects.equals(text, snapshot.plainText);
     }
 
     private static boolean sameContent(ClipboardSnapshot a, ClipboardSnapshot b) {

@@ -550,6 +550,20 @@ function createInputTestHarness({ isInputBlocked = () => false } = {}) {
   };
 }
 
+test('Windows candidate number releases no physical digit and commits only selected CJK text', () => {
+  const h = createInputTestHarness();
+  try {
+    h.fireIme('compositionstart');
+    h.fireWin('keydown', { code: 'Digit2', key: '2', isComposing: true });
+    h.fireIme('compositionend', { data: '你好' });
+    h.fireWin('keyup', { code: 'Digit2', key: '2' });
+    assert.deepEqual(h.keys, []);
+    assert.deepEqual(h.texts, [{ text: '你好', commit: true }]);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test('CJK composition removes consumed KEY_UP while composing and never swallows subsequent English KEY_UP', () => {
   const h = createInputTestHarness();
   try {

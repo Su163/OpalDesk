@@ -129,18 +129,42 @@ final class CastSessionEvents {
             if (s == null || s.closed) return;
             if (msg.mode == OpalCastProtocol.TEXT_MODE_AUTO_CLIPBOARD_ONLY && (!s.companion || self.clipboardRoute.clipboardPollOwner() != sessionId)) return;
             if (s.companion && msg.mode != OpalCastProtocol.TEXT_MODE_SET_CLIPBOARD_ONLY && msg.mode != OpalCastProtocol.TEXT_MODE_AUTO_CLIPBOARD_ONLY) return;
-            if (!s.companion && msg.mode == OpalCastProtocol.TEXT_MODE_COMMIT_PASTE
-                    && msg.text != null && !msg.text.isEmpty()
-                    && self.tryDirectImeCommitForSession(s, msg.text)) {
-                return;
-            }
             if (msg.mode == OpalCastProtocol.TEXT_MODE_COMMIT_PASTE) {
-                self.clipboard.pasteText(msg.text, () -> { if (self.clipboardRoute.canWriteClipboard(sessionId, s, msg.mode)) self.sessionHandler.triggerPasteKey(s); },
-                        () -> self.clipboardRoute.canWriteClipboard(sessionId, s, msg.mode), self.sessionLifecycleLock);
+                handleTextCommit(self, sessionId, s, msg);
             } else if (msg.mode == OpalCastProtocol.TEXT_MODE_SET_CLIPBOARD_ONLY || msg.mode == OpalCastProtocol.TEXT_MODE_AUTO_CLIPBOARD_ONLY) {
                 self.clipboard.writeText(msg.text, () -> self.clipboardRoute.canWriteClipboard(sessionId, s, msg.mode), self.sessionLifecycleLock);
             }
         });
+    }
+
+    private static final long TEXT_COMMIT_LOG_INTERVAL_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+    private static final java.util.concurrent.atomic.AtomicLongArray TEXT_COMMIT_LOG_NANOS =
+            new java.util.concurrent.atomic.AtomicLongArray(ClipboardSyncService.TextCommitOutcome.values().length);
+
+    private static void handleTextCommit(OpalCastCompositorBridge self, int sessionId, ActiveRemoteSession s,
+            OpalCastProtocol.TextEventMsg msg) {
+        if (msg.text == null || msg.text.isEmpty()) return;
+        var pasteTarget = self.sessionHandler.captureTextPasteTarget(s);
+        if (self.tryDirectImeCommitForSession(s, msg.text)) {
+            logTextCommitOutcome(ClipboardSyncService.TextCommitOutcome.DIRECT);
+            return;
+        }
+        if (pasteTarget == null) {
+            logTextCommitOutcome(ClipboardSyncService.TextCommitOutcome.CLIPBOARD_PROFILE_MISMATCH);
+            return;
+        }
+        logTextCommitOutcome(self.clipboard.pasteText(msg.text, pasteTarget,
+                () -> self.clipboardRoute.canWriteClipboard(sessionId, s, msg.mode), self.sessionLifecycleLock));
+    }
+
+    private static void logTextCommitOutcome(ClipboardSyncService.TextCommitOutcome outcome) {
+        int bucket = outcome.ordinal();
+        long now = System.nanoTime();
+        long last = TEXT_COMMIT_LOG_NANOS.get(bucket);
+        if ((last == 0 || now - last >= TEXT_COMMIT_LOG_INTERVAL_NANOS)
+                && TEXT_COMMIT_LOG_NANOS.compareAndSet(bucket, last, now)) {
+            System.out.println("OPALDESK_REMOTE_IME_COMMIT outcome=" + outcome);
+        }
     }
 
     static boolean tryDirectImeCommitForSession(OpalCastCompositorBridge self, ActiveRemoteSession s, String text) {
