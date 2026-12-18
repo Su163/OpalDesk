@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   plugin:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/airplay-plugin-beta-fix' && inputs.plugin == 'airplay' && inputs.channel == 'beta')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
