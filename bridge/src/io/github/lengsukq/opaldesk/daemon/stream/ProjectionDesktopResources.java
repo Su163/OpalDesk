@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 import io.github.lengsukq.opaldesk.daemon.util.Cleanup;
 
 import android.hardware.display.VirtualDisplay;
+import android.view.MotionEvent;
 import android.view.Surface;
 import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
@@ -20,7 +21,7 @@ import java.util.function.BooleanSupplier;
  * virtual-display cleanup. Only an authenticated, explicitly enabled host may reserve.
  * Does not create an OpalCast session or replace the original encoder pipeline.
  */
-public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider.Resources, ProjectionSessions.HostScope {
+public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionProvider.Resources, ProjectionSessions.PhoneTrackpadScope {
     private final RemoteStreamServer server;
     private final AndroidServices services;
     private final DaemonConfig config;
@@ -212,6 +213,22 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
     public synchronized int width() { return width; }
     public synchronized int height() { return height; }
 
+    private final ProjectionPhoneTrackpad phoneTrackpad = new ProjectionPhoneTrackpad();
+
+    @Override public synchronized long phoneTrackpadToken(int expectedDisplayId) {
+        return displayId == expectedDisplayId && isReady() ? desktopToken : 0L;
+    }
+
+    @Override public synchronized boolean injectPhoneTrackpad(long token, int expectedDisplayId, long gestureToken,
+            int action, float x, float y, float hScroll, float vScroll, int buttons) {
+        if (token <= 0 || token != phoneTrackpadToken(expectedDisplayId)
+                || !io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership.INSTANCE.isExpected(-1, token, displayId)) {
+            return false;
+        }
+        return phoneTrackpad.dispatch(action, x, y, hScroll, vScroll, buttons, gestureToken,
+                width, height, android.os.SystemClock.uptimeMillis(), this::injectPhoneMotion);
+    }
+
     private boolean ownsDisplay() {
         return !closed && gate.acceptsInput(displayLease, displayId)
                 && uniqueId.equals(services.getDisplayUniqueId(displayId));
@@ -267,6 +284,14 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
         return injectInput(event);
     }
     public synchronized boolean injectInput(android.view.InputEvent event) {
+        return injectInput(event, false);
+    }
+
+    private boolean injectPhoneMotion(MotionEvent event) {
+        return injectInput(event, true);
+    }
+
+    private boolean injectInput(android.view.InputEvent event, boolean phone) {
         if (!ownsDisplay()) return false;
         if (event instanceof android.view.MotionEvent) {
             android.view.MotionEvent motion = (android.view.MotionEvent) event;
@@ -279,12 +304,13 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
                         return true;
                     }
                     if (!directMouseCancelled) {
-                        if (!Boolean.TRUE.equals(input.dispatchDirectRemoteMouse(directMouseHit, motion, 0, false))) {
+                        if (!Boolean.TRUE.equals(input.dispatchDirectRemoteMouse(directMouseHit, motion,
+                                phone ? phoneTrackpad.contactButton() : 0, phone))) {
                             input.cancelDirectRemotePrimary(directMouseHit, directMouseDownTime);
                             directMouseCancelled = true;
                         }
                     }
-                    // The protocol adapter already emits native edges; do not generate them again.
+                    // Receiver adapters emit their own native edges. Phone gestures need them synthesized here.
                     if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) cancelDirectMouse();
                     return true;
                 }
@@ -294,7 +320,7 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
                                 | android.view.MotionEvent.BUTTON_SECONDARY | android.view.MotionEvent.BUTTON_TERTIARY)) != 0) {
                     var hit = input.resolveDirectRemotePrimary(displayId, width, height, motion.getX(), motion.getY());
                     if (hit != null) {
-                        Boolean accepted = input.dispatchDirectRemoteMouse(hit, motion, 0, false);
+                        Boolean accepted = input.dispatchDirectRemoteMouse(hit, motion, 0, phone);
                         if (accepted != null) {
                             directMouseHit = hit;
                             directMouseDownTime = motion.getDownTime();
@@ -312,7 +338,27 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
                 if (direct != null) return direct;
             }
         }
-        return input.injectRawEventToDisplay(event, displayId, uniqueId, width, height);
+        return phone && event instanceof MotionEvent ? injectPhoneOuterMotion((MotionEvent) event)
+                : input.injectRawEventToDisplay(event, displayId, uniqueId, width, height);
+    }
+
+    private boolean injectPhoneOuterMotion(MotionEvent event) {
+        int button = phoneTrackpad.contactButton();
+        int action = event.getActionMasked();
+        boolean nativeEdge = button != 0 && !input.isUsingUhid();
+        if (nativeEdge && action == MotionEvent.ACTION_DOWN) {
+            input.injectNativeMouseSupplement(event, displayId, uniqueId, width, height,
+                    MotionEvent.ACTION_HOVER_MOVE, 0, 0);
+        } else if (nativeEdge && action == MotionEvent.ACTION_UP) {
+            input.injectNativeMouseSupplement(event, displayId, uniqueId, width, height,
+                    MotionEvent.ACTION_BUTTON_RELEASE, button, 0);
+        }
+        boolean result = input.injectRawEventToDisplay(event, displayId, uniqueId, width, height);
+        if (result && nativeEdge && action == MotionEvent.ACTION_DOWN) {
+            input.injectNativeMouseSupplement(event, displayId, uniqueId, width, height,
+                    MotionEvent.ACTION_BUTTON_PRESS, button, button);
+        }
+        return result;
     }
 
     private void cancelDirectMouse() {
@@ -334,6 +380,8 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
 
     @Override public synchronized void close() {
         if (closed) return;
+        Cleanup.run("projection phone trackpad", () ->
+                phoneTrackpad.cancel(android.os.SystemClock.uptimeMillis(), this::injectPhoneMotion));
         closed = true;
         gate.beginDrain(displayLease);
         geometry = null;

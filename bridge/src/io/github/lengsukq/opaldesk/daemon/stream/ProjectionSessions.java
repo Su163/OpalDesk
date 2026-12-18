@@ -9,6 +9,19 @@ import java.util.function.Supplier;
  * DesktopOwnership and RemoteSessionRegistry still own admission, not this registry. */
 final class ProjectionSessions {
     interface HostScope { void refreshAudioScope(); }
+    interface PhoneTrackpadScope extends HostScope {
+        long phoneTrackpadToken(int displayId);
+        boolean injectPhoneTrackpad(long token, int displayId, long gestureToken,
+                int action, float x, float y, float hScroll, float vScroll, int buttons);
+    }
+    static final class DesktopSnapshot {
+        final ProjectionResources.Geometry geometry;
+        final long phoneTrackpadToken;
+        DesktopSnapshot(ProjectionResources.Geometry geometry, long phoneTrackpadToken) {
+            this.geometry = geometry;
+            this.phoneTrackpadToken = phoneTrackpadToken;
+        }
+    }
     private static final class Entry {
         final String owner;
         final ProjectionSession session;
@@ -60,6 +73,30 @@ final class ProjectionSessions {
         Entry e=active.get();return e!=null&&e.owner.equals(owner)&&contract.isInstance(e.session)?contract.cast(e.session):null;
     }
     ProjectionResources.Geometry geometry(){Entry e=active.get();return e==null?null:e.session.projectionGeometry();}
+    PhoneTrackpadScope phoneTrackpad(long token, int displayId) {
+        Entry entry = active.get();
+        if (entry == null || !entry.session.isPlaying() || token <= 0 || displayId <= 0
+                || !(entry.scope instanceof PhoneTrackpadScope)) return null;
+        var desktop = (PhoneTrackpadScope) entry.scope;
+        return desktop.phoneTrackpadToken(displayId) == token && active.get() == entry ? desktop : null;
+    }
+
+    boolean injectPhoneTrackpad(long token, int displayId, long gesture, int action,
+            float x, float y, float hScroll, float vScroll, int buttons) {
+        var desktop = phoneTrackpad(token, displayId);
+        return desktop != null && desktop.injectPhoneTrackpad(token, displayId, gesture, action, x, y, hScroll, vScroll, buttons);
+    }
+
+    DesktopSnapshot snapshot() {
+        Entry entry = active.get();
+        if (entry == null) return null;
+        var geometry = entry.session.projectionGeometry();
+        if (geometry == null) return null;
+        long token = entry.session.isPlaying() && entry.scope instanceof PhoneTrackpadScope
+                ? ((PhoneTrackpadScope) entry.scope).phoneTrackpadToken(geometry.displayId) : 0L;
+        return active.get() == entry ? new DesktopSnapshot(geometry, token) : null;
+    }
+
     int displayId(){var g=geometry();return g==null?-1:g.displayId;}
     void refreshAudioScope() {
         Entry e = active.get();
@@ -72,7 +109,15 @@ final class ProjectionSessions {
         e.session.syncAudioUids();
     }
     boolean disconnect(long timeoutMillis) {
+        return disconnect(active.get(), timeoutMillis);
+    }
+    boolean disconnectPhoneTrackpad(long token, int displayId, long timeoutMillis) {
         Entry entry = active.get();
+        if (entry == null || phoneTrackpad(token, displayId) != entry.scope || !(entry.scope instanceof PhoneTrackpadScope)
+                || active.get() != entry) return false;
+        return disconnect(entry, timeoutMillis);
+    }
+    private boolean disconnect(Entry entry, long timeoutMillis) {
         if (entry == null) return true;
         try {
             entry.session.close();

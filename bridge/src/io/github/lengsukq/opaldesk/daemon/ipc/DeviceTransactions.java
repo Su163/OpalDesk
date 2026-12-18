@@ -132,6 +132,7 @@ final class DeviceTransactions {
                     reply.writeInt(self.remoteBridge != null && self.remoteBridge.isGameStreamEnabled() ? 1 : 0);
                     reply.writeInt(self.remoteBridge != null && self.remoteBridge.isGameStreamActive() ? 1 : 0);
                     reply.writeInt(io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginRuntime.ipv6Available() ? 1 : 0);
+                    reply.writeLong(st.projectionTrackpadToken);
                 }
                 return true;
             }
@@ -164,8 +165,12 @@ final class DeviceTransactions {
                 return true;
             }
             case BridgeProtocol.TX_DISCONNECT_REMOTE_STREAM: {
-                if (self.remoteBridge != null) self.remoteBridge.disconnectActiveClient();
-                if (reply != null) reply.writeInt(1);
+                int remaining = data.dataAvail();
+                int displayId = remaining == Integer.BYTES + Long.BYTES ? data.readInt() : -1;
+                long token = displayId > 0 && remaining == Integer.BYTES + Long.BYTES ? data.readLong() : 0L;
+                boolean ok = self.remoteBridge != null && (remaining == 0 || token > 0)
+                        && self.remoteBridge.disconnectActiveClient(displayId, token);
+                if (reply != null) reply.writeInt(ok ? 1 : 0);
                 return true;
             }
             case BridgeProtocol.TX_ENABLE_CONNECTED_EXTERNAL_DISPLAYS: {
@@ -393,10 +398,7 @@ final class DeviceTransactions {
                 float hScroll = data.readFloat();
                 float vScroll = data.readFloat();
                 int buttonState = data.readInt();
-                boolean ok = self.remoteBridge != null
-                        && (data.dataAvail() >= 12
-                        ? self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttonState, data.readInt(), data.readLong())
-                        : self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttonState));
+                boolean ok = injectTrackpad(self, data, action, x, y, hScroll, vScroll, buttonState);
                 if (reply != null) reply.writeInt(ok ? 1 : 0);
                 return true;
             }
@@ -613,5 +615,21 @@ final class DeviceTransactions {
     private static void writeGlobalPeripheralConfiguration(Parcel reply, BetaPeripheralRouter beta) {
         reply.writeInt(beta != null && beta.isGlobalRequested() ? 1 : 0);
         reply.writeInt(beta != null ? beta.getGlobalTargetState() : 0);
+    }
+    private static boolean injectTrackpad(BridgeBinderService self, android.os.Parcel data,
+            int action, float x, float y, float hScroll, float vScroll, int buttons) {
+        if (self.remoteBridge == null) return false;
+        int remaining = data.dataAvail();
+        if (remaining == 0) {
+            return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, -1, 0L, 0L);
+        }
+        int nativeTargetSize = Integer.BYTES + Long.BYTES;
+        if (remaining != nativeTargetSize && remaining != nativeTargetSize + Long.BYTES) return false;
+        int displayId = data.readInt();
+        long gesture = data.readLong();
+        long projectionToken = remaining == nativeTargetSize ? 0L : data.readLong();
+        if (remaining != nativeTargetSize && projectionToken <= 0L) return false;
+        return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons,
+                displayId, gesture, projectionToken);
     }
 }

@@ -62,4 +62,40 @@ public class ProjectionSessionsTest {
         assertTrue(registry.disconnect(1));
         assertFalse(registry.active());
     }
+
+    private static final class Desktop implements AutoCloseable, ProjectionSessions.PhoneTrackpadScope {
+        private final long token;
+        Desktop(long token) { this.token = token; }
+        public long phoneTrackpadToken(int displayId) { return displayId == 9 ? token : 0L; }
+        public boolean injectPhoneTrackpad(long token, int id, long gesture, int action, float x, float y,
+                float hScroll, float vScroll, int buttons) { return this.token == token && id == 9; }
+        public void refreshAudioScope() {}
+        public void close() {}
+    }
+
+    @Test public void phoneTrackpadRequiresPlayingOwnedProjectionAndRejectsReusedDisplay() throws Exception {
+        var registry = new ProjectionSessions();
+        var first = new Session();
+        var firstDesktop = new Desktop(101L);
+        var secondDesktop = new Desktop(102L);
+        registry.launch("plugin/airplay", () -> firstDesktop, resource -> first, session -> "ready");
+        assertEquals(101L, registry.snapshot().phoneTrackpadToken);
+        assertSame(firstDesktop, registry.phoneTrackpad(101L, 9));
+        assertNull(registry.phoneTrackpad(101L, 10));
+        assertNull(registry.phoneTrackpad(0L, 9));
+        first.close();
+        assertNull(registry.snapshot());
+        assertNull(registry.phoneTrackpad(101L, 9));
+        assertTrue(registry.ended("plugin/airplay", first));
+        registry.launch("plugin/iccoa", () -> secondDesktop, resource -> new Session(), session -> "ready");
+        assertNull(registry.phoneTrackpad(101L, 9));
+        assertSame(secondDesktop, registry.phoneTrackpad(102L, 9));
+    }
+
+    @Test public void projectionWithoutOwnedInputScopeIsNotControllable() {
+        var registry = new ProjectionSessions();
+        assertTrue(registry.attach("video-only", new Session()));
+        assertEquals(0L, registry.snapshot().phoneTrackpadToken);
+        assertNull(registry.phoneTrackpad(101L, 9));
+    }
 }

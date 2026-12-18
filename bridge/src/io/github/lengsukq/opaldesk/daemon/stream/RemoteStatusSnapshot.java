@@ -20,6 +20,7 @@ public final class RemoteStatusSnapshot {
     public final String usbTetherInterface;
     public final int tlsBindScope;
     public final String standalonePackagesCsv;
+    public final long projectionTrackpadToken;
 
     public RemoteStatusSnapshot(
             boolean connected, int sinkType, String peerName,
@@ -52,6 +53,17 @@ public final class RemoteStatusSnapshot {
             boolean activeSessionPermanent, int trustedCount, String lanIp,
             int desktopDisplayId, String usbTetherIp, String usbTetherInterface,
             int tlsBindScope, String standalonePackagesCsv) {
+        this(connected, sinkType, peerName, width, height, fpsX100, bitrateKbps, wifiEnabled, wifiPort,
+                certFingerprint, activeSessionPermanent, trustedCount, lanIp, desktopDisplayId, usbTetherIp,
+                usbTetherInterface, tlsBindScope, standalonePackagesCsv, 0L);
+    }
+
+    RemoteStatusSnapshot(boolean connected, int sinkType, String peerName,
+            int width, int height, int fpsX100, int bitrateKbps, boolean wifiEnabled, int wifiPort,
+            String certFingerprint, boolean activeSessionPermanent, int trustedCount, String lanIp,
+            int desktopDisplayId, String usbTetherIp, String usbTetherInterface, int tlsBindScope,
+            String standalonePackagesCsv, long projectionTrackpadToken) {
+        this.projectionTrackpadToken = projectionTrackpadToken;
         this.connected = connected;
         this.sinkType = sinkType;
         this.peerName = peerName != null ? peerName : "";

@@ -432,9 +432,11 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
         notifyRemoteStateChanged();
     }
 
-    public void disconnectActiveClient() {
+    public boolean disconnectActiveClient(int displayId, long projectionToken) {
+        if (projectionToken > 0) return projectionSessions.disconnectPhoneTrackpad(projectionToken, displayId, 3000);
         projectionSessions.disconnect(3000);
         server.disconnectActiveClient("user_requested");
+        return true;
     }
 
     public void endDesktopCastByUser(int sessionId, int displayId) {
@@ -523,14 +525,11 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
         CastSessionControl.applyTargetFpsIfActive(this, targetFps);
     }
 
-    public boolean injectHostTrackpadEvent(
-            int action, float x, float y, float hScroll, float vScroll, int buttonState) {
-        return inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttonState);
-    }
-
-    public boolean injectHostTrackpadEvent(
-            int action, float x, float y, float hScroll, float vScroll, int buttonState, int expectedDisplayId, long airToken) {
-        return inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttonState, expectedDisplayId, airToken);
+    public boolean injectHostTrackpadEvent(int action, float x, float y, float hScroll, float vScroll,
+            int buttons, int displayId, long gesture, long projectionToken) {
+        return projectionToken == 0L
+                ? inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, displayId, gesture)
+                : projectionSessions.injectPhoneTrackpad(projectionToken, displayId, gesture, action, x, y, hScroll, vScroll, buttons);
     }
 
     public InputBindingEngine getInputBindingEngine() {
