@@ -3,7 +3,6 @@ package io.github.lengsukq.opalcast.ui
 import io.github.lengsukq.opaldesk.l10n.packString
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -40,7 +39,7 @@ internal class CastWorkspaceQuick(private val activity: Activity, private val se
 
     private val main = Handler(Looper.getMainLooper())
     private var panel: Dialog? = null
-    private var confirmation: AlertDialog? = null
+    private var confirmation: OpalCastDialog? = null
     private var available = false
     private var header = ""
     private var snapshot: JSONObject? = null

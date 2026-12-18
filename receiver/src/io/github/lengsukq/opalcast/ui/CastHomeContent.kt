@@ -486,7 +486,7 @@ internal fun CastHomeActivity.buildContent() {
         },
     )
     manualCard.addView(manualActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(2)
+        topMargin = dp(10)
     })
     connectionColumn.addView(manualCard, tightCardMargins())
 
@@ -497,10 +497,10 @@ internal fun CastHomeActivity.buildContent() {
         gravity = Gravity.CENTER_VERTICAL
     }
     allDevicesBtns.addView(
-        OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, bold = false) {
+        OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_all_tasks), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
             startActivity(Intent(this, RemoteTransfersActivity::class.java))
         },
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) },
     )
     allDevicesBtns.addView(
         OpalCastTheme.buildPillButton(this, packString(R.string.device_notifications), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
@@ -509,7 +509,7 @@ internal fun CastHomeActivity.buildContent() {
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
     )
     allDevicesCard.addView(allDevicesBtns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(2)
+        topMargin = dp(10)
     })
     connectionColumn.addView(allDevicesCard, cardMargins())
 
@@ -626,10 +626,11 @@ internal fun CastHomeActivity.buildContent() {
     )
     footerRow.addView(
         OpalCastTheme.buildPillButton(this, packString(R.string.home_clear_trusted), pal.chipBg, pal.inkSecondary, pal.border, bold = false) {
-            android.app.AlertDialog.Builder(this)
+            OpalCastTheme.dialogBuilder(this)
                 .setTitle(R.string.home_clear_trusted)
                 .setMessage(if (chinese) "将断开全部后台连接，停止悬浮投屏，并清除所有配对。下次连接需要重新授权。"
                     else "Disconnect all background devices, stop floating casting and remove all pairings? You will need to pair again.")
+                .setPositiveDanger(true)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.home_clear_trusted) { _, _ ->
                     BackgroundDevicePool.disconnectAll()

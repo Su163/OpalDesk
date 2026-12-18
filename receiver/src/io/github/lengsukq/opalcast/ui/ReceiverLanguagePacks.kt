@@ -1,8 +1,8 @@
 package io.github.lengsukq.opalcast.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.lengsukq.opaldesk.l10n.AndroidLanguageSnapshot
@@ -11,9 +11,9 @@ import io.github.lengsukq.opaldesk.l10n.LanguagePriority
 import io.github.lengsukq.opaldesk.resourcepacks.AndroidResourcePacks
 import io.github.lengsukq.opaldesk.resourcepacks.InstalledResourcePack
 import io.github.lengsukq.opaldesk.resourcepacks.ResourceCatalogEntry
-import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackStore
-import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackState
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackDownloads
+import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackState
+import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackStore
 import io.github.lengsukq.opaldesk.resourcepacks.ResourcePackVersion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -83,38 +83,44 @@ private class ReceiverLanguageEditor(
         view.layoutDirection = if (snapshot.isRightToLeft) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val names = builtin + snapshot.dictionaries.associate { it.tag to it.name }
         val priority = snapshot.priority
-        view.addView(line(language.text("language.fallback_help", "Set up to three languages; missing text falls through in order.",
-            "最多选择三种语言，某条缺翻译时会按顺序回退。")))
-        view.addView(button(language.text("language.follow_system", "Follow System", "跟随系统")) {
+        addSpaced(line(language.text("language.fallback_help", "Set up to three languages; missing text falls through in order.",
+            "最多选择三种语言，某条缺翻译时会按顺序回退。")), 2)
+        addSpaced(button(language.text("language.follow_system", "Follow System", "跟随系统")) {
             applyPriority(LanguagePriority.of(emptyList()))
-        })
+        }, 8)
         priority.requested(snapshot.systemTags).forEachIndexed { index, tag ->
             val name = names[tag] ?: LanguagePriority.variants(tag).firstNotNullOfOrNull {
                 names[it] ?: LanguagePriority.builtin(it)?.let(names::get)
             } ?: "$tag · " + label("尚未安装", "Not installed")
-            view.addView(line((index + 1).toString() + " · " + name))
+            addSpaced(line((index + 1).toString() + " · " + name), 10)
             if (!priority.followsSystem) drawPriorityControls(priority, index)
         }
         if (priority.tags.size < LanguagePriority.MAX) names.filterKeys { it !in priority.tags }.forEach { (tag, name) ->
-            view.addView(button(language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name))) {
+            addSpaced(button(language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name))) {
                 applyPriority(priority.add(tag))
-            })
+            }, 6)
         }
         val locals = installed.associateBy { it.pack.metadata.id }
         library.samples.filter { it.metadata.type == "language" &&
             it.metadata.versionCode > (locals[it.metadata.id]?.pack?.metadata?.versionCode ?: 0L) }.forEach { pack ->
-            view.addView(button(label("安装内置语言包", "Install bundled language") + " · " + pack.metadata.title) {
+            addSpaced(button(label("安装内置语言包", "Install bundled language") + " · " + pack.metadata.title) {
                 change { AndroidResourcePacks.installSample(activity, TARGET, pack.metadata.id) }
-            })
+            }, 8)
         }
         drawRemote(state, locals)
         installed.forEach(::drawInstalled)
-        status = line("").also(view::addView)
+        status = line("").apply { visibility = View.GONE }.also { addSpaced(it, 8) }
+    }
+
+    private fun addSpaced(child: View, topDp: Int) {
+        view.addView(child, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = OpalCastTheme.dp(activity, topDp)
+        })
     }
 
     private fun drawRemote(state: ResourcePackState, installed: Map<String, InstalledResourcePack>) {
         val downloads = library.downloads ?: return
-        view.addView(button(label("刷新已审核语言目录", "Refresh verified catalog")) { change { downloads.refresh() } })
+        addSpaced(button(label("刷新已审核语言目录", "Refresh verified catalog")) { change { downloads.refresh() } }, 8)
         val catalog = state.catalog ?: return
         catalog.entries.filter { row ->
             val meta = row.metadata
@@ -122,10 +128,10 @@ private class ReceiverLanguageEditor(
                 ResourcePackVersion(meta.id, meta.versionCode) !in catalog.revoked &&
                 meta.versionCode > (installed[meta.id]?.pack?.metadata?.versionCode ?: 0L)
         }.forEach { entry ->
-            view.addView(line(entry.metadata.title + " · " + entry.metadata.publisher))
-            view.addView(button(label("验证并安装", "Verify & install")) {
+            addSpaced(line(entry.metadata.title + " · " + entry.metadata.publisher), 10)
+            addSpaced(button(label("验证并安装", "Verify & install")) {
                 change { downloads.install(entry, "stable") }
-            })
+            }, 6)
         }
     }
 
@@ -135,25 +141,27 @@ private class ReceiverLanguageEditor(
         if (index < priority.tags.lastIndex)
             actions += button(label("下移", "Move down")) { applyPriority(priority.move(index, 1)) }
         actions += button(label("移除", "Remove")) { applyPriority(priority.remove(priority.tags[index])) }
-        view.addView(OpalCastTheme.buildActionStrip(activity, *actions.toTypedArray()))
+        addSpaced(OpalCastTheme.buildActionStrip(activity, *actions.toTypedArray()), 6)
     }
 
     private fun drawInstalled(pack: InstalledResourcePack) {
         val meta = pack.pack.metadata
         val count = pack.pack.content.getJSONObject("messages").keys().asSequence().count { it.startsWith("$TARGET.") }
-        view.addView(line(meta.title + " · " + label("$count 条译文", "$count translations")))
+        addSpaced(line(meta.title + " · " + label("$count 条译文", "$count translations")), 10)
         val active = if (pack.enabled) label("停用", "Disable") else label("启用", "Enable")
-        view.addView(OpalCastTheme.buildActionStrip(activity,
+        addSpaced(OpalCastTheme.buildActionStrip(activity,
             button(active) { change { library.store.setEnabled(meta.id, !pack.enabled) } },
-            button(label("卸载…", "Uninstall…")) { confirmUninstall(meta.id) }))
-        if (pack.canRollback) view.addView(button(label("恢复上一已验证版本", "Restore last verified version")) {
+            button(label("卸载…", "Uninstall…")) { confirmUninstall(meta.id) }), 6)
+        if (pack.canRollback) addSpaced(button(label("恢复上一已验证版本", "Restore last verified version")) {
             change { library.store.rollback(meta.id) }
-        })
+        }, 6)
     }
 
     private fun confirmUninstall(id: String) {
-        AlertDialog.Builder(activity)
+        OpalCastTheme.dialogBuilder(activity)
+            .setTitle(label("卸载语言包", "Uninstall language pack"))
             .setMessage(label("卸载语言包？语言优先级会保留。", "Uninstall this pack? Language order will be kept."))
+            .setPositiveDanger(true)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(label("卸载", "Uninstall")) { _, _ -> change { library.store.uninstall(id) } }
             .show()
@@ -167,25 +175,31 @@ private class ReceiverLanguageEditor(
     }
 
     private fun button(title: String, click: () -> Unit): TextView =
-        OpalCastTheme.buildPillButton(activity, title, palette.chipBg, palette.inkPrimary, onClick = click)
+        OpalCastTheme.buildPillButton(activity, title, palette.chipBg, palette.inkPrimary, palette.border, bold = false, onClick = click)
 
     private fun line(value: String): TextView = TextView(activity).apply {
         text = value
         setTextColor(palette.inkPrimary)
-        textSize = 12f
-        setPadding(0, OpalCastTheme.dp(activity, 6), 0, 0)
+        textSize = 12.5f
+    }
+
+    private fun setStatusText(value: String) {
+        status?.apply {
+            text = value
+            visibility = if (value.isBlank()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun change(action: () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
-            status?.text = label("正在验证资源…", "Verifying resources…")
+            setStatusText(label("正在验证资源…", "Verifying resources…"))
             try {
                 withContext(Dispatchers.IO) { action() }
-                status?.text = ""
+                setStatusText("")
             } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) { status?.text = label("操作失败，原有文本保留。", "Could not finish. Existing text is kept.") }
+            catch (_: Exception) { setStatusText(label("操作失败，原有文本保留。", "Could not finish. Existing text is kept.")) }
             finally { busy = false }
         }
     }

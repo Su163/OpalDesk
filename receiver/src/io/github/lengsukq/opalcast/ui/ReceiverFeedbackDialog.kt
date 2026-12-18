@@ -1,22 +1,23 @@
 package io.github.lengsukq.opalcast.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.text.InputFilter
+import android.util.TypedValue
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import io.github.lengsukq.opalcast.R
 import io.github.lengsukq.opalcast.diagnostics.ReceiverDiagnosticLogs
 import io.github.lengsukq.opalcast.diagnostics.ReceiverFeedback
-import io.github.lengsukq.opaldesk.diagnostics.ManualUploadResult
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
+import io.github.lengsukq.opaldesk.diagnostics.ManualUploadResult
 
 internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = FeedbackKind.BUG, onSubmitted: () -> Unit = {}) {
     if (!ReceiverFeedback.configured()) {
@@ -24,46 +25,63 @@ internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = Feedb
         return
     }
     val pal = OpalCastTheme.resolve(activity)
-    val form = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        val padding = OpalCastTheme.dp(activity, 20)
-        setPadding(padding, padding / 2, padding, padding / 2)
+    val dp = { v: Int -> OpalCastTheme.dp(activity, v) }
+    val form = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    fun addItem(view: android.view.View, top: Int = 10) {
+        form.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(top)
+        })
     }
-    fun field(label: Int, max: Int, singleLine: Boolean = true): EditText {
-        form.addView(TextView(activity).apply { setText(label); setTextColor(pal.inkSecondary); textSize = 12f })
-        return EditText(activity).apply {
-            setSingleLine(singleLine)
-            if (!singleLine) minLines = 3
+    fun field(labelRes: Int, max: Int, singleLine: Boolean = true): EditText {
+        addItem(TextView(activity).apply {
+            setText(labelRes)
+            setTextColor(pal.inkSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }, 12)
+        return OpalCastDialog.styledInput(activity, pal, singleLine = singleLine).apply {
             filters = arrayOf(InputFilter.LengthFilter(max))
-            setTextColor(pal.inkPrimary)
-            background = OpalCastTheme.roundedDrawable(activity, pal.inputBg, 12, pal.border, 0.8f)
-            setPadding(12, 12, 12, 12)
-            form.addView(this)
+            addItem(this, 6)
         }
     }
     val quota = TextView(activity).apply {
         text = activity.getString(R.string.feedback_quota, ReceiverFeedback.remaining(activity))
+        setTextColor(pal.accent)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        background = OpalCastTheme.roundedDrawable(activity, pal.accentSoft, 12, pal.accentBorder, 0.8f)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
     }
-    form.addView(quota)
+    addItem(quota, 0)
     val previous = ReceiverFeedback.lastCode(activity)
-    if (previous.isNotBlank()) form.addView(TextView(activity).apply {
+    if (previous.isNotBlank()) addItem(TextView(activity).apply {
         text = activity.getString(R.string.feedback_previous, previous)
+        setTextColor(pal.accent)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         setOnClickListener { copyReceiverCode(activity, previous) }
-    })
+    }, 8)
     val name = field(R.string.feedback_name, 64).apply { setText(ReceiverFeedback.lastName(activity)) }
     val desc = field(R.string.feedback_description, 2000, false)
     val code = field(R.string.feedback_host_code, 9)
-    val logs = CheckBox(activity).apply { setText(R.string.feedback_include_logs); isChecked = kind == FeedbackKind.BUG }
-    form.addView(logs)
-    form.addView(TextView(activity).apply { setText(R.string.feedback_privacy) })
+    val logs = CheckBox(activity).apply {
+        setText(R.string.feedback_include_logs)
+        setTextColor(pal.inkPrimary)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        isChecked = kind == FeedbackKind.BUG
+    }
+    addItem(logs, 10)
+    addItem(TextView(activity).apply {
+        setText(R.string.feedback_privacy)
+        setTextColor(pal.inkMuted)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        setLineSpacing(dp(2).toFloat(), 1f)
+    }, 6)
     val dialog = OpalCastTheme.dialogBuilder(activity)
         .setTitle(if (kind == FeedbackKind.FEATURE) activity.getString(R.string.feedback_feature) else activity.getString(R.string.feedback_bug))
-        .setView(ScrollView(activity).apply { addView(form) })
+        .setView(form)
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(R.string.feedback_submit, null)
         .create()
     dialog.setOnShowListener {
-        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val button = dialog.getButton(DialogInterface.BUTTON_POSITIVE) ?: return@setOnShowListener
         button.isEnabled = ReceiverFeedback.remaining(activity) > 0
         button.setOnClickListener {
             val reporter = name.text.toString().trim()
@@ -78,7 +96,7 @@ internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = Feedb
             val include = logs.isChecked
             button.isEnabled = false
             button.setText(R.string.feedback_uploading)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.isEnabled = false
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             listOf(name, desc, code, logs).forEach { it.isEnabled = false }
@@ -96,7 +114,7 @@ internal fun showReceiverFeedback(activity: Activity, kind: FeedbackKind = Feedb
                     }
                     is ManualUploadResult.Failure -> {
                         dialog.setCancelable(true)
-                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = true
+                        dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.isEnabled = true
                         listOf(name, desc, code, logs).forEach { it.isEnabled = true }
                         val remaining = ReceiverFeedback.remaining(activity)
                         quota.text = activity.getString(R.string.feedback_quota, remaining)

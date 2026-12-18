@@ -1,7 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
-import android.app.AlertDialog
 import android.content.Context
+import android.text.TextUtils
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -177,15 +177,8 @@ object OpalCastTheme {
         }
     }
 
-    /** Keep native dialog semantics while following the receiver's explicit appearance setting. */
-    fun dialogBuilder(ctx: Context): AlertDialog.Builder {
-        val style = if (resolve(ctx).isDark) {
-            android.R.style.Theme_Material_Dialog_Alert
-        } else {
-            android.R.style.Theme_Material_Light_Dialog_Alert
-        }
-        return AlertDialog.Builder(ctx, style)
-    }
+    /** Unified frosted-glass dialog builder matching OpalCast's Liquid Glass theme. */
+    fun dialogBuilder(ctx: Context): OpalCastDialog.Builder = OpalCastDialog.Builder(ctx)
 
     /** Emphasized glass for screen headers and the active navigation destination. */
     fun featureSurface(ctx: Context, pal: OpalCastPalette, radiusDp: Int = 28): Drawable {
@@ -477,57 +470,90 @@ object OpalCastTheme {
         val palette = resolve(ctx)
         setTextColor(textColor)
         minHeight = dp(ctx, 48)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
         gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
         isClickable = true
         isFocusable = true
-        // 36dp visual control with a 48dp touch and keyboard-focus target.
+        // 42dp visual control inside a 48dp touch and keyboard-focus target.
         fun buttonBackground(focused: Boolean): Drawable = withPressFeedback(InsetDrawable(
             roundedDrawable(ctx, bgColor, 18, if (focused) palette.accent else borderColor,
-                if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.8f else 0f),
-            0, dp(ctx, 4), 0, dp(ctx, 4),
+                if (focused) 2f else if (borderColor != Color.TRANSPARENT) 0.9f else 0f),
+            0, dp(ctx, 3), 0, dp(ctx, 3),
         ), palette.accentSoft)
         background = buttonBackground(false)
         setOnFocusChangeListener { _, focused -> background = buttonBackground(focused) }
-        setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
+        setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9))
         setOnClickListener { onClick() }
     }
 
-    /** Commands wrap into spacious paired cells without forcing a tall full-width stack. */
+    /** Commands wrap into spacious paired cells with consistent row and column spacing. */
     fun buildCommandGrid(ctx: Context, vararg commands: View): LinearLayout {
         val config = ctx.resources.configuration
         val columns = if (config.screenWidthDp / config.fontScale.coerceAtLeast(1f) >= 325) 2 else 1
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            commands.asList().chunked(columns).forEach { group ->
+            commands.asList().chunked(columns).forEachIndexed { rowIndex, group ->
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 group.forEachIndexed { index, command ->
                     row.addView(command, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (index > 0) marginStart = dp(ctx, 8)
+                        if (index > 0) marginStart = dp(ctx, 10)
                     })
                 }
                 if (group.size < columns) {
-                    row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+                    row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(ctx, 10) })
                 }
-                addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (rowIndex > 0) topMargin = dp(ctx, 6)
+                })
             }
         }
     }
 
-    /** Keep actions aligned without forcing a giant full-width primary button. */
+    /** Responsive action strip: prevents 3+ buttons from squeezing on phone widths. */
     fun buildActionStrip(ctx: Context, vararg actions: View): LinearLayout {
         val config = ctx.resources.configuration
         val available = config.screenWidthDp / config.fontScale.coerceAtLeast(1f)
-        val horizontal = available >= 350 && (config.screenWidthDp < 720 || config.screenWidthDp >= 1000)
+        val singleRow = when {
+            actions.size <= 2 -> available >= 310
+            else -> available >= 460 && (config.screenWidthDp < 720 || config.screenWidthDp >= 1000)
+        }
+        if (singleRow) {
+            return LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                actions.forEachIndexed { index, action ->
+                    addView(action, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) marginStart = dp(ctx, 10)
+                    })
+                }
+            }
+        }
+        if (actions.size == 3 && available >= 310) {
+            return LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(actions[0], LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val secondaryRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(actions[1], LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(actions[2], LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = dp(ctx, 10)
+                    })
+                }
+                addView(secondaryRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(ctx, 6)
+                })
+            }
+        }
         return LinearLayout(ctx).apply {
-            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             actions.forEachIndexed { index, action ->
-                val params = if (horizontal) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (index > 0) marginStart = dp(ctx, 6)
-                } else LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                addView(action, params)
+                addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (index > 0) topMargin = dp(ctx, 6)
+                })
             }
         }
     }
