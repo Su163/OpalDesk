@@ -43,11 +43,11 @@
     },
     {
       "id": "airplay",
-      "version": "0.1.4",
-      "versionCode": 1004,
+      "version": "0.1.5",
+      "versionCode": 1005,
       "hostApi": 3,
       "abi": "any",
-      "payloadSha256": "7b0e26cf04ed05656c45706ca812cd14b093a8fee30c6af9b4117a9606acf292",
+      "payloadSha256": "8a5237661e796e42286ff0e452ab09bd951215badf955c7fba23279c751ddb5c",
       "path": "airplay/opaldesk-airplay.oplugin",
       "manifest": "airplay/opaldesk-airplay.oplugin.manifest"
     }
