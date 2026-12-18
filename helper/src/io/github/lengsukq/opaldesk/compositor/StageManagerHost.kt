@@ -85,6 +85,7 @@ internal fun StageManagerHost(
     val ctx = LocalContext.current
     val scope = rememberDesktopCommandScope()
     val appearance = LocalDesktopChromeAppearance.current
+    val windowHeaderPx = LocalWorkspaceWindowChrome.current.captionPx(LocalDensity.current)
     val renderGrant = LocalDesktopRenderGrant.current
     val language by AppPrefs.languagePrefFlow.collectAsState()
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
@@ -206,7 +207,7 @@ internal fun StageManagerHost(
             val animate = !disable && StageSwitchMotionPolicy.enabled(appearance.speed,
                 coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
             if (animate && renderGrant != null) motion = StageGhostTransition.prepare(
-                renderGrant, latest, change, next, target, targetFrames, anchors,
+                renderGrant, latest, change, next, target, targetFrames, anchors, windowHeaderPx,
             )
             if (!ownsStage(current, revision)) return@launch
             ui.stage.presentGhosts(motion)

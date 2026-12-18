@@ -15,6 +15,32 @@ class StageSwitchMotionPolicyTest {
         assertTrue(StageSwitchMotionPolicy.captureBudgetMs(true, 0) in 1L..50L)
     }
 
+    @Test fun thumbnailRemainsVisibleOnTheRailButNeverAtPortraitOrLandscapeWindowSize() {
+        val opacity = StageSwitchMotionPolicy::snapshotOpacity
+        assertEquals(1f, opacity(86, 192, 86f, 192f), .001f)
+        assertEquals(0f, opacity(86, 192, 576f, 1160f), .001f)
+        assertEquals(0f, opacity(192, 86, 1160f, 576f), .001f)
+        assertEquals(1f, opacity(576, 1280, 576f, 1160f), .001f)
+        assertEquals(1f, opacity(1280, 576, 1160f, 576f), .001f)
+        assertEquals(0f, opacity(0, 192, 576f, 1160f), .001f)
+    }
+
+    @Test fun qualityFadesGraduallyAndContentScaleFitDoesNotStretchAChangedAspectRatio() {
+        val opacity = StageSwitchMotionPolicy::snapshotOpacity
+        val samples = (100..240 step 10).map { opacity(100, 100, it.toFloat(), 400f) }
+        assertEquals(1f, samples.first(), .001f)
+        assertTrue(samples.zipWithNext().all { (a, b) -> b <= a })
+        assertTrue(samples.any { it in .01f.. .99f })
+        assertEquals(0f, samples.last(), .001f)
+        assertEquals(1f, opacity(1200, 400, 500f, 1000f), .001f)
+    }
+
+    @Test fun aConfirmedLiveFrameCanReplaceThePlaceholderBeforeGeometrySettles() {
+        assertTrue(StageSwitchMotionPolicy.shouldFadeToLive(false, 0f))
+        assertTrue(StageSwitchMotionPolicy.shouldFadeToLive(true, 1f))
+        assertFalse(StageSwitchMotionPolicy.shouldFadeToLive(false, 1f))
+    }
+
     @Test fun retargetKeepsCurrentPoseAndVelocityRatherThanRestartingAtTheThumbnail() {
         val origin = StageGhostPose(0f, 0f, 110f, 150f, 1f)
         val goal = StageGhostPose(560f, 250f, 580f, 410f, 1f)

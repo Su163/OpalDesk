@@ -15,6 +15,7 @@ internal data class StageGhostKey(val id: Int, val appKey: String)
 
 internal data class StageWindowGhost(
     val key: StageGhostKey, val frame: WindowRect, val bitmap: Bitmap, val thumbnail: Rect?, val incoming: Boolean,
+    val pkg: String, val userId: Int, val profile: String,
 )
 
 internal enum class StageGhostHandoff { WAIT, CONFIRMED, STATIC_FALLBACK, LOST_WINDOW }
@@ -55,7 +56,7 @@ internal class StageGhostTransition(val owner: DesktopRenderGrant, val windows: 
 
         suspend fun prepare(
             owner: DesktopRenderGrant, scene: CompositorScene, change: StageTransition, groups: StageTaskGroups,
-            target: Int, frames: Map<Int, WindowRect>, anchors: Map<Int, Rect>,
+            target: Int, frames: Map<Int, WindowRect>, anchors: Map<Int, Rect>, headerPx: Int,
         ): StageGhostTransition? {
             val leaving = scene.visibleWindows.filter { it.windowId in change.minimize }
                 .sortedByDescending { it.zOrder }.take(MAX_GHOSTS_PER_GROUP)
@@ -66,17 +67,23 @@ internal class StageGhostTransition(val owner: DesktopRenderGrant, val windows: 
             val budget = StageSwitchMotionPolicy.captureBudgetMs(true, scene.memoryPressure)
             if (budget > 0L) withTimeoutOrNull(budget) {
                 // Leave the transaction unblocked if no promptly available frame exists.
-                leaving.firstOrNull()?.takeIf { cached(it) == null }?.let { LiveWindowPreviewRegistry.capturePassivePreview(it.windowId) }
+                leaving.firstOrNull()?.let { LiveWindowPreviewRegistry.captureStageMotionPreview(it.windowId) }
             }
             if (!DesktopSessionCoordinator.isCurrent(owner)) return null
             val outgoing = leaving.asReversed().mapNotNull { window ->
                 val group = groups.groups.firstOrNull { window.windowId in it.windows }
-                cached(window)?.let { StageWindowGhost(StageGhostKey(window.windowId, window.appKey),
-                    window.frame, it, anchors[group?.id], incoming = false) }
+                val frame = StageSwitchMotionPolicy.contentRect(window.frame, headerPx)
+                cached(window)?.takeIf {
+                    StageSwitchMotionPolicy.snapshotOpacity(it.width, it.height, frame.width.toFloat(), frame.height.toFloat()) == 1f
+                }?.let {
+                    StageWindowGhost(StageGhostKey(window.windowId, window.appKey), window.frame, it,
+                        anchors[group?.id], false, window.pkg, window.userId, window.profileType)
+                }
             }
             val incoming = arriving.asReversed().mapNotNull { window ->
                 cached(window)?.let { StageWindowGhost(StageGhostKey(window.windowId, window.appKey),
-                    frames[window.windowId] ?: window.frame, it, anchors[target], incoming = true) }
+                    frames[window.windowId] ?: window.frame, it, anchors[target], true,
+                    window.pkg, window.userId, window.profileType) }
             }
             val ghosts = outgoing + incoming
             return if (ghosts.isEmpty()) null else StageGhostTransition(owner, ghosts)

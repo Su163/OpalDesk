@@ -2,11 +2,13 @@ package io.github.lengsukq.opaldesk.compositor
 
 import android.os.SystemClock
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
@@ -21,9 +23,11 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
+import io.github.lengsukq.opaldesk.ui.OpalPalette
 import kotlinx.coroutines.flow.first
 
 private const val RETIRE_FADE_MS = 140f
+private const val LIVE_REVEAL_FADE_MS = 140f
 
 private data class StageGhostRoute(val content: StageGhostPose, val preview: StageGhostPose)
 
@@ -35,13 +39,19 @@ private class StageGhostTrack(window: StageWindowGhost, route: StageGhostRoute) 
         private set
     private var goal = if (window.incoming) route.content else route.preview
     private var fading = false
+    private var fadingToLive = false
     var hasTarget = true
         private set
+
+    fun snapshotOpacity(): Float = StageSwitchMotionPolicy.snapshotOpacity(
+        window.bitmap.width, window.bitmap.height, pose.width, pose.height,
+    )
 
     fun retarget(window: StageWindowGhost, route: StageGhostRoute) {
         this.window = window
         goal = if (window.incoming) route.content else route.preview
         fading = false
+        fadingToLive = false
         hasTarget = true
     }
 
@@ -54,12 +64,18 @@ private class StageGhostTrack(window: StageWindowGhost, route: StageGhostRoute) 
     fun advance(seconds: Float, travelMs: Float, handoff: StageGhostHandoff): Boolean {
         if (handoff == StageGhostHandoff.LOST_WINDOW) return true
         if (!fading && handoff == StageGhostHandoff.STATIC_FALLBACK) retire()
-        if (!fading && handoff == StageGhostHandoff.CONFIRMED && StageGhostMotion.settled(pose, goal)) {
+        if (!fading && handoff == StageGhostHandoff.CONFIRMED &&
+            StageSwitchMotionPolicy.shouldFadeToLive(StageGhostMotion.settled(pose, goal), snapshotOpacity())) {
             goal = goal.copy(alpha = 0f)
             fading = true
+            fadingToLive = true
         }
-        // A retired overlay gets a brief fade, independent of a slow system motion multiplier.
-        val duration = if (!hasTarget) minOf(travelMs, RETIRE_FADE_MS) else travelMs
+        // Do not let a slow motion multiplier prolong a fallback after a confirmed live frame.
+        val duration = when {
+            !hasTarget -> minOf(travelMs, RETIRE_FADE_MS)
+            fadingToLive -> minOf(travelMs, LIVE_REVEAL_FADE_MS)
+            else -> travelMs
+        }
         pose = motion.advance(goal, seconds, duration)
         return goal.alpha == 0f && pose.alpha < .012f && (fading || StageGhostMotion.settled(pose, goal))
     }
@@ -181,7 +197,9 @@ private fun GhostImage(track: StageGhostTrack, density: Density, headerPx: Int) 
     val width = frame.width.coerceAtLeast(1)
     val height = frame.height.coerceAtLeast(1)
     val bitmap = track.window.bitmap
-    Image(remember(bitmap) { bitmap.asImageBitmap() }, null,
+    val usesPlaceholder = track.window.incoming &&
+        StageSwitchMotionPolicy.snapshotOpacity(bitmap.width, bitmap.height, width.toFloat(), height.toFloat()) < 1f
+    Box(
         modifier = Modifier.size(width.toDp(), height.toDp()).graphicsLayer {
             val pose = track.pose
             transformOrigin = TransformOrigin(0f, 0f)
@@ -190,5 +208,19 @@ private fun GhostImage(track: StageGhostTrack, density: Density, headerPx: Int) 
             scaleY = pose.height / height
             translationX = pose.x
             translationY = pose.y
-        }.clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+        }.clip(RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (usesPlaceholder) {
+            Box(Modifier.matchParentSize().background(OpalPalette.WindowCanvasBg),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.graphicsLayer { alpha = 1f - track.snapshotOpacity() }) {
+                    MultitaskIcon(track.window.pkg, track.window.userId, track.window.profile, 38.dp)
+                }
+            }
+        }
+        Image(remember(bitmap) { bitmap.asImageBitmap() }, null,
+            modifier = Modifier.matchParentSize().graphicsLayer { if (usesPlaceholder) alpha = track.snapshotOpacity() },
+            contentScale = ContentScale.Fit)
+    }
 }
