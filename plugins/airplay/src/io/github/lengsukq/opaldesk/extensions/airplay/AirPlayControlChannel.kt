@@ -78,7 +78,7 @@ internal class AirPlayRtspClient(
         if (contentType != null) {
             sb.append("Content-Type: ").append(contentType).append("\r\n")
         }
-        if (body.isNotEmpty() || contentType != null) {
+        if (body.isNotEmpty() || contentType != null || method == "POST") {
             sb.append("Content-Length: ").append(body.size).append("\r\n")
         }
         sb.append("\r\n")
@@ -98,6 +98,16 @@ internal class AirPlayRtspClient(
 
     fun setupPlist(uri: String, root: Map<String, Any?>): AirPlayRtspResponse =
         request("SETUP", uri, emptyMap(), BinaryPlist.encode(root), "application/x-apple-binary-plist")
+
+    /** A 453 response to this endpoint can acknowledge asynchronous PIN display.
+     * It never authenticates the peer: SRP and pair-verify must still succeed.
+     */
+    fun startPinPairing(headers: Map<String, String> = emptyMap()) {
+        val status = request("POST", "/pair-pin-start", headers).statusCode
+        if (status !in 200..299 && status != PIN_DISPLAY_PENDING) {
+            throw IOException("pair-pin-start HTTP $status")
+        }
+    }
 
     fun getInfo(): AirPlayRtspResponse =
         request("GET", "/info", mapOf("X-Apple-ProtocolVersion" to "1"))
@@ -120,6 +130,7 @@ internal class AirPlayRtspClient(
     }
 
     companion object {
+        private const val PIN_DISPLAY_PENDING = 453
         private const val MAX_HEADER_BYTES = 16_384
         private const val MAX_BODY_BYTES = 2 * 1024 * 1024
 

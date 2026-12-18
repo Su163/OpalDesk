@@ -77,6 +77,9 @@ internal object AirPlayPairSetup {
                     TAG_IDENTIFIER to localId,
                     TAG_PUBLIC_KEY to localPublic,
                     TAG_SIGNATURE to signature,
+                    // OPACK {"com.apple.ScreenCapture": true}, in the authenticated M5 payload.
+                    0x12 to (byteArrayOf(0xe1.toByte(), 0x57) +
+                        "com.apple.ScreenCapture".toByteArray(Charsets.US_ASCII) + byteArrayOf(0x01)),
                 ),
             )
             val encryptedM5 = AirPlayCrypto.chachaSeal(encryptionKey, AirPlayCrypto.labelNonce("PS-Msg05"), innerM5)
