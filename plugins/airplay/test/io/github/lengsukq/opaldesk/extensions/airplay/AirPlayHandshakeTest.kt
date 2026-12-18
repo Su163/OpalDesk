@@ -27,6 +27,38 @@ class AirPlayHandshakeTest {
     }
 
     @Test
+    fun autoModeRetriesPinOnceAfterTransientFailure() {
+        val calls = mutableListOf<String>()
+        AirPlayHandshake.authenticate(
+            remembered = false, mode = "auto", transientAdvertised = true,
+            verifyRemembered = { error("should not verify") },
+            transient = { calls.add("transient"); throw IOException("pair-setup HTTP 403") },
+            pairPin = {
+                calls.add("pin")
+                AirPlayPairVerify.SessionKeys.fromSharedSecret(ByteArray(32) { 7 })
+            },
+            onTransientFallback = { calls.add("reopen") },
+        ).use { assertEquals(32, it.controlWriteKey().size) }
+        assertEquals(listOf("transient", "reopen", "pin"), calls)
+    }
+
+    @Test
+    fun transientOnlyDoesNotRetryPinOrReopen() {
+        val calls = mutableListOf<String>()
+        val failure = assertThrows(AirPlayAuthFailure::class.java) {
+            AirPlayHandshake.authenticate(
+                remembered = false, mode = "transient", transientAdvertised = true,
+                verifyRemembered = { error("should not verify") },
+                transient = { calls.add("transient"); throw IOException("pair-setup error 2") },
+                pairPin = { calls.add("pin"); error("should not pair") },
+                onTransientFallback = { calls.add("reopen") },
+            )
+        }
+        assertEquals("airplay_pair_rejected", failure.reason)
+        assertEquals(listOf("transient"), calls)
+    }
+
+    @Test
     fun transientRejectionOrMissingCapabilityNeverReachesStreaming() {
         for (advertised in listOf(true, false)) {
             var attempted = false

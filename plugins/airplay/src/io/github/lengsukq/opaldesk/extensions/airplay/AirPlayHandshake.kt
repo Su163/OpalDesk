@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.extensions.airplay
 
 import java.security.GeneralSecurityException
 
-internal class AirPlayAuthFailure(val reason: String) : GeneralSecurityException(reason)
+internal class AirPlayAuthFailure(val reason: String, cause: Throwable? = null) : GeneralSecurityException(reason, cause)
 
 /** A known receiver is pinned until the user forgets it. No rejection can open a media path. */
 internal object AirPlayHandshake {
@@ -13,22 +13,27 @@ internal object AirPlayHandshake {
         verifyRemembered: () -> AirPlayPairVerify.SessionKeys,
         transient: () -> AirPlayPairVerify.SessionKeys,
         pairPin: () -> AirPlayPairVerify.SessionKeys,
+        onTransientFallback: (Exception) -> Unit = {},
     ): AirPlayPairVerify.SessionKeys {
         if (remembered) {
             return try {
                 verifyRemembered()
             } catch (rejected: AirPlayAuthFailure) {
                 throw rejected
-            } catch (_: Exception) {
-                throw AirPlayAuthFailure("airplay_verify")
+            } catch (e: Exception) {
+                throw AirPlayAuthFailure("airplay_verify", e)
             }
         }
         if (mode == "pin") return pairPin()
         if (transientAdvertised) {
             return try {
                 transient()
-            } catch (_: Exception) {
-                throw AirPlayAuthFailure("airplay_pair_rejected")
+            } catch (e: Exception) {
+                if (mode == "auto") {
+                    onTransientFallback(e)
+                    return pairPin()
+                }
+                throw AirPlayAuthFailure("airplay_pair_rejected", e)
             }
         }
         if (mode == "transient") throw AirPlayAuthFailure("airplay_pair_rejected")

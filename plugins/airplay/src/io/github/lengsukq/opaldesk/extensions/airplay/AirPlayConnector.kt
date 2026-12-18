@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.usb.UsbAccessory
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.Host
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.State
@@ -127,10 +128,19 @@ class AirPlayConnector : ProjectionConnector {
             val socket = openSocket(peerAddr, controlPort)
             val sessionId = UUID.randomUUID().toString().uppercase(Locale.US)
             val clientInstance = randomHex(8)
-            val rtsp = AirPlayRtspClient(socket, sessionId, clientInstance, 8_000)
+            var rtsp = AirPlayRtspClient(socket, sessionId, clientInstance, 8_000)
             rtspClient = rtsp
 
-            val keys = authenticate(rtsp, receiver, probe)
+            Log.i(AUTH_LOG_TAG, "probe controlPort=$controlPort features=0x${probe.features.toULong().toString(16)} modelPresent=${probe.model.isNotBlank()}")
+            val keys = authenticate(rtsp, receiver, probe) {
+                // A failed SRP exchange may leave the receiver's connection unusable.
+                // PIN pairing must begin on a fresh, unencrypted control channel.
+                rtsp.close()
+                AirPlayRtspClient(openSocket(peerAddr, controlPort), sessionId, clientInstance, 8_000).also {
+                    rtsp = it
+                    rtspClient = it
+                }
+            }
             sessionKeys = keys
             if (closed.get()) return
             rtsp.enableEncryption(keys.controlWriteKey(), keys.controlReadKey())
@@ -262,6 +272,7 @@ class AirPlayConnector : ProjectionConnector {
 
             host.state(State.STREAMING, "${videoProfile.width}×${videoProfile.height}@${videoProfile.fps}")
         } catch (e: AirPlayAuthFailure) {
+            logAuthFailure("authentication", e)
             fail(e.reason)
         } catch (_: TimeoutException) {
             fail("airplay_timeout")
@@ -296,25 +307,30 @@ class AirPlayConnector : ProjectionConnector {
         rtsp: AirPlayRtspClient,
         receiver: AirPlayReceiver,
         probe: ReceiverProbeResult?,
+        reopenForPin: () -> AirPlayRtspClient,
     ): AirPlayPairVerify.SessionKeys {
         val mode = settings["pairing_mode"] ?: "auto"
+        var activeRtsp = rtsp
         val transport = AirPlayPairSetup.Transport { req ->
-            val resp = rtsp.postTlv("/pair-setup", req)
+            val resp = activeRtsp.postTlv("/pair-setup", req)
             if (resp.statusCode !in 200..299) throw IOException("pair-setup HTTP ${resp.statusCode}")
             resp.body
         }
         val verifyTransport = AirPlayPairSetup.Transport { req ->
-            val resp = rtsp.postTlv("/pair-verify", req)
+            val resp = activeRtsp.postTlv("/pair-verify", req)
             if (resp.statusCode !in 200..299) throw IOException("pair-verify HTTP ${resp.statusCode}")
             resp.body
         }
 
         val capabilities = probe?.features?.takeIf { it != 0L } ?: receiver.features
+        val remembered = pairStore.has(receiver.id)
+        val transientAdvertised = receiver.copy(features = capabilities).supportsTransientPairing()
+        Log.i(AUTH_LOG_TAG, "auth mode=$mode remembered=$remembered transientAdvertised=$transientAdvertised")
         host.state(State.AUTHENTICATING, receiver.name)
         return AirPlayHandshake.authenticate(
-            remembered = pairStore.has(receiver.id),
+            remembered = remembered,
             mode = mode,
-            transientAdvertised = receiver.copy(features = capabilities).supportsTransientPairing(),
+            transientAdvertised = transientAdvertised,
             verifyRemembered = {
                 val saved = loadSavedPairing(receiver.id) ?: throw AirPlayAuthFailure("airplay_verify")
                 try {
@@ -332,11 +348,28 @@ class AirPlayConnector : ProjectionConnector {
                 }
             },
             pairPin = {
-                val start = rtsp.request("POST", "/pair-pin-start")
-                if (start.statusCode !in 200..299) throw AirPlayAuthFailure("airplay_pair_rejected")
-                pairWithPin(receiver, transport, verifyTransport)
+                try {
+                    val start = activeRtsp.request("POST", "/pair-pin-start")
+                    if (start.statusCode !in 200..299) throw IOException("pair-pin-start HTTP ${start.statusCode}")
+                    pairWithPin(receiver, transport, verifyTransport)
+                } catch (e: IOException) {
+                    logAuthFailure("pin", e)
+                    throw AirPlayAuthFailure("airplay_pair_rejected", e)
+                }
+            },
+            onTransientFallback = { error ->
+                logAuthFailure("transient-fallback-to-pin", error)
+                activeRtsp = reopenForPin()
             },
         )
+    }
+
+    /** Only log known protocol statuses; never emit PINs, TLV bodies or key material. */
+    private fun logAuthFailure(stage: String, error: Throwable) {
+        val message = error.cause?.message ?: error.message.orEmpty()
+        val code = Regex("(?:pair-setup|pair-verify|pair-pin-start) (?:HTTP [0-9]{3}|error [0-9]{1,3})")
+            .find(message)?.value ?: "none"
+        Log.w(AUTH_LOG_TAG, "auth stage=$stage error=${error.javaClass.simpleName} protocol=$code")
     }
 
     private fun pairWithPin(
@@ -452,6 +485,8 @@ class AirPlayConnector : ProjectionConnector {
     internal data class NegotiatedStreams(val videoPort: Int, val audioPort: Int)
 
     companion object {
+        private const val AUTH_LOG_TAG = "OpalDeskAirPlay"
+
         internal fun parseManualReceiver(raw: String?): AirPlayReceiver? {
             val trimmed = raw?.trim().orEmpty()
             if (trimmed.isBlank()) return null

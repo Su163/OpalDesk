@@ -10,10 +10,19 @@ on:
         options:
           - moonlight
           - ipv6
+          - airplay
       version:
         description: Independent plugin version (MAJOR.MINOR.PATCH)
         required: true
         type: string
+      channel:
+        description: Signed plugin channel
+        required: true
+        default: stable
+        type: choice
+        options:
+          - stable
+          - beta
 
 permissions:
   contents: read
@@ -35,7 +44,7 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           SDKMGR="$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358"
+          "$SDKMGR" --sdk_root="$SDK" "platforms;android-37" "build-tools;37.0.0" "ndk;28.2.13676358"
       - name: Test and stage native payload
         env:
           ORG_GRADLE_PROJECT_officialPluginPublicKey: ${{ vars.OPALDESK_PLUGIN_PUBLIC_KEY }}
@@ -46,6 +55,8 @@ jobs:
           ARGS=(:bridge:test -PofficialPluginMode=official -PallowUnsignedRelease=true --no-daemon --console=plain)
           if [ "${{ inputs.plugin }}" = "moonlight" ]; then
             ARGS+=(:bridge:testGameStreamEnetNative :bridge:stageMoonlightPluginPayload)
+          elif [ "${{ inputs.plugin }}" = "airplay" ]; then
+            ARGS+=(-PairplayLab=true :airplay-lab:test :airplay-lab:dexAirPlayLab)
           else
             ARGS+=(:bridge:stageIpv6PluginPayload :helper:testDebugUnitTest)
           fi
@@ -56,6 +67,7 @@ jobs:
           EXPECTED_PUBLIC_KEY: ${{ vars.OPALDESK_PLUGIN_PUBLIC_KEY }}
           PLUGIN_VERSION: ${{ inputs.version }}
           PLUGIN_ID: ${{ inputs.plugin }}
+          PLUGIN_CHANNEL: ${{ inputs.channel }}
         shell: bash
         run: |
           set -euo pipefail
@@ -70,10 +82,15 @@ jobs:
           case "$PLUGIN_ID" in
             moonlight) ABI=arm64-v8a; EXTRA+=(--native bridge/build/plugins/moonlight/libopal_enet.so) ;;
             ipv6) ABI=any ;;
+            airplay) ABI=any; EXTRA+=(--experimental-airplay) ;;
             *) exit 1 ;;
           esac
+          DEX="bridge/build/plugins/$PLUGIN_ID/plugin.dex"
+          if [ "$PLUGIN_ID" = "airplay" ]; then
+            DEX="plugins/airplay/build/lab/dex/classes.dex"
+          fi
           python3 scripts/package-official-plugin.py --id "$PLUGIN_ID" --abi "$ABI" \
-            --version-name "$PLUGIN_VERSION" --dex "bridge/build/plugins/$PLUGIN_ID/plugin.dex" "${EXTRA[@]}" \
+            --channel "$PLUGIN_CHANNEL" --version-name "$PLUGIN_VERSION" --dex "$DEX" "${EXTRA[@]}" \
             --key "$KEY_FILE" --output "build/plugins/opaldesk-$PLUGIN_ID.oplugin"
       - name: Upload signed plugin for review (does not publish)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
