@@ -83,19 +83,19 @@ test('reopening a Windows popout never adds DWM or outer chrome to its saved siz
   assert.deepEqual(standalonePreferenceSize(extended, 26), saved);
 });
 
-test('desktop caption ignores DWM-induced client resizes but retries a real external change', async t => {
+function mockDesktopCaption(t) {
   const calls = [];
   const timers = new Map();
   const listeners = new Map();
   let serial = 0;
-  let allow = false;
+  const host = { frame: { width: 1600, height: 1000 }, scale: 1, acceptsCaption: false, readFailed: false };
   const stage = {
     hidden: false,
     style: { setProperty() {} },
     classList: { toggle() {}, remove() {} },
   };
   const view = {
-    outerWidth: 1600, outerHeight: 1000, innerHeight: 960, devicePixelRatio: 1,
+    outerHeight: 960, innerHeight: 960,
     addEventListener: (name, listener) => listeners.set(name, listener),
   };
   const globals = { window: view, document: { getElementById: () => stage },
@@ -113,32 +113,54 @@ test('desktop caption ignores DWM-induced client resizes but retries a real exte
     await Promise.all(callbacks.map(fn => fn()));
   };
   const resize = () => listeners.get('resize')();
+  const clientResize = delta => {
+    // For an embedded WebView2, DOM outerHeight can follow the client height.
+    view.innerHeight += delta;
+    view.outerHeight = view.innerHeight;
+    resize();
+  };
+  const readNativeBounds = () => {
+    if (host.readFailed) throw Error('No active monitor');
+    return { frame: { ...host.frame }, scale: host.scale };
+  };
   const app = { authenticated: true, sessionRole: 'desktop', desktop: {
     enabled: true,
+    castWindowBounds: async () => readNativeBounds(),
     invoke: async (command, { enabled }) => {
       assert.equal(command, 'set_cast_titlebar');
       calls.push(enabled);
-      // Windows can resize WebView2's *client* area when the DWM probe
-      // installs/restores the caption, without changing the outer frame.
-      if (enabled) resize();
-      return enabled && allow ? { height: 26, captionInset: 138 } : null;
+      if (!enabled) return null;
+      clientResize(26);
+      if (!host.acceptsCaption) {
+        clientResize(-26);
+        return null;
+      }
+      return { height: 26, captionInset: 138 };
     },
   } };
+  return { app, calls, host, tick, resize, clientResize, readNativeBounds };
+}
+
+test('desktop caption ignores client and DOM outer resizes but retries actual native size and scale changes', async t => {
+  const { app, calls, host, tick, resize, clientResize } = mockDesktopCaption(t);
   bindCastNativeTitlebar(app);
   await app.syncNativeCastTitlebar();
-  view.innerHeight -= 26;
-  resize();
   await tick(); await tick();
   assert.deepEqual(calls, [true], 'a rejected native band keeps its floating fallback');
   assert.equal(app.hasNativeCastTitlebar, false);
 
-  allow = true;
-  view.outerWidth += 120;
+  host.readFailed = true;
+  clientResize(8);
+  await tick();
+  assert.deepEqual(calls, [true], 'missing native bounds never fall back to changing DOM dimensions');
+  host.readFailed = false;
+  host.acceptsCaption = true;
+  host.frame.width += 120;
   resize(); resize();
   await tick(); await tick();
   assert.deepEqual(calls, [true, true], 'genuine window resize retries once');
   assert.equal(app.hasNativeCastTitlebar, true);
-  view.devicePixelRatio = 1.25;
+  host.scale = 1.25;
   resize(); await tick(); await tick();
   assert.deepEqual(calls, [true, true, true], 'moving to another display scale retries');
 
@@ -148,4 +170,31 @@ test('desktop caption ignores DWM-induced client resizes but retries a real exte
   await app.syncNativeCastTitlebar();
   await tick();
   assert.deepEqual(calls, [true, true, true, false, true], 'explicit fullscreen transitions still take effect');
+});
+
+test('desktop caption checks newer native geometry if another resize arrives during lookup', async t => {
+  const { app, calls, host, tick, resize, readNativeBounds } = mockDesktopCaption(t);
+  bindCastNativeTitlebar(app);
+  await app.syncNativeCastTitlebar();
+  await tick();
+  assert.deepEqual(calls, [true]);
+
+  const oldBounds = readNativeBounds();
+  const started = Promise.withResolvers();
+  const delayed = Promise.withResolvers();
+  app.desktop.castWindowBounds = async () => {
+    app.desktop.castWindowBounds = async () => readNativeBounds();
+    started.resolve();
+    return delayed.promise;
+  };
+  resize();
+  const first = tick();
+  await started.promise;
+  host.frame.height += 100;
+  resize();
+  const second = tick();
+  delayed.resolve(oldBounds);
+  await Promise.all([first, second]);
+  await tick();
+  assert.deepEqual(calls, [true, true], 'the genuine resize is checked after an older snapshot returns');
 });
