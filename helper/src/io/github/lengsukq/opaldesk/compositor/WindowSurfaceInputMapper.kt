@@ -476,7 +476,11 @@ internal fun forwardMotionEventToWindow(
         if (!isNativeGeneric(masked) || hoverInputState == null ||
             hoverInputState.claimNativeGeneric(ev, 1)) {
             if (masked == MotionEvent.ACTION_DOWN) hoverInputState?.activeStylusHover?.set(null)
-            BridgeClient.injectNativeWindowMotionOneway(win, ev, viewW, viewH, cropTopDisplayPx)
+            if (masked == MotionEvent.ACTION_DOWN || masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) {
+                DesktopMouseCancelRelay.forward(win, ev, viewW, viewH, cropTopDisplayPx)
+            } else {
+                BridgeClient.injectNativeWindowMotionOneway(win, ev, viewW, viewH, cropTopDisplayPx)
+            }
         }
         return true
     }

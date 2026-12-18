@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.lengsukq.opaldesk.compositor.DesktopMouseCancelRelay
 import io.github.lengsukq.opaldesk.compositor.OpalCompositorWorkspace
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
@@ -598,11 +599,13 @@ class DesktopActivity : ComponentActivity() {
         return io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(ev)
     }
 
+    private val mouseCancelRelay = DesktopMouseCancelRelay()
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         try {
-            if (super.dispatchTouchEvent(ev)) return true
+            if (mouseCancelRelay.dispatch(ev) { super.dispatchTouchEvent(ev) }) return true
         } catch (e: IllegalStateException) {
             if (!io.github.lengsukq.opaldesk.service.DesktopTouchFailurePolicy.isUnsupportedFreeformToggle(e)) throw e
             // Some Android 12 desktop ROMs show a system caption even though
