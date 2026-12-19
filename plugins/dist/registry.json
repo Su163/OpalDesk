@@ -33,21 +33,21 @@
     },
     {
       "id": "iccoa",
-      "version": "0.2.11",
-      "versionCode": 2011,
+      "version": "0.2.13",
+      "versionCode": 2013,
       "hostApi": 3,
       "abi": "any",
-      "payloadSha256": "d8721b446f3466440949220257ce29b0432f06220959af9a0e0c651e56f09ab8",
+      "payloadSha256": "dffb33e54c42f799a77669b0aedd4f8d54ad30d97f22e36ee7b0dae457661c90",
       "path": "iccoa/opaldesk-iccoa.oplugin",
       "manifest": "iccoa/opaldesk-iccoa.oplugin.manifest"
     },
     {
       "id": "airplay",
-      "version": "0.1.1",
-      "versionCode": 1001,
+      "version": "0.1.8",
+      "versionCode": 1008,
       "hostApi": 3,
       "abi": "any",
-      "payloadSha256": "438a4a935c69401bbbf335146a3d4d1d3c2b1eb9abe8295565989b2f0b894b72",
+      "payloadSha256": "8ffead639a8509590901768a11a72382eccb573c7aa174dcaa06ee123a604701",
       "path": "airplay/opaldesk-airplay.oplugin",
       "manifest": "airplay/opaldesk-airplay.oplugin.manifest"
     }
