@@ -8,6 +8,8 @@ import android.graphics.Color;
 import android.hardware.Camera;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -31,8 +33,12 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
     private boolean reverseMode;
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
     private SurfaceView preview;
+    private HandlerThread cameraThread;
+    private Handler cameraHandler;
+    private volatile int generation;
+    // Only the camera looper opens, configures, reads and releases this instance.
     private Camera camera;
-    private boolean resumed, surfaceReady, delivered;
+    private boolean resumed, surfaceReady, pending, delivered;
     private TextView hint;
     private int dp(float n) { return (int)(getResources().getDisplayMetrics().density * n + 0.5f); }
 
@@ -41,6 +47,9 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
         reverseMode = getIntent().getBooleanExtra(EXTRA_REVERSE, false);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        cameraThread = new HandlerThread("OpalQrCamera");
+        cameraThread.start();
+        cameraHandler = new Handler(cameraThread.getLooper());
         preview = new SurfaceView(this);
         root.addView(preview, new FrameLayout.LayoutParams(-1, -1));
         preview.getHolder().addCallback(this);
@@ -70,11 +79,16 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; openIfReady(); }
-    @Override protected void onPause() { resumed = false; releaseCamera(); super.onPause(); }
-    @Override protected void onDestroy() { releaseCamera(); decoder.shutdownNow(); super.onDestroy(); }
+    @Override protected void onPause() { resumed = false; stopCapture(); super.onPause(); }
+    @Override protected void onDestroy() {
+        stopCapture();
+        cameraHandler.post(decoder::shutdownNow);
+        cameraThread.quitSafely();
+        super.onDestroy();
+    }
     @Override public void surfaceCreated(SurfaceHolder holder) { surfaceReady = true; openIfReady(); }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
-    @Override public void surfaceDestroyed(SurfaceHolder holder) { surfaceReady = false; releaseCamera(); }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) { surfaceReady = false; stopCapture(); }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == 91) {
@@ -84,8 +98,23 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
     }
 
     private void openIfReady() {
-        if (!resumed || !surfaceReady || delivered || camera != null) return;
+        if (!resumed || !surfaceReady || delivered || pending) return;
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+        pending = true;
+        int attempt = ++generation;
+        int rotation = getWindowManager().getDefaultDisplay().getRotation();
+        SurfaceHolder holder = preview.getHolder();
+        cameraHandler.post(() -> openCamera(attempt, holder, rotation));
+    }
+
+    private void stopCapture() {
+        ++generation;
+        pending = false;
+        cameraHandler.post(this::releaseCamera);
+    }
+
+    private void openCamera(int attempt, SurfaceHolder holder, int rotation) {
+        if (attempt != generation || !holder.getSurface().isValid()) return;
         try {
             int id = -1;
             Camera.CameraInfo info = new Camera.CameraInfo();
@@ -94,10 +123,11 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
                 if (id < 0) id = i;
                 if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) { id = i; break; }
             }
-            if (id < 0) { showError(); return; }
+            if (id < 0) { failCapture(attempt); return; }
             Camera.getCameraInfo(id, info);
             Camera c = Camera.open(id);
             camera = c;
+            if (attempt != generation) { releaseCamera(); return; }
             Camera.Parameters params = c.getParameters();
             Camera.Size best = null;
             if (params.getSupportedPreviewSizes() != null) for (Camera.Size size : params.getSupportedPreviewSizes()) {
@@ -109,26 +139,31 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
                 params.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
             params.setPreviewFormat(android.graphics.ImageFormat.NV21);
             c.setParameters(params);
-            int rotation = getWindowManager().getDefaultDisplay().getRotation();
             int degrees = rotation == Surface.ROTATION_90 ? 90 : rotation == Surface.ROTATION_180 ? 180 : rotation == Surface.ROTATION_270 ? 270 : 0;
             int orientation = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT
                     ? (360 - (info.orientation + degrees) % 360) % 360
                     : (info.orientation - degrees + 360) % 360;
             c.setDisplayOrientation(orientation);
-            c.setPreviewDisplay(preview.getHolder());
+            if (attempt != generation || !holder.getSurface().isValid()) {
+                releaseCamera();
+                return;
+            }
+            c.setPreviewDisplay(holder);
             c.startPreview();
-            arm(c);
-        } catch (Exception error) { releaseCamera(); showError(); }
+            Camera.Size size = c.getParameters().getPreviewSize();
+            arm(c, attempt, size.width, size.height);
+        } catch (Exception error) { failCapture(attempt); }
     }
 
-    private void arm(Camera c) {
-        if (!resumed || camera != c || delivered || decoder.isShutdown()) return;
+    private void arm(Camera c, int attempt, int width, int height) {
+        if (attempt != generation || camera != c) return;
         try {
             c.setOneShotPreviewCallback((data, source) -> {
-                if (camera != c || delivered || data == null) return;
-                Camera.Size size = c.getParameters().getPreviewSize();
-                final int width = size.width, height = size.height;
-                if (decoder.isShutdown()) return;
+                if (attempt != generation || camera != c) return;
+                if (data == null) {
+                    cameraHandler.postDelayed(() -> arm(c, attempt, width, height), 100L);
+                    return;
+                }
                 decoder.execute(() -> {
                     String found = null;
                     try {
@@ -138,16 +173,26 @@ public final class Ipv6QrScanActivity extends Activity implements SurfaceHolder.
                     } catch (Exception ignored) {}
                     final String result = found;
                     runOnUiThread(() -> {
-                        if (camera != c || delivered || !resumed) return;
+                        if (attempt != generation || delivered || !resumed) return;
                         if (result != null) {
                             delivered = true;
+                            stopCapture();
                             setResult(RESULT_OK, new Intent().putExtra(EXTRA_RESULT, result));
                             finish();
-                        } else preview.postDelayed(() -> arm(c), 100L);
+                        } else cameraHandler.postDelayed(() -> arm(c, attempt, width, height), 100L);
                     });
                 });
             });
-        } catch (RuntimeException failure) { releaseCamera(); showError(); }
+        } catch (RuntimeException failure) { failCapture(attempt); }
+    }
+
+    private void failCapture(int attempt) {
+        releaseCamera();
+        runOnUiThread(() -> {
+            if (attempt != generation) return;
+            pending = false;
+            showError();
+        });
     }
 
     private void releaseCamera() {
