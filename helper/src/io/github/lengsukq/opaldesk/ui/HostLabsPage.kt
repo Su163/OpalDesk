@@ -42,6 +42,7 @@ internal fun HostLabsPage(
     connected: Boolean,
     isZh: Boolean,
     onOpenPlugins: () -> Unit,
+    onOpenMouseSettings: () -> Unit,
     anchor: @Composable (LabEntry) -> Modifier,
 ) {
     val ctx = LocalContext.current
@@ -93,7 +94,7 @@ internal fun HostLabsPage(
     MacGlassSectionCard(contentPadding = PaddingValues(12.dp)) {
         ExternalNavigationExperiment(ctx, theme, anchor(LabEntry.EXTERNAL_GESTURES))
         LabDivider()
-        PeripheralRoutingExperiment(connected, peripheral, anchor(LabEntry.PERIPHERAL_ROUTING))
+        PeripheralRoutingExperiment(connected, peripheral, anchor(LabEntry.PERIPHERAL_ROUTING), onOpenMouseSettings)
     }
     MacGlassSectionCard(contentPadding = PaddingValues(12.dp)) {
         OpalButton(

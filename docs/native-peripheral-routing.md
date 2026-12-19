@@ -18,7 +18,14 @@ peripheral router; a system-created external association is not overwritten.
 Existing external associations whose ownership cannot be verified are not seized.
 Gamepads retain focused-window routing; virtual and built-in inputs are not taken over.
 
-Settings reflect daemon acknowledgements. The diagnostics panel lists device names,
+Settings reflect daemon acknowledgements. When the required system association or
+verification APIs are missing, the global binding and Labs switches explain the
+limitation rather than offering an action that cannot succeed. The regular mouse
+target remains separate. When using a mouse on a wired display, try selecting
+External DeX in the default mouse target, and check Peripheral Diagnostics for
+device detection.
+
+The diagnostics panel lists device names,
 runtime IDs, source masks, observed display associations and managed binding state.
 A foreign visible task on the physical screen is a possible conflict indicator,
 not definitive detection of another surface replacing the display content. The

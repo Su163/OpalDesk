@@ -12,7 +12,12 @@ import io.github.lengsukq.opaldesk.ui.settingSearchHighlight
 @Composable
 internal fun DexLabsSettingsSection(bridge: BridgeClient, isZh: Boolean, onSelect: (SettingId) -> Unit) {
     val status by bridge.statusFlow.collectAsState()
-    HostLabsPage(status.connected, isZh, onOpenPlugins = { onSelect(SettingId.PLUGIN_CENTER) }) { entry ->
+    HostLabsPage(
+        status.connected,
+        isZh,
+        onOpenPlugins = { onSelect(SettingId.PLUGIN_CENTER) },
+        onOpenMouseSettings = { onSelect(SettingId.MOUSE_TARGET) },
+    ) { entry ->
         Modifier.settingSearchHighlight(when (entry) {
             LabEntry.OVERVIEW -> SettingId.LABS_OVERVIEW
             LabEntry.USB -> SettingId.USB_TETHER

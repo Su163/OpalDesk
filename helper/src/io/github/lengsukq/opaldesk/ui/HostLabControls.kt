@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient
+import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.BindingCapability
 import io.github.lengsukq.opaldesk.prefs.DesktopThemeConfig
 import io.github.lengsukq.opaldesk.prefs.DesktopThemePrefs
 import kotlinx.coroutines.delay
@@ -120,15 +121,19 @@ internal fun PeripheralRoutingExperiment(
     connected: Boolean,
     state: BetaPeripheralLockClient.State,
     modifier: Modifier,
+    onOpenMouseSettings: () -> Unit,
 ) {
     val activated = state.enabled && !state.global
+    val unsupported = connected && state.bindingCapability == BindingCapability.UNSUPPORTED
     val summary = when {
         !connected -> stringResource(R.string.labs_peripheral_offline)
         state.global -> stringResource(R.string.labs_peripheral_global)
         state.recovery > 0 -> stringResource(R.string.labs_peripheral_recovery)
+        unsupported -> stringResource(R.string.peripheral_binding_unsupported)
         state.failed -> stringResource(R.string.labs_peripheral_failed)
         state.pending || state.transitioning > 0 -> stringResource(R.string.labs_peripheral_changing, state.bound)
         activated -> stringResource(R.string.labs_peripheral_active, state.bound, state.unsupported)
+        state.bindingCapability == BindingCapability.UNKNOWN -> stringResource(R.string.peripheral_binding_unknown)
         else -> ""
     }
     OpalSwitchRow(
@@ -136,11 +141,20 @@ internal fun PeripheralRoutingExperiment(
         title = stringResource(R.string.labs_peripheral),
         subtitle = stringResource(R.string.labs_peripheral_hint),
         checked = activated,
-        enabled = connected && !state.global && !state.pending,
+        enabled = connected && state.canToggleBinding(global = false),
         onCheckedChange = { BetaPeripheralLockClient.setEnabled(it) },
     )
     if (summary.isNotEmpty()) {
         OpalText(summary, fontSize = 12.sp, color = OpalPalette.TextSecondary)
+    }
+    if (unsupported) {
+        LabNote(R.string.peripheral_binding_mouse_hint)
+        OpalButton(
+            label = stringResource(R.string.peripheral_binding_mouse_settings),
+            filled = false,
+            compact = true,
+            onClick = onOpenMouseSettings,
+        )
     }
     if (activated) {
         val targets = listOf(stringResource(R.string.labs_host_target), stringResource(R.string.labs_external_target))

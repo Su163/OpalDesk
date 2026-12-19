@@ -9,6 +9,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidServices;
 import io.github.lengsukq.opaldesk.daemon.util.AtomicFiles;
 
@@ -175,8 +176,8 @@ public final class BetaPeripheralRouter {
         if (!enabled) {
             if (journal != null && journal.isFile() && bindings.isEmpty()) recover();
             if (!bindings.isEmpty()) retryCleanup();
-            if (journalBlocked || !bindings.isEmpty() || !association.isReady()
-                    || journal == null || !hasVerificationApi() || !association.supportsDescriptorAssociation()) {
+            if (journalBlocked || !bindings.isEmpty() || journal == null
+                    || bindingCapability() != InputContract.PERIPHERAL_CAPABILITY_AVAILABLE) {
                 System.out.println("OPALDESK_BETA_PERIPHERAL_UNAVAILABLE journalBlocked=" + journalBlocked
                         + " pending=" + bindings.size() + " nativeReady=" + association.isReady()
                         + " verification=" + hasVerificationApi() + " descriptorApi=" + association.supportsDescriptorAssociation());
@@ -590,6 +591,14 @@ public final class BetaPeripheralRouter {
     private static BetaPeripheralPolicy.Kind kind(InputDevice device) {
         return BetaPeripheralPolicy.classify(device.getName(), device.getSources(), device.getKeyboardType(),
                 device.isVirtual(), device.isExternal());
+    }
+
+    /** Probe only; a present API does not establish permission, ownership or a working device. */
+    public int bindingCapability() {
+        if (!association.isReady()) return InputContract.PERIPHERAL_CAPABILITY_UNKNOWN;
+        return hasVerificationApi() && association.supportsDescriptorAssociation()
+                ? InputContract.PERIPHERAL_CAPABILITY_AVAILABLE
+                : InputContract.PERIPHERAL_CAPABILITY_UNSUPPORTED;
     }
 
     private static boolean hasVerificationApi() {

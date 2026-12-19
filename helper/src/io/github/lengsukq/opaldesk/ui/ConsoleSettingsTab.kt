@@ -283,7 +283,12 @@ fun ConsoleEngineSettingsTab(
         }
         if (page == Page.BACKUP) BackupSettingsPage(zh, Modifier.consoleSearchAnchor(navController, Keys.BACKUP))
         if (page == Page.LABS) {
-            HostLabsPage(status.connected, zh, onOpenPlugins = { navController.jumpToSection(4, Keys.PLUGINS) }) {
+            HostLabsPage(
+                status.connected,
+                zh,
+                onOpenPlugins = { navController.jumpToSection(4, Keys.PLUGINS) },
+                onOpenMouseSettings = { navController.jumpToSection(1, Keys.PERIPHERALS_WALLPAPER) },
+            ) {
                 Modifier.consoleSearchAnchor(navController, it.consoleKey)
             }
         }

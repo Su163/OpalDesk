@@ -258,6 +258,13 @@ object BridgeProtocol {
         const val APPROVE_PERMANENT = 2
     }
 
+    object BetaPeripheralState {
+        /** The legacy engine interprets any nonzero schema as a request for global fields. */
+        const val WITH_CAPABILITY = 2
+        const val CAPABILITY_AVAILABLE = 1
+        const val CAPABILITY_UNSUPPORTED = 2
+    }
+
     object MouseTarget {
         const val LOCAL = 0
         const val EXTERNAL = 1

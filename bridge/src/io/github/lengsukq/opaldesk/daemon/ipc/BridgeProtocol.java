@@ -117,6 +117,8 @@ public final class BridgeProtocol {
     // 83/84 retired: old parcel layout. Never reuse those transaction IDs.
     public static final int TX_SET_BETA_PERIPHERAL_LOCK = 93;
     public static final int TX_GET_BETA_PERIPHERAL_STATE = 94;
+    // The old status request used 1 for the global fields and accepts any nonzero value.
+    public static final int BETA_PERIPHERAL_STATE_WITH_CAPABILITY = 2;
     public static final int TX_GET_GAMESTREAM_STATE = 85;
     public static final int TX_GAMESTREAM_COMMAND = 86;
     public static final int TX_PROJECTION_CONNECTOR = 117;

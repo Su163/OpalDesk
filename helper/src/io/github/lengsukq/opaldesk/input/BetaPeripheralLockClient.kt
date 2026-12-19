@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.input
 
 import android.os.IBinder
+import android.os.Parcel
 import android.os.SystemClock
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -25,13 +26,26 @@ internal object BetaPeripheralLockClient {
         val globalSupported: Boolean = false,
         val global: Boolean = false,
         val globalTarget: GlobalTarget = GlobalTarget.WAITING,
+        val bindingCapability: BindingCapability = BindingCapability.UNKNOWN,
     ) {
         val nativeMotionEnabled: Boolean get() = enabled && !global
+
+        fun canToggleBinding(global: Boolean): Boolean {
+            if (pending || (global && !globalSupported)) return false
+            if (enabled) return this.global == global
+            return bindingCapability != BindingCapability.UNSUPPORTED
+        }
     }
+
+    enum class BindingCapability { UNKNOWN, AVAILABLE, UNSUPPORTED }
 
     enum class GlobalTarget {
         WAITING, ACTIVE, SYSTEM_CONFLICT, UNSUPPORTED_DISPLAY
     }
+
+    private const val ROUTING_CONFIG_BYTES = 2 * Int.SIZE_BYTES
+    private const val GLOBAL_CONFIG_BYTES = ROUTING_CONFIG_BYTES + 2 * Int.SIZE_BYTES
+    private const val CAPABILITY_CONFIG_BYTES = GLOBAL_CONFIG_BYTES + Int.SIZE_BYTES
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
@@ -59,20 +73,29 @@ internal object BetaPeripheralLockClient {
         mutableState.value = State()
     }
 
-    private fun readConfiguration(parcel: android.os.Parcel, parsed: State?): State? {
-        val available = parcel.dataAvail()
-        if (parsed == null || (available != 8 && available != 16)) return null
-        val updated = parsed.copy(penExternal = parcel.readInt() != 0, touchExternal = parcel.readInt() != 0)
-        if (parcel.dataAvail() == 0) return updated
-        val global = parcel.readInt() != 0
-        val target = GlobalTarget.entries.getOrNull(parcel.readInt()) ?: return null
-        return updated.copy(globalSupported = true, global = global, globalTarget = target)
+    private fun readConfiguration(parcel: Parcel, parsed: State?): State? =
+        decodeConfiguration(parsed, parcel.dataAvail(), parcel::readInt)
+
+    internal fun decodeConfiguration(parsed: State?, bytes: Int, readInt: () -> Int): State? {
+        if (parsed == null || (bytes != ROUTING_CONFIG_BYTES && bytes != GLOBAL_CONFIG_BYTES && bytes != CAPABILITY_CONFIG_BYTES)) return null
+        val routing = parsed.copy(penExternal = readInt() != 0, touchExternal = readInt() != 0)
+        if (bytes == ROUTING_CONFIG_BYTES) return routing
+        val global = readInt() != 0
+        val target = GlobalTarget.entries.getOrNull(readInt()) ?: return null
+        val capability = if (bytes == CAPABILITY_CONFIG_BYTES) decodeCapability(readInt()) else BindingCapability.UNKNOWN
+        return routing.copy(globalSupported = true, global = global, globalTarget = target, bindingCapability = capability)
+    }
+
+    private fun decodeCapability(value: Int): BindingCapability = when (value) {
+        BridgeProtocol.BetaPeripheralState.CAPABILITY_AVAILABLE -> BindingCapability.AVAILABLE
+        BridgeProtocol.BetaPeripheralState.CAPABILITY_UNSUPPORTED -> BindingCapability.UNSUPPORTED
+        else -> BindingCapability.UNKNOWN
     }
 
     @Synchronized
     fun setEnabled(enabled: Boolean, global: Boolean = false) {
         val current = mutableState.value
-        if (current.pending || (global && !current.globalSupported)
+        if (!current.canToggleBinding(global)
             || (desired && desiredGlobal != global)
             || (desired == enabled && !current.failed)) return
         val service = BridgeClient.getService() ?: return
@@ -152,6 +175,8 @@ internal object BetaPeripheralLockClient {
                         failed = result?.first != true || actual == null,
                         penExternal = actual?.penExternal ?: mutableState.value.penExternal,
                         touchExternal = actual?.touchExternal ?: mutableState.value.touchExternal,
+                        // SET retains the original reply shape; only GET negotiates the capability.
+                        bindingCapability = mutableState.value.bindingCapability,
                         diagnostics = mutableState.value.diagnostics)
                     desired = actual?.enabled ?: false
                     desiredGlobal = actual?.global ?: false
@@ -173,7 +198,7 @@ internal object BetaPeripheralLockClient {
             val actual = BridgeClient.transact(service, BridgeProtocol.Tx.GET_BETA_PERIPHERAL_STATE,
                 oneway = false, writeArgs = {
                     it.writeInt(if (includeDiagnostics) 1 else 0)
-                    it.writeInt(1)
+                    it.writeInt(BridgeProtocol.BetaPeripheralState.WITH_CAPABILITY)
                 }) {
                 val parsed = parse(it.readString())
                 val diagnostics = if (it.dataAvail() > 0) it.readString().orEmpty() else ""

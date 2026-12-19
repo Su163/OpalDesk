@@ -27,6 +27,7 @@ import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient
+import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.BindingCapability
 import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.GlobalTarget
 import io.github.lengsukq.opaldesk.ui.DexImeCatalog
 import io.github.lengsukq.opaldesk.ui.DexImeOption
@@ -456,6 +457,8 @@ private fun GlobalPeripheralBindingRow(
 ) {
     val explanation = when {
         state.recovery > 0 -> if (zh) "有外设尚未确认恢复，建议重新连接外设或重启引擎。" else "Restoration is unverified. Reconnect the device or restart the engine."
+        connected && state.bindingCapability == BindingCapability.UNSUPPORTED ->
+            "${stringResource(R.string.peripheral_binding_unsupported)} ${stringResource(R.string.peripheral_binding_mouse_hint)}"
         state.failed -> packText("ui.dex_settings_sections_secondary.could_not_change_bindings_check.371f3db3", "Could not change bindings. Check engine version and system support.", "无法切换绑定，请检查引擎版本和系统支持。", zh)
         !connected -> packText("ui.dex_settings_sections_secondary.connect_the_engine_to_use.b0fe39ad", "Connect the engine to use this on a wired desktop.", "连接引擎后可使用，仅适用于有线外接桌面。", zh)
         !state.globalSupported -> packText("ui.dex_settings_sections_secondary.reactivate_opaldesk_to_update_the.2f6ca6b1", "Reactivate OpalDesk to update the engine.", "当前引擎不支持，请重新激活以更新引擎。", zh)
@@ -473,7 +476,7 @@ private fun GlobalPeripheralBindingRow(
         title = SettingId.GLOBAL_PERIPHERAL_BINDING.title(zh),
         subtitle = explanation,
         checked = state.global,
-        enabled = connected && state.globalSupported && !state.pending && (!state.enabled || state.global),
+        enabled = connected && state.canToggleBinding(global = true),
         onCheckedChange = { BetaPeripheralLockClient.setEnabled(it, global = true) },
     )
 }

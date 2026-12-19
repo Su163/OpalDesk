@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import io.github.lengsukq.opaldesk.daemon.input.DexImeManager;
 import io.github.lengsukq.opaldesk.daemon.input.BetaPeripheralRouter;
 import io.github.lengsukq.opaldesk.daemon.stream.RemoteStatusSnapshot;
@@ -299,7 +300,7 @@ final class DeviceTransactions {
             case BridgeProtocol.TX_GET_BETA_PERIPHERAL_STATE: {
                 BetaPeripheralRouter beta = self.betaPeripheralRouter;
                 boolean includeDiagnostics = data.dataAvail() >= 4 && data.readInt() != 0;
-                boolean supportsGlobal = data.dataAvail() == 4 && data.readInt() != 0;
+                int statusSchema = data.dataAvail() == Integer.BYTES ? data.readInt() : 0;
                 if (reply != null) {
                     reply.writeString(beta != null ? beta.status() : "");
                     long identity = Binder.clearCallingIdentity();
@@ -321,7 +322,10 @@ final class DeviceTransactions {
                     }
                     reply.writeInt(beta != null && beta.isPenExternal() ? 1 : 0);
                     reply.writeInt(beta != null && beta.isTouchExternal() ? 1 : 0);
-                    if (supportsGlobal) writeGlobalPeripheralConfiguration(reply, beta);
+                    if (statusSchema != 0) writeGlobalPeripheralConfiguration(reply, beta);
+                    if (statusSchema == BridgeProtocol.BETA_PERIPHERAL_STATE_WITH_CAPABILITY) {
+                        reply.writeInt(beta == null ? InputContract.PERIPHERAL_CAPABILITY_UNKNOWN : beta.bindingCapability());
+                    }
                 }
                 return true;
             }

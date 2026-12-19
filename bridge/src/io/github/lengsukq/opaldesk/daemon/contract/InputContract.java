@@ -25,6 +25,10 @@ public final class InputContract {
     /** Releases active external/remote display routing back to Display 0 without overwriting saved user prefs. */
     public static final int MOUSE_TARGET_RELEASE_EXTERNAL = 4;
 
+    public static final int PERIPHERAL_CAPABILITY_UNKNOWN = 0;
+    public static final int PERIPHERAL_CAPABILITY_AVAILABLE = 1;
+    public static final int PERIPHERAL_CAPABILITY_UNSUPPORTED = 2;
+
     // ---- Input Backends & Status ----
     public static final int INPUT_BACKEND_AUTO = 0;
     public static final int INPUT_BACKEND_SYSTEM = 1;

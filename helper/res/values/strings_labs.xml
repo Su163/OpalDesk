@@ -31,6 +31,10 @@
     <string name="labs_peripheral_global">First turn off global peripheral binding in DeX input settings.</string>
     <string name="labs_peripheral_recovery">Restoration is unverified. Reconnect the device or restart the engine.</string>
     <string name="labs_peripheral_failed">Could not change binding. Check system and engine support.</string>
+    <string name="peripheral_binding_unsupported">This system does not expose the APIs required to bind peripherals.</string>
+    <string name="peripheral_binding_unknown">System support could not be confirmed. If enabling this fails, try reactivating the engine.</string>
+    <string name="peripheral_binding_mouse_hint">Only need a mouse on the external screen? Try changing its default target, then check Peripheral Diagnostics in DeX settings to see if it is detected.</string>
+    <string name="peripheral_binding_mouse_settings">Open external mouse settings</string>
     <string name="labs_peripheral_changing">Changing associations · %1$d verified</string>
     <string name="labs_peripheral_active">%1$d verified · %2$d failed or retrying</string>
     <string name="labs_host_target">Host / system</string>
