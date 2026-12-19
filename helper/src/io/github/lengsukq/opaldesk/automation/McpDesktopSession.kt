@@ -142,7 +142,7 @@ internal class McpDesktopSession(val grants: McpGrants = McpGrants()) {
             if (scene.canvasWidth <= 0 || scene.canvasHeight <= 0 || scene.canvasDpi <= 0)
                 return@withContext result("canvas_unavailable")
             val density = scene.canvasDpi / 160f
-            LiveWindowPreviewRegistry.armResizeBridgeSync(window.windowId)
+            LiveWindowPreviewRegistry.armCachedResizeBridge(window.windowId)
             WorkspaceWindowActions.snap(ui, window, presentation, scene.canvasWidth, scene.canvasHeight,
                 density, ui.windowDockInsets.bottom, ui.windowTopInsetDp)
             return@withContext accepted()
@@ -167,7 +167,7 @@ internal class McpDesktopSession(val grants: McpGrants = McpGrants()) {
             else -> return@withContext result("invalid_arguments")
         }
         if (code == BridgeProtocol.WinAction.TOGGLE_MAXIMIZE || code == BridgeProtocol.WinAction.TOGGLE_FULLSCREEN) {
-            if (window.isMaximized || window.isFullscreen) LiveWindowPreviewRegistry.armResizeBridgeSync(window.windowId)
+            if (window.isMaximized || window.isFullscreen) LiveWindowPreviewRegistry.armCachedResizeBridge(window.windowId)
         }
         BridgeClient.sendWindowActionAsync(window.windowId, code)
         accepted()
@@ -228,7 +228,7 @@ internal class McpDesktopSession(val grants: McpGrants = McpGrants()) {
         if (args.length() != 6 || x < 0 || y < 0 || right > scene.canvasWidth || bottom > scene.canvasHeight ||
             right.toLong() - x < 160 || bottom.toLong() - y < 120) return@withContext result("invalid_frame")
         if (right - x < window.frame.width || bottom - y < window.frame.height) {
-            LiveWindowPreviewRegistry.armResizeBridgeSync(window.windowId)
+            LiveWindowPreviewRegistry.armCachedResizeBridge(window.windowId)
         }
         BridgeClient.updateWindowFrameAsync(window.windowId, x, y, right, bottom, BridgeProtocol.Presentation.FLOATING)
         accepted()

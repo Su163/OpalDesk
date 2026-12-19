@@ -153,19 +153,13 @@ object LiveWindowPreviewRegistry {
     }
 
     /**
-     * Synchronously captures the currently settled TextureView frame and covers it with the
-     * in-hierarchy sibling `bridgeOverlayView` (`ImageView` strictly above `TextureView` inside
-     * the same `FrameLayout`) BEFORE `BridgeClient` dispatches `VirtualDisplay.resize()`.
-     * If a bridge is already active (rapid back-to-back resizes), preserves the pristine bitmap
-     * instead of snapshotting an intermediate SurfaceFlinger transition frame.
+     * Arm the overlay before resize without waiting for HWUI on the main thread.
+     * Reuse the existing freeze frame during a resize, or a preview from this
+     * renderer generation. With no preview, keep the live surface visible.
      */
-    fun armResizeBridgeSync(
-        windowId: Int, maxLongEdge: Int = RESIZE_BRIDGE_MAX_LONG_EDGE, preserveAspect: Boolean = false,
-    ): Boolean {
+    fun armCachedResizeBridge(windowId: Int, preserveAspect: Boolean = false): Boolean {
         val container = liveContainers[windowId]?.get() ?: return false
-        val bmp = container.resizeBridgeBitmap?.takeUnless { it.isRecycled }
-            ?: captureFresh(windowId, maxLongEdge)
-            ?: getCachedPreview(windowId)
+        val bmp = frozenFrame(windowId) ?: cachedResizeFrame(windowId)
         if (bmp != null && !bmp.isRecycled) {
             container.showResizeBridgeSync(bmp, preserveAspect = preserveAspect ||
                 (container.resizeBridgeBitmap != null && container.resizeBridgePreserveAspect))
@@ -176,6 +170,15 @@ object LiveWindowPreviewRegistry {
             return true
         }
         return false
+    }
+
+    private fun cachedResizeFrame(windowId: Int): Bitmap? {
+        val rendered = renderedTextures[windowId] ?: return null
+        val view = liveViews[windowId]?.get() ?: return null
+        if (rendered.get() !== view) return null
+        return cachedPreviews.get(windowId)?.takeIf {
+            it.generation == rendered.generation && !it.bitmap.isRecycled
+        }?.bitmap
     }
 
     /** Asynchronous GPU readback avoids blocking the main thread before a cold app preparation. */

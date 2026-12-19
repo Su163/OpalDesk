@@ -500,7 +500,7 @@ internal fun StageManagerHost(
         ui.stage.busy = true
         if (frameRequest != null) ui.stage.linkedPreview = desired
         ui.stage.splitAssist = null
-        desired.filter { (id, frame) -> before[id] != frame }.keys.forEach { LiveWindowPreviewRegistry.armResizeBridgeSync(it, preserveAspect = true) }
+        desired.filter { (id, frame) -> before[id] != frame }.keys.forEach { LiveWindowPreviewRegistry.armCachedResizeBridge(it, preserveAspect = true) }
         scope.launch {
         try {
             val success = withContext(Dispatchers.IO) {

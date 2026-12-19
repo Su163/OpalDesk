@@ -144,7 +144,7 @@ internal fun CompositorWindowFrameNode(
     var resizeCommitShrink by remember(window.windowId) { mutableStateOf(false) }
 
     fun armResizeBridge(shrinking: Boolean) {
-        LiveWindowPreviewRegistry.armResizeBridgeSync(currentWin.windowId, preserveAspect = currentWin.stageFrame)
+        LiveWindowPreviewRegistry.armCachedResizeBridge(currentWin.windowId, preserveAspect = currentWin.stageFrame)
         resizeCommitShrink = shrinking
         resizeCommitToken += 1L
     }
