@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DeviceDashboardControls: View {
     let data: DeviceDashboardData
+    var compact = false
     let onAction: (DeviceDashboardAction) -> Void
     @State private var dialTicket: DialTicket?
 
@@ -86,8 +87,10 @@ struct DeviceDashboardControls: View {
         let accent = available ? tint : OpalFluidPalette.tertiaryText
         return Button(action: action) {
             VStack(alignment: .leading, spacing: OpalSpacing.xs) {
-                HStack {
-                    OpalIconBadge(systemName: icon, tint: accent, size: 30, iconSize: 14, cornerRadius: 9)
+                HStack(spacing: OpalSpacing.xs) {
+                    OpalIconBadge(systemName: icon, tint: accent, size: compact ? 24 : 30,
+                                  iconSize: compact ? 12 : 14, cornerRadius: 9)
+                    if compact { tileTitle(label) }
                     Spacer(minLength: 0)
                     if available {
                         Image(systemName: "arrow.up.right")
@@ -95,14 +98,15 @@ struct DeviceDashboardControls: View {
                             .foregroundStyle(OpalFluidPalette.tertiaryText)
                     }
                 }
-                Text(label).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if !compact { tileTitle(label) }
                 Text(description)
                     .font(.caption)
                     .foregroundStyle(OpalFluidPalette.secondaryText)
+                    .lineLimit(compact ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: compact ? 74 : 90, alignment: .topLeading)
             .opalGlassSurface(.inset, cornerRadius: OpalRadius.control, tint: available ? tint : nil)
             .opalInteractiveHover(cornerRadius: OpalRadius.control, tint: available ? tint : nil, lift: false)
             .contentShape(RoundedRectangle(cornerRadius: OpalRadius.control, style: .continuous))
@@ -112,6 +116,10 @@ struct DeviceDashboardControls: View {
         .accessibilityLabel(label)
         .accessibilityHint(description)
         .help(description)
+    }
+
+    private func tileTitle(_ label: String) -> some View {
+        Text(label).font(.subheadline.weight(.semibold)).lineLimit(2)
     }
 }
 

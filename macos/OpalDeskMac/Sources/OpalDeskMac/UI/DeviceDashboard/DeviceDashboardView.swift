@@ -165,7 +165,7 @@ struct DeviceDashboardContent: View {
                     notifications.frame(minWidth: 274, idealWidth: 298, maxWidth: 370)
                 }
                 VStack(spacing: OpalSpacing.md) {
-                    controls
+                    DeviceDashboardControls(data: data, compact: true, onAction: onAction)
                     notifications
                 }
             }

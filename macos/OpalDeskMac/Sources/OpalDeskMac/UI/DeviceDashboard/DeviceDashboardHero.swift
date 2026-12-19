@@ -167,6 +167,12 @@ private struct DeviceDashboardMetrics: View {
             if let status {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: OpalSpacing.lg) { metrics(status) }.fixedSize(horizontal: true, vertical: false)
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)],
+                        alignment: .leading,
+                        spacing: OpalSpacing.xs
+                    ) { metrics(status) }
+                    .frame(minWidth: 256)
                     VStack(alignment: .leading, spacing: OpalSpacing.sm) { metrics(status) }
                 }
             } else {

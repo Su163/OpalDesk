@@ -50,17 +50,17 @@ struct DeviceDashboardTests {
         #expect(route != DeviceDashboardToolRoute(fingerprint: phone, tool: .notifications))
     }
 
-    @MainActor @Test func rendersAtNativeNarrowAndWideWidths() throws {
+    @MainActor @Test(arguments: [AppLanguage.en, .zhHans])
+    func rendersAtNativeNarrowAndWideWidths(language: AppLanguage) throws {
         let paths: [(CGFloat, ColorScheme, Bool, String)] = [
             (940, .light, true, "OpalCast-macOS-设备面板-浅色.png"),
             (450, .dark, true, "OpalCast-macOS-设备面板-深色窄窗.png"),
             (640, .light, false, "OpalCast-macOS-设备面板-随行认证中.png")
         ]
-        let previewDirectory = ProcessInfo.processInfo.environment["OPAL_DASHBOARD_PREVIEW_DIR"]
-        // This preview-only override is never used by the normal test run.
+        let previewDirectory = language == .zhHans ? ProcessInfo.processInfo.environment["OPAL_DASHBOARD_PREVIEW_DIR"] : nil
         let originalLanguage = OpalL10n.currentPreference
-        if previewDirectory != nil { OpalL10n.currentPreference = .zhHans }
-        defer { if previewDirectory != nil { OpalL10n.currentPreference = originalLanguage } }
+        OpalL10n.currentPreference = language
+        defer { OpalL10n.currentPreference = originalLanguage }
 
         for (width, scheme, companion, filename) in paths {
             let data = try sample(connected: companion)
@@ -81,7 +81,7 @@ struct DeviceDashboardTests {
             hosting.appearance = appearance
             let size = hosting.fittingSize
             #expect(abs(size.width - width) < 1)
-            #expect(size.height > 270 && size.height < 1000)
+            #expect(size.height > 270 && size.height < 1000, "Unexpected \(language.rawValue) dashboard size at width \(width): \(size)")
             guard let previewDirectory else { continue }
             hosting.frame = CGRect(origin: .zero, size: size)
             hosting.layoutSubtreeIfNeeded()
