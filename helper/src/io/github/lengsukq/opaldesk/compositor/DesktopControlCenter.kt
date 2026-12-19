@@ -166,7 +166,7 @@ fun MacControlCenterPopover(
     var lastNonZeroVolume by remember { mutableIntStateOf(mediaVolume.coerceAtLeast(1)) }
     var screenBrightness by remember(ctx) { mutableStateOf(ControlCenterActions.readInitialBrightness(ctx)) }
     var brightnessAuto by remember(ctx) { mutableStateOf(ControlCenterActions.isBrightnessAutomatic(ctx)) }
-    var orientationMode by remember(ctx) { mutableIntStateOf(ControlCenterActions.readOrientationMode(ctx)) }
+    val orientation = localDesktopOrientationControl()
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var showMoreTiling by remember { mutableStateOf(false) }
     var showRemoteAdvanced by remember { mutableStateOf(false) }
@@ -318,7 +318,7 @@ fun MacControlCenterPopover(
                     lastNonZeroVolume = lastNonZeroVolume,
                     screenBrightness = screenBrightness,
                     brightnessAuto = brightnessAuto,
-                    orientationMode = orientationMode,
+                    orientationMode = orientation.selected,
                     isExternalMonitor = isExternalMonitor,
                     hostScreenOff = hostScreenOff,
                     rootEnhanced = rootEnhanced,
@@ -332,10 +332,7 @@ fun MacControlCenterPopover(
                     showRemoteAdvanced = showRemoteAdvanced,
                     infoCardShape = infoCardShape,
                     onOpenSystemSettings = onOpenSystemSettings,
-                    onChangeOrientationMode = { next ->
-                        orientationMode = next
-                        ControlCenterActions.applyOrientationMode(ctx, next)
-                    },
+                    onChangeOrientationMode = orientation.select,
                     onToggleHostScreenPower = onToggleHostScreenPower,
                     onTogglePhoneTrackpad = onTogglePhoneTrackpad,
                     onToggleExternalImeSync = onToggleExternalImeSync,

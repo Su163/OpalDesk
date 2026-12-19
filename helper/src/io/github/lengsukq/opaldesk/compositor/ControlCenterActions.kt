@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.net.Uri
@@ -70,27 +69,6 @@ object ControlCenterActions {
             brightness.coerceIn(0.05f, 1.0f)
         }
         win.attributes = lp
-    }
-
-    fun readOrientationMode(ctx: Context): Int {
-        return when (findActivity(ctx)?.requestedOrientation) {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-            ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE -> 1
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
-            ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT -> 2
-            else -> 0
-        }
-    }
-
-    fun applyOrientationMode(ctx: Context, mode: Int) {
-        val act = findActivity(ctx) ?: return
-        act.requestedOrientation = when (mode) {
-            1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
     }
 
     fun dispatchMediaKey(audioMgr: AudioManager?, keyCode: Int) {

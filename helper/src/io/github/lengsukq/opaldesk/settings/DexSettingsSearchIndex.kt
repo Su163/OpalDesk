@@ -45,6 +45,8 @@ internal enum class SettingId(
     DOCK_DOTS(DexSettingsCategory.DOCK, "显示运行指示点", "Show Running Dots"),
     DOCK_RESET(DexSettingsCategory.DOCK, "恢复默认 Dock", "Reset Default Dock"),
     DISPLAY(DexSettingsCategory.DISPLAY_CAST, "分辨率、DPI 与帧率", "Display & DPI", "清晰度 画质 resolution quality fps density"),
+    LOCAL_ORIENTATION(DexSettingsCategory.DISPLAY_CAST, "本机桌面方向", "Local desktop orientation",
+        "竖屏 横屏 跟随系统 屏幕旋转 portrait landscape follow system screen rotation"),
     FPS(DexSettingsCategory.DISPLAY_CAST, "目标帧率 (FPS)", "Target FPS"),
     WINDOW_DPI(DexSettingsCategory.DISPLAY_CAST, "窗口内容 DPI 缩放", "Window DPI Scale"),
     CUSTOM_DPI(DexSettingsCategory.DISPLAY_CAST, "全局自定义 DPI", "Global Custom DPI"),

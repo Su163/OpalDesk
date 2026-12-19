@@ -166,6 +166,7 @@
     <string name="taskbar_cc_tab_display">Display</string>
     <string name="taskbar_cc_bluetooth">Bluetooth</string>
     <string name="taskbar_cc_dnd">Do Not Disturb</string>
+    <string name="local_desktop_orientation_hint">Only affects the on-device desktop. Follow System respects rotation lock. When unlocked, a fullscreen app can temporarily rotate the desktop if Follow App Orientation is enabled.</string>
     <string name="taskbar_cc_orientation">Orientation</string>
     <string name="taskbar_cc_orient_land">Landscape</string>
     <string name="taskbar_cc_orient_port">Portrait</string>

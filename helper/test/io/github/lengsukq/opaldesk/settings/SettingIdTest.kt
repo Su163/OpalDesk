@@ -51,6 +51,16 @@ class SettingIdTest {
         assertEquals(first.id.anchor, results.last().anchor)
     }
 
+    @Test fun localOrientationIsSearchableOfflineAndSeparateFromWiredRotationAndWindowPolicy() {
+        listOf("本机桌面方向", "follow system", "portrait landscape").forEach {
+            val match = DexSettingsSearchIndex.search(it, connected = false).single()
+            assertEquals(SettingId.LOCAL_ORIENTATION, match.anchor)
+            assertEquals(DexSettingsCategory.DISPLAY_CAST, match.category)
+        }
+        assertNotEquals(SettingId.LOCAL_ORIENTATION, SettingId.WIRED_ROTATION.anchor)
+        assertNotEquals(SettingId.LOCAL_ORIENTATION, SettingId.ORIENTATION.anchor)
+    }
+
     @Test fun hostPowerIsOnlyOfferedWhenItsRowExists() {
         val search = DexSettingsSearchIndex
         assertTrue(search.search("Host Screen Power", connected = false).isEmpty())

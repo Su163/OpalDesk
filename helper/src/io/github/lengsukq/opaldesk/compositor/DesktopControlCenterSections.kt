@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.prefs.LocalDesktopOrientation
 import io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor
 import io.github.lengsukq.opaldesk.notifications.OpalNotificationStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -83,7 +84,7 @@ internal fun ControlCenterQuickTab(
     lastNonZeroVolume: Int,
     screenBrightness: Float,
     brightnessAuto: Boolean,
-    orientationMode: Int,
+    orientationMode: LocalDesktopOrientation,
     isExternalMonitor: Boolean,
     hostScreenOff: Boolean,
     rootEnhanced: Boolean,
@@ -97,7 +98,7 @@ internal fun ControlCenterQuickTab(
     showRemoteAdvanced: Boolean,
     infoCardShape: RoundedCornerShape,
     onOpenSystemSettings: ((String) -> Unit)?,
-    onChangeOrientationMode: (Int) -> Unit,
+    onChangeOrientationMode: (LocalDesktopOrientation) -> Unit,
     onToggleHostScreenPower: (Boolean) -> Unit,
     onTogglePhoneTrackpad: () -> Unit,
     onToggleExternalImeSync: (Boolean) -> Unit,
@@ -232,21 +233,16 @@ internal fun ControlCenterQuickTab(
                 ),
             )
         } else {
-            val orientLabel = when (orientationMode) {
-                1 -> stringResource(R.string.taskbar_cc_orient_land)
-                2 -> stringResource(R.string.taskbar_cc_orient_port)
-                else -> stringResource(R.string.taskbar_cc_orient_auto)
-            }
             add(
                 QuickBentoSpec(
                     title = stringResource(R.string.taskbar_cc_orientation),
-                    subtitle = orientLabel,
-                    active = orientationMode != 0,
+                    subtitle = stringResource(orientationMode.labelRes),
+                    active = orientationMode != LocalDesktopOrientation.SYSTEM,
                     accent = OpalPalette.AccentCyan,
                     icon = { tint ->
                         OpalGlyphIcon(glyph = ChromeGlyph.ORIENTATION, tint = tint, size = 14.dp)
                     },
-                    onClick = { onChangeOrientationMode((orientationMode + 1) % 3) },
+                    onClick = { onChangeOrientationMode(orientationMode.next()) },
                 ),
             )
         }

@@ -20,6 +20,7 @@ internal object DisplayAndInputPrefs {
     private const val KEY_AUTO_ENTER_DEX = "auto_enter_dex_on_launch_v1"
     private const val KEY_AUTO_EXT_DISPLAY = "auto_project_ext_display"
     private const val KEY_AUTO_SHOW_PHONE_TRACKPAD = "auto_show_phone_trackpad_on_external"
+    private const val KEY_LOCAL_DESKTOP_ORIENTATION = "local_desktop_orientation_v1"
     private const val KEY_EXTERNAL_PROJECTION_MODE = "external_projection_mode_v1"
     private const val KEY_EXTERNAL_ROTATION_DEGREES = "external_wired_rotation_degrees_v1"
     private const val KEY_EXTERNAL_OVERSCAN_PCT = "external_overscan_pct_v1"
@@ -94,6 +95,14 @@ internal object DisplayAndInputPrefs {
 
     private val _autoEnterDexFlow = MutableStateFlow(false)
     val autoEnterDexFlow: StateFlow<Boolean> = _autoEnterDexFlow.asStateFlow()
+
+    private val _localDesktopOrientation = MutableStateFlow(LocalDesktopOrientation.SYSTEM)
+    val localDesktopOrientation = _localDesktopOrientation.asStateFlow()
+
+    fun setLocalDesktopOrientation(ctx: Context, orientation: LocalDesktopOrientation) {
+        AppPrefs.sharedPrefs(ctx)?.edit()?.putString(KEY_LOCAL_DESKTOP_ORIENTATION, orientation.stored)?.apply()
+        _localDesktopOrientation.value = orientation
+    }
 
     private val _externalProjectionModeFlow = MutableStateFlow(AppPrefs.PROJECTION_MODE_AUTO)
     val externalProjectionModeFlow: StateFlow<Int> = _externalProjectionModeFlow.asStateFlow()
@@ -178,6 +187,7 @@ internal object DisplayAndInputPrefs {
             .coerceIn(AppPrefs.MOUSE_TARGET_LOCAL, AppPrefs.MOUSE_TARGET_EXTERNAL)
         _autoShowPhoneTrackpadFlow.value = p.getBoolean(KEY_AUTO_SHOW_PHONE_TRACKPAD, true)
         _autoEnterDexFlow.value = p.getBoolean(KEY_AUTO_ENTER_DEX, false)
+        _localDesktopOrientation.value = LocalDesktopOrientation.fromStorage(p.getString(KEY_LOCAL_DESKTOP_ORIENTATION, null))
         _externalProjectionModeFlow.value = p.getInt(KEY_EXTERNAL_PROJECTION_MODE, AppPrefs.PROJECTION_MODE_AUTO)
             .coerceIn(AppPrefs.PROJECTION_MODE_AUTO, AppPrefs.PROJECTION_MODE_PRESENTATION)
         _externalRotationDegreesFlow.value = io.github.lengsukq.opaldesk.external.WiredRotationPolicy.sanitize(

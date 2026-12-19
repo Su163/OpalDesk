@@ -166,6 +166,7 @@
     <string name="taskbar_cc_tab_display">显示</string>
     <string name="taskbar_cc_bluetooth">蓝牙</string>
     <string name="taskbar_cc_dnd">免打扰</string>
+    <string name="local_desktop_orientation_hint">仅影响本机桌面。跟随系统时遵循系统旋转锁；未锁定且已开启「跟随应用方向请求」时，全屏应用可临时转向。</string>
     <string name="taskbar_cc_orientation">屏幕方向</string>
     <string name="taskbar_cc_orient_land">锁定横屏</string>
     <string name="taskbar_cc_orient_port">锁定竖屏</string>

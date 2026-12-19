@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.ui.GlobalDpiInput
 import io.github.lengsukq.opaldesk.ui.isCurrentDpiSlot
+import io.github.lengsukq.opaldesk.compositor.labelRes
+import io.github.lengsukq.opaldesk.compositor.localDesktopOrientationControl
+import io.github.lengsukq.opaldesk.prefs.LocalDesktopOrientation
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -50,6 +53,19 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
     val curDpiPct = if (status.connected) status.windowDpiScalePct else profileState.workingConfig.windowDpiScalePct
     val curGlobalDpi = if (status.connected) status.globalCustomDpi else profileState.workingConfig.globalCustomDpi
 
+    val orientation = localDesktopOrientationControl()
+    DexSettingsGroupCard(
+        settingId = SettingId.LOCAL_ORIENTATION,
+        title = SettingId.LOCAL_ORIENTATION.title(isZh),
+        subtitle = stringResource(R.string.local_desktop_orientation_hint),
+    ) {
+        val modes = LocalDesktopOrientation.entries
+        OpalSegmentedRow(
+            options = modes.map { stringResource(it.labelRes) },
+            selectedIndex = modes.indexOf(orientation.selected),
+            onSelect = { orientation.select(modes[it]) },
+        )
+    }
     DesktopScaleSettings(isZh)
     DexSettingsGroupCard(
         settingId = SettingId.DISPLAY,
