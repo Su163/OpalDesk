@@ -21,6 +21,8 @@ enum class InputBindingAction(
     MINIMIZE_WINDOW("minimize_window", "最小化窗口", "Minimize Window"),
     SWITCH_WINDOW("switch_window", "切换聚焦窗口", "Switch Window"),
     SPOTLIGHT("spotlight", "全局搜索 Spotlight", "Spotlight Search"),
+    MUTE_MEDIA("mute_media", "媒体静音（本机桌面）", "Mute media (local desktop)"),
+    LAUNCH_APP("launch_app", "打开指定应用（本机桌面）", "Launch selected app (local desktop)"),
     ;
 
     fun displayName(isChinese: Boolean): String = if (isChinese) labelZh else labelEn
@@ -45,19 +47,31 @@ data class InputBindingRule(
     val metaMask: Int = META_NONE,
     val actionId: String,
     val label: String = "",
+    val rightClickPassthroughPackages: List<String> = emptyList(),
+    val launchPackage: String? = null,
 ) {
+    val isRightBackRule: Boolean
+        get() = triggerType == TRIGGER_MOUSE && code == MOUSE_BUTTON_SECONDARY &&
+            actionId == InputBindingAction.BACK.actionId
+
+    fun allowsNativeRightClick(packageName: String?): Boolean =
+        isRightBackRule && packageName != null && packageName in rightClickPassthroughPackages
+
     fun normalized(): InputBindingRule = copy(
         id = id.trim(),
         triggerType = normalizeTriggerType(triggerType),
         metaMask = metaMask and META_ALL_MASK,
         actionId = normalizeActionId(actionId),
         label = label.trim(),
+        rightClickPassthroughPackages = if (isRightBackRule) normalizePassthroughPackages(rightClickPassthroughPackages) else emptyList(),
+        launchPackage = if (actionId == InputBindingAction.LAUNCH_APP.actionId) launchPackage?.let(DesktopShortcutApp::parse)?.pkg else null,
     )
 
     fun isValid(): Boolean =
         normalizeTriggerType(triggerType).isNotEmpty() &&
             code > 0 &&
-            normalizeActionId(actionId).isNotEmpty()
+            normalizeActionId(actionId).isNotEmpty() &&
+        (actionId != InputBindingAction.LAUNCH_APP.actionId || DesktopShortcutApp.parse(launchPackage) != null)
 
     fun matches(eventTriggerType: String, eventCode: Int, normalizedMetaMask: Int): Boolean =
         enabled &&
@@ -83,6 +97,15 @@ data class InputBindingRule(
         const val MOUSE_BUTTON_FORWARD = 0x10
 
         const val MAX_RULES = 128
+        const val MAX_PASSTHROUGH_PACKAGES = 32
+        private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+        private fun normalizePassthroughPackages(packages: List<String>): List<String> = packages.asSequence()
+            .map(String::trim)
+            .filter { it.length <= 255 && packagePattern.matches(it) }
+            .distinct()
+            .take(MAX_PASSTHROUGH_PACKAGES)
+            .toList()
 
         fun normalizeTriggerType(raw: String?): String {
             val lower = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -233,13 +256,15 @@ fun findMatchingMouseBinding(
     rules: List<InputBindingRule>,
     buttonCode: Int,
     androidMetaState: Int = 0,
+    targetPackage: String? = null,
 ): InputBindingRule? {
     if (buttonCode <= 0 || rules.isEmpty()) return null
     val normMeta = normalizeAndroidMetaState(androidMetaState)
-    rules.firstOrNull { it.matches(InputBindingRule.TRIGGER_MOUSE, buttonCode, normMeta) }?.let { return it }
+    rules.firstOrNull { !it.allowsNativeRightClick(targetPackage) &&
+        it.matches(InputBindingRule.TRIGGER_MOUSE, buttonCode, normMeta) }?.let { return it }
     if (Integer.bitCount(buttonCode) > 1) {
         return rules.firstOrNull {
-            it.enabled &&
+            it.enabled && !it.allowsNativeRightClick(targetPackage) &&
                 InputBindingRule.normalizeTriggerType(it.triggerType) == InputBindingRule.TRIGGER_MOUSE &&
                 (it.metaMask and InputBindingRule.META_ALL_MASK) == normMeta &&
                 it.code > 0 &&
@@ -385,6 +410,10 @@ object InputBindingCodec {
                 append(",\"metaMask\":").append(rule.metaMask)
                 append(",\"actionId\":").append(quoteJson(rule.actionId))
                 append(",\"label\":").append(quoteJson(rule.label))
+                if (rule.rightClickPassthroughPackages.isNotEmpty()) {
+                    rule.rightClickPassthroughPackages.joinTo(this, ",", ",\"rightClickPassthroughPackages\":[", "]") { quoteJson(it) }
+                }
+                rule.launchPackage?.let { append(",\"launchPackage\":").append(quoteJson(it)) }
                 append('}')
                 count++
             }
@@ -416,6 +445,9 @@ object InputBindingCodec {
                     metaMask = obj.int("metaMask", InputBindingRule.META_NONE),
                     actionId = obj.str("actionId", ""),
                     label = obj.str("label", ""),
+                    launchPackage = obj["launchPackage"] as? String,
+                    rightClickPassthroughPackages = (obj["rightClickPassthroughPackages"] as? List<*>)
+                        ?.filterIsInstance<String>().orEmpty(),
                 ).normalized()
                 if (rule.isValid()) {
                     out.add(rule)

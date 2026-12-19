@@ -297,7 +297,7 @@ internal object DesktopSessionCoordinator {
 
     fun resolve(remote: RemoteStreamStatus, external: ExternalDesktopSession, held: DesktopSessionMode): DesktopSessionMode {
         val observed = DesktopSessionPolicy.resolve(
-            remoteConnected = remote.connected,
+            remoteConnected = remote.connected || remote.hasActiveProjectionDesktop,
             remoteDesktop = remote.hasActiveDesktopCast,
             moonlightActive = remote.moonlightActive,
             physicalActive = external.isPhysicalActive,
@@ -353,7 +353,9 @@ internal object DesktopSessionCoordinator {
         if (continuation != null) continuation() else BridgeService.requestExternalAutoScan()
     }
 
-    @Synchronized fun release(owner: Any, onReleased: (() -> Unit)? = null, endCastByUser: Boolean = false) {
+    @Synchronized fun release(owner: Any, onReleased: (() -> Unit)? = null, endCastByUser: Boolean = false,
+        singleApp: io.github.lengsukq.opaldesk.compositor.PhysicalSingleAppSession? = null,
+    ) {
         val old = grant ?: return
         if (renderer !== owner || _phase.value == DesktopSessionPhase.STOPPING) return
         afterRelease = onReleased
@@ -363,6 +365,7 @@ internal object DesktopSessionCoordinator {
         drainWindowSurfaceOperations {
             BridgeClient.inputExec.execute {
                 BridgeClient.desktopControlExec.execute {
+                    singleApp?.closeBeforeRelease(old)
                     confirmRelease(owner, old, endCastDisplay, 0)
                 }
             }

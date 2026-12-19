@@ -48,6 +48,8 @@ internal class RemoteAppPickerDialog(
     private val quickLaunchAppKey: String? = null,
     private val onFavoritesChanged: () -> Unit = {},
     private val externalCatalog: Boolean = false,
+    private val fullscreenRoute: CastSingleAppRoute? = null,
+    private val onFullscreenApp: ((OpalCastClient.RemoteAppEntry, String) -> Boolean)? = null,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var dialog: Dialog? = null
@@ -84,7 +86,7 @@ internal class RemoteAppPickerDialog(
         }
         val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(activity).apply {
-            text = activity.packString(R.string.picker_title)
+            text = activity.packString(if (onFullscreenApp == null) R.string.picker_title else R.string.cast_single_app_fullscreen)
             setTextColor(pal.inkPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -206,7 +208,9 @@ internal class RemoteAppPickerDialog(
     }
 
     private fun createCatalogClient(): OpalCastClient {
-        val boundNet = if (ReceiverPrefs.isUsbTetherEnabled(activity)) {
+        val boundNet = if (fullscreenRoute != null) {
+            fullscreenRoute.network
+        } else if (ReceiverPrefs.isUsbTetherEnabled(activity)) {
             UsbTetherDiscovery.resolveBoundNetworkForHost(host)
         } else {
             null
@@ -230,6 +234,7 @@ internal class RemoteAppPickerDialog(
             sessionRole = OpalCastClient.SESSION_ROLE_APP_CATALOG,
             audioEnabled = false,
             targetNetwork = boundNet,
+            expectedDeviceFingerprint = fullscreenRoute?.fingerprint.orEmpty(),
             defaultDisconnectReason = activity.packString(R.string.client_disconnected),
             defaultRejectedMessage = activity.packString(R.string.client_rejected),
             listener = object : OpalCastClient.Listener {
@@ -271,7 +276,7 @@ internal class RemoteAppPickerDialog(
         if (dialog?.isShowing != true) return
         pendingQuickLaunch = null
         val entry = allApps.firstOrNull { it.appKey == key }
-        if (entry != null) launchFloatingApp(entry)
+        if (entry != null) launchApp(entry)
         else statusTextView?.text = activity.packString(R.string.picker_no_match)
     }
 
@@ -324,7 +329,7 @@ internal class RemoteAppPickerDialog(
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { launchFloatingApp(entry) }
+                setOnClickListener { launchApp(entry) }
             }
             val badge = TextView(activity).apply {
                 text = entry.label.take(1).uppercase()
@@ -391,7 +396,12 @@ internal class RemoteAppPickerDialog(
         }
     }
 
-    private fun launchFloatingApp(entry: OpalCastClient.RemoteAppEntry) {
+    private fun launchApp(entry: OpalCastClient.RemoteAppEntry) {
+        val fullscreen = onFullscreenApp
+        if (fullscreen != null) {
+            if (allApps.any { it === entry } && fullscreen(entry, handoverToken)) dialog?.dismiss()
+            return
+        }
         if (!AndroidApiCompat.canDrawOverlays(activity)) {
             Toast.makeText(activity, activity.packString(R.string.perm_overlay_required), Toast.LENGTH_LONG).show()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

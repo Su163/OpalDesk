@@ -21,6 +21,7 @@ class OpalDeskApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        io.github.lengsukq.opaldesk.input.InputLabPrefs.initialize(this)
         configureResourcePacks()
         val language = AndroidPackLocale.initialize(this, "android-host", AppPrefs.getLanguagePref(this))
         io.github.lengsukq.opaldesk.ui.HostLanguagePresentation.observe(language)

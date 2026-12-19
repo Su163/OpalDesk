@@ -100,7 +100,7 @@ public final class StreamSessionBridge {
             case .audioFrame:
                 audioPlayer?.enqueuePacket(frame.payload)
             case .pong:
-                break
+                return frame.flags != OpalCastProtocol.virtualGamepadCapabilityFlag
             default:
                 return false
             }

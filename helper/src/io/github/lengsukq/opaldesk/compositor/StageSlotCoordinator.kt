@@ -157,12 +157,13 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
         activeLease = acquired
         if (!valid()) return
         authoritative = true
-        if (explicit != null && (source == null || acquired.initial.windows.isNotEmpty())) {
-            if (acquired.initial.windows.isNotEmpty()) freeze(acquired.initial)
-            return
-        }
-        val decision = WorkspaceSnapshotPolicy.entry(acquired.initial, mode, requested, manualRequest, explicitMode)
-        val warm = decision.attached != null
+        val decision = if (explicit != null) {
+            WorkspaceSnapshotPolicy.confirmedHomeEntry(acquired.initial, mode, requested, source) ?: run {
+                if (acquired.initial.windows.isNotEmpty()) freeze(acquired.initial)
+                return
+            }
+        } else WorkspaceSnapshotPolicy.entry(acquired.initial, mode, requested, manualRequest, explicitMode)
+        val warm = !decision.replaysSavedApps
         selected = decision.mode
         switching = true
         ui.switchWorkspace(WorkspaceMode.valueOf(selected.name))
@@ -216,6 +217,9 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
         io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.i("Replay", "restore stopped: " + e.javaClass.simpleName)
     } finally {
         val confirmed = complete && active()
+        if (explicit != null) io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.i(
+            "Replay", "home workspace requested=$requested actual=$mode " +
+                "occupied=${lease?.initial?.windows?.isNotEmpty()} completed=$confirmed")
         lease?.let(WorkspaceReplay::cancel)
         if (operation == token) {
             activeLease = null

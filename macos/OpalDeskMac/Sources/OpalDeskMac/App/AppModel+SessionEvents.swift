@@ -11,9 +11,11 @@ extension AppModel {
             sessionState = newState
             switch newState {
             case .connected:
+                virtualGamepad.detach()
                 disconnectReason = nil
                 sendHelloHandshake()
             case .disconnected:
+                virtualGamepad.detach()
                 guard !wifiUpgrade.isUpgradingToWifiTls else { return }
                 let hadConn = activeConnection
                 let wasExplicit = isUserInitiatedDisconnect
@@ -35,6 +37,7 @@ extension AppModel {
                     Task { await teardownCurrentSession(sendRemoteDisconnect: false, clearBannerError: false) }
                 }
             case .failed(let message):
+                virtualGamepad.detach()
                 if wifiUpgrade.isUpgradingToWifiTls {
                     revertFailedWifiUpgradeSilently()
                     return
@@ -65,6 +68,7 @@ extension AppModel {
                     cleanupUnusedPopoutAdbForwards()
                 }
             case .reconnecting(let attempt):
+                virtualGamepad.detach()
                 isAuthenticated = false
                 notifyMainSessionAuthChanged(false)
                 micCapturer.stop()
@@ -87,6 +91,7 @@ extension AppModel {
                 bannerError = sessionError.localizedDescription
             }
         case .frame(let frame):
+            if virtualGamepad.receive(frame) { return }
             if frame.type == .deviceState, OpalCastSession.isFinalDesktopState(frame.payload) {
                 let generation = activeSessionGeneration
                 Task { @MainActor in
@@ -319,6 +324,16 @@ extension AppModel {
             pendingAuth.authToken = auth.authToken
         }
 
+        if activeConnection?.transport.transportHint == .wifiTls,
+           let generation = session.connectedGeneration, auth.permanent, !pendingAuth.authToken.isEmpty,
+           resolvedFp.count == 64, resolvedFp == FingerprintUtil.normalize(auth.certFingerprint),
+           resolvedFp == FingerprintUtil.normalize(session.verifiedPeerFingerprint ?? "") {
+            virtualGamepad.attach { [weak self] frame in
+                guard let self, self.isAuthenticated else { return false }
+                return self.session.sendDeviceFrame(frame, generation: generation)
+            }
+        }
+
         if wifiUpgrade.finalizeUpgradeIfInProgress(
             adbManager: discovery.adbManager,
             isPortStillInUse: { [weak self] port in
@@ -425,6 +440,7 @@ extension AppModel {
         isFullscreenTransitioning = false
         if clearBannerError { bannerError = nil }
 
+        virtualGamepad.detach()
         if sendRemoteDisconnect && isAuthenticated {
             streamBridge.sendSystemAction(.disconnect, isAuthenticated: true)
             let generation = activeSessionGeneration

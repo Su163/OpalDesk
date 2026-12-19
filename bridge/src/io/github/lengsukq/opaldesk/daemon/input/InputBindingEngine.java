@@ -246,7 +246,7 @@ public final class InputBindingEngine {
         List<InputBindingRule> snapshot = this.rules;
         for (int i = 0, n = snapshot.size(); i < n; i++) {
             InputBindingRule r = snapshot.get(i);
-            if (r.matches(triggerType, code, normMeta)) {
+            if (!r.isHostOnlyAction() && r.matches(triggerType, code, normMeta)) {
                 return r;
             }
         }

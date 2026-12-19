@@ -50,6 +50,18 @@ export function defaultFloatingToolbar(saved, hasTitlebar, nativeFullscreen) {
   return !(hasTitlebar || nativeFullscreen);
 }
 
+async function readNativeCaptionFrame(desktop) {
+  try {
+    // WebView2's DOM outerHeight can describe the client area, not the HWND.
+    // This existing Tauri command returns the physical host window size.
+    const bounds = await desktop.castWindowBounds?.();
+    const values = [bounds?.frame?.width, bounds?.frame?.height, bounds?.scale];
+    return values.every(value => Number.isFinite(value) && value > 0) ? values.join(':') : null;
+  } catch {
+    return null;
+  }
+}
+
 export function bindCastNativeTitlebar(app) {
   if (!app.desktop?.enabled || typeof app.desktop.invoke !== 'function') return;
   const stage = $('stageView');
@@ -64,8 +76,9 @@ export function bindCastNativeTitlebar(app) {
   let generation = 0;
   let queued = Promise.resolve();
   let resizeTimer;
-  const frameKey = () => [window.outerWidth, window.outerHeight, window.devicePixelRatio].join(':');
-  let lastFrame = frameKey();
+  let resizeSequence = 0;
+  let captionRequested = false;
+  let lastProbedFrame = null;
 
   function present(next) {
     const changed = Boolean(next) !== Boolean(metrics);
@@ -84,8 +97,17 @@ export function bindCastNativeTitlebar(app) {
     if (!next) app.repositionToolbar?.();
   }
 
-  async function update(version, shouldEnable) {
-    if (version !== generation || (!shouldEnable && !active)) return;
+  async function update(version, shouldEnable, resizeId = null) {
+    const isCurrent = () => version === generation && (resizeId === null || resizeId === resizeSequence);
+    if (!isCurrent() || (!shouldEnable && !active)) return;
+    if (shouldEnable) {
+      const frame = await readNativeCaptionFrame(app.desktop);
+      if (!isCurrent()) return;
+      // Never reframe on a client-only resize or a failed native lookup. An
+      // explicit stage, fullscreen or preference change can still reprobe.
+      if (resizeId !== null && (!frame || frame === lastProbedFrame)) return;
+      lastProbedFrame = frame;
+    }
     const fallback = shouldEnable && popout ? CLIENT_BAND : null;
     try {
       const result = await app.desktop.invoke('set_cast_titlebar', { enabled: shouldEnable });
@@ -102,6 +124,7 @@ export function bindCastNativeTitlebar(app) {
     const shouldEnable = !suspend && app.authenticated && !stage.hidden && !app.castPreviewActive
       && !app.isNativeFullscreen && !document.fullscreenElement
       && (popout || (app.sessionRole === SESSION_ROLE_DESKTOP && app.savedReceiverToolbar !== '1'));
+    captionRequested = shouldEnable;
     const version = ++generation;
     if (!shouldEnable) present(null);
     else if (popout && !metrics) present(CLIENT_BAND);
@@ -112,12 +135,14 @@ export function bindCastNativeTitlebar(app) {
   app.syncNativeCastTitlebar = sync;
   new MutationObserver(() => sync()).observe(stage, { attributes: true, attributeFilter: ['hidden'] });
   window.addEventListener('resize', () => {
-    // Reframing the non-client area may dispatch another WebView resize
-    // even on failure. Do not retry DWM endlessly for that same outer frame.
-    if (popout && lastFrame === frameKey()) return;
-    lastFrame = frameKey();
+    const resizeId = ++resizeSequence;
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(sync, 120);
+    resizeTimer = setTimeout(() => {
+      if (!captionRequested) return;
+      const version = generation;
+      queued = queued.then(() => update(version, true, resizeId));
+      return queued;
+    }, 120);
   });
   sync();
 }

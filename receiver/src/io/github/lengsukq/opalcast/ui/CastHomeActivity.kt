@@ -99,8 +99,9 @@ class CastHomeActivity : Activity() {
         renderUsbPeers()
     }
 
+    private val touchGamepadSheet = CastTouchGamepadSheet(this)
     private var workspaceBackCallback: Any? = null
-    internal data class WorkspaceDevice(val title: String, val host: String, val port: Int)
+    internal data class WorkspaceDevice(val title: String, val host: String, val port: Int, val usbTetherFingerprint: String? = null)
     internal var selectedDevice: WorkspaceDevice? = null
     private var deviceListScrollY = 0
     private var returnFocusTag: String? = null
@@ -150,7 +151,7 @@ class CastHomeActivity : Activity() {
             it.getIntArray("scroll")?.let { a -> a.copyInto(pageScroll, endIndex = minOf(a.size, pageScroll.size)) }
             deviceListScrollY = it.getInt("listY")
             it.getString("host")?.let { host ->
-                selectedDevice = WorkspaceDevice(it.getString("label") ?: host, host, it.getInt("port"))
+                selectedDevice = WorkspaceDevice(it.getString("label") ?: host, host, it.getInt("port"), it.getString("usbTetherFingerprint"))
             }
         }
         buildContent()
@@ -173,6 +174,7 @@ class CastHomeActivity : Activity() {
             outState.putString("host", it.host)
             outState.putInt("port", it.port)
             outState.putString("label", it.title)
+            outState.putString("usbTetherFingerprint", it.usbTetherFingerprint)
         }
     }
 
@@ -187,6 +189,7 @@ class CastHomeActivity : Activity() {
     }
 
     override fun onStop() {
+        touchGamepadSheet.close()
         activeAppPicker?.pauseCatalog()
         PeerDiscoveryManager.removeListener(peerListener)
         UsbTetherDiscovery.removeListener(usbListener)
@@ -359,7 +362,7 @@ class CastHomeActivity : Activity() {
         for ((index, peer) in filtered.withIndex()) {
             val subtitle = "${peer.host}:${peer.port} · ${peer.interfaceName}" +
                 if (peer.shortFingerprint.isNotBlank()) " · ${peer.shortFingerprint}" else ""
-            gridRow = addDeviceCard(usbPeersContainer, gridRow, index, buildPeerRow(pal, peer.displayName, subtitle, peer.host, peer.port))
+            gridRow = addDeviceCard(usbPeersContainer, gridRow, index, buildPeerRow(pal, peer.displayName, subtitle, peer.host, peer.port, usbTetherFingerprint = peer.fullFingerprint))
         }
     }
 
@@ -425,7 +428,14 @@ class CastHomeActivity : Activity() {
         return row
     }
 
-    private fun buildPeerRow(pal: OpalCastPalette, title: String, subtitle: String, host: String, port: Int): LinearLayout {
+    private fun buildPeerRow(
+        pal: OpalCastPalette,
+        title: String,
+        subtitle: String,
+        host: String,
+        port: Int,
+        usbTetherFingerprint: String? = null,
+    ): LinearLayout {
         val detail = connectionLabel(host, port) + " · " + subtitle
         val targetTag = "peer:" + Ipv6PairingLink.formatEndpoint(host, port)
         val card = LinearLayout(this).apply {
@@ -437,7 +447,7 @@ class CastHomeActivity : Activity() {
             isFocusable = true
             minimumHeight = dp(48)
             contentDescription = listOf(title, detail, packString(R.string.workspace_details)).joinToString(", ")
-            setOnClickListener { showDeviceWorkspace(title, host, port, targetTag) }
+            setOnClickListener { showDeviceWorkspace(title, host, port, targetTag, usbTetherFingerprint) }
             val inset = if (deviceLayout == 2) 16 else 12
             setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
         }
@@ -470,10 +480,10 @@ class CastHomeActivity : Activity() {
         return card
     }
 
-    internal fun showDeviceWorkspace(title: String, host: String, port: Int, originTag: String) {
+    internal fun showDeviceWorkspace(title: String, host: String, port: Int, originTag: String, usbTetherFingerprint: String? = null) {
         deviceListScrollY = rootScroll.scrollY
         returnFocusTag = originTag
-        val device = WorkspaceDevice(title, host, port)
+        val device = WorkspaceDevice(title, host, port, usbTetherFingerprint)
         selectedDevice = device
         renderDeviceWorkspace(device)
         selectPage(0)
@@ -549,49 +559,12 @@ class CastHomeActivity : Activity() {
             }.apply { tag = "apps" },
         )
         panel.addView(castActions)
+        panel.addView(OpalCastTheme.buildPillButton(
+            this, packString(R.string.cast_single_app_fullscreen), pal.accentSoft, pal.accent,
+        ) { openSingleAppPicker(host, port, title, device.usbTetherFingerprint) }, tightCardMargins())
         deviceDetail.addView(panel, cardMargins())
 
-        // Device Tools Card (2-per-row)
-        val tools = buildSectionCard(pal, packString(R.string.cast_device_tools), packString(R.string.cast_device_tools_hint))
-        deviceDetail.addView(tools, cardMargins())
-        val background = BackgroundDevicePool.snapshot(host, port)
-        val backgroundLabel = when (background?.state) {
-            BackgroundDevicePool.State.ONLINE -> R.string.background_online
-            BackgroundDevicePool.State.CONNECTING -> R.string.background_connecting
-            BackgroundDevicePool.State.FAILED -> R.string.background_failed
-            BackgroundDevicePool.State.OFFLINE -> R.string.background_offline
-            null -> R.string.background_connect
-        }
-        val toolRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val isOnline = background?.state == BackgroundDevicePool.State.ONLINE
-        toolRow.addView(
-            OpalCastTheme.buildPillButton(this, getString(backgroundLabel), pal.chipBg, pal.inkPrimary, pal.border, bold = false) {
-                if (!BackgroundDevicePool.toggle(this, host, port, title)) {
-                    Toast.makeText(this, packString(R.string.background_limit), Toast.LENGTH_SHORT).show()
-                }
-            }.apply { tag = "background" },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (isOnline) marginEnd = dp(8)
-            },
-        )
-        if (isOnline) {
-            toolRow.addView(
-                OpalCastTheme.buildPillButton(this, packString(R.string.remote_files_title), pal.secondarySoft, pal.secondaryAccent, pal.secondaryAccent) {
-                    val fingerprint = BackgroundDevicePool.fingerprint(host, port) ?: return@buildPillButton
-                    startActivity(Intent(this, RemoteFilesActivity::class.java).apply {
-                        putExtra("host", host); putExtra("port", port); putExtra("name", title)
-                        putExtra("fingerprint", fingerprint)
-                        data = android.net.Uri.parse("opalcast-files://device/$fingerprint")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
-                    })
-                }.apply { tag = "files" },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-        }
-        tools.addView(toolRow, tightCardMargins())
+        addWorkspaceDeviceTools(pal, host, port, title, touchGamepadSheet)
 
         // Recent Apps Card (2-column grid)
         val apps = if (usbForward) emptyList() else ReceiverPrefs.getWorkspaceApps(this, host, port)
@@ -710,16 +683,30 @@ class CastHomeActivity : Activity() {
         launchViewer(parsed.host, parsed.port, parsed.host, displayMode)
     }
 
-    internal fun openManualAppPicker() {
+    internal fun openManualAppPicker(fullscreen: Boolean = false) {
         val parsed = ReceiverPolicy.parseHostPort(manualInput.text?.toString())
         if (parsed == null) {
             Toast.makeText(this, packString(R.string.home_enter_ip_for_app_toast), Toast.LENGTH_SHORT).show()
             return
         }
-        showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
+        if (fullscreen) openSingleAppPicker(parsed.host, parsed.port, parsed.host)
+        else showAppPicker(RemoteAppPickerDialog(this, parsed.host, parsed.port, parsed.host))
     }
 
-    private fun showAppPicker(picker: RemoteAppPickerDialog) {
+    internal fun startSingleAppViewer(intent: Intent) {
+        launchingViewer = true
+        startActivity(intent)
+    }
+
+    internal fun canOpenSingleApp(): Boolean {
+        if (launchingViewer || switchAttempt != null || activeFloating != null || CastTargetGate.shared.hasActiveMedia()) {
+            Toast.makeText(this, packString(R.string.cast_single_app_busy), Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
+    internal fun showAppPicker(picker: RemoteAppPickerDialog) {
         activeAppPicker?.dismiss()
         activeAppPicker = picker
         picker.show { if (activeAppPicker === picker) activeAppPicker = null }

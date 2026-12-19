@@ -105,6 +105,7 @@ internal fun BridgeService.scanExternalDisplays(autoLaunchNew: Boolean) {
             nativeHeight = nativeH,
             hasAnisotropyDistortion = curated.hasAnisotropyDistortion,
             logicalMirrorCollapsed = mirrorCollapsed,
+            canShowWiredSingleApp = ExternalDisplayPolicy.canShowWiredSingleApp(item.transport, item.displayType),
         )
     }
     _detectedExternalDisplaysFlow.value = allInfos

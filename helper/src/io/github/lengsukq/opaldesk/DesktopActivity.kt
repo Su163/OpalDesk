@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -40,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.lengsukq.opaldesk.compositor.DesktopMouseCancelRelay
 import io.github.lengsukq.opaldesk.compositor.OpalCompositorWorkspace
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
@@ -114,6 +116,13 @@ class DesktopActivity : ComponentActivity() {
 
     private var mouseRoot: HardwareMouseDetectingFrameLayout? = null
     private var desktopComposeView: ComposeView? = null
+    private var gamepadView: android.view.View? = null
+    private val gamepadInput by lazy {
+        GamepadDesktopInput(this, { gamepadView }) {
+            ownsDesktopSession && DesktopSessionCoordinator.canEnterLocal() &&
+                DesktopSessionCoordinator.ownsCurrentDaemon(this)
+        }.withGrant { DesktopSessionCoordinator.renderGrant(this) }
+    }
     private var ownsDesktopSession = false
     private var launchStart = 0L
     private var imeVisible by mutableStateOf(false)
@@ -206,6 +215,7 @@ class DesktopActivity : ComponentActivity() {
         )
 
         val composeView = ComposeView(this)
+        gamepadView = composeView
         desktopComposeView = composeView
         val pointer = ExternalPointerDispatcher(
             resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels,
@@ -339,7 +349,7 @@ class DesktopActivity : ComponentActivity() {
                         renderGrant = DesktopSessionCoordinator.renderGrant(this@DesktopActivity),
                         isExternalMonitor = false,
                         launchRequest = workspaceLaunchRequest,
-                        virtualCursorPx = pointer.cursorPosState.value.takeIf { pointer.showVirtualCursorState.value },
+                        virtualCursorPosition = { if (pointer.showVirtualCursorState.value) pointer.cursorPosState.value else null },
                         imeActive = imeVisible,
                         onToggleSoftKeyboard = { imeController.toggleKeyboard(imeVisible) },
                         onLocalOverlayNeedsFocusChanged = { localOverlayNeedsFocus = it },
@@ -444,6 +454,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        gamepadInput.reset()
         if (!ownsDesktopSession) {
             super.onPause()
             return
@@ -496,6 +507,7 @@ class DesktopActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) gamepadInput.reset()
         if (!ownsDesktopSession) return
         if (!hasFocus && DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             WorkstationKeyDispatcher.clearKeyOwners()
@@ -511,6 +523,7 @@ class DesktopActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
+        if (gamepadInput.key(event)) return true
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
         if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
@@ -580,15 +593,19 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent?): Boolean {
+        if (gamepadInput.motion(ev)) return true
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         if (super.dispatchGenericMotionEvent(ev)) return true
         return io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(ev)
     }
 
+    private val mouseCancelRelay = DesktopMouseCancelRelay()
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         try {
-            if (super.dispatchTouchEvent(ev)) return true
+            if (mouseCancelRelay.dispatch(ev) { super.dispatchTouchEvent(ev) }) return true
         } catch (e: IllegalStateException) {
             if (!io.github.lengsukq.opaldesk.service.DesktopTouchFailurePolicy.isUnsupportedFreeformToggle(e)) throw e
             // Some Android 12 desktop ROMs show a system caption even though

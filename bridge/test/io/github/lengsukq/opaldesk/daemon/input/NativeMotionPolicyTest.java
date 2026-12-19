@@ -17,4 +17,14 @@ public class NativeMotionPolicyTest {
         assertTrue(NativeMotionPolicy.isTerminal(3));
         assertFalse(NativeMotionPolicy.isTerminal(6));
     }
+    @Test public void onlyExactRejectedTerminalMayCancelAcceptedContact() {
+        assertTrue(NativeMotionPolicy.canCancelRejectedTerminal(1, true, 42, 5, 0x2002, 42, 5, 0x2002));
+        assertTrue(NativeMotionPolicy.canCancelRejectedTerminal(3, true, 42, 5, 0x2002, 42, 5, 0x2002));
+        assertFalse(NativeMotionPolicy.canCancelRejectedTerminal(2, true, 42, 5, 0x2002, 42, 5, 0x2002));
+        assertFalse(NativeMotionPolicy.canCancelRejectedTerminal(1, false, 42, 5, 0x2002, 42, 5, 0x2002));
+        assertFalse(NativeMotionPolicy.canCancelRejectedTerminal(1, true, 42, 5, 0x2002, 41, 5, 0x2002));
+        assertFalse(NativeMotionPolicy.canCancelRejectedTerminal(1, true, 42, 5, 0x2002, 42, 6, 0x2002));
+        assertFalse(NativeMotionPolicy.canCancelRejectedTerminal(1, true, 42, 5, 0x2002, 42, 5, 0x1002));
+    }
+
 }

@@ -13,6 +13,10 @@ final class RemoteUplinkFrameDispatcher {
     private RemoteUplinkFrameDispatcher() {}
 
     static boolean permits(String role, int type) {
+        if (type == OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL || type == OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE) {
+            return OpalCastProtocol.SESSION_ROLE_COMPANION.equals(role)
+                    || OpalCastProtocol.SESSION_ROLE_DESKTOP.equals(role);
+        }
         if (OpalCastProtocol.SESSION_ROLE_DESKTOP.equals(role)
                 || OpalCastProtocol.SESSION_ROLE_STANDALONE_APP.equals(role)) return true;
         if (type == OpalCastProtocol.TYPE_PING) return true;
@@ -47,9 +51,14 @@ final class RemoteUplinkFrameDispatcher {
                 if (session.acceptUdpFeedback(f.flags, pingId)) break;
                 session.enqueue(
                         OpalCastProtocol.TYPE_PONG,
-                        0,
+                        CastVirtualGamepad.negotiate(session, f.flags, f.payload),
                         timestampUsSupplier.getAsLong(),
                         OpalCastProtocol.encodePingPong(pingId));
+                break;
+            }
+            case OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_CONTROL:
+            case OpalCastProtocol.TYPE_VIRTUAL_GAMEPAD_STATE: {
+                CastVirtualGamepad.dispatch(session, f.type, f.payload, timestampUsSupplier);
                 break;
             }
             case OpalCastProtocol.TYPE_REQUEST_IDR: {

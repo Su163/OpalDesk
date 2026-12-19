@@ -23,6 +23,7 @@ class ExternalPointerDispatcher(
     defaultHeightPx: Int,
     private val targetViewProvider: () -> View?,
     private val onCursorChanged: ((Float, Float) -> Unit)? = null,
+    private val mousePrimary: Boolean = false,
 ) {
     private var fallbackWidthPx: Int = defaultWidthPx.coerceAtLeast(640)
     private var fallbackHeightPx: Int = defaultHeightPx.coerceAtLeast(480)
@@ -185,8 +186,19 @@ class ExternalPointerDispatcher(
     ) {
         val target = targetViewProvider() ?: return
         val downTime = if (primaryDownTimeMs > 0L) primaryDownTimeMs else eventTimeMs
-        val ev = MotionEvent.obtain(downTime, eventTimeMs, action, x, y, 0)
-        ev.source = InputDevice.SOURCE_TOUCHSCREEN
+        val ev = if (mousePrimary) {
+            val property = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val coords = MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) 1f else 0f
+            }
+            MotionEvent.obtain(downTime, eventTimeMs, action, 1, arrayOf(property), arrayOf(coords), 0,
+                if (coords.pressure > 0f) MotionEvent.BUTTON_PRIMARY else 0,
+                1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        } else MotionEvent.obtain(downTime, eventTimeMs, action, x, y, 0).apply {
+            source = InputDevice.SOURCE_TOUCHSCREEN
+        }
         try {
             target.dispatchTouchEvent(ev)
         } finally {

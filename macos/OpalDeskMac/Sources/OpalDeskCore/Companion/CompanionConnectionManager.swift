@@ -194,6 +194,8 @@ public final class CompanionConnectionManager: Sendable {
         var externalFrameRouter: (@Sendable (OpalCastFrame) -> Bool)?
         var scopedDeviceFiles: DeviceFileChannel?
         var callbacks = Callbacks()
+        var permanentGamepadAuthGeneration: UInt64?
+        var virtualGamepadObservers = [UUID: @Sendable (OpalCastFrame) -> Void]()
     }
 
     public let trustStore: TrustStore

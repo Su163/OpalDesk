@@ -96,7 +96,7 @@ internal class AirPlayMirrorSender(
             }
             if (!configSent || vclNals.isEmpty()) return true
             val body = packAvccNals(vclNals)
-            writePacket(opcode = OPCODE_FRAME, payload = body, ptsUs = ptsUs, encrypt = true)
+            writePacket(opcode = OPCODE_FRAME, payload = body, ptsUs = ptsUs, encrypt = true, keyFrame = keyFrame)
             framesSent.incrementAndGet()
             bytesSent.addAndGet(body.size.toLong())
             return true
@@ -122,12 +122,13 @@ internal class AirPlayMirrorSender(
         }
     }
 
-    private fun writePacket(opcode: Int, payload: ByteArray, ptsUs: Long, encrypt: Boolean) {
+    private fun writePacket(opcode: Int, payload: ByteArray, ptsUs: Long, encrypt: Boolean, keyFrame: Boolean = false) {
         val ntp = if (ptsUs > 0L) microsToNtp(ptsUs) else AirPlayTimingServer.currentNtpTimestamp()
+        val tagLength = if (encrypt && cipherMode is CipherMode.ChaCha20) POLY1305_TAG_LENGTH else 0
         val header = buildHeader(
-            bodyLength = payload.size,
+            bodyLength = payload.size + tagLength,
             opcode = opcode,
-            encrypted = encrypt && cipherMode is CipherMode.ChaCha20,
+            keyFrame = keyFrame,
             ntpTimestamp = ntp,
             width = if (opcode == OPCODE_CONFIG) width else 0,
             height = if (opcode == OPCODE_CONFIG) height else 0,
@@ -181,12 +182,13 @@ internal class AirPlayMirrorSender(
         const val OPCODE_CONFIG = 1
         const val OPCODE_KEEPALIVE = 2
         const val OPCODE_KEEPALIVE_STATS = 5
-        const val FLAG_ENCRYPTED = 0x04
+        private const val POLY1305_TAG_LENGTH = 16
+        private const val KEY_FRAME = 0x10
 
         internal fun buildHeader(
             bodyLength: Int,
             opcode: Int,
-            encrypted: Boolean,
+            keyFrame: Boolean,
             ntpTimestamp: Long,
             width: Int = 0,
             height: Int = 0,
@@ -194,8 +196,8 @@ internal class AirPlayMirrorSender(
             val header = ByteArray(HEADER_SIZE)
             val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
             bb.putInt(0, bodyLength)
-            bb.putShort(4, opcode.toShort())
-            bb.putShort(6, if (encrypted) FLAG_ENCRYPTED.toShort() else 0)
+            bb.put(4, opcode.toByte())
+            if (opcode == OPCODE_FRAME && keyFrame) bb.put(5, KEY_FRAME.toByte())
             bb.putLong(8, ntpTimestamp)
             if (opcode == OPCODE_CONFIG && width > 0 && height > 0) {
                 bb.putFloat(16, width.toFloat())

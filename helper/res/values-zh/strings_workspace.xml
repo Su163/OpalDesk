@@ -544,6 +544,9 @@
     <string name="mouse_physical_title">实体鼠标</string>
     <string name="mouse_mode_native">系统原生</string>
     <string name="mouse_mode_precision">高精度调速</string>
+    <string name="mouse_software_cursor_size">软件指针大小</string>
+    <string name="mouse_software_cursor_percent">%1$d%%</string>
+    <string name="mouse_software_cursor_size_hint">只调整 OpalDesk 绘制的指针，不影响系统指针、点击位置或移动速度。</string>
     <string name="mouse_pointer_gain">指针速度（点击重置）</string>
     <string name="mouse_acceleration">鼠标加速度</string>
     <string name="mouse_precision_hint">在桌面移动鼠标以请求相对指针捕获；若设备不支持，将保留系统原生输入。</string>

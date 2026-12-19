@@ -107,11 +107,14 @@ data class RemoteStreamStatus(
     val moonlightEnabled: Boolean = false,
     val moonlightActive: Boolean = false,
     val publicIpv6PluginAvailable: Boolean = true,
+    val projectionTrackpadToken: Long = 0L,
 ) {
+    val hasActiveProjectionDesktop: Boolean
+        get() = projectionTrackpadToken > 0 && desktopDisplayId > 0
     val blocksPeerReceiving: Boolean
-        get() = connected || moonlightEnabled || moonlightActive
+        get() = connected || moonlightEnabled || moonlightActive || hasActiveProjectionDesktop
     val hasActiveDesktopCast: Boolean
-        get() = connected && desktopDisplayId > 0
+        get() = (connected || hasActiveProjectionDesktop) && desktopDisplayId > 0
     // The daemon permits unprivileged listener ports only. A connect target is validated separately.
     val nextListenerPort: Int get() = wifiPort.takeIf { it in 1024..65535 } ?: CastPort.DEFAULT
     val isUsbTetherOnlyMode: Boolean

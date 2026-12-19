@@ -101,10 +101,15 @@ final class CastSessionControl {
                         var session = provider.create(resources, profile, media, control, settings, ended -> {
                             self.projectionSessions.ended(owner, ended);
                             OfficialPluginRuntime.releaseProvider(id);
+                            self.notifyRemoteStateChanged();
                         });
                         handedOff.set(session != null);
                         return session;
-                    }, session -> { session.start(); return Boolean.TRUE; }));
+                    }, session -> {
+                        session.start();
+                        self.notifyRemoteStateChanged();
+                        return Boolean.TRUE;
+                    }));
         } finally {
             if (!handedOff.get()) OfficialPluginRuntime.releaseProvider(id);
         }
@@ -186,14 +191,15 @@ final class CastSessionControl {
 
     static RemoteStatusSnapshot getStatusSnapshot(OpalCastCompositorBridge self) {
         RemoteStatusSnapshot base=self.wifiCoordinator.getStatusSnapshot();
-        var g=self.projectionSessions.geometry();
-        if(g==null)return base;
-        // Keep OpalCast connected/sink semantics separate; publish the actual
-        // negotiated Moonlight canvas via the existing status fields.
+        var projection = self.projectionSessions.snapshot();
+        if (projection == null) return base;
+        var g = projection.geometry;
+        // Keep native receiver discovery/TLS independent of the locally controlled projection display.
         return new RemoteStatusSnapshot(base.connected,base.sinkType,base.peerName,
                 g.width,g.height,g.fps*100,base.bitrateKbps,base.wifiEnabled,base.wifiPort,
                 base.certFingerprint,base.activeSessionPermanent,base.trustedCount,base.lanIp,
-                g.displayId,base.usbTetherIp,base.usbTetherInterface,base.tlsBindScope,base.standalonePackagesCsv);
+                g.displayId,base.usbTetherIp,base.usbTetherInterface,base.tlsBindScope,base.standalonePackagesCsv,
+                projection.phoneTrackpadToken);
     }
 
     static void endDesktopCastByUser(OpalCastCompositorBridge self, int sessionId, int displayId) {

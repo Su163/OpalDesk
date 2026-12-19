@@ -15,6 +15,17 @@ import io.github.lengsukq.opalcast.policy.ReceiverPolicy
 import io.github.lengsukq.opalcast.prefs.ReceiverPrefs
 
 internal fun CastViewerActivity.startPeerSession() {
+    val singleAppRequest = singleApp
+    val app = singleAppRequest?.target
+    val route = singleAppRequest?.route
+    if (CastSingleAppLaunch.requested(intent) && route == null) {
+        rejectSingleAppLaunch(R.string.cast_single_app_invalid)
+        return
+    }
+    if (route != null && !route.isAvailable(this, targetHost, targetPort)) {
+        rejectSingleAppLaunch(R.string.cast_single_app_usb_unavailable)
+        return
+    }
     val generation = ++sessionGeneration
     fun updateSession(action: () -> Unit) = runOnUiThread {
         if (generation == sessionGeneration && !isDestroyed && !isFinishing) action()
@@ -25,15 +36,19 @@ internal fun CastViewerActivity.startPeerSession() {
     client = null
     connected = false
     refreshPerformanceHud()
-    displayMode = initialDisplayMode
+    displayMode = if (app != null) OpalCastClient.DISPLAY_MODE_DEX else initialDisplayMode
     remoteBlackout = false
-    chrome.overlayTitle.text = peerName
-    chrome.overlaySubtitle.text = packString(R.string.viewer_connecting_tls)
+    chrome.overlayTitle.text = app?.label ?: peerName
+    chrome.overlaySubtitle.text = packString(
+        if (route == CastSingleAppRoute.UsbAdb) R.string.cast_single_app_connecting_usb else R.string.viewer_connecting_tls,
+    )
     chrome.overlayRetryBtn.visibility = View.GONE
     chrome.overlayCard.visibility = View.VISIBLE
 
     val usbForward = io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.isRoute(targetHost)
-    val boundNet = if (!usbForward && usbAdbFingerprint.isEmpty() && ReceiverPrefs.isUsbTetherEnabled(this)) {
+    val boundNet = if (route != null) {
+        route.network
+    } else if (!usbForward && usbAdbFingerprint.isEmpty() && ReceiverPrefs.isUsbTetherEnabled(this)) {
         UsbTetherDiscovery.resolveBoundNetworkForHost(targetHost)
     } else {
         null
@@ -46,7 +61,7 @@ internal fun CastViewerActivity.startPeerSession() {
     val peerClient = OpalCastClient(
         host = targetHost,
         port = targetPort,
-        savedAuthToken = "",
+        savedAuthToken = singleAppRequest?.takeHandoverToken().orEmpty(),
         usbAdbFingerprint = usbAdbFingerprint,
         usbAdbSecret = usbAdbSecret,
         pinContext = applicationContext,
@@ -55,10 +70,15 @@ internal fun CastViewerActivity.startPeerSession() {
         reqHeight = reqHeight,
         reqDpi = reqDpi,
         reqFps = reqFps,
-        sessionRole = OpalCastClient.SESSION_ROLE_DESKTOP,
+        sessionRole = app?.role ?: OpalCastClient.SESSION_ROLE_DESKTOP,
+        appPackage = app?.packageName.orEmpty(),
+        appActivity = app?.activityName.orEmpty(),
+        appUserId = app?.userId ?: 0,
+        exclusiveMedia = app != null,
         audioEnabled = true,
-        initialDisplayMode = initialDisplayMode,
+        initialDisplayMode = displayMode,
         targetNetwork = boundNet,
+        expectedDeviceFingerprint = route?.fingerprint.orEmpty(),
         preferredCodec = AndroidApiCompat.resolvePreferredCastCodec(ReceiverPrefs.getVideoCodecPref(this)),
         preferredBitrateKbps = selectedBitrateKbps,
         defaultDisconnectReason = packString(R.string.client_disconnected),
@@ -72,14 +92,16 @@ internal fun CastViewerActivity.startPeerSession() {
 
             override fun onAuthenticated(peerName: String, authToken: String, permanent: Boolean, certFingerprint: String) {
                 val resolvedName = peerName.ifBlank { targetLabel }
-                if (usbAdbFingerprint.isEmpty()) ReceiverPrefs.recordRecentPeer(this@startPeerSession, targetHost, targetPort, resolvedName)
+                if (usbAdbFingerprint.isEmpty() && route !is CastSingleAppRoute.UsbTether) {
+                    ReceiverPrefs.recordRecentPeer(this@startPeerSession, targetHost, targetPort, resolvedName)
+                }
                 updateSession {
                     this@startPeerSession.peerName = resolvedName
                     connected = true
                     scheduleReceiverGeometry()
                     refreshCastControlsIndicators()
                     refreshPerformanceHud()
-                    chrome.overlayTitle.text = resolvedName
+                    chrome.overlayTitle.text = app?.label ?: resolvedName
                     chrome.overlaySubtitle.text = packString(R.string.viewer_connected_waiting_frame)
                     chrome.statusLabel.text = packString(R.string.viewer_status_connected_fmt, resolvedName)
                     refreshToolbarStates(imeVis = imeBridgeView.isImeVisible)
@@ -161,6 +183,7 @@ internal fun CastViewerActivity.startPeerSession() {
             }
 
             override fun onRemoteFullscreenChanged(windowTitle: String) {
+                if (app != null) return
                 updateSession {
                     val entered = remoteFullscreenTitle.isEmpty() && windowTitle.isNotEmpty()
                     remoteFullscreenTitle = windowTitle
@@ -177,13 +200,18 @@ internal fun CastViewerActivity.startPeerSession() {
             }
 
             override fun onWorkspaceQuick(available: Boolean, reply: org.json.JSONObject?) = updateSession {
-                val enabled = connected && available
+                val enabled = app == null && connected && available
                 chrome.quickWorkspaceBtn.visibility = if (enabled) View.VISIBLE else View.GONE
                 workspaceQuick.receive(enabled, reply)
             }
 
             override fun onDisplayModeChanged(displayMode: Int) {
                 updateSession {
+                    if (app != null && displayMode != OpalCastClient.DISPLAY_MODE_DEX) {
+                        Toast.makeText(this@startPeerSession, R.string.cast_single_app_invalid, Toast.LENGTH_SHORT).show()
+                        finish()
+                        return@updateSession
+                    }
                     this@startPeerSession.displayMode = displayMode
                     scheduleReceiverGeometry()
                     refreshCastControlsIndicators()
@@ -271,4 +299,33 @@ internal fun CastViewerActivity.readReceiverWindowSpec(): io.github.lengsukq.opa
         AndroidApiCompat.resolveDisplayRefreshRateHz(AndroidApiCompat.resolveActivityDisplay(this)),
         android.os.Build.VERSION.SDK_INT,
     )
+}
+
+internal fun CastViewerActivity.restoreSingleAppRequest(): Boolean {
+    if (!CastSingleAppLaunch.requested(intent)) return true
+    if (usbAdbFingerprint.isEmpty() && usbAdbSecret.isEmpty()) {
+        singleApp = CastSingleAppLaunch.take(intent, targetHost, targetPort)
+        val route = singleApp?.route
+        if (route != null) {
+            if (route.isAvailable(this, targetHost, targetPort)) return true
+            rejectSingleAppLaunch(R.string.cast_single_app_usb_unavailable)
+            return false
+        }
+    }
+    rejectSingleAppLaunch(R.string.cast_single_app_invalid)
+    return false
+}
+
+private fun CastViewerActivity.rejectSingleAppLaunch(message: Int) {
+    Toast.makeText(this, packString(message), Toast.LENGTH_SHORT).show()
+    finish()
+}
+
+internal fun CastViewerActivity.updateStatusLabel() {
+    val mode = when {
+        singleApp != null -> singleApp?.target?.label.orEmpty()
+        displayMode == OpalCastClient.DISPLAY_MODE_MIRROR -> packString(R.string.viewer_mode_mirror)
+        else -> packString(R.string.viewer_mode_desktop)
+    }
+    chrome.statusLabel.text = packString(R.string.viewer_status_stream_fmt, peerName, mode, videoW, videoH, videoFps)
 }

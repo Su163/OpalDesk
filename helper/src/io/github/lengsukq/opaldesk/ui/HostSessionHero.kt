@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,7 +66,7 @@ internal fun HostSessionHero(
     val title = when (stage) {
         HostSessionStage.OFFLINE -> stringResource(R.string.dash_hero_start_title)
         HostSessionStage.REACTIVATE -> stringResource(R.string.engine_upgrade_title)
-        HostSessionStage.REMOTE_DESKTOP -> stringResource(R.string.dash_hero_casting_title, remote.channelLabel)
+        HostSessionStage.REMOTE_DESKTOP -> stringResource(R.string.dash_hero_casting_title, activeProjectionLabel(remote))
         HostSessionStage.REMOTE_APP -> stringResource(R.string.dash_hero_floating_cast_title)
         HostSessionStage.EXTERNAL -> stringResource(if (wireless) R.string.dash_hero_wireless_tv_running else R.string.dash_hero_ext_running)
         HostSessionStage.READY -> stringResource(R.string.dash_hero_desktop_title)
@@ -249,4 +251,13 @@ private fun HostSessionCopy(title: String, summary: String, modifier: Modifier =
         }
         DashboardHeroIconBadge(accent = tone, active = active)
     }
+}
+
+@Composable
+private fun activeProjectionLabel(remote: RemoteStreamStatus): String {
+    if (!remote.hasActiveProjectionDesktop) return remote.channelLabel
+    val projection by io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService.status.collectAsState()
+    val isZh = LocalContext.current.resources.configuration.locales[0].language == "zh"
+    return projection.id?.let { io.github.lengsukq.opaldesk.plugins.OfficialPluginCatalog.find(it.value)?.title(isZh) }
+        ?: if (remote.moonlightActive) "Moonlight" else stringResource(R.string.common_peer_device)
 }

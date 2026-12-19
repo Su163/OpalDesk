@@ -64,15 +64,26 @@ internal class OpalCastUdpReceiver(
         private const val FRAME_STALE_MS = 220L
         private const val PUNCH_KEEPALIVE_MS = 4_500L
 
-        fun openLocalSocket(targetNetwork: Network? = null): DatagramSocket? = runCatching {
-            DatagramSocket(0).apply {
-                try { receiveBufferSize = 2 * 1024 * 1024 } catch (_: Throwable) {}
-                try { soTimeout = 1_000 } catch (_: Throwable) {}
-                if (targetNetwork != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-                    runCatching { targetNetwork.bindSocket(this) }
-                }
+        fun openLocalSocket(targetNetwork: Network? = null): DatagramSocket? {
+            if (targetNetwork != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return null
+            val socket = runCatching { DatagramSocket(0) }.getOrNull() ?: return null
+            try { socket.receiveBufferSize = 2 * 1024 * 1024 } catch (_: java.net.SocketException) {}
+            try { socket.soTimeout = 1_000 } catch (_: java.net.SocketException) {}
+            // If the selected network cannot bind UDP, keep the stream on its bound TCP socket.
+            return bindSelectedNetwork(socket) { targetNetwork?.bindSocket(it) }
+        }
+
+        internal fun bindSelectedNetwork(socket: DatagramSocket, bind: (DatagramSocket) -> Unit): DatagramSocket? =
+            try {
+                bind(socket)
+                socket
+            } catch (_: java.io.IOException) {
+                socket.close()
+                null
+            } catch (_: SecurityException) {
+                socket.close()
+                null
             }
-        }.getOrNull()
 
         fun buildPunchPacket(sessionId: Int): ByteArray = ByteArray(HEADER_BYTES).apply {
             writeIntBe(this, 0, MAGIC_OPU1)

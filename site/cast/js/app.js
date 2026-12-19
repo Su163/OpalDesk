@@ -656,6 +656,7 @@ class OpalCastWebApp extends CastAppEvents {
       `Role: ${this.sessionRole}`,
       `Connected: ${this.authenticated ? 'yes' : 'no'}`,
       `ActiveStandaloneWindows: ${this.standalone?.getActiveCount() || 0}/3`,
+      this.audio.diagnosticSummary(),
     ];
     if (this.activeHost) parts.push(`Peer: ${this.activeHost}:${this.activePort}`);
     return parts.join(' | ');

@@ -12,6 +12,13 @@ final class NativeMotionPolicy {
     /** Hover and wheel events have no preceding contact DOWN. */
     static boolean isIndependentGeneric(int action) { return action == 7 || action == 8 || action == 9 || action == 10; }
 
+    /** Only the original contact on its still-current task may cancel a rejected terminal. */
+    static boolean canCancelRejectedTerminal(int action, boolean sameRawTarget,
+            long savedTime, int savedDevice, int savedSource, long eventTime, int eventDevice, int eventSource) {
+        return isTerminal(action) && sameRawTarget && savedTime == eventTime
+                && savedDevice == eventDevice && savedSource == eventSource;
+    }
+
     /** Each native edge describes exactly one button and the resulting complete held mask. */
     interface MouseEdgeSink { boolean send(int button, int heldMask, boolean pressed); }
     static boolean emitMouseEdges(int before, int after, MouseEdgeSink sink) {

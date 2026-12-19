@@ -44,6 +44,7 @@ object OpalFaqCatalog {
     const val ID_TOUCH_UNRESPONSIVE = "touch_unresponsive"
     const val ID_MOUSE_CURSOR_MISSING = "mouse_cursor_missing"
     const val ID_CUSTOM_KEY_MOUSE_HIJACK = "custom_key_mouse_hijack"
+    const val ID_MOUSE_RIGHT_CLICK_BACK = "mouse_right_click_back"
     const val ID_DEX_IME_KEYBOARD = "dex_ime_keyboard"
     const val ID_WIRELESS_CAST_NETWORK = "wireless_cast_network"
     const val ID_ACTIVATION_PAIRING_STUCK = "activation_pairing_stuck"
@@ -153,6 +154,19 @@ object OpalFaqCatalog {
             keywords = listOf(
                 "侧键", "鼠标侧键", "快捷键", "劫持", "录制", "按键映射", "自定义", "热键", "浏览器",
             ),
+        ),
+        OpalFaqEntry(
+            id = ID_MOUSE_RIGHT_CLICK_BACK,
+            category = OpalFaqCategory.TOUCH_INPUT,
+            question = "WPS、Office 或浏览器中右键变成返回",
+            summary = "内置右键返回默认开启，可让指定应用使用原生右键，或关闭该规则。",
+            steps = listOf(
+                "在桌面设置搜索「键鼠映射」，编辑「Mouse Right → Back（右键返回）」规则。",
+                "在「不使用此映射的应用」勾选 WPS 等应用，确认选择后保存；其他应用保留原有映射。",
+                "如果所有应用都希望使用原生右键，就关闭「右键返回」这条规则，不用关闭其他快捷键。",
+                "应用排除适用于本机和外接屏桌面窗口。若仍有左键黏滞、双击或滑动选字，请附诊断日志，并注明应用、输入设备和问题发生时间。",
+            ),
+            keywords = listOf("WPS", "Office", "右键", "右键菜单", "返回", "上下文菜单", "排除", "左键黏滞"),
         ),
         OpalFaqEntry(
             id = ID_DEX_IME_KEYBOARD,
@@ -388,6 +402,19 @@ object OpalFaqCatalog {
             keywords = listOf(
                 "side button", "mouse", "shortcut", "hijack", "record", "remap", "keybinding", "browser",
             ),
+        ),
+        OpalFaqEntry(
+            id = ID_MOUSE_RIGHT_CLICK_BACK,
+            category = OpalFaqCategory.TOUCH_INPUT,
+            question = "Right-click goes Back instead of opening the menu in WPS, Office, or a browser",
+            summary = "The built-in right-click-to-Back binding is on by default. Exclude individual apps or turn off that binding.",
+            steps = listOf(
+                "Search desktop settings for Key & Mouse Bindings, then edit the Mouse Right → Back rule.",
+                "Select WPS or other apps under the rule's app exclusions, confirm the selection, then save. The binding still works in other apps.",
+                "To use native right-click everywhere, switch off just the Mouse Right → Back rule. Other shortcuts need not change.",
+                "App exclusions cover local and external-display desktop windows. If clicks still stick, need a double-click, or touch scrolling selects text, submit diagnostics with the app, input device, and time.",
+            ),
+            keywords = listOf("WPS", "Office", "right-click", "context menu", "Back", "exclusions", "sticky click"),
         ),
         OpalFaqEntry(
             id = ID_DEX_IME_KEYBOARD,

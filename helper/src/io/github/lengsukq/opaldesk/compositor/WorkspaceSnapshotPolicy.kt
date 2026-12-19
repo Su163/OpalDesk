@@ -18,12 +18,20 @@ internal object WorkspaceSnapshotPolicy {
 
     data class Entry(val mode: WorkspaceLaunchMode, val attached: WorkspaceLaunchMode?) {
         val switchesOwner: Boolean get() = attached != null && attached != mode
+        val replaysSavedApps: Boolean get() = attached == null
     }
 
     fun entry(scene: CompositorScene, currentMode: WorkspaceLaunchMode, desired: WorkspaceLaunchMode,
         manual: Boolean, explicitMode: Boolean): Entry {
         val actual = reattachMode(scene, if (explicitMode) currentMode else desired, manual)
         return Entry(if (explicitMode) desired else actual ?: desired, actual)
+    }
+
+    /** A validated Home choice can switch an occupied workspace's mode but cannot replay apps into it. */
+    fun confirmedHomeEntry(scene: CompositorScene, current: WorkspaceLaunchMode, requested: WorkspaceLaunchMode,
+        resolvedSnapshot: WorkspaceSnapshot?): Entry? {
+        if (resolvedSnapshot?.mode != requested) return null
+        return entry(scene, current, requested, manual = false, explicitMode = true)
     }
 
     fun key(w: CompositorWindow): String =

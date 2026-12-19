@@ -609,6 +609,10 @@ final class OpalCastStandaloneSessionHandler {
         return vd;
     }
 
+    java.util.function.Supplier<ClipboardSyncService.TextCommitOutcome> captureTextPasteTarget(ActiveRemoteSession s) {
+        return CastTextPasteTarget.capture(s, compositor::getFocusedLiveWindow, localHostTextFieldFocusedSupplier, inputRouter);
+    }
+
     void triggerPasteKey(ActiveRemoteSession s) {
         if (s == null || s.closed || s.companion) return;
                 int ctrl = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;

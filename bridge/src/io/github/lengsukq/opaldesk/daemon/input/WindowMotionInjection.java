@@ -401,11 +401,16 @@ final class WindowMotionInjection {
                 self.lastDownIsTouch = touch;
                 self.tapMovedTooFar = false;
             } else if (!passive && !edge) {
-                if (previous == null || !previous.raw || !previous.target.matches(ws)
-                        || previous.event.getDownTime() != event.getDownTime()
+                boolean sameRawTarget = previous != null && previous.raw && previous.target.matches(ws);
+                if (!sameRawTarget || previous.event.getDownTime() != event.getDownTime()
                         || previous.event.getDeviceId() != event.getDeviceId()
                         || previous.width != width || previous.height != height) {
                     self.logMotionDrop(ws, action, "raw-target-or-contact-changed");
+                    if (sameRawTarget && NativeMotionPolicy.canCancelRejectedTerminal(action, true,
+                            previous.event.getDownTime(), previous.event.getDeviceId(), previous.event.getSource(),
+                            event.getDownTime(), event.getDeviceId(), event.getSource())) {
+                        self.cancelLocalMotions(display);
+                    }
                     return false;
                 }
             }

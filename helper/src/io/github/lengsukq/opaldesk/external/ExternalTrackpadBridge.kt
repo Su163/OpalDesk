@@ -79,6 +79,7 @@ object ExternalTrackpadPolicy {
         remote: RemoteStreamStatus,
         session: ExternalDesktopSession,
     ): TrackpadTargetMode {
+        if (remote.hasActiveProjectionDesktop) return TrackpadTargetMode.REMOTE_CAST
         val mode = DesktopSessionPolicy.resolve(remote.connected, remote.hasActiveDesktopCast,
             remote.moonlightActive, session.isPhysicalActive, session.isWirelessDisplay)
         if (!DesktopSessionPolicy.allows(mode, DesktopSessionCapability.PHONE_TRACKPAD)) return TrackpadTargetMode.NONE

@@ -8,6 +8,16 @@ All notable changes to **OpalDesk** will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.44] - 2026-12-19
+
+- **Desktop:** preserve the selected mode when reopening a retained workspace and keep enlarged Stage previews sharp.
+- **Casting:** add isolated single-app views on Android receivers and compatible wired displays, plus phone Cast controls for third-party projection sessions.
+- **Input:** add per-app right-click mapping exclusions, preserve original window ownership for physical mouse cancellation, and prevent stale clipboard paste in the IME fallback.
+- **Windows:** stop redundant titlebar retries on an unchanged native outer frame; add bounded casting audio diagnostics across host and receiver.
+- **Experimental:** Input Lab remains beta-only. CarPlay, ICCOA CarLink and AirPlay remain experimental; independent plugin packages are unchanged.
+
+See [v1.0.44 release notes](scripts/v1.0.44-notes.md).
+
 ## [1.0.43] - 2026-12-17
 
 - **Desktop:** add per-slot appearance setup, minimal window controls, Stage preview density and input refinements, and optional Android Home integration.

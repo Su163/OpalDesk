@@ -40,6 +40,9 @@ object GitHubDownloadRoutes {
     private val plugin = Regex(
         """(?:https://raw\.githubusercontent\.com/(?:lengsukq/OpalDesk/main/plugins/dist|Su163/OpalDesk/plugin-beta/plugins/dist-beta)/|https://github\.com/lengsukq/OpalDesk/releases/download/plugins-)([a-z0-9_-]{1,48})/opaldesk-\1\.oplugin(?:\.manifest)?"""
     )
+    private val inputLab = Regex(
+        """https://raw\.githubusercontent\.com/Su163/OpalDesk/plugin-beta/plugins/input-lab-beta/(?:catalog\.opim|opaldesk-input-lab-v[1-9][0-9]{0,2}\.opinput)"""
+    )
     private val assetHosts = setOf(
         "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com",
     )
@@ -60,6 +63,11 @@ object GitHubDownloadRoutes {
 
     fun pluginUrl(original: String, route: Route): URI {
         require(isPluginSource(original)) { "Invalid public plugin URL" }
+        return URI(route.proxyPrefix + original)
+    }
+
+    fun inputLabUrl(original: String, route: Route): URI {
+        require(inputLab.matches(original)) { "Invalid Input Lab beta URL" }
         return URI(route.proxyPrefix + original)
     }
 
@@ -90,7 +98,7 @@ object GitHubDownloadRoutes {
         val route = Route.entries.firstOrNull { it != Route.DIRECT && url.startsWith(it.proxyPrefix) }
         val origin = if (route == null) url else url.removePrefix(route.proxyPrefix)
         require(
-            isApkSource(origin) || isPluginSource(origin) || isGuideUrl(url) ||
+            isApkSource(origin) || isPluginSource(origin) || inputLab.matches(origin) || isGuideUrl(url) ||
                 (wallpaper.matches(origin) && (route == null || route in wallpaperRoutes)) ||
                 (route == null && isAssetRedirect(uri))
         ) { "Unexpected GitHub download target" }

@@ -143,10 +143,20 @@ class ProjectionConnectionService : Service() {
         }
 
         private fun accessory(plugin:ProjectionConnector) {
+            val deadline = SystemClock.elapsedRealtime() + 30000L
+            awaitAccessory(plugin, deadline)
+        }
+
+        private fun awaitAccessory(plugin:ProjectionConnector, deadline:Long) {
+            if (closed.get()) return
             val manager = getSystemService(UsbManager::class.java)
             val accessories = manager.accessoryList.orEmpty()
             val matches = accessories.filter { plugin.accepts(it) }
-            OpalLogStore.i("Projection", "usb accessories=${accessories.size} matches=${matches.size}")
+            if (matches.isEmpty() && SystemClock.elapsedRealtime() < deadline) {
+                main.postDelayed({ awaitAccessory(plugin, deadline) }, 500L)
+                return
+            }
+            OpalLogStore.i("Projection", "usb accessories=${accessories.size} matches=${matches.size} hostDevices=${manager.deviceList.size}")
             val selected = matches.singleOrNull() ?: return finish(State.FAILED,
                 if (accessories.isEmpty()) "usb_not_found" else "usb_mismatch")
             val action = packageName + ".projection.USB." + java.util.UUID.randomUUID()
@@ -237,6 +247,7 @@ class ProjectionConnectionService : Service() {
                     if (state == State.STREAMING) streamed = true
                     val limit = if (id == Id.CARPLAY && state == State.PAIRING && detail.startsWith("trust:")) 160 else 80
                     status.value = ProjectionStatus(id, state, detail.take(limit), wired = wired)
+                    if (state == State.STREAMING) scope.launch(Dispatchers.IO) { BridgeClient.refreshRemoteStatus() }
                 }
             }
         }
@@ -268,6 +279,7 @@ class ProjectionConnectionService : Service() {
                     }
                     current = null
                     status.value = if (cancelled) ProjectionStatus() else ProjectionStatus(id, state, detail.take(80), wired = wired)
+                    BridgeClient.ioExec.execute { BridgeClient.refreshRemoteStatus() }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }

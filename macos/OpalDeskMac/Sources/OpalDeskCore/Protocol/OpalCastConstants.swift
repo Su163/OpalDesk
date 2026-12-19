@@ -73,6 +73,8 @@ public enum OpalCastFrameType: UInt8, Sendable, CaseIterable {
     case fileOpRequest = 0x33
     case apkInstallRequest = 0x34
     case callAction = 0x35
+    case virtualGamepadControl = 0x36
+    case virtualGamepadState = 0x37
 }
 
 public struct OpalCastVideoFrameFlags: OptionSet, Sendable, Hashable {

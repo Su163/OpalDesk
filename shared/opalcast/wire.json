@@ -46,7 +46,9 @@
     "MEDIA_ACTION": 50,
     "FILE_OP_REQUEST": 51,
     "APK_INSTALL_REQUEST": 52,
-    "CALL_ACTION": 53
+    "CALL_ACTION": 53,
+    "VIRTUAL_GAMEPAD_CONTROL": 54,
+    "VIRTUAL_GAMEPAD_STATE": 55
   },
   "omittedDeclarations": {
     "android": [

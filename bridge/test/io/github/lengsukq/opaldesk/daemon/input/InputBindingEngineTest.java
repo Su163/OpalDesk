@@ -33,6 +33,23 @@ public final class InputBindingEngineTest {
     public final TemporaryFolder tmpDir = new TemporaryFolder();
 
     @Test
+    public void hostOnlyActionsRoundTripWithoutInterceptingRemoteInputs() {
+        InputBindingEngine engine = new InputBindingEngine();
+        String payload = "[{\"id\":\"launch_mouse\",\"triggerType\":\"mouse\",\"code\":4,"
+                + "\"actionId\":\"launch_app\",\"launchPackage\":\"com.example.camera\"},"
+                + "{\"id\":\"mute_mouse\",\"triggerType\":\"mouse\",\"code\":16,\"actionId\":\"mute_media\"}]";
+        List<InputBindingRule> stored = InputBindingRule.fromJsonList(payload);
+        assertEquals(2, stored.size());
+        assertEquals("com.example.camera", stored.get(0).launchPackage);
+        assertEquals(stored, InputBindingRule.fromJsonList(InputBindingRule.toJsonList(stored)));
+        engine.setRules(stored);
+        assertFalse(engine.onMouseButtonEvent(true, 4, 0).consumed);
+        assertFalse(engine.onMouseButtonEvent(true, 16, 0).consumed);
+        assertEquals(0, InputBindingRule.fromJsonList(payload.replace("com.example.camera", "shell:input")).stream()
+                .filter(rule -> InputBindingRule.ACTION_LAUNCH_APP.equals(rule.actionId)).count());
+    }
+
+    @Test
     public void testDefaultRulesAndRightClickPassthroughWhenDisabled() {
         InputBindingEngine engine = new InputBindingEngine();
         List<InputBindingRule> defaults = engine.getRules();
@@ -61,6 +78,18 @@ public final class InputBindingEngineTest {
         assertFalse(passthroughDown.consumed);
         assertNull(passthroughDown.actionId);
         assertFalse(engine.onMouseButtonEvent(false, 0x02, 0).consumed);
+    }
+
+    @Test
+    public void appExceptionsRoundTripInTheDaemonWithoutChangingDefaultRules() {
+        var rule = InputBindingRule.defaultRules().get(1);
+        String withExceptions = rule.toJson().replace("}", ",\"rightClickPassthroughPackages\":["
+                + "\"org.example.editor\",\"  org.example.editor  \",\"bad package\"]}");
+        List<InputBindingRule> parsed = InputBindingRule.fromJsonList("[" + withExceptions + "]");
+        assertEquals(Collections.singletonList("org.example.editor"), parsed.get(0).rightClickPassthroughPackages);
+        assertEquals(parsed, InputBindingRule.fromJsonList(InputBindingRule.toJsonList(parsed)));
+        assertTrue(rule.rightClickPassthroughPackages.isEmpty());
+        assertTrue(new InputBindingEngine(parsed).onMouseButtonEvent(true, 0x02, 0).consumed);
     }
 
     @Test public void sessionBindingCleanupDoesNotClearOtherSession() {

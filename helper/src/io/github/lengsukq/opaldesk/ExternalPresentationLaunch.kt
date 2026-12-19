@@ -23,6 +23,11 @@ internal fun ExternalDesktopActivity.handleDisplay0Launch(
     shellLaunched: Boolean,
 ) {
     cancelPendingRecovery()
+    val singleApp = workspaceLaunchRequest?.singleApp
+    if (singleApp != null && !singleApp.acceptsTarget(inspectedExternal)) {
+        enterDisplay0LocalFallback(notifyExternalUnavailable = true)
+        return
+    }
     val targetExternal = inspectedExternal?.display
     val isPublicPres = targetExternal != null &&
         targetExternal.isValid &&
@@ -223,6 +228,11 @@ internal fun ExternalDesktopActivity.escalateToShellDirectLaunch(
 }
 
 internal fun ExternalDesktopActivity.enterDisplay0LocalFallback(notifyExternalUnavailable: Boolean) {
+    workspaceLaunchRequest?.singleApp?.let {
+        Toast.makeText(this, R.string.display_single_app_unavailable, Toast.LENGTH_LONG).show()
+        exitExternalDesktopByUser(this, it.displayId)
+        return
+    }
     DesktopSessionCoordinator.reclassifyLocalFallback(this)
     runningInPresentationMode = false
     targetDisplayId = Display.DEFAULT_DISPLAY

@@ -32,6 +32,7 @@ public final class AppModel {
     public let discovery: DiscoveryCoordinator
     public let wifiUpgrade: WifiUpgradeCoordinator
     public let session: OpalCastSession
+    let virtualGamepad = MacVirtualGamepadSession()
     public let streamBridge: StreamSessionBridge
     public let videoRenderer: VideoDisplayRenderer
     public let audioPlayer: AudioStreamPlayer

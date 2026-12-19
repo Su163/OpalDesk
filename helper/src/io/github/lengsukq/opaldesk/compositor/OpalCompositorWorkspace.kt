@@ -61,7 +61,7 @@ internal fun OpalCompositorWorkspace(
     targetBaseDensity: Float? = null,
     externalMonitorSummary: String = "",
     suppressFullscreenExitOverlay: Boolean = false,
-    virtualCursorPx: Offset? = null,
+    virtualCursorPosition: (() -> Offset?)? = null,
     imeActive: Boolean = false,
     onToggleSoftKeyboard: (() -> Unit)? = null,
     onLocalOverlayNeedsFocusChanged: (Boolean) -> Unit = {},
@@ -72,6 +72,10 @@ internal fun OpalCompositorWorkspace(
     externalNavigationController: ExternalNavigationController? = null,
     launchRequest: WorkspaceLaunchRequest? = null,
 ) {
+    launchRequest?.singleApp?.let { session ->
+        PhysicalSingleAppSurface(session, renderGrant, virtualCursorPosition, onExitDesktop)
+        return
+    }
     val ctx = LocalContext.current
     val hostView = LocalView.current
     val scope = rememberCoroutineScope {
@@ -388,7 +392,7 @@ internal fun OpalCompositorWorkspace(
                     isExternalMonitor = isExternalMonitor,
                     externalMonitorSummary = externalMonitorSummary,
                     suppressFullscreenExitOverlay = suppressFullscreenExitOverlay,
-                    virtualCursorPx = virtualCursorPx,
+                    virtualCursorPosition = virtualCursorPosition,
                     imeActive = imeActive,
                     onToggleSoftKeyboard = onToggleSoftKeyboard,
                     onPickCustomWallpaper = onPickCustomWallpaper,
@@ -414,7 +418,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     isExternalMonitor: Boolean,
     externalMonitorSummary: String,
     suppressFullscreenExitOverlay: Boolean,
-    virtualCursorPx: Offset?,
+    virtualCursorPosition: (() -> Offset?)?,
     imeActive: Boolean,
     onToggleSoftKeyboard: (() -> Unit)?,
     onPickCustomWallpaper: () -> Unit,
@@ -685,7 +689,7 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
         isExternalMonitor = isExternalMonitor,
         hasFullscreenWindow = fullscreenWin != null,
         canControlPhoneTrackpad = canControlPhoneTrackpad,
-        virtualCursorPx = virtualCursorPx,
+        virtualCursorPosition = virtualCursorPosition,
         onPickCustomWallpaper = onPickCustomWallpaper,
         onOpenConsole = onOpenConsole,
         onOpenConsoleSection = onOpenConsoleSection,

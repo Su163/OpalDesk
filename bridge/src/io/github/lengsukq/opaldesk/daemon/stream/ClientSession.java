@@ -96,6 +96,7 @@ final class ClientSession {
     final int sinkType;
     final boolean isAdbLocalSocket;
     final boolean permanentTrust;
+    volatile boolean gamepadV1;
     final String sessionRole;
     final String appKey;
     final String clientId;

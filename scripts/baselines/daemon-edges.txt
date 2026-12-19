@@ -11,12 +11,14 @@ geometry -> contract
 input -> compositor
 input -> config
 input -> contract
+input -> gamepad
 input -> geometry
 input -> platform
 input -> util
 ipc -> compositor
 ipc -> config
 ipc -> contract
+ipc -> gamepad
 ipc -> geometry
 ipc -> input
 ipc -> platform
@@ -44,6 +46,7 @@ stream -> audio
 stream -> compositor
 stream -> config
 stream -> contract
+stream -> gamepad
 stream -> geometry
 stream -> input
 stream -> platform

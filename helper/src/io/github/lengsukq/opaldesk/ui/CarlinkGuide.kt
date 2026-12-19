@@ -23,7 +23,7 @@ internal fun carlinkStep(status: ProjectionStatus, zh: Boolean): String {
             "GATT" -> text("正在与车机通信", "Contacting the receiver")
             "GATT · 2/2" -> text("正在重试蓝牙连接", "Retrying Bluetooth")
             "Wi-Fi" -> text("请允许加入车机 Wi-Fi", "Approve the Wi-Fi request")
-            "USB" -> text("请允许访问 USB 配件", "Allow USB accessory access")
+            "USB" -> text("正在等待 USB 配件，请连接数据线并允许访问", "Waiting for USB accessory. Connect the cable and allow access.")
             else -> text("正在连接", "Connecting")
         }
         State.PAIRING -> text("输入车机上的六位码", "Enter the six-digit code")

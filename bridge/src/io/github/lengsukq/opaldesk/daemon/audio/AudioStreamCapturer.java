@@ -312,17 +312,19 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
             this.running = true;
             this.active = true;
 
+            final AacPipelineDiagnostics diagnostics = enc == null ? null
+                    : new AacPipelineDiagnostics(usingSplitPolicy, SystemClock.elapsedRealtime());
             final AudioRecord finalRec = rec;
             final MediaCodec finalEnc = enc;
             if (finalEnc != null) {
-                this.drainThread = new Thread(() -> drainLoop(finalEnc), "ExtAudioDrain");
+                this.drainThread = new Thread(() -> drainLoop(finalEnc, diagnostics), "ExtAudioDrain");
                 this.drainThread.setDaemon(true);
                 this.drainThread.start();
             }
 
             this.captureThread = new Thread(() -> {
                 if (pcmListener != null) capturePcmLoop(finalRec);
-                else captureLoop(finalRec, finalEnc);
+                else captureLoop(finalRec, finalEnc, diagnostics);
             }, "ExtAudioCapture");
             this.captureThread.setDaemon(true);
             this.captureThread.start();
@@ -574,7 +576,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
         }
     }
 
-    private void captureLoop(AudioRecord rec, MediaCodec enc) {
+    private void captureLoop(AudioRecord rec, MediaCodec enc, AacPipelineDiagnostics diagnostics) {
         // 1024 stereo 16-bit PCM samples per AAC-LC frame = 4096 bytes (~21.3 ms)
         final int chunkBytes = 1024 * CHANNELS * 2;
         byte[] pcm = new byte[chunkBytes];
@@ -583,6 +585,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
         while (running) {
             try {
                 int read = rec.read(pcm, 0, pcm.length);
+                diagnostics.poll(SystemClock.elapsedRealtime());
                 if (read < 0) {
                     consecutiveErrors++;
                     if (consecutiveErrors >= 5) {
@@ -596,8 +599,10 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
                 consecutiveErrors = 0;
                 if (read == 0) continue;
 
+                diagnostics.recordRead();
                 // Silence DTX: avoid burning CPU software AAC encoding & 47 Hz Wi-Fi TX wakeups during silence.
                 if (!silenceGate.shouldTransmit(pcm, read)) {
+                    diagnostics.recordSuppressed();
                     dtxSuppressed = true;
                     continue;
                 }
@@ -617,6 +622,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
                         inBuf.put(pcm, 0, toCopy);
                         long ptsUs = SystemClock.elapsedRealtimeNanos() / 1000L;
                         enc.queueInputBuffer(inIdx, 0, toCopy, ptsUs, 0);
+                        diagnostics.recordEncoderInput();
                     }
                 }
             } catch (IllegalStateException ise) {
@@ -635,7 +641,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
         }
     }
 
-    private void drainLoop(MediaCodec enc) {
+    private void drainLoop(MediaCodec enc, AacPipelineDiagnostics diagnostics) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         boolean configSent = false;
 
@@ -687,6 +693,7 @@ public final class AudioStreamCapturer implements AudioCaptureControl {
                             }
                             if (listener != null && running) {
                                 listener.onAudioFrame(data, ptsUs);
+                                diagnostics.recordFrameOffered();
                             }
                         }
                     }

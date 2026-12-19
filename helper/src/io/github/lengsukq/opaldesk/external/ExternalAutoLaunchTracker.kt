@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.compositor.InstalledAppEntry
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
             _pending.value = lastProjectedDisplayId > 0 && !value
         }
     private var workspaceMode: WorkspaceLaunchMode? = null
+    private var singleApp: InstalledAppEntry? = null
     private data class Failure(val count: Int, val retryAfterMs: Long)
     private val failures = mutableMapOf<Int, Failure>()
 
@@ -57,8 +59,9 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         displayId: Int,
         userInitiated: Boolean,
         workspaceMode: WorkspaceLaunchMode? = null,
+        singleApp: InstalledAppEntry? = null,
     ): Long {
-        if (displayId <= 0) return -1L
+        if (displayId <= 0 || (singleApp != null && !userInitiated)) return -1L
         // Even explicit taps must not invalidate a reservation already in flight.
         if (lastProjectedDisplayId > 0 && !ready) return -1L
         if (!userInitiated && (displayId == userDismissedDisplayId || displayId == lastProjectedDisplayId)) return -1L
@@ -68,6 +71,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         }
         lastProjectedDisplayId = displayId
         this.workspaceMode = workspaceMode
+        this.singleApp = singleApp
         ready = false
         launchGeneration += 1L
         return launchGeneration
@@ -87,6 +91,10 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
     @Synchronized
     fun workspaceModeForLaunch(displayId: Int, token: Long): WorkspaceLaunchMode? =
         workspaceMode.takeIf { isLaunchTokenActive(displayId, token) }
+
+    @Synchronized
+    fun singleAppForLaunch(displayId: Int, token: Long): InstalledAppEntry? =
+        singleApp.takeIf { isLaunchTokenActive(displayId, token) }
 
     @Synchronized
     fun markReady(displayId: Int, token: Long): Boolean {
@@ -111,6 +119,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         if (!isLaunchTokenActive(displayId, token) || ready) return false
         lastProjectedDisplayId = -1
         workspaceMode = null
+        singleApp = null
         ready = false
         launchGeneration++
         failures[displayId] = Failure((failures[displayId]?.count ?: 0) + 1, nowMs() + RETRY_DELAY_MS)
@@ -126,6 +135,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         }
         lastProjectedDisplayId = -1
         workspaceMode = null
+        singleApp = null
         ready = false
     }
 
@@ -134,6 +144,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         if (displayId == lastProjectedDisplayId) {
             lastProjectedDisplayId = -1
             workspaceMode = null
+            singleApp = null
             launchGeneration += 1L
             ready = false
         }
@@ -160,6 +171,7 @@ internal class ExternalAutoLaunchTracker(private val nowMs: () -> Long = { Syste
         lastProjectedDisplayId = -1
         userDismissedDisplayId = -1
         workspaceMode = null
+        singleApp = null
         launchGeneration++
         ready = false
         failures.clear()

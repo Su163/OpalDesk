@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.ui
 
+import io.github.lengsukq.opaldesk.input.GamepadBindingSuspension
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -237,7 +238,7 @@ object WorkstationKeyDispatcher {
         val scene = BridgeClient.sceneFlow.value
         val focused = scene.focusedWindow
         val customRule = findMatchingKeyBinding(
-            rules = BridgeClient.inputBindingsFlow.value,
+            rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value),
             keyCode = event.keyCode,
             androidMetaState = event.metaState,
         )
@@ -248,6 +249,7 @@ object WorkstationKeyDispatcher {
                 triggerType = InputBindingRule.TRIGGER_KEY,
                 code = event.keyCode,
                 metaMask = normalizeAndroidMetaState(event.metaState),
+                launchPackage = customRule.launchPackage,
             )
             if (executed) {
                 shortcutOwners.remember(sequence, Unit)
@@ -257,6 +259,7 @@ object WorkstationKeyDispatcher {
         if (event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
             (OpalImeFocusTracker.localComposeTextFieldFocused || hasActiveLocalOverlay())
         ) return false
+        if (GamepadBindingSuspension.active()) return false
         val action = WorkstationShortcutCatalog.resolveGlobalShortcutAction(
             keyCode = event.keyCode,
             metaState = event.metaState,

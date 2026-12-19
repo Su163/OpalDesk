@@ -393,3 +393,21 @@ internal fun syncExternalDesktopAudioRoute(ctx: Context, entering: Boolean) {
         BridgeClient.setForcePhoneSpeakerAsync(ctx, enabled = false, persist = false)
     }
 }
+
+/** Keep an existing physical trackpad sink only while the display and session still match. */
+internal fun reconcileDirectTrackpadSink(
+    activity: ExternalDesktopActivity,
+    displayId: Int,
+    session: ExternalDesktopSession,
+    existing: DirectExternalTrackpadSink?,
+    pointer: ExternalPointerDispatcher?,
+): DirectExternalTrackpadSink? {
+    if (!session.isPhysicalDirectExtended) {
+        existing?.let(ExternalTrackpadBridge::unregisterDirectSink)
+        return null
+    }
+    if ((existing?.displayId == displayId && ExternalTrackpadBridge.getDirectSink() === existing) || pointer == null) return existing
+    pointer.hideCursor()
+    existing?.let(ExternalTrackpadBridge::unregisterDirectSink)
+    return createDirectTrackpadSink(activity, displayId, pointer).also(ExternalTrackpadBridge::registerDirectSink)
+}

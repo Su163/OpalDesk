@@ -68,8 +68,8 @@ android {
         applicationId = "io.github.lengsukq.opaldesk"
         minSdk = 30
         targetSdk = 37
-        versionCode = 10043
-        versionName = "1.0.43"
+        versionCode = 10044
+        versionName = "1.0.44"
         providers.gradleProperty("gameStreamPreviewVersion").orNull?.let { versionName = it }
         buildConfigField("String", "RESOURCE_PACK_PUBLIC_ANCHOR", escapeBuildConfigString(providers.gradleProperty("opalResourcePackPublicAnchor").orNull.orEmpty()))
         buildConfigField("String", "RESOURCE_PACK_CATALOG_ORIGIN", escapeBuildConfigString(providers.gradleProperty("opalResourcePackOrigin").orNull.orEmpty()))
@@ -95,11 +95,13 @@ android {
             if (!officialPluginBuild) java.directories.add("../plugins/ipv6/helper/src")
             kotlin.directories.clear()
             kotlin.directories.add("src")
+            kotlin.directories.add("../plugins/gamepad/helper/src")
             kotlin.directories.add("../shared/feedback/src")
             kotlin.directories.add("../shared/resourcepacks/src")
             kotlin.directories.add("../shared/localization/src")
             kotlin.directories.add("../shared/network/src")
             kotlin.directories.add("../shared/window/src")
+            kotlin.directories.add("../shared/gamepadpanel/src")
             res.directories.clear()
             res.directories.add("res")
             jniLibs.directories.clear()

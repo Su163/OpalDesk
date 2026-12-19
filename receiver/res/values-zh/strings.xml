@@ -315,4 +315,9 @@
     <string name="target_fps_invalid">请输入 %1$d–%2$d 之间的整数</string>
     <string name="target_fps_hint">发送端的手动设置优先。这是目标帧率。屏幕刷新率、编解码能力和网络都会影响流畅度，请以实际体验为准。</string>
     <string name="cast_target_fps">目标帧率 · %1$s（下次投屏生效）</string>
+    <string name="cast_single_app_fullscreen">单应用全屏</string>
+    <string name="cast_single_app_invalid">无法打开所选应用，请重新选择。</string>
+    <string name="cast_single_app_busy">请先结束当前投屏，再打开单应用全屏。</string>
+    <string name="cast_single_app_usb_unavailable">USB 连接不可用。请重新连接数据线，再选择设备。</string>
+    <string name="cast_single_app_connecting_usb">正在通过 USB ADB 连接…</string>
 </resources>

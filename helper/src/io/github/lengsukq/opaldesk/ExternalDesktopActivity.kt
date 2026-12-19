@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +80,6 @@ class ExternalDesktopActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(OpalLocalePolicy.wrapContext(newBase))
     }
-
     internal fun onPhysicalReleaseConfirmed() {
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_release", physicalLaunchDisplay)
     }
@@ -131,6 +133,13 @@ class ExternalDesktopActivity : ComponentActivity() {
     private var directRootContainer: HardwareMouseDetectingFrameLayout? = null
     private val directNavigationController = io.github.lengsukq.opaldesk.external.ExternalNavigationController()
     private var directComposeView: ComposeView? = null
+    private val gamepadInput by lazy {
+        GamepadDesktopInput(this, { directComposeView }) {
+            desktopSessionAdmitted && !runningInPresentationMode && !isFinishing &&
+                ExternalTrackpadBridge.sessionFlow.value.isPhysicalDirectExtended &&
+                DesktopSessionCoordinator.ownsCurrentDaemon(this)
+        }.withGrant { DesktopSessionCoordinator.renderGrant(this) }
+    }
     private var directPointerDispatcher: ExternalPointerDispatcher? = null
     private var directTrackpadSink: DirectExternalTrackpadSink? = null
     internal var targetDisplayId: Int = -1
@@ -235,7 +244,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             )
         }
         workspaceLaunchRequest = io.github.lengsukq.opaldesk.compositor.WorkspaceLaunchRequest(
-            ++launchSequence, mode, allowAutomatic = false)
+            ++launchSequence, mode, allowAutomatic = false, singleApp = physicalSingleAppForLaunch(intent))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -249,6 +258,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             if (remoteLaunchStart < 0L) { finish(); return }
         }
         acceptExplicitWorkspaceLaunch(freshLaunch, newRemoteDesktop = target > 0)
+        if (freshLaunch == null && workspaceLaunchRequest?.singleApp != null) { finish(); return }
         if (BridgeClient.currentBinderFast() == null || DesktopSessionCoordinator.phase.value == DesktopSessionPhase.STOPPING ||
             DesktopSessionCoordinator.phase.value == DesktopSessionPhase.RECOVERING ||
             DesktopSessionCoordinator.mustWaitForRemoteHandoff(target)) {
@@ -281,8 +291,9 @@ class ExternalDesktopActivity : ComponentActivity() {
         val reservation = intent?.getStringExtra(EXTRA_PHYSICAL_RESERVATION)?.toLongOrNull() ?: 0L
         physicalLaunchToken = intent?.getStringExtra(EXTRA_PHYSICAL_LAUNCH_TOKEN)?.toLongOrNull() ?: 0L
         physicalLaunchDisplay = intent?.getIntExtra(EXTRA_TARGET_DISPLAY_ID, launchDisplayId) ?: launchDisplayId
-        val validPhysical = reservation == 0L ||
-            ExternalAutoLaunchState.tracker.isLaunchTokenActive(physicalLaunchDisplay, physicalLaunchToken)
+        val validPhysical = (reservation == 0L ||
+            ExternalAutoLaunchState.tracker.isLaunchTokenActive(physicalLaunchDisplay, physicalLaunchToken)) &&
+            (workspaceLaunchRequest?.singleApp?.acceptsHost(reservation, launchDisplayId, remoteHost, wireless) ?: true)
         val admitted = if (remoteHost) DesktopSessionCoordinator.isDesktopStartCurrent(DesktopStartTarget.REMOTE, remoteLaunchStart) &&
             DesktopSessionCoordinator.claimRemote(this, launchDisplayId)
             else validPhysical && DesktopSessionCoordinator.claimPhysical(this, wireless, reservation, physicalLaunchDisplay)
@@ -319,6 +330,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (!externalRendererAllowsFocusedInput(workspaceLaunchRequest)) return
                     WorkstationKeyDispatcher.handleDesktopBack(
                         hostSoftImeVisible = directImeVisible || (presentation?.isImeActive == true),
                         onHideHostSoftIme = { directImeController?.hideKeyboard() },
@@ -425,6 +437,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                     }
                     LaunchedEffect(mouseConfig.nativeSpeed) { BridgeClient.setPointerSpeedAsync(mouseConfig.nativeSpeed) }
                     val remoteCursor by BridgeClient.remoteTrackpadCursorFlow.collectAsState()
+                    val hasRemoteCursor by remember { derivedStateOf { remoteCursor != null } }
                     val status by BridgeClient.statusFlow.collectAsState()
                     val imeState by BridgeClient.imeStateFlow.collectAsState()
                     val scene by BridgeClient.sceneFlow.collectAsState()
@@ -434,7 +447,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                     directImeController = imeController
                     val directImePendingShow by imeController.pendingShowFlow.collectAsState()
                     val focusedLiveDisplayId = scene.focusedWindow
-                        ?.takeIf { !it.isMinimized && it.isLive }
+                        ?.takeIf { !it.isMinimized && it.isLive && externalRendererAllowsFocusedInput(workspaceLaunchRequest) }
                         ?.displayId ?: -1
                     val directFocusFlags = WorkstationKeyDispatcher.resolveCompositorWindowFocusFlags(
                         focusedWindowDisplayId = focusedLiveDisplayId,
@@ -477,14 +490,9 @@ class ExternalDesktopActivity : ComponentActivity() {
                         density = io.github.lengsukq.opaldesk.prefs.DesktopScalePolicy.density(actualBaseDensity, uiScale, external = true),
                         fontScale = baseDensity.fontScale,
                     )
-                    val directCursor = if (dispatcher.showVirtualCursorState.value) {
-                        dispatcher.cursorPosState.value
-                    } else {
-                        null
-                    }
                     val suppressSystemCursor = curExtSession.isRemoteCastDisplay ||
-                        directCursor != null ||
-                        remoteCursor != null
+                        dispatcher.showVirtualCursorState.value ||
+                        hasRemoteCursor
                     LaunchedEffect(suppressSystemCursor) {
                         directRootContainer?.syncSystemPointerIcon()
                     }
@@ -495,12 +503,13 @@ class ExternalDesktopActivity : ComponentActivity() {
                                 hostWindow = window,
                                 onSendKey = { action, keyCode, meta ->
                                     val focused = BridgeClient.sceneFlow.value.focusedWindow
-                                    if (focused != null && !focused.isMinimized) {
+                                    if (focused != null && !focused.isMinimized && externalRendererAllowsFocusedInput(workspaceLaunchRequest)) {
                                         BridgeClient.injectWindowKeyAsync(focused.windowId, action, keyCode, meta)
                                     }
                                 },
                                 onCommitText = { txt ->
-                                    WorkstationKeyDispatcher.commitTextToFocusedWindow(this@ExternalDesktopActivity, txt)
+                                    if (externalRendererAllowsFocusedInput(workspaceLaunchRequest))
+                                        WorkstationKeyDispatcher.commitTextToFocusedWindow(this@ExternalDesktopActivity, txt)
                                 },
                                 onComposingChanged = { directComposingText = it },
                                 onImeVisibilityChanged = { vis ->
@@ -520,7 +529,10 @@ class ExternalDesktopActivity : ComponentActivity() {
                                 imeActive = directImeVisible,
                                 onToggleSoftKeyboard = { imeController.toggleKeyboard(directImeVisible) },
                                 onLocalOverlayNeedsFocusChanged = { directLocalOverlayNeedsFocus = it },
-                                virtualCursorPx = directCursor ?: remoteCursor,
+                                virtualCursorPosition = {
+                                    if (dispatcher.showVirtualCursorState.value) dispatcher.cursorPosState.value
+                                    else remoteCursor
+                                },
                                 onPickCustomWallpaper = { launchExternalWallpaperPicker() },
                                 onOpenConsole = { openConsoleOnPrimaryDisplay(this@ExternalDesktopActivity) },
                                 onOpenConsoleSection = { tab, section ->
@@ -589,35 +601,14 @@ class ExternalDesktopActivity : ComponentActivity() {
         }
     }
 
-    private fun publishDirectSession(currentDisplayId: Int, requestedWireless: Boolean = false): ExternalDesktopSession {
-        return buildAndPublishDirectSession(
-            ctx = this,
-            displayManager = displayManager,
-            activityDisplay = display,
-            currentDisplayId = currentDisplayId,
-            requestedWireless = requestedWireless,
-            owner = this,
-        ).also { session ->
-            if (session.isActive) {
-                directDisplaySummary = session.summary
-            }
-        }
-    }
+    private fun publishDirectSession(currentDisplayId: Int, requestedWireless: Boolean = false): ExternalDesktopSession =
+        buildAndPublishDirectSession(this, displayManager, display, currentDisplayId, requestedWireless, this)
+            .also { if (it.isActive) directDisplaySummary = it.summary }
 
     private fun refreshDirectSessionMetadata(currentDisplayId: Int) {
-        if (currentDisplayId <= Display.DEFAULT_DISPLAY) return
-        val session = publishDirectSession(currentDisplayId)
-        if (!session.isPhysicalDirectExtended) {
-            directTrackpadSink?.let { ExternalTrackpadBridge.unregisterDirectSink(it) }
-            directTrackpadSink = null
-        } else if ((directTrackpadSink?.displayId != currentDisplayId ||
-                ExternalTrackpadBridge.getDirectSink() !== directTrackpadSink) && directPointerDispatcher != null) {
-            directPointerDispatcher?.hideCursor()
-            directTrackpadSink?.let { ExternalTrackpadBridge.unregisterDirectSink(it) }
-            val sink = createDirectTrackpadSink(this, currentDisplayId, directPointerDispatcher!!)
-            directTrackpadSink = sink
-            ExternalTrackpadBridge.registerDirectSink(sink)
-        }
+        if (currentDisplayId > Display.DEFAULT_DISPLAY) directTrackpadSink = reconcileDirectTrackpadSink(
+            this, currentDisplayId, publishDirectSession(currentDisplayId), directTrackpadSink, directPointerDispatcher,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -696,6 +687,8 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        gamepadInput.reset()
+        presentation?.resetGamepadInput()
         if (!desktopSessionAdmitted) {
             super.onPause()
             return
@@ -711,6 +704,7 @@ class ExternalDesktopActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) gamepadInput.reset()
         if (!desktopSessionAdmitted) return
         if (!hasFocus && !runningInPresentationMode && DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             WorkstationKeyDispatcher.clearKeyOwners()
@@ -756,21 +750,27 @@ class ExternalDesktopActivity : ComponentActivity() {
         ExternalTrackpadBridge.clearSessionIfOwner(this)
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_dismiss", physicalLaunchDisplay)
         super.onDestroy()
-        DesktopSessionCoordinator.release(this, afterDesktopRelease, endCastOnExit)
+        DesktopSessionCoordinator.release(this, afterDesktopRelease, endCastOnExit, workspaceLaunchRequest?.singleApp)
         afterDesktopRelease = null
         desktopSessionAdmitted = false
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (gamepadInput.motion(ev)) return true
+        if (runningInPresentationMode && presentation?.offerGamepadMotion(ev) == true) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!desktopSessionAdmitted || isFinishing) return super.dispatchKeyEvent(event)
+        workspaceLaunchRequest?.singleApp?.let { return dispatchPhysicalSingleAppKey(it, event, directImeVisible) { super.dispatchKeyEvent(event) } }
+        if (gamepadInput.key(event)) return true
+        if (runningInPresentationMode && presentation?.offerGamepadKey(event) == true) return true
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
         return dispatchExternalDesktopKeyEvent(

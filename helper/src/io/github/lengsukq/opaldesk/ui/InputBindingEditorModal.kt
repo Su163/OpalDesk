@@ -72,6 +72,7 @@ import java.util.Locale
 fun InputBindingEditorModal(
     existingRules: List<InputBindingRule> = emptyList(),
     editingRule: InputBindingRule? = null,
+    allowedActions: List<InputBindingAction> = InputBindingAction.entries,
     onDismiss: () -> Unit,
     onSave: (InputBindingRule) -> Unit,
 ) {
@@ -91,9 +92,21 @@ fun InputBindingEditorModal(
     }
     var selectedAction by remember(editingRule?.id) {
         mutableStateOf(
-            editingRule?.let { InputBindingAction.fromId(it.actionId) } ?: InputBindingAction.BACK,
+            editingRule?.let { InputBindingAction.fromId(it.actionId) }?.takeIf { it in allowedActions }
+                ?: allowedActions.firstOrNull() ?: InputBindingAction.BACK,
         )
     }
+    var rightClickPackages by remember(editingRule?.id) {
+        mutableStateOf(editingRule?.rightClickPassthroughPackages.orEmpty().toSet())
+    }
+    var showRightClickApps by remember { mutableStateOf(false) }
+    var launchPackage by remember(editingRule?.id) { mutableStateOf(editingRule?.launchPackage) }
+    var showLaunchPicker by remember { mutableStateOf(false) }
+    val rightBackSelected = selectedAction == InputBindingAction.BACK &&
+        capturedEvent?.let {
+            it.triggerType == InputBindingRule.TRIGGER_MOUSE && it.code == InputBindingRule.MOUSE_BUTTON_SECONDARY
+        } == true
+
     val focusRequester = remember { FocusRequester() }
     val isEditing = editingRule != null
 
@@ -158,6 +171,7 @@ fun InputBindingEditorModal(
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { keyEv ->
+                        if (showRightClickApps && rightBackSelected) return@onPreviewKeyEvent false
                         val native = keyEv.nativeKeyEvent
                         if (native.action == KeyEvent.ACTION_DOWN) {
                             val code = native.keyCode
@@ -328,6 +342,14 @@ fun InputBindingEditorModal(
                 }
 
                 val curEvent = capturedEvent
+                if (selectedAction == InputBindingAction.LAUNCH_APP) {
+                    OpalButton(launchPackage ?: "选择本机应用", { showLaunchPicker = !showLaunchPicker }, filled = false)
+                    if (showLaunchPicker) DesktopShortcutAppPicker(true) { pkg ->
+                        launchPackage = pkg
+                        showLaunchPicker = false
+                    }
+                }
+
                 val conflictingRule = curEvent?.let { ev ->
                     findConflictingBinding(
                         rules = existingRules,
@@ -375,69 +397,89 @@ fun InputBindingEditorModal(
                     }
                 }
 
-                OpalText(
-                    text = "选择触发后的桌面动作",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OpalPalette.TextSecondary,
-                )
+                if (rightBackSelected) {
+                    OpalButton(
+                        label = if (showRightClickApps) "完成应用选择" else "不使用此映射的应用（${rightClickPackages.size}）",
+                        filled = false,
+                        accent = OpalPalette.AccentBlue,
+                        onClick = { showRightClickApps = !showRightClickApps },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (rightBackSelected && showRightClickApps) {
+                    RightClickPassthroughPicker(
+                        selectedPackages = rightClickPackages,
+                        onChange = { rightClickPackages = it },
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                    )
+                } else {
+                    OpalText(
+                        text = "选择触发后的桌面动作",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OpalPalette.TextSecondary,
+                    )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .desktopVerticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    InputBindingAction.entries.forEach { action ->
-                        val selected = action == selectedAction
-                        val rowShape = RoundedCornerShape(11.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(rowShape)
-                                .background(
-                                    if (selected) OpalPalette.ChipActiveFill else OpalPalette.ChipFill,
-                                )
-                                .border(
-                                    width = if (selected) 1.dp else 0.7.dp,
-                                    color = if (selected) OpalPalette.AccentBlue else OpalPalette.BorderHairline,
-                                    shape = rowShape,
-                                )
-                                .clickable { selectedAction = action }
-                                .padding(horizontal = 11.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                OpalText(
-                                    text = action.labelZh,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) OpalPalette.AccentBlue else OpalPalette.TextPrimary,
-                                )
-                                OpalText(
-                                    text = "${action.labelEn} (${action.actionId})",
-                                    fontSize = 10.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = OpalPalette.TextMuted,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .desktopVerticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        allowedActions.forEach { action ->
+                            val selected = action == selectedAction
+                            val rowShape = RoundedCornerShape(11.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(rowShape)
+                                    .background(
+                                        if (selected) OpalPalette.ChipActiveFill else OpalPalette.ChipFill,
+                                    )
+                                    .border(
+                                        width = if (selected) 1.dp else 0.7.dp,
+                                        color = if (selected) OpalPalette.AccentBlue else OpalPalette.BorderHairline,
+                                        shape = rowShape,
+                                    )
+                                    .clickable {
+                                        selectedAction = action
+                                        showLaunchPicker = action == InputBindingAction.LAUNCH_APP
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    OpalText(
+                                        text = action.labelZh,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) OpalPalette.AccentBlue else OpalPalette.TextPrimary,
+                                    )
+                                    OpalText(
+                                        text = "${action.labelEn} (${action.actionId})",
+                                        fontSize = 10.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = OpalPalette.TextMuted,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = if (selected) 5.dp else 1.5.dp,
+                                            color = if (selected) OpalPalette.AccentBlue else OpalPalette.TextMuted,
+                                            shape = CircleShape,
+                                        ),
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = if (selected) 5.dp else 1.5.dp,
-                                        color = if (selected) OpalPalette.AccentBlue else OpalPalette.TextMuted,
-                                        shape = CircleShape,
-                                    ),
-                            )
                         }
                     }
-                }
 
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -455,7 +497,8 @@ fun InputBindingEditorModal(
                             isEditing -> "保存修改"
                             else -> "保存映射"
                         },
-                        enabled = capturedEvent != null,
+                        enabled = capturedEvent != null && selectedAction in allowedActions &&
+                            (selectedAction != InputBindingAction.LAUNCH_APP || launchPackage != null),
                         accent = if (conflictingRule != null) OpalPalette.AccentAmber else OpalPalette.AccentBlue,
                         onClick = {
                             val ev = capturedEvent ?: return@OpalButton
@@ -469,6 +512,8 @@ fun InputBindingEditorModal(
                                 metaMask = ev.metaMask,
                                 actionId = selectedAction.actionId,
                                 label = "${ev.displayLabel} -> ${selectedAction.labelEn}",
+                                rightClickPassthroughPackages = if (rightBackSelected) rightClickPackages.toList() else emptyList(),
+                                launchPackage = launchPackage.takeIf { selectedAction == InputBindingAction.LAUNCH_APP },
                             )
                             onSave(rule)
                         },

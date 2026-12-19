@@ -326,6 +326,14 @@
     <string name="display_overscan_hint">Add black margin if your TV crops screen edges or the dock</string>
     <string name="display_overscan_off">0% Off</string>
     <string name="display_open_miracast_btn">Open System Wireless Display (Miracast)</string>
+    <string name="display_single_app_title">Single app on %1$s</string>
+    <string name="display_single_app_picker_title">Show one app</string>
+    <string name="display_single_app_search">Find an installed app</string>
+    <string name="display_single_app_loading_catalog">Loading apps…</string>
+    <string name="display_single_app_starting">Opening app…</string>
+    <string name="display_single_app_unavailable">Could not show this app on the selected wired display. Check the cable and try again.</string>
+    <string name="display_single_app_busy">Stop the active external desktop before showing a single app.</string>
+    <string name="display_single_app_exit">Stop showing app</string>
     <string name="display_project_btn">Cast</string>
     <string name="display_res_adaptive_edid">Adaptive EDID</string>
     <string name="display_res_section_title">Custom Resolution &amp; Refresh Rate</string>

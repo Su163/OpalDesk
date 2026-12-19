@@ -9,18 +9,46 @@ struct DeviceDashboardView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var selectedID: String?
     @State private var failedAction = false
+    @State private var gamepad = MacDashboardGamepad()
 
     var body: some View {
         let rows = model.devicePresence.rows.filter { fixedFingerprint == nil || $0.id == fixedFingerprint }
         let preferredID = model.popoutManager.activeKeyController?.authenticatedFingerprint
             ?? model.activeConnection.map { FingerprintUtil.normalize($0.fingerprint) }
         let selected = DeviceDashboardData.selectedRow(from: rows, explicitID: selectedID, preferredID: preferredID)
-        DeviceDashboardPage(
-            rows: rows, data: selected.map { model.dashboardData(for: $0) },
-            unavailableSelection: selectedID != nil && selected == nil,
-            onSelect: { selectedID = $0 },
-            onAction: { action in if let selected { handle(action, for: selected.id) } }
-        )
+        let manager = selected.flatMap { model.deviceConnections.existing($0.id) }
+        let gamepadRoute = selected.flatMap { manager?.captureVirtualGamepadRoute($0.id) }
+        VStack(alignment: .leading, spacing: OpalSpacing.sm) {
+            DeviceDashboardPage(
+                rows: rows, data: selected.map { model.dashboardData(for: $0) },
+                unavailableSelection: selectedID != nil && selected == nil,
+                onSelect: { selectedID = $0 },
+                onAction: { action in if let selected { handle(action, for: selected.id) } }
+            )
+            if gamepad.session.phase == .ready || gamepad.session.phase == .waiting {
+                Button(action: gamepad.session.request) {
+                    Label(OpalL10n.text(gamepad.session.phase == .waiting ? "cast.gamepad.waiting" : "cast.gamepad.open"),
+                          systemImage: "gamecontroller")
+                }
+                .disabled(gamepad.session.phase != .ready)
+            }
+        }
+        .onChange(of: gamepadRoute, initial: true) { _, route in gamepad.attach(manager: manager, route: route) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            gamepad.session.foregroundDidChange(false)
+        }
+        .onDisappear { gamepad.detach() }
+        .sheet(isPresented: Binding(get: {
+            if case .granted = gamepad.session.phase { return true }
+            return false
+        }, set: { if !$0 { gamepad.session.leave() } })) {
+            VirtualGamepadPanel(
+                isChinese: model.preferences.resolvedLocale.language.languageCode?.identifier == "zh",
+                onSample: gamepad.session.report,
+                onClose: gamepad.session.leave
+            )
+            .onDisappear(perform: gamepad.session.leave)
+        }
         .alert(OpalL10n.text("hub.dashboard.command_failed"), isPresented: $failedAction) {
             Button(OpalL10n.text("common.ok"), role: .cancel) {}
         } message: {

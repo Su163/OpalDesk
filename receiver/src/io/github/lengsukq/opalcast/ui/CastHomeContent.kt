@@ -488,6 +488,9 @@ internal fun CastHomeActivity.buildContent() {
     manualCard.addView(manualActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = dp(10)
     })
+    manualCard.addView(OpalCastTheme.buildPillButton(
+        this, packString(R.string.cast_single_app_fullscreen), pal.accentSoft, pal.accent,
+    ) { openManualAppPicker(fullscreen = true) }, tightCardMargins())
     connectionColumn.addView(manualCard, tightCardMargins())
 
     // ---- All Devices Tools Card (2-per-row) ----

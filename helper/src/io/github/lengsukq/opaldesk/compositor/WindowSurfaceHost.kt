@@ -416,13 +416,13 @@ internal fun WindowSurfaceHost(
                                 val target = if (win.isLive) WindowContactSequence.Target(
                                     win.displayId, win.displayUniqueId, win.taskId,
                                 ) else null
+                                val contact = WindowContactSequence.Contact(ev.downTime, ev.deviceId, ev.source)
                                 if (masked == MotionEvent.ACTION_DOWN) {
-                                    contactSequence.begin(ev.downTime, target)
-                                } else if (!contactSequence.accepts(ev.downTime, target)) {
+                                    contactSequence.begin(contact, target)
+                                } else if (!contactSequence.accepts(contact, target)) {
                                     // DOWN was discarded during restore (or belonged to a replaced
                                     // display). Never inject the orphan UP/MOVE into the new task.
                                     WindowMouseLifecycleDiagnostics.route(ev, win.windowId, win.displayId, "stale-contact")
-                                    contactSequence.finish()
                                     return@setOnTouchListener true
                                 }
                                 val handled = forwardMotionEventToWindow(

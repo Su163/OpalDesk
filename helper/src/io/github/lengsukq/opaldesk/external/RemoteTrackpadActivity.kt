@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.core.view.WindowCompat
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.gamepadpanel.TouchGamepadDialog
 import io.github.lengsukq.opaldesk.openConsoleOnPrimaryDisplay
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
@@ -48,9 +49,24 @@ class RemoteTrackpadActivity : ComponentActivity() {
         super.attachBaseContext(OpalLocalePolicy.wrapContext(newBase))
     }
 
+    private var touchGamepadDialog: TouchGamepadDialog? = null
+
+    private fun showTouchGamepad() {
+        touchGamepadDialog?.dismiss()
+        TouchGamepadDialog(this, HostTouchGamepadPort.forFocusedWindow(this),
+            io.github.lengsukq.opaldesk.input.InputLabPrefs.classicLayout(this)).also { dialog ->
+            touchGamepadDialog = dialog
+            dialog.setOnDismissListener { if (touchGamepadDialog === dialog) touchGamepadDialog = null }
+            dialog.show()
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val remoteCursorPosState = mutableStateOf(Offset(960f, 540f))
     private var isRemotePrimaryPressed = false
+    private var projectionPort: ProjectionTrackpadPort? = null
+    private var projectionSwipe = false
+    private var projectionSession = false
 
     private val trackpadCloser: () -> Unit = {
         runOnUiThread { finish() }
@@ -78,6 +94,12 @@ class RemoteTrackpadActivity : ComponentActivity() {
             }
             TrackpadTargetMode.REMOTE_CAST -> {
                 val initialRemote = BridgeClient.remoteStatusFlow.value
+                projectionSession = initialRemote.hasActiveProjectionDesktop
+                projectionPort = ProjectionTrackpadPort.create(initialRemote)
+                if (projectionSession && projectionPort == null) {
+                    finish()
+                    return
+                }
                 val initW = initialRemote.width.coerceAtLeast(640)
                 val initH = initialRemote.height.coerceAtLeast(480)
                 val center = Offset(initW * 0.5f, initH * 0.5f)
@@ -131,7 +153,12 @@ class RemoteTrackpadActivity : ComponentActivity() {
                     ctrl.isAppearanceLightNavigationBars = !isDark
                 }
 
-                LaunchedEffect(targetMode) {
+                val projectionTargetMatches = projectionPort?.matches(remote) ?: !projectionSession
+                LaunchedEffect(targetMode, projectionTargetMatches) {
+                    if (!projectionTargetMatches) {
+                        finish()
+                        return@LaunchedEffect
+                    }
                     if (targetMode != TrackpadTargetMode.REMOTE_CAST) cancelRemotePrimary()
                     if (targetMode == TrackpadTargetMode.NONE) {
                         finish()
@@ -172,6 +199,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         },
                         onImeBarVisibilityChanged = { trackpadImeBarVisible = it },
                         airMouseSessionKey = ownership.epoch to ownership.sink,
+                        openTouchGamepad = ::showTouchGamepad,
                         createAirMouseTarget = {
                             val sink = ownership.sink
                             val epoch = ownership.epoch
@@ -206,7 +234,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                     DexTrackpadScreen(
                         monitorSummary = summary,
                         externalDisplayId = remote.desktopDisplayId,
-                        sessionReady = remote.hasActiveDesktopCast,
+                        sessionReady = remote.hasActiveDesktopCast && projectionTargetMatches,
                         touchSwipeCapable = daemonStatus.versionState == io.github.lengsukq.opaldesk.protocol.DaemonVersionState.MATCH,
                         badgePrefix = remote.channelLabel,
                         allowSwitchToLocalDesktop = false,
@@ -221,12 +249,15 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         onSwitchToLocalDesktop = { /* Locked while casting */ },
                         onOpenConsole = ::openConsole,
                         onExitExternal = {
-                            BridgeClient.disconnectRemoteStreamAsync()
+                            if (!projectionSession || projectionPort?.matches(BridgeClient.remoteStatusFlow.value) == true) {
+                                BridgeClient.disconnectRemoteStreamAsync()
+                            }
                             finish()
                         },
                         onImeBarVisibilityChanged = { trackpadImeBarVisible = it },
                         airMouseSessionKey = Triple(remote.desktopDisplayId, remote.peerName, remote.sinkType),
-                        createAirMouseTarget = {
+                        openTouchGamepad = ::showTouchGamepad,
+                        createAirMouseTarget = if (projectionSession) null else ({
                             val displayId = remote.desktopDisplayId
                             val peer = remote.peerName
                             val channel = remote.sinkType
@@ -248,7 +279,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                                     BridgeClient.updateRemoteTrackpadCursor(it)
                                 },
                             )
-                        },
+                        }),
                         onCancelTrackpad = { cancelRemotePrimary(); endRemoteSwipe(true) },
                         onMouseSecondary = ::tapRemoteSecondary,
                         onTouchSwipeStart = ::beginRemoteSwipe,
@@ -278,6 +309,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        touchGamepadDialog?.dismiss()
         cancelRemotePrimary()
         endRemoteSwipe(true)
         ExternalTrackpadBridge.setPhoneTrackpadVisible(false, trackpadCloser)
@@ -327,7 +359,8 @@ class RemoteTrackpadActivity : ComponentActivity() {
             hostSoftImeVisible = false,
             isPhysicalKeyEvent = WorkstationKeyDispatcher.isPhysicalKeyboardEvent(event),
         )
-        if (WorkstationKeyDispatcher.forwardToFocusedWindow(event, forwardImeSwitch = forwardImeSwitch)) return true
+        if (projectionInputCurrent() &&
+            WorkstationKeyDispatcher.forwardToFocusedWindow(event, forwardImeSwitch = forwardImeSwitch)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -338,14 +371,14 @@ class RemoteTrackpadActivity : ComponentActivity() {
         remoteCursorPosState.value = next
         BridgeClient.updateRemoteTrackpadCursor(next)
         if (isRemotePrimaryPressed) {
-            BridgeClient.injectRemoteTrackpadOneway(
+            sendRemoteTrackpad(
                 action = MotionEvent.ACTION_MOVE,
                 x = nx,
                 y = ny,
                 buttonState = MotionEvent.BUTTON_PRIMARY,
             )
         } else {
-            BridgeClient.injectRemoteTrackpadOneway(
+            sendRemoteTrackpad(
                 action = MotionEvent.ACTION_HOVER_MOVE,
                 x = nx,
                 y = ny,
@@ -363,7 +396,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
         val pos = remoteCursorPosState.value
         if (pressed && !isRemotePrimaryPressed) {
             isRemotePrimaryPressed = true
-            BridgeClient.injectRemoteTrackpadOneway(
+            sendRemoteTrackpad(
                 action = MotionEvent.ACTION_DOWN,
                 x = pos.x,
                 y = pos.y,
@@ -371,7 +404,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
             )
         } else if (!pressed && isRemotePrimaryPressed) {
             isRemotePrimaryPressed = false
-            BridgeClient.injectRemoteTrackpadOneway(
+            sendRemoteTrackpad(
                 action = MotionEvent.ACTION_UP,
                 x = pos.x,
                 y = pos.y,
@@ -389,7 +422,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
         }
         val pos = remoteCursorPosState.value
         isRemotePrimaryPressed = true
-        BridgeClient.injectRemoteTrackpadOneway(
+        sendRemoteTrackpad(
             action = MotionEvent.ACTION_DOWN,
             x = pos.x,
             y = pos.y,
@@ -405,7 +438,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
         if (!isRemotePrimaryPressed) return
         isRemotePrimaryPressed = false
         val pos = remoteCursorPosState.value
-        BridgeClient.injectRemoteTrackpadOneway(
+        sendRemoteTrackpad(
             action = MotionEvent.ACTION_CANCEL, x = pos.x, y = pos.y, buttonState = 0)
     }
 
@@ -416,19 +449,25 @@ class RemoteTrackpadActivity : ComponentActivity() {
             setRemotePrimaryButton(false)
         }
         val pos = remoteCursorPosState.value
-        BridgeClient.injectRemoteTrackpadOneway(MotionEvent.ACTION_DOWN, pos.x, pos.y, buttonState = MotionEvent.BUTTON_SECONDARY)
-        BridgeClient.injectRemoteTrackpadOneway(MotionEvent.ACTION_UP, pos.x, pos.y, buttonState = 0)
+        sendRemoteTrackpad(MotionEvent.ACTION_DOWN, pos.x, pos.y, buttonState = MotionEvent.BUTTON_SECONDARY)
+        sendRemoteTrackpad(MotionEvent.ACTION_UP, pos.x, pos.y, buttonState = 0)
     }
 
     private var remoteSwipe: RemoteTrackpadSwipe? = null
 
     private fun beginRemoteSwipe(): Boolean {
-        if (remoteSwipe != null) return false
+        if (remoteSwipe != null || projectionSwipe) return false
         if (mainHandler.hasCallbacks(remoteTapRelease)) {
             mainHandler.removeCallbacks(remoteTapRelease)
             setRemotePrimaryButton(false)
         }
         if (isRemotePrimaryPressed) return false
+        if (projectionSession) {
+            val port = projectionPort?.takeIf { it.matches(BridgeClient.remoteStatusFlow.value) } ?: return false
+            projectionSwipe = true
+            port.send(MotionEvent.ACTION_DOWN, remoteCursorPosState.value, buttons = BridgeProtocol.TRACKPAD_TOUCH_SWIPE)
+            return true
+        }
         val next = RemoteTrackpadSwipe.create() ?: return false
         remoteSwipe = next
         next.send(MotionEvent.ACTION_DOWN, remoteCursorPosState.value)
@@ -436,25 +475,38 @@ class RemoteTrackpadActivity : ComponentActivity() {
     }
 
     private fun moveRemoteSwipe(dx: Float, dy: Float, dispW: Int, dispH: Int) {
-        val swipe = remoteSwipe ?: return
-        if (!swipe.isCurrent()) { endRemoteSwipe(true); return }
+        val swipe = remoteSwipe
+        if (!projectionSwipe && swipe == null) return
+        if (swipe != null && !swipe.isCurrent()) { endRemoteSwipe(true); return }
         val cur = remoteCursorPosState.value
         val (x,y) = ExternalTrackpadPolicy.clampCursorPosition(cur.x + dx, cur.y + dy, dispW, dispH)
         val next = Offset(x,y)
         remoteCursorPosState.value = next
         BridgeClient.updateRemoteTrackpadCursor(next)
-        swipe.send(MotionEvent.ACTION_MOVE, next)
+        if (projectionSwipe) projectionPort?.send(MotionEvent.ACTION_MOVE, next)
+        else swipe?.send(MotionEvent.ACTION_MOVE, next)
     }
 
     private fun endRemoteSwipe(cancelled: Boolean) {
+        if (projectionSwipe) {
+            projectionSwipe = false
+            projectionPort?.send(if (cancelled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, remoteCursorPosState.value)
+            return
+        }
         val swipe = remoteSwipe ?: return
         remoteSwipe = null
         swipe.send(if (cancelled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, remoteCursorPosState.value)
     }
 
+    private fun sendRemoteTrackpad(action: Int, x: Float, y: Float,
+                                   hScroll: Float = 0f, vScroll: Float = 0f, buttonState: Int = 0) {
+        if (projectionSession) projectionPort?.send(action, Offset(x, y), hScroll, vScroll, buttonState)
+        else BridgeClient.injectRemoteTrackpadOneway(action, x, y, hScroll, vScroll, buttonState)
+    }
+
     private fun scrollRemoteAtCursor(hScroll: Float, vScroll: Float) {
         val pos = remoteCursorPosState.value
-        BridgeClient.injectRemoteTrackpadOneway(
+        sendRemoteTrackpad(
             action = MotionEvent.ACTION_SCROLL,
             x = pos.x,
             y = pos.y,
@@ -464,7 +516,11 @@ class RemoteTrackpadActivity : ComponentActivity() {
         )
     }
 
+    private fun projectionInputCurrent() =
+        !projectionSession || projectionPort?.matches(BridgeClient.remoteStatusFlow.value) == true
+
     private fun sendBackToFocusedWindow() {
+        if (!projectionInputCurrent()) return
         val focused = BridgeClient.sceneFlow.value.focusedWindow
         if (focused != null && !focused.isMinimized) {
             BridgeClient.sendWindowActionAsync(focused.windowId, BridgeProtocol.WinAction.SEND_BACK)
@@ -472,6 +528,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
     }
 
     private fun sendKeyTapToFocusedWindow(keyCode: Int, metaState: Int) {
+        if (!projectionInputCurrent()) return
         val focused = BridgeClient.sceneFlow.value.focusedWindow ?: return
         if (focused.isMinimized) return
         BridgeClient.injectWindowKeyAsync(focused.windowId, KeyEvent.ACTION_DOWN, keyCode, metaState)
@@ -479,6 +536,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
     }
 
     private fun commitTextToFocusedWindow(text: String) {
+        if (!projectionInputCurrent()) return
         WorkstationKeyDispatcher.commitTextToFocusedWindow(this, text)
     }
 

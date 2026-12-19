@@ -3,6 +3,8 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 import static io.github.lengsukq.opaldesk.daemon.stream.OpalCastProtocol.*;
 import static org.junit.Assert.*;
 
+import io.github.lengsukq.opaldesk.daemon.gamepad.VirtualGamepadGateway;
+import io.github.lengsukq.opaldesk.daemon.gamepad.VirtualGamepadSession;
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 
 import java.io.ByteArrayInputStream;
@@ -94,6 +96,41 @@ public class UdpVideoLeaseTest {
             loop.send(TYPE_VIDEO_FRAME, 1, 5);
             assertEquals(2, loop.reliable().payload[0]);
             assertEquals(5, loop.reliable().payload[0]);
+        }
+    }
+
+    @Test public void gamepadProbeAndUdpFenceRemainIndependentDuringUplinkDispatch() throws Exception {
+        var gateway = VirtualGamepadGateway.INSTANCE;
+        try (Loop loop = new Loop()) {
+            gateway.install(new VirtualGamepadSession(new VirtualGamepadSession.Backend() {
+                @Override public boolean targetStillCurrent(VirtualGamepadSession.Target target) { return true; }
+                @Override public VirtualGamepadSession.Device open(VirtualGamepadSession.Target target, int playerIndex) {
+                    throw new AssertionError("probing does not open any gamepad");
+                }
+            }, loop.now::get), loop.now::get);
+            assertTrue(gateway.begin(new VirtualGamepadSession.Target(1, 2, 3, "display", 4), 5));
+            try {
+                long fence = loop.configure(10);
+                int capability = VirtualGamepadGateway.PING_CAPABILITY;
+                assertEquals(0x10, capability);
+                loop.ping(capability, fence); // Same bytes as the fence, but different purpose.
+                loop.send(TYPE_VIDEO_FRAME, 1, 1);
+                Frame reply = loop.reliable();
+                assertEquals(TYPE_PONG, reply.type);
+                assertEquals(capability, reply.flags);
+                assertEquals(fence, decodePingPong(reply.payload));
+                assertTrue(loop.session.gamepadV1);
+                assertEquals(1, loop.reliable().payload[0]); // Real fence not echoed.
+                loop.ping(UdpVideoLease.FENCE, fence);
+                loop.send(TYPE_VIDEO_FRAME, 1, 2);
+                assertEquals(2, loop.receive().payload[0]);
+                loop.ping(capability | UdpVideoLease.FENCE, fence);
+                loop.send(TYPE_VIDEO_FRAME, 0, 3);
+                assertEquals(0, loop.reliable().flags); // No mixed flag accepted.
+                assertEquals(3, loop.receive().payload[0]);
+            } finally {
+                assertTrue(gateway.end(4, 5));
+            }
         }
     }
 

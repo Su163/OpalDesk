@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
+import io.github.lengsukq.opaldesk.prefs.SoftwareCursorScale
 import io.github.lengsukq.opaldesk.external.PrecisionCaptureStatus
 import io.github.lengsukq.opaldesk.external.PrecisionMouseStatus
 
@@ -54,5 +55,12 @@ internal fun MousePointerSettings() {
         OpalText(stringResource(if (config.precision) R.string.mouse_precision_hint else R.string.mouse_native_hint),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
         MouseCrossingSettings(config.precision)
+        OpalText(stringResource(R.string.mouse_software_cursor_size), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        OpalSegmentedRow(
+            options = SoftwareCursorScale.choices.map { stringResource(R.string.mouse_software_cursor_percent, (it * 100).toInt()) },
+            selectedIndex = SoftwareCursorScale.choices.indexOf(config.softwareCursorScale),
+            onSelect = { index -> MousePointerPrefs.update(ctx) { it.copy(softwareCursorScale = SoftwareCursorScale.choices[index]) } },
+        )
+        OpalText(stringResource(R.string.mouse_software_cursor_size_hint), fontSize = 11.sp, color = OpalPalette.TextSecondary)
     }
 }

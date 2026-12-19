@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object LiveWindowPreviewRegistry {
     private const val MAX_PREVIEW_CACHE_KB = 12 * 1024 // 12 MiB cap for Android 17 MemoryLimiter safety
     const val RESIZE_BRIDGE_MAX_LONG_EDGE = 768
+    private const val STAGE_MOTION_CACHE_KB = 6 * 1024
     private val liveViews = ConcurrentHashMap<Int, WeakReference<TextureView>>()
     private val liveContainers = ConcurrentHashMap<Int, WeakReference<WindowSurfaceContainerView>>()
     private class RenderedTexture(view: TextureView, val generation: Long, val frames: AtomicLong?) :
@@ -33,9 +34,11 @@ object LiveWindowPreviewRegistry {
     private var previewCopyInFlight = false
     private val previewHandler by lazy { Handler(Looper.getMainLooper()) }
     private data class CachedPreview(val bitmap: Bitmap, val generation: Long, val stamp: StagePreviewStamp? = null)
-    private val cachedPreviews = object : LruCache<Int, CachedPreview>(MAX_PREVIEW_CACHE_KB) {
+    private class PreviewCache(maxKilobytes: Int) : LruCache<Int, CachedPreview>(maxKilobytes) {
         override fun sizeOf(key: Int, value: CachedPreview): Int = (value.bitmap.allocationByteCount / 1024).coerceAtLeast(1)
     }
+    private val cachedPreviews = PreviewCache(MAX_PREVIEW_CACHE_KB)
+    private val stageMotionPreviews = PreviewCache(STAGE_MOTION_CACHE_KB)
     private var stageWatch: StageFrameWatch? = null
 
     internal fun watchStageFrames(generation: Long, ids: Set<Int>): StageFrameWatch {
@@ -67,8 +70,17 @@ object LiveWindowPreviewRegistry {
         cachedPreviews.put(windowId, CachedPreview(bitmap, generation, stamp))
     }
 
-    internal fun stageMotionPreview(windowId: Int, generation: Long): Bitmap? =
-        cachedPreviews.get(windowId)?.takeIf { it.generation == generation && !it.bitmap.isRecycled }?.bitmap
+    internal fun stageMotionPreview(windowId: Int, generation: Long): Bitmap? {
+        fun matching(entry: CachedPreview?) =
+            entry?.takeIf { it.generation == generation && !it.bitmap.isRecycled }?.bitmap
+        return matching(stageMotionPreviews.get(windowId)) ?: matching(cachedPreviews.get(windowId))
+    }
+
+    /** One optional copy on a switch, never part of the recurring rail sampler. */
+    internal suspend fun captureStageMotionPreview(windowId: Int) {
+        readPassivePreview(windowId, StageSwitchMotionPolicy.MOTION_LONG_EDGE_PX,
+            reuseStageFrame = false, motionCopy = true)
+    }
 
     /** Read on the renderer thread. A logical fullscreen frame alone is not a hit-test grant. */
     internal fun isExactInputSurface(windowId: Int, displayId: Int, bounds: io.github.lengsukq.opaldesk.protocol.WindowRect): Boolean {
@@ -115,6 +127,12 @@ object LiveWindowPreviewRegistry {
     internal fun renderedGeneration(windowId: Int): Long {
         val stamp = renderedTextures[windowId] ?: return 0L
         return if (hasRenderedSurface(windowId) && renderedTextures[windowId] === stamp) stamp.generation else 0L
+    }
+
+    internal fun gamepadTexture(windowId: Int, generation: Long): FixedBufferTextureView? {
+        val rendered = renderedTextures[windowId] ?: return null
+        if (rendered.generation != generation || !hasRenderedSurface(windowId)) return null
+        return (rendered.get() as? FixedBufferTextureView)?.takeIf { it.isShown && it.isAttachedToWindow }
     }
 
     fun hasRenderedSurface(windowId: Int): Boolean {
@@ -191,14 +209,17 @@ object LiveWindowPreviewRegistry {
     internal suspend fun captureStagePreview(windowId: Int): Bitmap? =
         readPassivePreview(windowId, StagePreviewSamplingPolicy.LONG_EDGE_PX, reuseStageFrame = true)
 
-    private suspend fun readPassivePreview(windowId: Int, maxLongEdge: Int, reuseStageFrame: Boolean): Bitmap? {
+    private suspend fun readPassivePreview(
+        windowId: Int, maxLongEdge: Int, reuseStageFrame: Boolean, motionCopy: Boolean = false,
+    ): Bitmap? {
         check(Looper.myLooper() == Looper.getMainLooper())
-        frozenFrame(windowId)?.let { return it }
-        val view = liveViews[windowId]?.get() ?: return getCachedPreview(windowId)
+        fun fallback() = if (motionCopy) null else getCachedPreview(windowId)
+        if (!motionCopy) frozenFrame(windowId)?.let { return it }
+        val view = liveViews[windowId]?.get() ?: return fallback()
         if (previewCopyInFlight || !hasRenderedSurface(windowId) ||
-            view.width <= 0 || view.height <= 0) return getCachedPreview(windowId)
-        val texture = view.surfaceTexture ?: return getCachedPreview(windowId)
-        val mount = renderedTextures[windowId] ?: return getCachedPreview(windowId)
+            view.width <= 0 || view.height <= 0) return fallback()
+        val texture = view.surfaceTexture ?: return fallback()
+        val mount = renderedTextures[windowId] ?: return fallback()
         val scale = (maxLongEdge.toFloat() / maxOf(view.width, view.height)).coerceAtMost(1f)
         val width = (view.width * scale).toInt().coerceAtLeast(1)
         val height = (view.height * scale).toInt().coerceAtLeast(1)
@@ -233,7 +254,8 @@ object LiveWindowPreviewRegistry {
                             view.surfaceTexture === texture && renderedTextures[windowId] === mount &&
                             hasRenderedSurface(windowId)
                         if (valid && continuation.isActive) {
-                            cachePreview(windowId, bitmap, mount.generation, stamp)
+                            if (motionCopy) stageMotionPreviews.put(windowId, CachedPreview(bitmap, mount.generation))
+                            else cachePreview(windowId, bitmap, mount.generation, stamp)
                             continuation.resume(bitmap)
                         } else {
                             bitmap.recycle()
@@ -248,7 +270,7 @@ object LiveWindowPreviewRegistry {
                 }
             }
         }
-        return result ?: getCachedPreview(windowId)
+        return result ?: fallback()
     }
 
     /** User screenshots are not stored in the thumbnail LRU. */
@@ -281,13 +303,16 @@ object LiveWindowPreviewRegistry {
         renderedTextures.remove(windowId)
         liveContainers.remove(windowId)
         cachedPreviews.remove(windowId)
+        stageMotionPreviews.remove(windowId)
     }
 
     fun prunePreviews(existingIds: Set<Int>) {
         cachedPreviews.snapshot().keys.filterNot { it in existingIds }.forEach { cachedPreviews.remove(it) }
+        stageMotionPreviews.snapshot().keys.filterNot { it in existingIds }.forEach { stageMotionPreviews.remove(it) }
     }
 
     fun trimMemory(clearAll: Boolean) {
+        stageMotionPreviews.evictAll()
         if (clearAll) {
             cachedPreviews.evictAll()
         } else {

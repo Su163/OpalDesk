@@ -588,6 +588,8 @@ export async function sendDroppedFiles(app, files) {
 }
 
 export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = {}) {
+  app.virtualGamepad?.dispose();
+  app.virtualGamepad = null;
   app.hevcFallbackInProgress = false;
   // Flush held input while the authenticated transport can still deliver releases.
   app.input.setEnabled(false);
@@ -645,6 +647,8 @@ export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = 
 }
 
 export function teardownCastSocket(app) {
+  app.virtualGamepad?.dispose();
+  app.virtualGamepad = null;
   app.remoteFps = 0;
   resetWorkspaceQuick(app);
   app.dismissCastPreview?.();
