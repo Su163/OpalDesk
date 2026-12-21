@@ -679,6 +679,7 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_SET_MOUSE_TARGET:
             case BridgeProtocol.TX_SET_POINTER_SPEED:
             case BridgeProtocol.TX_SET_HOST_SCREEN_POWER:
+            case BridgeProtocol.TX_REQUEST_HOST_PHYSICAL_OFF:
             case BridgeProtocol.TX_SET_LOCAL_IME_FOCUS:
             case BridgeProtocol.TX_INJECT_REMOTE_TRACKPAD:
             case BridgeProtocol.TX_GET_DAEMON_LOGS:

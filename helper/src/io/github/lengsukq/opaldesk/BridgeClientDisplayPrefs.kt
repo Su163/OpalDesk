@@ -116,20 +116,33 @@ internal fun hostScreenStateLabel(status: DaemonStatus): Int = when (status.host
     HostBlackoutMode.UNKNOWN -> R.string.host_screen_state_unknown
 }
 
-internal fun hostPowerMessage(
-    screenOn: Boolean, accepted: Boolean?, status: DaemonStatus?, pseudoRequested: Boolean = false,
-): Int = when {
+internal fun hostPowerMessage(screenOn: Boolean, accepted: Boolean?, status: DaemonStatus?): Int = when {
     accepted == false && screenOn -> R.string.toast_host_screen_wake_failed
-    accepted == false && pseudoRequested -> R.string.toast_host_screen_overlay_failed
-    accepted == false -> R.string.toast_host_screen_unsupported
+    accepted == false -> R.string.toast_host_screen_overlay_failed
     accepted == null || status?.connected != true || status.restartRequired || status.hostScreenOff == screenOn ->
         R.string.toast_host_screen_unconfirmed
     screenOn -> R.string.toast_host_screen_on
-    else -> when (status.hostBlackoutMode) {
-        HostBlackoutMode.PHYSICAL_REQUESTED -> R.string.toast_host_screen_off_hint
-        HostBlackoutMode.OVERLAY_PREFERRED -> R.string.toast_host_screen_overlay
-        HostBlackoutMode.UNKNOWN -> R.string.toast_host_screen_unconfirmed
+    status.hostBlackoutMode == HostBlackoutMode.OVERLAY_PREFERRED -> R.string.toast_host_screen_overlay
+    else -> R.string.toast_host_screen_unconfirmed
+}
+
+internal fun canSubmitPhysicalOff(hasBinder: Boolean, status: DaemonStatus): Boolean =
+    hasBinder && status.engineReady && status.protocolVersion == BridgeProtocol.PROTOCOL_VERSION
+
+private fun BridgeClient.submitPhysicalOff(
+    svc: IBinder?, onSubmitted: ((Boolean) -> Unit)?, onFeedback: ((Int) -> Unit)?,
+) {
+    val submit = canSubmitPhysicalOff(svc != null, _statusFlow.value)
+    if (onSubmitted != null || onFeedback != null) mainHandler.post {
+        onSubmitted?.invoke(submit)
+        onFeedback?.invoke(if (submit) R.string.toast_host_screen_off_hint else R.string.toast_host_screen_unconfirmed)
     }
+    if (svc == null || !submit) return
+
+    OpalLogStore.i("ScreenPower", "dispatch physical-off")
+    // Preserve ordering with wake/exit on desktopControlExec. No power result is
+    // returned to the app or compared with a status poll; the daemon pushes state independently.
+    transact(svc, BridgeProtocol.Tx.REQUEST_HOST_PHYSICAL_OFF, oneway = false, writeArgs = {}) { Unit }
 }
 
 internal fun BridgeClient.requestHostPowerFeedback(screenOn: Boolean, onFeedback: (Int) -> Unit) =
@@ -160,11 +173,14 @@ internal fun BridgeClient.setHostScreenPowerAsyncImpl(
         }
         val start = android.os.SystemClock.elapsedRealtime()
         OpalLogStore.i("ScreenPower", "request on=$screenOn daemon=${svc != null} previouslyOff=${_statusFlow.value.hostScreenOff} cast=${_remoteStatusFlow.value.connected}")
-        val pseudoRequested = !screenOn && ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout
-        // Do not use a stale slot mode when syncing the user's choice failed. Wake is independent.
+        if (!screenOn && !ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout) {
+            submitPhysicalOff(svc, onDone, onFeedback)
+            return@execute
+        }
+        // Do not use a stale slot mode when syncing the user's explicit overlay choice. Wake is independent.
         val modeReady = screenOn || (svc != null &&
             transact(svc, BridgeProtocol.Tx.SET_PSEUDO_BLACKOUT_MODE, oneway = false, writeArgs = { d ->
-                d.writeInt(if (pseudoRequested) 1 else 0)
+                d.writeInt(1)
             }) { it.readInt() } == 1)
         val accepted = if (svc != null && modeReady) {
             transact(
@@ -176,8 +192,8 @@ internal fun BridgeClient.setHostScreenPowerAsyncImpl(
         } else null
         val ok = accepted == true
         val status = refreshStatus().takeIf { svc != null && currentBinderFast() === svc }
-        val message = hostPowerMessage(screenOn, accepted, status, pseudoRequested)
-        val result = "result on=$screenOn pseudo=$pseudoRequested modeReady=$modeReady accepted=$accepted reportedOff=${status?.hostScreenOff}" +
+        val message = hostPowerMessage(screenOn, accepted, status)
+        val result = "result on=$screenOn pseudo=${!screenOn} modeReady=$modeReady accepted=$accepted reportedOff=${status?.hostScreenOff}" +
             " mode=${status?.hostBlackoutMode} uid=${status?.daemonUid} rootEnhanced=${status?.rootEnhanced}" +
             " lastActivationAttempt=${AdbBootstrap.lastActivationAttemptLabel()} elapsedMs=${android.os.SystemClock.elapsedRealtime() - start}"
         if (ok && message != R.string.toast_host_screen_unconfirmed) OpalLogStore.i("ScreenPower", result)

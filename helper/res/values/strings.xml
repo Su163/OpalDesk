@@ -132,7 +132,7 @@
     <string name="toast_open_tether_settings_manual">Open System Settings → Portable Hotspot / USB Tethering</string>
     <string name="toast_host_screen_unsupported">Physical screen-off request failed. Retry or select the black overlay when not mirroring.</string>
     <string name="toast_host_screen_on">Host display restore requested</string>
-    <string name="toast_host_screen_off_hint">Physical screen-off requested. If the screen stays on, you can select the black overlay.</string>
+    <string name="toast_host_screen_off_hint">Requesting physical screen-off. If the screen stays on, you can select the black overlay.</string>
     <string name="toast_host_screen_off_short">Physical screen-off requested</string>
     <string name="toast_host_screen_overlay">Black overlay active. Double-tap to restore.</string>
     <string name="toast_host_screen_overlay_failed">Could not show the black overlay. Mirroring does not support it.</string>

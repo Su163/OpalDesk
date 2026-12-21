@@ -106,6 +106,7 @@ enum BridgeTransactionPolicy {
             case TX_SET_MOUSE_TARGET:
             case TX_SET_POINTER_SPEED:
             case TX_SET_HOST_SCREEN_POWER:
+            case TX_REQUEST_HOST_PHYSICAL_OFF:
             case TX_SET_LOCAL_IME_FOCUS:
             case TX_INJECT_REMOTE_TRACKPAD:
             case TX_GET_DAEMON_LOGS:

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -260,11 +261,12 @@ public class AndroidDisplayPowerHelperTest {
         DisplayBrightnessRestorer.BrightnessSnapshot lastRefreshedSnapshot;
 
         @Override
-        public boolean setSurfaceControlPowerMode(boolean screenOn) {
+        public boolean requestDisplayPower(boolean screenOn, boolean resetLogical, Consumer<Boolean> recordOff) {
             if (screenOn) {
                 surfaceOnCalls++;
                 return surfaceOnOk;
             }
+            recordOff.accept(false);
             surfaceOffCalls++;
             return surfaceOffOk;
         }
