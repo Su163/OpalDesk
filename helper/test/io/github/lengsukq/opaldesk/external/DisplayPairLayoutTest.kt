@@ -28,9 +28,9 @@ class DisplayPairLayoutTest {
         assertEquals(1600, staggeredRight.hostSeamEnd)
         assertEquals(0, staggeredRight.externalSeamStart)
         assertEquals(700, staggeredRight.externalSeamEnd)
-        assertFalse(staggeredRight.containsOnSeam(local = true, alongPx = 300f, cornerMarginPx = 24f))
-        assertTrue(staggeredRight.containsOnSeam(local = true, alongPx = 1100f, cornerMarginPx = 24f))
-        assertFalse(staggeredRight.containsOnSeam(local = false, alongPx = 1200f, cornerMarginPx = 24f))
+        assertFalse(staggeredRight.usableSeam(local = true).contains(300f))
+        assertTrue(staggeredRight.usableSeam(local = true).contains(1100f))
+        assertFalse(staggeredRight.usableSeam(local = false).contains(1200f))
         assertEquals(100f to 1438f, staggeredRight.mapTargetPoint(fromLocal = true, alongPx = 1000f))
     }
 
@@ -42,6 +42,26 @@ class DisplayPairLayoutTest {
         assertEquals(DisplayPairLayoutPolicy.MIN_SEAM_OVERLAP_PX, far.seamLengthPx)
         assertEquals(800 - DisplayPairLayoutPolicy.MIN_SEAM_OVERLAP_PX, far.hostSeamStart)
         assertEquals(800, far.hostSeamEnd)
+    }
+
+    @Test fun minimumOverlapStillAllowsAVisible24PixelBandBothWaysOnEverySide() {
+        for (side in MonitorSide.entries) for (offset in listOf(-5000, 5000)) {
+            val g = DisplayPairLayoutPolicy.resolve(1000, 800, 1200, 900,
+                DisplayPairLayout(side, offsetPx = offset))
+            assertEquals(48, g.seamLengthPx)
+            for (local in listOf(true, false)) {
+                val band = g.usableSeam(local)
+                assertEquals(24, band.length)
+                assertFalse(band.contains(band.start - 0.1f))
+                assertFalse(band.contains(band.endExclusive.toFloat()))
+                for (pixel in band.start until band.endExclusive) {
+                    val position = pixel + 0.25f
+                    assertTrue(band.contains(position))
+                    val target = g.mapTargetPoint(local, position)
+                    assertTrue(g.usableSeam(!local).contains(if (g.isVerticalSeam()) target.second else target.first))
+                }
+            }
+        }
     }
 
     @Test fun dragChangesSideAndSnapsAlignment() {

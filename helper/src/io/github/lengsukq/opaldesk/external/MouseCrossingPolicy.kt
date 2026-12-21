@@ -28,9 +28,11 @@ internal class MouseCrossingPolicy(
     private var tangent = 0f
     private var blockedUntil = 0L
     private var pendingTarget: Pair<Float, Float>? = null
+    private var cachedGeometry: DisplayPairGeometry? = null
 
     fun updateLayout(newLayout: DisplayPairLayout) {
         layout = newLayout
+        cachedGeometry = null
         cancel()
     }
 
@@ -79,17 +81,12 @@ internal class MouseCrossingPolicy(
             pendingTarget = null
             return false
         }
-        val geometry = if (otherWidth >= 100 && otherHeight >= 100) {
-            val hostW = if (local) width else otherWidth
-            val hostH = if (local) height else otherHeight
-            val extW = if (local) otherWidth else width
-            val extH = if (local) otherHeight else height
-            DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, layout.copy(side = side))
-        } else null
+        val geometry = if (local) geometryFor(width, height, otherWidth, otherHeight)
+            else geometryFor(otherWidth, otherHeight, width, height)
         val insideSeam = if (geometry != null) {
-            geometry.containsOnSeam(local, along, CORNER_PX)
+            geometry.usableSeam(local).contains(along)
         } else {
-            along >= CORNER_PX && along < extent - CORNER_PX
+            along >= CrossingSeam.CORNER_MARGIN_PX && along < extent - CrossingSeam.CORNER_MARGIN_PX
         }
         if (!insideSeam || distance > EDGE_PX && edgeSince >= 0) {
             cancel()
@@ -101,6 +98,16 @@ internal class MouseCrossingPolicy(
         tangent = along
         pendingTarget = geometry?.mapTargetPoint(local, along)
         return true
+    }
+
+    /** Edge hover may arrive at the mouse polling rate; resolve geometry only when displays change. */
+    private fun geometryFor(hostW: Int, hostH: Int, extW: Int, extH: Int): DisplayPairGeometry? {
+        if (hostW < 100 || hostH < 100 || extW < 100 || extH < 100) return null
+        val previous = cachedGeometry
+        if (previous != null && previous.hostRect.width == hostW && previous.hostRect.height == hostH &&
+            previous.externalRect.width == extW && previous.externalRect.height == extH) return previous
+        return DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, layout.copy(side = side))
+            .also { cachedGeometry = it }
     }
 
     fun commit(now: Long): Boolean {
@@ -117,7 +124,6 @@ internal class MouseCrossingPolicy(
         private const val COOLDOWN_MS = 360L
         private const val APPROACH_GAP_MS = 300L
         private const val EDGE_PX = 2f
-        private const val CORNER_PX = 24f
         private const val SLIDE_PX = 12f
         private const val REARM_PX = 26f
     }

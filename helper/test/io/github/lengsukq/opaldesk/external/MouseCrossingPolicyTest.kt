@@ -79,6 +79,37 @@ class MouseCrossingPolicyTest {
         }
     }
 
+    @Test fun updatedDisplayDimensionsReplaceTheOldSeamInTheSameSession() {
+        val p = MouseCrossingPolicy(MonitorSide.RIGHT)
+        fun approach(height: Int, y: Float, now: Long): Boolean {
+            p.hover(true, 1000, height, 500f, y, now, 1000, 600)
+            return p.hover(true, 1000, height, 999f, y, now + 10, 1000, 600)
+        }
+        assertTrue(approach(800, 160f, 10))
+        p.cancel()
+        // Same display ID now reports 1200px high; center-aligned seam is [300, 900).
+        assertFalse(approach(1200, 160f, 30))
+        assertTrue(approach(1200, 360f, 50))
+        assertTrue(p.commit(220))
+    }
+
+    @Test fun maximallyStaggeredMonitorsAllowBothDirectionsWithoutAccidentalCorners() {
+        val p = MouseCrossingPolicy(MonitorSide.RIGHT, DisplayPairLayout(MonitorSide.RIGHT, offsetPx = 9999))
+        fun armAndHover(local: Boolean, y: Float, t: Long): Boolean {
+            val edge = if (local) 999f else 0f
+            p.hover(local, 1000, 800, 500f, y, t, 1000, 800)
+            return p.hover(local, 1000, 800, edge, y, t + 10, 1000, 800)
+        }
+        assertFalse(armAndHover(true, 755f, 0))
+        assertTrue(armAndHover(true, 765f, 20))
+        assertTrue(p.commit(190))
+        assertEquals(1f to 13f, p.lastTargetPoint)
+        assertFalse(armAndHover(false, 47f, 600))
+        assertTrue(armAndHover(false, 34f, 620))
+        assertTrue(p.commit(790))
+        assertEquals(998f to 786f, p.lastTargetPoint)
+    }
+
     @Test fun staggeredSeamRejectsNonOverlappingRegionAndMapsTargetPoint() {
         val staggered = DisplayPairLayout(MonitorSide.RIGHT, PairAlignment.CENTER, offsetPx = 400)
         val p = MouseCrossingPolicy(MonitorSide.RIGHT, staggered)

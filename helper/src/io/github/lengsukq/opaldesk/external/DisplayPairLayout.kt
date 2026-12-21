@@ -58,6 +58,22 @@ internal data class DisplayPairLayout(
     }
 }
 
+/** Half-open interval in one display's logical coordinates. */
+internal data class CrossingSeam(val start: Int, val endExclusive: Int) {
+    val length: Int get() = endExclusive - start
+    fun contains(pixel: Float) = pixel >= start && pixel < endExclusive
+
+    companion object {
+        const val CORNER_MARGIN_PX = 24
+
+        fun usable(start: Int, end: Int): CrossingSeam {
+            // Keep the middle half usable even at maximum stagger (48 px physical overlap).
+            val margin = min(CORNER_MARGIN_PX, (end - start).coerceAtLeast(0) / 4)
+            return CrossingSeam(start + margin, end - margin)
+        }
+    }
+}
+
 /** Resolved 2-display geometry and exact shared crossing seam in logical desktop pixels. */
 internal data class DisplayPairGeometry(
     val side: MonitorSide,
@@ -81,17 +97,10 @@ internal data class DisplayPairGeometry(
 
     fun isVerticalSeam(): Boolean = side == MonitorSide.LEFT || side == MonitorSide.RIGHT
 
-    fun seamRange(local: Boolean): IntRange =
-        if (local) hostSeamStart until hostSeamEnd else externalSeamStart until externalSeamEnd
+    val hostUsableSeam = CrossingSeam.usable(hostSeamStart, hostSeamEnd)
+    val externalUsableSeam = CrossingSeam.usable(externalSeamStart, externalSeamEnd)
 
-    fun containsOnSeam(local: Boolean, alongPx: Float, cornerMarginPx: Float): Boolean {
-        val start = (if (local) hostSeamStart else externalSeamStart).toFloat()
-        val end = (if (local) hostSeamEnd else externalSeamEnd).toFloat()
-        val span = end - start
-        if (span <= 0f) return false
-        val safeCorner = cornerMarginPx.coerceAtMost((span - 1f).coerceAtLeast(0f) / 2f)
-        return alongPx >= start + safeCorner && alongPx < end - safeCorner
-    }
+    fun usableSeam(local: Boolean) = if (local) hostUsableSeam else externalUsableSeam
 
     /**
      * Maps a pointer crossing coordinate along the shared edge from the source display to the
