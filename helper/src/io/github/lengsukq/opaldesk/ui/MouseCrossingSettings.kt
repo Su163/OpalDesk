@@ -1,9 +1,6 @@
 package io.github.lengsukq.opaldesk.ui
 
-import android.graphics.Point
-import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
-import android.view.Display
 import android.view.InputDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,10 +80,10 @@ internal fun MouseCrossingSettings(precision: Boolean) {
             val sizes = rememberDisplayPairSizes(ext.displayId)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 DisplayPairPreview(
-                    hostW = sizes.first.first,
-                    hostH = sizes.first.second,
-                    extW = sizes.second.first,
-                    extH = sizes.second.second,
+                    hostW = sizes.host.width,
+                    hostH = sizes.host.height,
+                    extW = sizes.external.width,
+                    extH = sizes.external.height,
                     layout = state.layout,
                     active = state.displayId,
                     onLayoutChange = { MouseCrossingController.setLayout(it) },
@@ -137,23 +134,6 @@ private fun rememberMice(): List<InputDevice> {
     return devices
 }
 
-@Suppress("DEPRECATION")
-@Composable
-private fun rememberDisplayPairSizes(externalDisplayId: Int): Pair<Pair<Int, Int>, Pair<Int, Int>> {
-    val context = LocalContext.current
-    return remember(context, externalDisplayId) {
-        val manager = context.getSystemService(DisplayManager::class.java)
-        fun readSize(id: Int, fallback: Pair<Int, Int>): Pair<Int, Int> {
-            if (id < 0 || manager == null) return fallback
-            val display: Display = manager.getDisplay(id) ?: return fallback
-            val point = Point()
-            display.getRealSize(point)
-            return if (point.x > 0 && point.y > 0) point.x to point.y else fallback
-        }
-        readSize(Display.DEFAULT_DISPLAY, 1440 to 900) to readSize(externalDisplayId, 1920 to 1080)
-    }
-}
-
 @Composable
 private fun DisplayPairPreview(
     hostW: Int,
@@ -202,8 +182,6 @@ private fun DisplayPairPreview(
             top: Float,
             w: Float,
             h: Float,
-            seamStartPx: Int,
-            seamEndPx: Int,
             modifier: Modifier = Modifier,
         ) {
             val highlight = active != null && (active == 0) == host
@@ -211,13 +189,15 @@ private fun DisplayPairPreview(
             val shape = RoundedCornerShape(8.dp)
             val vertical = geometry.isVerticalSeam()
             val seamThickness = with(density) { 3.5.dp.toPx() }
-            val seamOffset = seamStartPx * scale
-            val seamLength = ((seamEndPx - seamStartPx).coerceAtLeast(0)) * scale
+            val seam = geometry.usableSeam(host)
+            val seamOffset = seam.start * scale
+            val seamLength = seam.length * scale
             val face = layout.side.facing(host)
             Box(
-                modifier = modifier
+                modifier = Modifier
                     .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
                     .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+                    .then(modifier)
                     .background(ink.copy(alpha = if (highlight) 0.16f else 0.09f), shape)
                     .border(if (highlight) 1.5.dp else 1.dp, if (highlight) ink else OpalPalette.BorderHairline, shape),
             ) {
@@ -228,7 +208,7 @@ private fun DisplayPairPreview(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 4.dp),
                 )
-                if (seamLength > 2f) {
+                if (seamLength > 0f) {
                     val sx = when (face) { MonitorSide.LEFT -> 0f; MonitorSide.RIGHT -> (w - seamThickness).coerceAtLeast(0f); else -> seamOffset }
                     val sy = when (face) { MonitorSide.ABOVE -> 0f; MonitorSide.BELOW -> (h - seamThickness).coerceAtLeast(0f); else -> seamOffset }
                     val sw = if (vertical) seamThickness else seamLength
@@ -248,8 +228,6 @@ private fun DisplayPairPreview(
             top = topOf(geometry.hostRect.top),
             w = geometry.hostRect.width * scale,
             h = geometry.hostRect.height * scale,
-            seamStartPx = geometry.hostSeamStart,
-            seamEndPx = geometry.hostSeamEnd,
         )
         ScreenRect(
             host = false,
@@ -257,8 +235,6 @@ private fun DisplayPairPreview(
             top = topOf(geometry.externalRect.top),
             w = geometry.externalRect.width * scale,
             h = geometry.externalRect.height * scale,
-            seamStartPx = geometry.externalSeamStart,
-            seamEndPx = geometry.externalSeamEnd,
             modifier = Modifier.pointerInput(hostW, hostH, extW, extH) {
                 detectDragGestures(
                     onDragStart = {
