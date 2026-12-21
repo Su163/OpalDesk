@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.external.DisplayPairGeometry
 import io.github.lengsukq.opaldesk.external.DisplayPairLayout
 import io.github.lengsukq.opaldesk.external.DisplayPairLayoutPolicy
 import io.github.lengsukq.opaldesk.external.ExternalInputRescue
@@ -134,6 +135,14 @@ private fun rememberMice(): List<InputDevice> {
     return devices
 }
 
+/** Only a completed drag changes the real arrangement; rotation or gesture cancellation discards this. */
+private data class DisplayPairDrag(
+    val origin: DisplayPairGeometry,
+    val scale: Float,
+    val delta: Offset,
+    val preview: DisplayPairLayout,
+)
+
 @Composable
 private fun DisplayPairPreview(
     hostW: Int,
@@ -145,16 +154,12 @@ private fun DisplayPairPreview(
     onLayoutChange: (DisplayPairLayout) -> Unit,
 ) {
     val density = LocalDensity.current
-    val currentLayout by rememberUpdatedState(layout)
     val currentCallback by rememberUpdatedState(onLayoutChange)
-    val geometry = remember(hostW, hostH, extW, extH, layout) {
-        DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, layout)
+    var drag by remember(hostW, hostH, extW, extH, layout) { mutableStateOf<DisplayPairDrag?>(null) }
+    val previewLayout = drag?.preview ?: layout
+    val geometry = remember(hostW, hostH, extW, extH, previewLayout) {
+        DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, previewLayout)
     }
-    var dragOrigin by remember { mutableStateOf(geometry) }
-    var dragStartLayout by remember { mutableStateOf(layout) }
-    var dragScale by remember { mutableFloatStateOf(0.05f) }
-    var dragAccum by remember { mutableStateOf(Offset.Zero) }
-    var dragging by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().height(156.dp).padding(vertical = 8.dp)
@@ -163,8 +168,8 @@ private fun DisplayPairPreview(
     ) {
         val availW = with(density) { maxWidth.toPx() }
         val availH = with(density) { maxHeight.toPx() }
-        val fitBounds = if (dragging) dragOrigin.unionBounds else geometry.unionBounds
-        val scale = if (dragging) dragScale else {
+        val fitBounds = drag?.origin?.unionBounds ?: geometry.unionBounds
+        val scale = drag?.scale ?: run {
             val raw = min((availW * 0.80f) / fitBounds.width.coerceAtLeast(1), (availH * 0.80f) / fitBounds.height.coerceAtLeast(1))
             if (raw.isFinite() && raw > 0f) raw else 0.05f
         }
@@ -192,7 +197,7 @@ private fun DisplayPairPreview(
             val seam = geometry.usableSeam(host)
             val seamOffset = seam.start * scale
             val seamLength = seam.length * scale
-            val face = layout.side.facing(host)
+            val face = previewLayout.side.facing(host)
             Box(
                 modifier = Modifier
                     .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
@@ -235,33 +240,29 @@ private fun DisplayPairPreview(
             top = topOf(geometry.externalRect.top),
             w = geometry.externalRect.width * scale,
             h = geometry.externalRect.height * scale,
-            modifier = Modifier.pointerInput(hostW, hostH, extW, extH) {
+            modifier = Modifier.pointerInput(hostW, hostH, extW, extH, layout) {
                 detectDragGestures(
                     onDragStart = {
-                        dragStartLayout = currentLayout
-                        dragOrigin = DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, currentLayout)
-                        dragScale = currentScale
-                        dragAccum = Offset.Zero
-                        dragging = true
+                        val origin = DisplayPairLayoutPolicy.resolve(hostW, hostH, extW, extH, layout)
+                        drag = DisplayPairDrag(origin, currentScale, Offset.Zero, layout)
                     },
-                    onDragEnd = { dragging = false },
-                    onDragCancel = {
-                        dragging = false
-                        currentCallback(dragStartLayout)
+                    onDragEnd = {
+                        val chosen = drag?.preview
+                        drag = null
+                        if (chosen != null && chosen != layout) currentCallback(chosen)
                     },
+                    onDragCancel = { drag = null },
                     onDrag = { change, dragAmount ->
-                        change.consume()
-                        dragAccum += dragAmount
-                        val next = DisplayPairLayoutPolicy.layoutFromDrag(
-                            hostW = hostW,
-                            hostH = hostH,
-                            extW = extW,
-                            extH = extH,
-                            startGeometry = dragOrigin,
-                            dxDesktop = dragAccum.x / dragScale.coerceAtLeast(0.0001f),
-                            dyDesktop = dragAccum.y / dragScale.coerceAtLeast(0.0001f),
-                        )
-                        currentCallback(next)
+                        val activeDrag = drag
+                        if (activeDrag != null) {
+                            change.consume()
+                            val delta = activeDrag.delta + dragAmount
+                            val next = DisplayPairLayoutPolicy.layoutFromDrag(
+                                hostW, hostH, extW, extH, activeDrag.origin,
+                                delta.x / activeDrag.scale, delta.y / activeDrag.scale,
+                            )
+                            drag = activeDrag.copy(delta = delta, preview = next)
+                        }
                     },
                 )
             },
