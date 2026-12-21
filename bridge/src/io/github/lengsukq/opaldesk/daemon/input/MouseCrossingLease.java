@@ -1,8 +1,12 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
-import io.github.lengsukq.opaldesk.input.MouseCrossing;
+import android.view.Display;
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
 import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseEventSynthesizer.BoundMouse;
 import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseEventSynthesizer.CandidateDevice;
+import io.github.lengsukq.opaldesk.input.MouseCrossing;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * Held only while the selected mouse is away from the manual destination.
@@ -10,8 +14,13 @@ import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseEventSynthesizer.Ca
  * existing descriptor association, never a port, keyboard, input mode or top-focused display.
  */
 final class MouseCrossingLease {
+    private static final int MAX_RETRIES = 2;
+    private static final long RETRY_DELAY_MS = 120L;
+    private static final long RETRY_WINDOW_NANOS = TimeUnit.MILLISECONDS.toNanos(600L);
+
     private final ExternalMouseRouter router;
     private BoundMouse fallback;
+    private volatile RestoreRetry pendingRestore;
     private int deviceId;
     private int external;
 
@@ -34,8 +43,24 @@ final class MouseCrossingLease {
     }
 
     void forget() {
+        cancelPendingRestore();
         fallback = null;
         external = deviceId = -1;
+    }
+
+    void onDeviceRemoved(int id) {
+        RestoreRetry retry = pendingRestore;
+        if (retry == null || retry.id != id) return;
+        synchronized (router.lock) {
+            if (pendingRestore == retry) cancelPendingRestore();
+        }
+    }
+
+    private void cancelPendingRestore() {
+        RestoreRetry retry = pendingRestore;
+        if (retry == null) return;
+        pendingRestore = null;
+        router.delayScheduler.removeCallbacks(retry);
     }
 
     private static boolean eligible(CandidateDevice candidate) {
@@ -45,12 +70,15 @@ final class MouseCrossingLease {
                         false, candidate.isExternal);
     }
 
-    int request(int display, int id, String key, int source, boolean castActive) {
+    int request(int display, int id, String key, int source, boolean castActive,
+            ExternalMouseRouter.CrossingRestoreGrant restoreGrant) {
         if (fallback != null && !owns(id, key)) return -1;
+        ExternalMouseRouter.CrossingRestoreGrant grant = castActive ? null : restoreGrant;
         if (source == MouseCrossing.CLEAR) {
-            restore();
+            restore(display, grant);
             return -1;
         }
+        cancelPendingRestore(); // An explicit new experiment/transfer owns the next decision.
         try {
             if (!castActive && router.crossingAllowed(display)
                     && router.synthesizer.onlyWiredMonitor(display)) {
@@ -60,7 +88,7 @@ final class MouseCrossingLease {
         } catch (RuntimeException ignored) {
             // The input device/display can disappear between discovery and binding.
         }
-        restore();
+        restore(display, grant);
         return -1;
     }
 
@@ -95,19 +123,110 @@ final class MouseCrossingLease {
     }
 
     void restore() {
+        cancelPendingRestore();
+        restore(-1, null); // Renderer teardown must not schedule work in a future session.
+    }
+
+    private void restore(int requestedExternal, ExternalMouseRouter.CrossingRestoreGrant grant) {
         if (fallback == null) return;
         BoundMouse original = fallback;
+        int mouse = deviceId;
+        int monitor = external;
         forget();
         String key = original.descriptor;
+        ExternalMouseEventSynthesizer binder = router.synthesizer;
         BoundMouse current = router.boundByKey.get(key);
         if (current == null || current.bindKind != 1) return;
         if (router.protectedDescriptor.test(key) || router.globalRoutingActive.getAsBoolean()) return;
-        if (original.displayUniqueId.equals(router.synthesizer.getDisplayUniqueId(original.targetDisplayId))
-                && router.synthesizer.bindSingle(key, null, original.displayUniqueId, -1) == 1) {
+        boolean liveTarget = original.displayUniqueId.equals(binder.getDisplayUniqueId(original.targetDisplayId));
+        if (liveTarget && binder.bindSingle(key, null, original.displayUniqueId, -1) == 1) {
             router.boundByKey.put(key, original);
-        } else {
-            router.synthesizer.unbindSingle(current);
-            router.boundByKey.remove(key);
+            return;
+        }
+        // Release our experimental binding exactly as before. A retry may only
+        // fill the resulting unassigned route, not take over a different owner.
+        binder.unbindSingle(current);
+        router.boundByKey.remove(key);
+        if (!liveTarget || grant == null || router.delayScheduler == null || requestedExternal != monitor
+                || current.targetDisplayId == original.targetDisplayId) return;
+        String monitorUid = original.targetDisplayId == monitor ? original.displayUniqueId : current.displayUniqueId;
+        if (monitorUid == null) return;
+        pendingRestore = new RestoreRetry(original, mouse, monitor, monitorUid, grant);
+        router.delayScheduler.postDelayed(pendingRestore, RETRY_DELAY_MS);
+    }
+
+    private final class RestoreRetry implements Runnable {
+        final BoundMouse original;
+        final int id;
+        final int monitor;
+        final String monitorUid;
+        final ExternalMouseRouter.CrossingRestoreGrant grant;
+        final int manualMode = router.getEffectiveMouseTargetMode();
+        final long targetGeneration = router.mouseTargetGeneration();
+        final long deadline = router.delayScheduler.monotonicNanos() + RETRY_WINDOW_NANOS;
+        int attempts;
+
+        RestoreRetry(BoundMouse original, int id, int monitor, String monitorUid, ExternalMouseRouter.CrossingRestoreGrant grant) {
+            this.original = original;
+            this.id = id;
+            this.monitor = monitor;
+            this.monitorUid = monitorUid;
+            this.grant = grant;
+        }
+
+        @Override public void run() {
+            if (pendingRestore != this) return;
+            try {
+                if (grant.runIfCurrent(this::tryOnce)) return;
+                finish("renderer_changed");
+            } catch (RuntimeException unavailable) {
+                finish("native_state_unavailable");
+            }
+        }
+
+        private void tryOnce() {
+            synchronized (router) {
+                synchronized (router.lock) {
+                    if (pendingRestore != this) return;
+                    if (!canRestoreOriginalRoute()) {
+                        finish("route_changed_or_unverified");
+                    } else if (router.synthesizer.bindSingle(original.descriptor, null, original.displayUniqueId, -1) == 1) {
+                        router.boundByKey.put(original.descriptor, original);
+                        finish("rebind_accepted");
+                    } else if (++attempts >= MAX_RETRIES) {
+                        finish("refused");
+                    } else {
+                        router.delayScheduler.postDelayed(this, RETRY_DELAY_MS);
+                    }
+                }
+            }
+        }
+
+        private boolean canRestoreOriginalRoute() {
+            String key = original.descriptor;
+            ExternalMouseEventSynthesizer binder = router.synthesizer;
+            if (router.delayScheduler.monotonicNanos() - deadline >= 0 || targetGeneration != router.mouseTargetGeneration()
+                    || manualMode != router.getEffectiveMouseTargetMode() || router.boundByKey.containsKey(key)
+                    || !router.canRecoverMouseCrossing(monitor) || router.protectedDescriptor.test(key)) return false;
+            if (manualMode == InputContract.MOUSE_TARGET_EXTERNAL
+                    ? (original.targetDisplayId != router.activeExternalDisplayId || original.targetDisplayId != monitor)
+                    : (manualMode != InputContract.MOUSE_TARGET_LOCAL || original.targetDisplayId != Display.DEFAULT_DISPLAY)) return false;
+            return binder.onlyWiredMonitor(monitor) && binder.supportsDescriptorAssociation()
+                    && monitorUid.equals(binder.getDisplayUniqueId(monitor))
+                    && original.displayUniqueId.equals(binder.getDisplayUniqueId(original.targetDisplayId))
+                    && eligible(binder.scanCandidateDevices().candidatesByKey.get(key))
+                    && binder.confirmsMouse(id, key, Display.INVALID_DISPLAY)
+                    && router.delayScheduler.monotonicNanos() - deadline < 0
+                    && router.canRecoverMouseCrossing(monitor) && !router.protectedDescriptor.test(key);
+        }
+
+        private void finish(String result) {
+            synchronized (router.lock) {
+                if (pendingRestore != this) return;
+                cancelPendingRestore();
+                System.out.println("OPALDESK_DISPLAY_DIAG wired_mouse_restore result=" + result
+                        + " deviceId=" + id + " target=" + original.targetDisplayId);
+            }
         }
     }
 }

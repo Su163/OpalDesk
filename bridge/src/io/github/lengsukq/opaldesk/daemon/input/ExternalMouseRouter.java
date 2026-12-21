@@ -46,6 +46,7 @@ public final class ExternalMouseRouter {
     interface DelayScheduler {
         void postDelayed(Runnable task, long delayMs);
         void removeCallbacks(Runnable task);
+        default long monotonicNanos() { return System.nanoTime(); }
     }
 
     private static final class HandlerDelayScheduler implements DelayScheduler {
@@ -129,9 +130,26 @@ public final class ExternalMouseRouter {
                 && !globalRoutingActive.getAsBoolean();
     }
 
-    public synchronized int crossMouse(int external, int id, String key, int source, boolean castActive) {
+    /** Re-admits a delayed operation through the same physical renderer grant. */
+    @FunctionalInterface
+    public interface CrossingRestoreGrant {
+        boolean runIfCurrent(Runnable retry);
+    }
+
+    long mouseTargetGeneration() { return mouseTargetGeneration; }
+
+    boolean canRecoverMouseCrossing(int display) {
+        return crossingAllowed(display) && !skipLegacySweep.getAsBoolean();
+    }
+
+    int crossMouse(int external, int id, String key, int source, boolean castActive) {
+        return crossMouse(external, id, key, source, castActive, null);
+    }
+
+    public synchronized int crossMouse(int external, int id, String key, int source, boolean castActive,
+            CrossingRestoreGrant restoreGrant) {
         synchronized (lock) {
-            int result = crossing.request(external, id, key, source, castActive);
+            int result = crossing.request(external, id, key, source, castActive, restoreGrant);
             diagnostics.crossing(external, id, source, result);
             return result;
         }
@@ -344,7 +362,10 @@ public final class ExternalMouseRouter {
             if (services.inputManager != null) {
                 inputListener = new InputManager.InputDeviceListener() {
                     @Override public void onInputDeviceAdded(int deviceId) { owner.onInputTopologyChanged(); }
-                    @Override public void onInputDeviceRemoved(int deviceId) { owner.onInputTopologyChanged(); }
+                    @Override public void onInputDeviceRemoved(int deviceId) {
+                        owner.crossing.onDeviceRemoved(deviceId);
+                        owner.onInputTopologyChanged();
+                    }
                     @Override public void onInputDeviceChanged(int deviceId) { owner.onInputTopologyChanged(); }
                 };
                 try {

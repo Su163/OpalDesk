@@ -87,6 +87,20 @@ public final class BridgeBinderService extends Binder {
         this.imePolicySyncTrigger = imePolicySyncTrigger;
     }
 
+    // A retry is a new operation. Do not extend the lifetime of the original Binder grant.
+    private boolean runIfCurrentWiredRenderer(IBinder owner, long token, int external, Runnable action) {
+        DesktopOwnership ownership = DesktopOwnership.INSTANCE;
+        if (!ownership.beginSurface(owner, token, true)) return false;
+        try {
+            if (ownership.activePhysicalRendererDisplayId() != external
+                    || (remoteBridge != null && remoteBridge.hasAnyActiveSession())) return false;
+            action.run();
+            return true;
+        } finally {
+            ownership.endSurface();
+        }
+    }
+
     @Override
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
         if (code == IBinder.INTERFACE_TRANSACTION) {
@@ -107,11 +121,12 @@ public final class BridgeBinderService extends Binder {
         if (policy == BridgeTransactionPolicy.PEER) return peers.dispatch(code, data, reply);
         if (policy == BridgeTransactionPolicy.PROFILE) return profiles.dispatch(code, data, reply);
 
+        IBinder windowGrantOwner = null;
         long windowGrantGeneration = 0L;
         if (policy.requiresGrant) {
-            IBinder owner = data.readStrongBinder();
+            windowGrantOwner = data.readStrongBinder();
             windowGrantGeneration = data.readLong();
-            if (!policy.beginWindow(DesktopOwnership.INSTANCE, owner, windowGrantGeneration)) {
+            if (!policy.beginWindow(DesktopOwnership.INSTANCE, windowGrantOwner, windowGrantGeneration)) {
                 if (reply != null) reply.writeInt(policy.deniedReply);
                 return true;
             }
@@ -153,7 +168,10 @@ public final class BridgeBinderService extends Binder {
                 boolean castActive = remoteBridge != null && remoteBridge.hasAnyActiveSession();
                 long identity = Binder.clearCallingIdentity();
                 try {
-                    int result = mouseRouter.crossMouse(external, device, descriptor, source, castActive);
+                    IBinder owner = windowGrantOwner;
+                    long token = windowGrantGeneration;
+                    int result = mouseRouter.crossMouse(external, device, descriptor, source, castActive,
+                            action -> runIfCurrentWiredRenderer(owner, token, external, action));
                     reply.writeInt(result + 1); // 0 = refused, 1 = host, otherwise displayId + 1
                 } finally {
                     Binder.restoreCallingIdentity(identity);

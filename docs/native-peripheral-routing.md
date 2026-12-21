@@ -98,6 +98,15 @@ external tablets before promoting this change to a release.
 Hardware acceptance requires the actual peripherals and target apps; JVM tests
 and APK assembly do not establish their physical behavior.
 
+## Ending experimental mouse crossing
+
+If the original binding is refused during cleanup, the experimental association
+is released. At most two retries can restore the previously selected manual
+target, and only if Android confirms the same mouse is unassigned and the same
+wired renderer and monitor still own the route. New target selections, renderer
+handoffs, device loss and native-routing ownership invalidate the recovery.
+This does not retry normal mouse binding or change its defaults.
+
 ## Retesting a wired mouse that remains on the phone
 
 **Move across displays · Beta** lives under **Labs → Wired desktop & input** in both
