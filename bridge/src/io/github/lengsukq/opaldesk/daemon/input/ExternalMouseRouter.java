@@ -108,6 +108,20 @@ public final class ExternalMouseRouter {
 
     private PlatformListeners platformListeners;
     final MouseCrossingLease crossing = new MouseCrossingLease(this);
+    private final WiredMouseDiagnostics diagnostics = new WiredMouseDiagnostics(line -> System.out.println(line));
+
+    public void captureWiredMouseDiagnostics() {
+        synchronized (lock) {
+            if (hasPhysicalExternalDisplay()) diagnostics.snapshot(this);
+        }
+    }
+
+    public void recordMouseTargetDiagnostics(int externalDisplayId, int mode, int count) {
+        if (externalDisplayId <= 0) return;
+        synchronized (lock) {
+            diagnostics.target(this, externalDisplayId, mode, count);
+        }
+    }
 
     boolean crossingAllowed(int external) {
         return external > 0 && external == observedExternalDisplayId && hasPhysicalExternalDisplay()
@@ -117,7 +131,9 @@ public final class ExternalMouseRouter {
 
     public synchronized int crossMouse(int external, int id, String key, int source, boolean castActive) {
         synchronized (lock) {
-            return crossing.request(external, id, key, source, castActive);
+            int result = crossing.request(external, id, key, source, castActive);
+            diagnostics.crossing(external, id, source, result);
+            return result;
         }
     }
 

@@ -618,13 +618,20 @@ internal fun BridgeClient.restoreLayoutWindowsAsync(
     }
 }
 
-internal fun BridgeClient.fetchDaemonLogsImpl(maxLines: Int): String {
+internal fun BridgeClient.fetchDaemonLogsImpl(
+    maxLines: Int,
+    includeWiredMouseSnapshot: Boolean = false,
+): String {
     val svc = getService() ?: return ""
     val logs = transact(
         svc,
         BridgeProtocol.Tx.GET_DAEMON_LOGS,
         oneway = false,
-        writeArgs = { d -> d.writeInt(maxLines.coerceIn(20, 500)) },
+        writeArgs = { d ->
+            d.writeInt(maxLines.coerceIn(20, 500))
+            // An older daemon ignores this optional tail and still returns its ordinary log.
+            if (includeWiredMouseSnapshot) d.writeInt(1)
+        },
     ) { it.readString().orEmpty() }.orEmpty()
     if (logs.isNotBlank()) {
         OpalLogStore.updateDaemonLogs(logs)

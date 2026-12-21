@@ -12,6 +12,7 @@ import androidx.core.content.FileProvider
 import io.github.lengsukq.opaldesk.cast.OpalPeerDiscovery
 import io.github.lengsukq.opaldesk.cast.PeerFloatingAppService
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
+import io.github.lengsukq.opaldesk.external.MouseCrossingController
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
@@ -60,6 +61,7 @@ data class DiagnosticEnvironmentSnapshot(
     val externalDisplaySummary: String = "",
     val networkSummary: String = "",
     val floatingOverlaySummary: String = "",
+    val wiredMouseSummary: String = "",
 )
 
 /**
@@ -280,6 +282,7 @@ object OpalLogFilter {
                     "floating=${env.floatingOverlaySummary.ifBlank { "none" }}",
             )
         }
+        if (env.wiredMouseSummary.isNotBlank()) appendLine("有线鼠标设置: ${env.wiredMouseSummary}")
         if (scene.windows.isNotEmpty()) {
             appendLine("--- 当前窗口列表 (${scene.windows.size}) ---")
             scene.windows.forEach { w ->
@@ -410,6 +413,7 @@ object OpalLogStore {
             externalDisplaySummary = externalSummary,
             networkSummary = networkSummary,
             floatingOverlaySummary = floatingSummary,
+            wiredMouseSummary = runCatching { MouseCrossingController.diagnosticSummary(appCtx) }.getOrDefault(""),
         )
     }
 

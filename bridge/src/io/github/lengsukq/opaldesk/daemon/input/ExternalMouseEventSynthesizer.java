@@ -8,6 +8,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -109,6 +110,24 @@ class ExternalMouseEventSynthesizer {
 
     boolean setDisplayImePolicy(int displayId, int policy) {
         return displayId > 0 && services != null && services.setDisplayImePolicy(displayId, policy);
+    }
+
+    List<InputDevice> readPhysicalInputDevices() {
+        List<InputDevice> devices = new ArrayList<>();
+        if (!isReady()) return devices;
+        int[] ids = services.inputManager.getInputDeviceIds();
+        if (ids == null) return devices;
+        for (int id : ids) {
+            InputDevice device = services.inputManager.getInputDevice(id);
+            if (device != null && !device.isVirtual() && (device.isExternal() || isPointer(device))) devices.add(device);
+        }
+        devices.sort(java.util.Comparator.comparing(device -> !isPointer(device)));
+        return devices;
+    }
+
+    static boolean isPointer(InputDevice device) {
+        return MouseRoutingPolicy.isPhysicalMouse(
+                device.getName(), device.getSources(), device.isVirtual(), device.isExternal());
     }
 
     int getConnectedMouseCount() {
@@ -374,7 +393,7 @@ class ExternalMouseEventSynthesizer {
         }
     }
 
-    private static String extractInputLocation(InputDevice dev) {
+    static String extractInputLocation(InputDevice dev) {
         if (dev == null) return null;
         try {
             Method m = dev.getClass().getMethod("getLocation");

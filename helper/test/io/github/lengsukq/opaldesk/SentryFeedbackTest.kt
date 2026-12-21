@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk
 
 import io.github.lengsukq.opaldesk.diagnostics.DiagnosticSanitizer
+import io.github.lengsukq.opaldesk.diagnostics.DiagnosticEnvironmentSnapshot
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackQuotaStorage
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackRateLimiter
@@ -51,6 +52,29 @@ class SentryFeedbackTest {
             raw, listOf(oldNormal), setOf(oldDisplay),
         )
         assertEquals("$newDisplay\n$newNormal", result)
+    }
+
+    @Test
+    fun wiredMouseRetestRemainsInTheOptInReport() {
+        val notes = "external=5 crossing=active selectedId=7 verifiedDisplay=0"
+        val failedBinding = "14:45:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG wired_mouse_target state=NO_RECORDED_BINDING"
+        val verifiedRoute = "14:46:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG wired_mouse_snapshot [id=7 associated=0 owner=CROSSING]"
+        val report = DiagnosticSanitizer.buildSanitizedReportText(
+            appVersion = "1.0.45",
+            deviceSummary = "Synthetic test",
+            reporterName = "",
+            problemDescription = "Wired mouse retest",
+            status = DaemonStatus(),
+            scene = CompositorScene(),
+            remote = RemoteStreamStatus(),
+            helperEntries = emptyList(),
+            daemonLogText = listOf(failedBinding, verifiedRoute).plus(List(250) { "noise-$it" }).joinToString("\n"),
+            generatedAtText = "2026-12-21 14:48:00",
+            env = DiagnosticEnvironmentSnapshot(wiredMouseSummary = notes),
+        )
+        assertTrue(report.contains(notes))
+        assertTrue(report.contains(failedBinding))
+        assertTrue(report.contains(verifiedRoute))
     }
 
     @Test

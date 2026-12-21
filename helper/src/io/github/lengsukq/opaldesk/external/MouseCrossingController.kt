@@ -13,8 +13,10 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.DesktopSessionMode
+import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient
 import io.github.lengsukq.opaldesk.input.MouseCrossing
+import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.writeDesktopGrant
@@ -44,6 +46,24 @@ internal object MouseCrossingController {
         device.id > 0 && device.descriptor.isNotBlank() && MouseCrossing.dedicated(device.name,
             device.sources, device.keyboardType, device.isVirtual, device.isExternal)
 
+    fun diagnosticSummary(context: Context): String {
+        val external = ExternalTrackpadBridge.sessionFlow.value
+        if (!external.isPhysicalActive || external.isWirelessDisplay || external.isRemoteCastDisplay) return ""
+        val selection = state.value
+        val routing = BetaPeripheralLockClient.state.value
+        val phase = when {
+            selection.failed -> "failed"
+            selection.selectedId == null -> "off"
+            selection.displayId == null -> "verifying"
+            else -> "active"
+        }
+        return "external=${external.displayId} crossing=$phase selectedId=${selection.selectedId ?: "-"}" +
+            " verifiedDisplay=${selection.displayId ?: "-"} defaultTarget=${AppPrefs.getMouseTarget(context)}" +
+            " precision=${MousePointerPrefs.config.value.precision} nativeRouting=${routing.enabled}" +
+            " globalBinding=${routing.global} rescue=${ExternalInputRescue.session.value != null}" +
+            " side=${selection.layout.side}"
+    }
+
     fun setSide(side: MonitorSide) {
         setLayout(state.value.layout.withSide(side))
     }
@@ -63,11 +83,15 @@ internal object MouseCrossingController {
         if (grant == null || !eligible(device) || !ext.session.isPhysicalActive
             || ext.session.isWirelessDisplay || ext.session.isRemoteCastDisplay) {
             mutable.value = mutable.value.copy(failed = true)
+            OpalLogStore.i("DisplayDiag", "wired_mouse_crossing phase=selection_rejected " +
+                "deviceId=${device.id} external=${ext.session.displayId} hasGrant=${grant != null}")
             return
         }
         val session = Session(context.applicationContext, grant, ext.epoch, ext.session.displayId, device.id, device.descriptor)
         active = session
         mutable.value = State(device.id, side = state.value.side, layout = state.value.layout)
+        OpalLogStore.i("DisplayDiag", "wired_mouse_crossing phase=selected deviceId=${device.id} " +
+            "external=${ext.session.displayId} src=0x${device.sources.toString(16)}")
         if (!session.start()) stop(failed = true)
     }
 
@@ -75,6 +99,8 @@ internal object MouseCrossingController {
         val session = active ?: return
         active = null
         mutable.value = State(side = state.value.side, layout = state.value.layout, failed = failed)
+        OpalLogStore.i("DisplayDiag", "wired_mouse_crossing phase=${if (failed) "failed" else "stopped"} " +
+            "deviceId=${session.id} external=${session.external}")
         session.close()
     }
 

@@ -708,7 +708,8 @@ object BridgeClient {
         onDone: ((Int) -> Unit)? = null,
     ) = restoreSavedLayoutAsyncImpl(profile, canvasW, canvasH, onDone)
 
-    fun fetchDaemonLogs(maxLines: Int = 300): String = fetchDaemonLogsImpl(maxLines)
+    fun fetchDaemonLogs(maxLines: Int = 300, includeWiredMouseSnapshot: Boolean = false): String =
+        fetchDaemonLogsImpl(maxLines, includeWiredMouseSnapshot)
     fun fetchDaemonLogsAsync(maxLines: Int = 300, onDone: ((String) -> Unit)? = null) =
         fetchDaemonLogsAsyncImpl(maxLines, onDone)
 

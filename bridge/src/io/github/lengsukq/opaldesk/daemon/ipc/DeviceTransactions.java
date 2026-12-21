@@ -342,6 +342,9 @@ final class DeviceTransactions {
                 int boundCount = (self.mouseRouter != null)
                         ? self.mouseRouter.setMouseTarget(targetMode, externalDisplayId, persist)
                         : 0;
+                if (self.mouseRouter != null) {
+                    self.mouseRouter.recordMouseTargetDiagnostics(externalDisplayId, targetMode, boundCount);
+                }
                 BetaPeripheralRouter beta = self.betaPeripheralRouter;
                 if (beta != null) beta.requestRefresh();
                 if (reply != null) {
@@ -423,8 +426,18 @@ final class DeviceTransactions {
             }
             case BridgeProtocol.TX_GET_DAEMON_LOGS: {
                 int maxLines = data.readInt();
-                String logs = DaemonLogBuffer.snapshotTail(maxLines);
-                if (reply != null) reply.writeString(logs);
+                boolean wiredMouseSnapshot = data.dataAvail() == Integer.BYTES && data.readInt() != 0;
+                if (reply != null) {
+                    if (wiredMouseSnapshot && self.mouseRouter != null) {
+                        long identity = Binder.clearCallingIdentity();
+                        try {
+                            self.mouseRouter.captureWiredMouseDiagnostics();
+                        } finally {
+                            Binder.restoreCallingIdentity(identity);
+                        }
+                    }
+                    reply.writeString(DaemonLogBuffer.snapshotTail(maxLines));
+                }
                 return true;
             }
             case BridgeProtocol.TX_SET_REMOTE_MEDIA_CONFIG: {
