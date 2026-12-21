@@ -255,6 +255,11 @@ internal fun createDirectTrackpadSink(
     }
 }
 
+internal fun ExternalDesktopActivity.finishTaskAfterExternalDisplayRemoval(): Boolean =
+    finishRemovedDisplayTask(::finishAndRemoveTask, ::finish) { step ->
+        OpalLogStore.w(EXT_LIFECYCLE_TAG, "Android rejected the removed display's task exit: step=$step")
+    }
+
 internal fun exitExternalDesktopByUser(
     activity: ComponentActivity,
     externalDisplayId: Int,

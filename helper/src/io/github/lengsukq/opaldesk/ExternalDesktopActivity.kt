@@ -222,7 +222,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                 OpalLogStore.i(TAG, "External display removed: displayId=$displayId, closing workstation")
                 lastAutoNormalizedDisplayId = -1
                 dismissPresentation()
-                finishAndRemoveTask()
+                if (!finishTaskAfterExternalDisplayRemoval()) closeDesktopRenderer {}
             }
         }
     }
@@ -725,12 +725,11 @@ class ExternalDesktopActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() {
+    override fun onDestroy() = closeDesktopRenderer { super.onDestroy() }
+
+    private fun closeDesktopRenderer(afterUiDisposal: () -> Unit) {
         DesktopSessionCoordinator.finishDesktopStart(DesktopStartTarget.REMOTE, remoteLaunchStart)
-        if (!desktopSessionAdmitted) {
-            super.onDestroy()
-            return
-        }
+        if (!desktopSessionAdmitted) return afterUiDisposal()
         cancelPendingRecovery()
         if (runningInPresentationMode) {
             ExternalTrackpadBridge.setPhoneTrackpadVisible(false, presentationTrackpadCloser)
@@ -749,7 +748,7 @@ class ExternalDesktopActivity : ComponentActivity() {
         dismissPresentation()
         ExternalTrackpadBridge.clearSessionIfOwner(this)
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_dismiss", physicalLaunchDisplay)
-        super.onDestroy()
+        afterUiDisposal()
         DesktopSessionCoordinator.release(this, afterDesktopRelease, endCastOnExit, workspaceLaunchRequest?.singleApp)
         afterDesktopRelease = null
         desktopSessionAdmitted = false
