@@ -229,6 +229,9 @@ internal fun DexInputImeSettingsSection(
                 }
             },
         )
+        DexSettingsDivider()
+        SettingsLink(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.labs_link_to),
+            stringResource(R.string.mouse_cross_title)) { onOpenExperiment(SettingId.MOUSE_CROSSING) }
     }
 
     val desktopTheme by androidx.compose.runtime.remember(ctx) { io.github.lengsukq.opaldesk.prefs.DesktopThemePrefs.observe(ctx) }.collectAsState()

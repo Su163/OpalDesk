@@ -444,6 +444,12 @@ internal fun ConsolePeripheralsWallpaperCard(
 
         Spacer(Modifier.height(14.dp))
         MousePointerSettings()
+        if (navController != null) {
+            SettingsLink(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.labs_link_to),
+                stringResource(R.string.mouse_cross_title)) {
+                navController.jumpToSection(2, ConsoleSectionKeys.LABS_MOUSE_CROSSING)
+            }
+        }
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

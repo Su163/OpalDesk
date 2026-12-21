@@ -24,6 +24,7 @@ internal fun DexLabsSettingsSection(bridge: BridgeClient, isZh: Boolean, onSelec
             LabEntry.AV1 -> SettingId.PREFER_AV1
             LabEntry.EXTERNAL_GESTURES -> SettingId.EXTERNAL_GESTURES
             LabEntry.PERIPHERAL_ROUTING -> SettingId.PERIPHERAL_ROUTING
+            LabEntry.MOUSE_CROSSING -> SettingId.MOUSE_CROSSING
             LabEntry.MOONLIGHT -> SettingId.MOONLIGHT
         })
     }

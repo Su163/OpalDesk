@@ -20,7 +20,8 @@ internal enum class ConsoleSettingsPage(val zh: String, val en: String, vararg v
     MEDIA("音频与媒体", "Audio & media", Keys.AUDIO_MEDIA),
     COMPANION("通知与设备协同", "Notifications & devices", Keys.NOTIFICATIONS_COMPANION),
     BACKUP("备份与恢复", "Backup & restore", Keys.BACKUP),
-    LABS("实验室", "Labs", Keys.LABS, Keys.USB_TETHER_BETA, Keys.LABS_AV1, Keys.LABS_GESTURES, Keys.LABS_PERIPHERAL, Keys.LABS_MOONLIGHT),
+    LABS("实验室", "Labs", Keys.LABS, Keys.USB_TETHER_BETA, Keys.LABS_AV1, Keys.LABS_GESTURES,
+        Keys.LABS_PERIPHERAL, Keys.LABS_MOUSE_CROSSING, Keys.LABS_MOONLIGHT),
     LANGUAGE("语言", "Language", Keys.LANGUAGE),
     ADVANCED("高级设置与自动化", "Advanced & automation", Keys.ENGINE_LOWLEVEL, Keys.AUTOMATION),
     MAINTENANCE("诊断与维护", "Diagnostics & maintenance", Keys.MAINTENANCE),
@@ -78,6 +79,7 @@ internal fun SpotlightItem.withSettingsDestination(zh: Boolean): SpotlightItem {
         Keys.LABS_AV1 -> "Prefer AV1 when receiving"
         Keys.LABS_GESTURES -> "External navigation gestures"
         Keys.LABS_PERIPHERAL -> "Native peripheral routing"
+        Keys.LABS_MOUSE_CROSSING -> "Move across displays · Beta"
         Keys.LABS_MOONLIGHT -> "Moonlight streaming"
         Keys.FPS_DPI -> "Frame rate, DPI & display quality"
         Keys.CUSTOM_RESOLUTION -> "Custom resolution"

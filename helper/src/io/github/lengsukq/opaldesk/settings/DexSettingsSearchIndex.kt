@@ -84,6 +84,8 @@ internal enum class SettingId(
     TRACKPAD_SPEED(DexSettingsCategory.INPUT_IME, "虚拟触控板灵敏度", "Virtual Trackpad Speed", "触控板与指针灵敏度 Trackpad & Pointer Speed"),
     MOUSE_TARGET(DexSettingsCategory.INPUT_IME, "外接鼠标默认目标屏", "Default Mouse Target"),
     PERIPHERAL_ROUTING(DexSettingsCategory.LABS, "原生外设路由（Beta）", "Native Peripheral Routing (Beta)", "实验室 labs 触控 笔 pen touch"),
+    MOUSE_CROSSING(DexSettingsCategory.LABS, "双屏鼠标自动切换 · 实验", "Move across displays · Beta",
+        "双屏实验 跨屏鼠标 鼠标跨屏 显示器排列 双屏布局 mouse crossing dual-screen monitor arrangement"),
     GLOBAL_PERIPHERAL_BINDING(DexSettingsCategory.INPUT_IME, "外接桌面全局绑定", "Bind Peripherals to External Desktop"),
     PERIPHERAL_DIAG(DexSettingsCategory.INPUT_IME, "外接设备诊断", "Peripheral Diagnostics"),
     EXTERNAL_GESTURES(DexSettingsCategory.LABS, "外接屏导航手势（Beta）", "External Navigation Gestures (Beta)", "边缘 四指 edge gestures"),

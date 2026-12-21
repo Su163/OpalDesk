@@ -34,9 +34,9 @@ import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Shared by the host display panel and in-desktop mouse settings. */
+/** Shared by the phone and DeX Labs pages. */
 @Composable
-internal fun MouseCrossingSettings(precision: Boolean) {
+internal fun MouseCrossingSettings(precision: Boolean, modifier: Modifier = Modifier) {
     val ext by ExternalTrackpadBridge.sessionFlow.collectAsState()
     val rescue by ExternalInputRescue.session.collectAsState()
     val binding by BetaPeripheralLockClient.state.collectAsState()
@@ -53,7 +53,7 @@ internal fun MouseCrossingSettings(precision: Boolean) {
         else -> R.string.mouse_cross_hint
     }
     val context = LocalContext.current
-    OpalGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+    OpalGlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
         OpalText(stringResource(R.string.mouse_cross_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         OpalText(stringResource(message), fontSize = 11.sp,

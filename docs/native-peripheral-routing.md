@@ -100,17 +100,18 @@ and APK assembly do not establish their physical behavior.
 
 ## Retesting a wired mouse that remains on the phone
 
-**Dual-Screen Mouse Crossing · Experimental** lives under DeX Settings → Input & Keyboard
-→ Mouse Pointer. It is per mouse and per wired connection, not a global prerequisite for
-routing a mouse to the monitor. **Native Peripheral Routing** and **Global Peripheral
-Binding** are separate controls.
+**Move across displays · Beta** lives under **Labs → Wired desktop & input** in both
+DeX Settings and phone console settings. It is per mouse and per wired connection, not
+a global prerequisite for routing a mouse to the monitor. **Default Mouse Target** and
+**System Native** are still under Input & Keyboard → Mouse & trackpad in DeX Settings.
+**Native Peripheral Routing** and **Global Peripheral Binding** are separate controls.
 
 1. Keep both displays awake. Keep the same wired monitor and USB or Bluetooth mouse for
    both attempts. Find **Default Mouse Target** and select **External DeX**. That leaves
    experimental crossing. Note whether the pointer moves on the monitor.
-2. If step 1 works, select **System Native**, then select the mouse under **Dual-Screen
-   Mouse Crossing · Experimental**. Keep other routing options unchanged. In an OpalDesk
-   window, move to the green edge and pause. Note which screen the pointer ends up on.
+2. If step 1 works, select **System Native**, then choose the mouse under **Labs → Wired
+   desktop & input → Move across displays · Beta**. Keep other routing options unchanged.
+   In an OpalDesk window, move to the green edge and pause. Note which screen the pointer ends up on.
 3. Report both results and their local times with **Include logs** selected while the
    mouse and monitor are still connected. If prompted after updating, reactivate the
    bundled engine first. Mention if the mouse is absent under **Peripheral Diagnostics**.
@@ -119,7 +120,7 @@ The report records existing routing outcomes, the selection and a fresh associat
 readback for up to six physical input devices (pointer devices first). The new fields
 use connection-local Android IDs, source masks and display IDs, not names, descriptors,
 serials or coordinates. An accepted association call does not prove the mouse is working.
-\`associated=?\` means readback is unavailable; a negative value means Android did not
-report an associated display. \`recordedTarget\` is the legacy router's record, not an
+`associated=?` means readback is unavailable; a negative value means Android did not
+report an associated display. `recordedTarget` is the legacy router's record, not an
 actual system readback. A refused request does not by itself identify an OS permission
 problem. Identical observations are deduplicated. Routing and experiment defaults are unchanged.

@@ -27,6 +27,9 @@ class LabSettingsRoutingTest {
         val routes = mapOf(
             "外接屏导航手势（Beta）" to SettingId.EXTERNAL_GESTURES,
             "原生外设路由（Beta）" to SettingId.PERIPHERAL_ROUTING,
+            "双屏鼠标自动切换 · 实验" to SettingId.MOUSE_CROSSING,
+            "双屏实验" to SettingId.MOUSE_CROSSING,
+            "Move across displays · Beta" to SettingId.MOUSE_CROSSING,
             "Moonlight streaming" to SettingId.MOONLIGHT,
             "Receive with AV1 (Beta)" to SettingId.PREFER_AV1,
             "实验性 USB 网络共享" to SettingId.USB_TETHER,
@@ -35,9 +38,22 @@ class LabSettingsRoutingTest {
             assertEquals(query, target, DexSettingsSearchIndex.destinations(query, connected = false).single())
             assertEquals(DexSettingsCategory.LABS, target.category)
         }
+        assertEquals(DexSettingsCategory.INPUT_IME, SettingId.MOUSE_TARGET.category)
+        assertEquals(DexSettingsCategory.INPUT_IME, SettingId.POINTER.category)
         assertEquals(DexSettingsCategory.INPUT_IME, SettingId.GLOBAL_PERIPHERAL_BINDING.category)
         assertEquals(DexSettingsCategory.DISPLAY_CAST, SettingId.BITRATE.category)
         assertEquals(DexSettingsCategory.PLUGINS, SettingId.PLUGIN_CENTER.category)
+    }
+
+    @Test fun consoleCrossingSearchUsesTheSamePhysicalLabsAnchorInBothLanguages() {
+        val key = LabEntry.MOUSE_CROSSING.consoleKey
+        val item = ConsoleSearchCatalog.buildSectionItems().single { it.sectionKey == key }
+        assertTrue(key in ConsoleSectionKeys.ALL_KEYS)
+        assertEquals(2, item.tabIndex)
+        assertEquals("双屏鼠标自动切换 · 实验", item.withSettingsDestination(true).title)
+        assertTrue(item.withSettingsDestination(true).subtitle.startsWith("设置 › 实验室"))
+        assertEquals("Move across displays · Beta", item.withSettingsDestination(false).title)
+        assertEquals("Settings › Labs", item.withSettingsDestination(false).subtitle)
     }
 
     @Test fun addingLabsMaintainsExistingDefaultGroupingAndUserOrder() {

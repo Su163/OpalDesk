@@ -100,6 +100,7 @@ object ConsoleSectionKeys {
     const val LABS_AV1 = "tab2_labs_av1"
     const val LABS_GESTURES = "tab2_labs_gestures"
     const val LABS_PERIPHERAL = "tab2_labs_peripheral"
+    const val LABS_MOUSE_CROSSING = "tab2_labs_mouse_crossing"
     const val LABS_MOONLIGHT = "tab2_labs_moonlight"
     const val LANGUAGE = "tab2_language"
     const val AUTOMATION = "tab2_automation"
@@ -138,6 +139,7 @@ object ConsoleSectionKeys {
         LABS_AV1,
         LABS_GESTURES,
         LABS_PERIPHERAL,
+        LABS_MOUSE_CROSSING,
         LABS_MOONLIGHT,
         ENGINE_LOWLEVEL,
         LANGUAGE,

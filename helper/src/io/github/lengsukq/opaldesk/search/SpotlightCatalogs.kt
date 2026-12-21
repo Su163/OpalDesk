@@ -511,6 +511,16 @@ object ConsoleSearchCatalog {
             sectionKey = ConsoleSectionKeys.LABS_PERIPHERAL,
         ),
         SpotlightItem(
+            id = "section_${ConsoleSectionKeys.LABS_MOUSE_CROSSING}",
+            category = SpotlightCategory.CONSOLE_SECTION,
+            title = "双屏鼠标自动切换 · 实验",
+            subtitle = "有线桌面与输入 · 为本次连接选择鼠标",
+            badge = "Beta",
+            keywords = listOf("双屏实验", "鼠标跨屏", "跨屏鼠标", "显示器排列", "mouse crossing", "dual-screen", "monitor arrangement"),
+            tabIndex = 2,
+            sectionKey = ConsoleSectionKeys.LABS_MOUSE_CROSSING,
+        ),
+        SpotlightItem(
             id = "section_${ConsoleSectionKeys.LABS_MOONLIGHT}",
             category = SpotlightCategory.CONSOLE_SECTION,
             title = "Moonlight 串流",

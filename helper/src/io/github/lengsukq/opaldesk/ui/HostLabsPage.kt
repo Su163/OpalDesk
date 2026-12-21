@@ -24,6 +24,7 @@ import io.github.lengsukq.opaldesk.cast.UsbTetherPeerDetector
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.CastAndCompanionPrefs
 import io.github.lengsukq.opaldesk.prefs.DesktopThemePrefs
+import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
 import io.github.lengsukq.opaldesk.prefs.withDefaultExternalNavigation
 import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys as Keys
 
@@ -33,6 +34,7 @@ internal enum class LabEntry(val consoleKey: String) {
     AV1(Keys.LABS_AV1),
     EXTERNAL_GESTURES(Keys.LABS_GESTURES),
     PERIPHERAL_ROUTING(Keys.LABS_PERIPHERAL),
+    MOUSE_CROSSING(Keys.LABS_MOUSE_CROSSING),
     MOONLIGHT(Keys.LABS_MOONLIGHT),
 }
 
@@ -52,6 +54,7 @@ internal fun HostLabsPage(
     val av1Enabled by CastAndCompanionPrefs.peerAv1Flow.collectAsState()
     val av1Supported = remember { PeerAv1Capabilities.available() }
     val peripheral = observePeripheralRouting(connected)
+    val mouseConfig by MousePointerPrefs.config.collectAsState()
     var confirmingReset by remember { mutableStateOf(false) }
     val changed = usbEnabled || av1Enabled || theme != theme.withDefaultExternalNavigation()
 
@@ -96,6 +99,7 @@ internal fun HostLabsPage(
         LabDivider()
         PeripheralRoutingExperiment(connected, peripheral, anchor(LabEntry.PERIPHERAL_ROUTING), onOpenMouseSettings)
     }
+    MouseCrossingSettings(precision = mouseConfig.precision, modifier = anchor(LabEntry.MOUSE_CROSSING))
     MacGlassSectionCard(contentPadding = PaddingValues(12.dp)) {
         OpalButton(
             label = stringResource(R.string.labs_restore),

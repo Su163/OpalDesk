@@ -54,7 +54,6 @@ internal fun MousePointerSettings() {
         }
         OpalText(stringResource(if (config.precision) R.string.mouse_precision_hint else R.string.mouse_native_hint),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
-        MouseCrossingSettings(config.precision)
         OpalText(stringResource(R.string.mouse_software_cursor_size), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         OpalSegmentedRow(
             options = SoftwareCursorScale.choices.map { stringResource(R.string.mouse_software_cursor_percent, (it * 100).toInt()) },
