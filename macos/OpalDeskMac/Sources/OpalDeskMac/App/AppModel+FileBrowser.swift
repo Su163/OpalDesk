@@ -136,13 +136,18 @@ extension AppModel {
     // MARK: - Directory Navigation, CRUD & File Transfers
 
     public func navigateFileBrowser(to path: String) {
-        let normalized = FileBrowserPresentation.normalizePath(path)
-        fileBrowserCurrentPath = normalized
-        refreshFileBrowser(path: normalized)
+        let destination = RemoteStorageNavigationPath(path).directory
+        if destination != fileBrowserCurrentPath {
+            fileBrowserCurrentPath = destination
+            fileBrowserItems = []
+        }
+        refreshFileBrowser(path: destination)
     }
 
     public func refreshFileBrowser(path: String) {
-        let normalized = FileBrowserPresentation.normalizePath(path)
+        let normalized = RemoteStorageNavigationPath(path).directory
+        // A CRUD completion in another folder must not replace the current directory's rows.
+        guard normalized == fileBrowserCurrentPath else { return }
         guard let channel = deviceFileChannel, channel.isConnected else {
             fileBrowserError = OpalL10n.text("app.files.disconnected")
             isLoadingFileBrowser = false
@@ -157,7 +162,8 @@ extension AppModel {
             guard let self else { return }
             do {
                 let entries = try await channel.client.listDirectory(path: normalized)
-                guard !Task.isCancelled, self.deviceFileChannel === channel else { return }
+                guard !Task.isCancelled, self.deviceFileChannel === channel,
+                      self.fileBrowserCurrentPath == normalized else { return }
                 let mapped = entries.map { entry in
                     RemoteFileItem(
                         name: entry.name,
@@ -173,9 +179,11 @@ extension AppModel {
                 self.isLoadingFileBrowser = false
                 self.fileBrowserError = nil
             } catch is CancellationError {
-                if self.deviceFileChannel === channel { self.isLoadingFileBrowser = false }
+                if !Task.isCancelled, self.deviceFileChannel === channel,
+                   self.fileBrowserCurrentPath == normalized { self.isLoadingFileBrowser = false }
             } catch {
-                guard self.deviceFileChannel === channel else { return }
+                guard !Task.isCancelled, self.deviceFileChannel === channel,
+                      self.fileBrowserCurrentPath == normalized else { return }
                 OpalDeskLog.file.warning("listDirectory(\(normalized, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
                 self.isLoadingFileBrowser = false
                 self.fileBrowserError = error.localizedDescription

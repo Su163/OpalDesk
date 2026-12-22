@@ -269,6 +269,7 @@ public struct RemoteFileBrowserWindowView: View {
         .frame(minWidth: 760, minHeight: 460)
         .onChange(of: currentPath) { _, _ in
             selectedFilePaths.removeAll()
+            if activeTab == .files { searchQuery = "" }
         }
         .onChange(of: activeTab) { _, nextTab in
             if nextTab == .storage && storageReport == nil && !isScanningStorage && isConnected {

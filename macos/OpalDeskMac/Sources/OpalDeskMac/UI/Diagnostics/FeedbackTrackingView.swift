@@ -295,20 +295,44 @@ struct FeedbackReplyBanner: View {
             }
         }
         .sheet(item: $selected) { record in
-            VStack(alignment: .leading, spacing: OpalSpacing.md) {
-                Text("#\(record.shortCode)").font(.headline.monospaced())
-                Text(record.summary).font(.callout)
-                Text(FeedbackReplyText.attributed(OpalL10n.format("feedback.reply_fmt", record.replyNote)))
-                    .textSelection(.enabled)
-                    .padding(OpalSpacing.md)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .opalGlassSurface(.inset, cornerRadius: OpalRadius.control, tint: .accentColor)
-                Button(OpalL10n.text("common.done")) { selected = nil }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(OpalSpacing.xl)
-            .frame(width: 420)
-            .onAppear { model.feedbackRecords = model.feedbackHistoryStore.markReplyRead(record) }
+            FeedbackReplyReceipt(record: record, onDone: { selected = nil })
+                .onAppear { model.feedbackRecords = model.feedbackHistoryStore.markReplyRead(record) }
         }
+    }
+}
+
+/// Long reports and replies scroll without taking the Done button off screen.
+struct FeedbackReplyReceipt: View {
+    let record: FeedbackRecord
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.md) {
+            OpalSheetHeader(icon: "envelope.open", title: OpalL10n.text("feedback.reply.title"),
+                            subtitle: "#\(record.shortCode)")
+            ViewThatFits(in: .vertical) {
+                messageContent.fixedSize(horizontal: false, vertical: true)
+                ScrollView { messageContent }
+            }
+            .frame(maxHeight: 260, alignment: .top)
+            Button(OpalL10n.text("common.done"), action: onDone)
+                .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
+                .keyboardShortcut(.defaultAction)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(OpalSpacing.xl)
+        .opalModalSheetChrome(width: 420)
+    }
+
+    private var messageContent: some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.sm) {
+            Text(record.summary).font(.callout)
+            Text(FeedbackReplyText.attributed(OpalL10n.format("feedback.reply_fmt", record.replyNote)))
+                .font(.body)
+                .padding(OpalSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opalGlassSurface(.inset, cornerRadius: OpalRadius.control)
+        }
+        .textSelection(.enabled)
     }
 }

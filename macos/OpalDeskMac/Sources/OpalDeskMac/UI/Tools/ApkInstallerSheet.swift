@@ -18,6 +18,11 @@ public enum ApkInstallState: Sendable, Equatable {
         }
     }
 
+    public var isSucceeded: Bool {
+        if case .succeeded = self { return true }
+        return false
+    }
+
     public var progressFraction: Double? {
         switch self {
         case let .uploading(progress, _),
@@ -63,6 +68,7 @@ public struct ApkInstallerSheet: View {
     public let targetDeviceName: String?
     public let targetPicker: AnyView?
     public let onInstall: (AndroidPackageInfo, Bool, Bool) -> Void
+    public let onPrepareReinstall: () -> Void
     public let onCancel: () -> Void
 
     @State private var packageInfo: AndroidPackageInfo?
@@ -70,8 +76,16 @@ public struct ApkInstallerSheet: View {
     @State private var isLoading = true
     @State private var replaceExisting = true
     @State private var allowDowngrade = false
+    @State private var showPackageDetails = false
     @State private var showPermissions = false
     @State private var showSplits = false
+    @State private var submittedDeviceName: String?
+
+    private enum Layout {
+        static let width: CGFloat = 520
+        static let detailsMinHeight: CGFloat = 132
+        static let detailsMaxHeight: CGFloat = 284
+    }
 
     public init(
         packageURL: URL,
@@ -80,6 +94,7 @@ public struct ApkInstallerSheet: View {
         targetDeviceName: String? = nil,
         targetPicker: AnyView? = nil,
         onInstall: @escaping (AndroidPackageInfo, Bool, Bool) -> Void,
+        onPrepareReinstall: @escaping () -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.packageURL = packageURL
@@ -88,60 +103,149 @@ public struct ApkInstallerSheet: View {
         self.targetDeviceName = targetDeviceName
         self.targetPicker = targetPicker
         self.onInstall = onInstall
+        self.onPrepareReinstall = onPrepareReinstall
         self.onCancel = onCancel
+        _packageInfo = State(initialValue: preloadedInfo)
+        _isLoading = State(initialValue: preloadedInfo == nil)
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: OpalSpacing.lg) {
-            if let targetPicker { targetPicker }
-            if isLoading {
-                OpalNoticeBanner(
-                    tone: .loading,
-                    title: OpalL10n.text("apk.loading.title"),
-                    message: packageURL.lastPathComponent
-                )
-            } else if let parseError {
-                OpalNoticeBanner(
-                    tone: .error,
-                    title: OpalL10n.text("apk.parse_error.title"),
-                    message: parseError
-                )
-            } else if let info = packageInfo {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: OpalSpacing.md) {
-                        headerCard(info)
-                        metadataGrid(info)
-
-                        if !info.warnings.isEmpty {
-                            OpalNoticeBanner(
-                                tone: .warning,
-                                message: info.warnings.joined(separator: "\n")
-                            )
-                        }
-
-                        if !info.splits.isEmpty || !info.obbFiles.isEmpty {
-                            splitsDisclosure(info)
-                        }
-
-                        permissionsDisclosure(info)
-                        installOptionsCard
-                    }
-                    .padding(.vertical, 2)
-                }
-                .frame(maxHeight: 400)
+            switch installState {
+            case .succeeded:
+                successContent
+            case .uploading, .extracting, .installing:
+                progressContent
+            case .idle, .failed:
+                reviewContent
             }
-
-            if installState != .idle {
-                installProgressBanner
-            }
-
             footerBar
         }
         .padding(OpalSpacing.xxl)
-        .opalModalSheetChrome(width: 520)
+        .opalModalSheetChrome(width: Layout.width)
+        .fixedSize(horizontal: false, vertical: installState.isSucceeded)
         .task(id: packageURL) {
             await loadPackageInfo()
         }
+    }
+
+    private var reviewContent: some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.md) {
+            Text(OpalL10n.text("apk.review.title"))
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+
+            if isLoading {
+                OpalNoticeBanner(tone: .loading, title: OpalL10n.text("apk.loading.title"), message: packageURL.lastPathComponent)
+            } else if let parseError {
+                OpalNoticeBanner(tone: .error, title: OpalL10n.text("apk.parse_error.title"), message: parseError, isSelectable: true)
+            } else if let info = packageInfo {
+                headerCard(info)
+                reviewTarget
+                reviewDetails(info)
+            }
+
+            if case let .failed(message) = installState {
+                OpalNoticeBanner(tone: .error, title: OpalL10n.text("apk.stage.failed"), message: message, isSelectable: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var reviewTarget: some View {
+        if let targetPicker {
+            HStack(spacing: OpalSpacing.md) {
+                Text(OpalL10n.text("files.device.target"))
+                    .font(.subheadline.weight(.medium))
+                Spacer(minLength: 0)
+                targetPicker
+            }
+            .padding(OpalSpacing.md)
+            .opalGlassSurface(.inset, cornerRadius: OpalRadius.control)
+        }
+    }
+
+    private func reviewDetails(_ info: AndroidPackageInfo) -> some View {
+        ViewThatFits(in: .vertical) {
+            reviewOptions(info).fixedSize(horizontal: false, vertical: true)
+            ScrollView { reviewOptions(info) }
+                .frame(minHeight: Layout.detailsMinHeight)
+        }
+        .frame(maxHeight: Layout.detailsMaxHeight, alignment: .top)
+    }
+
+    private func reviewOptions(_ info: AndroidPackageInfo) -> some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.sm) {
+            if !info.warnings.isEmpty {
+                OpalNoticeBanner(tone: .warning, message: info.warnings.joined(separator: "\n"), isSelectable: true)
+            }
+            installOptionsCard
+            DisclosureGroup(isExpanded: $showPackageDetails) {
+                VStack(alignment: .leading, spacing: OpalSpacing.sm) {
+                    metadataGrid(info)
+                    if !info.splits.isEmpty || !info.obbFiles.isEmpty { splitsDisclosure(info) }
+                    permissionsDisclosure(info)
+                }
+                .padding(.top, OpalSpacing.sm)
+            } label: {
+                Label(OpalL10n.text("apk.review.details"), systemImage: "info.circle")
+                    .font(.callout.weight(.medium))
+            }
+            .padding(OpalSpacing.md)
+            .opalGlassSurface(.inset, cornerRadius: OpalRadius.control)
+        }
+    }
+
+    private var progressContent: some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.md) {
+            if let info = packageInfo ?? preloadedInfo { headerCard(info) }
+            if let deviceName = submittedDeviceName ?? targetDeviceName {
+                Label(deviceName, systemImage: "iphone")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(deviceName)
+            }
+            installProgress
+        }
+    }
+
+    private var successContent: some View {
+        let info = packageInfo ?? preloadedInfo
+        let appName = info.flatMap { $0.appName.isEmpty ? nil : $0.appName }
+            ?? packageURL.deletingPathExtension().lastPathComponent
+        let message = (submittedDeviceName ?? targetDeviceName).map { OpalL10n.format("apk.succeeded.device_fmt", $0) }
+            ?? OpalL10n.text("apk.succeeded.default")
+
+        return VStack(alignment: .leading, spacing: OpalSpacing.md) {
+            Label(OpalL10n.text("apk.succeeded.title"), systemImage: "checkmark.circle.fill")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(OpalFluidPalette.brandEmerald)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: OpalSpacing.md) {
+                OpalAppMonogram(
+                    label: appName, packageKey: info?.packageName ?? appName, iconData: info?.iconData,
+                    fallbackSymbol: "shippingbox.fill", size: OpalControlSize.appIconLarge,
+                    cornerRadius: OpalRadius.control
+                )
+                VStack(alignment: .leading, spacing: OpalSpacing.xxs) {
+                    Text(appName)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(message)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(OpalSpacing.lg)
+            .opalGlassSurface(.card, cornerRadius: OpalRadius.card)
+        }
+        .accessibilityIdentifier("apkInstaller.success")
     }
 
     // MARK: - Subviews
@@ -167,10 +271,6 @@ public struct ApkInstallerSheet: View {
                         text: info.format.displayBadge,
                         color: info.format.isSplitContainer ? .purple : .accentColor
                     )
-
-                    if let targetDeviceName, !targetDeviceName.isEmpty {
-                        StatusBadgeView(text: targetDeviceName, color: .secondary, backgroundOpacity: 0.12)
-                    }
                 }
 
                 Text(info.packageName.isEmpty ? OpalL10n.text("apk.unknown_pkg") : info.packageName)
@@ -390,83 +490,73 @@ public struct ApkInstallerSheet: View {
         .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile)
     }
 
-    @ViewBuilder
-    private var installProgressBanner: some View {
-        switch installState {
-        case .idle:
-            EmptyView()
-
-        case .uploading, .extracting, .installing:
-            VStack(alignment: .leading, spacing: OpalSpacing.sm) {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text(installState.stageTitle)
-                        .font(.callout.weight(.semibold))
-                    Spacer()
-                    if let pct = installState.progressFraction {
-                        Text("\(Int((pct * 100).rounded()))%")
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if let pct = installState.progressFraction {
-                    ProgressView(value: pct, total: 1.0)
-                        .progressViewStyle(.linear)
-                }
-                if let detail = installState.detailMessage, !detail.isEmpty {
-                    Text(detail)
-                        .font(.caption)
+    private var installProgress: some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.sm) {
+            HStack {
+                Text(installState.stageTitle)
+                    .font(.callout.weight(.semibold))
+                Spacer()
+                if let fraction = installState.progressFraction {
+                    Text(fraction.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(OpalSpacing.md)
-            .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile, tint: .accentColor)
-
-        case let .succeeded(message):
-            OpalNoticeBanner(
-                tone: .success,
-                title: OpalL10n.text("apk.succeeded.title"),
-                message: (message?.isEmpty == false) ? message! : OpalL10n.text("apk.succeeded.default")
-            )
-
-        case let .failed(message):
-            OpalNoticeBanner(tone: .error, title: OpalL10n.text("apk.stage.failed"), message: message)
+            if let fraction = installState.progressFraction {
+                ProgressView(value: fraction)
+                    .accessibilityLabel(installState.stageTitle)
+            } else {
+                ProgressView()
+                    .accessibilityLabel(installState.stageTitle)
+            }
+            if let detail = installState.detailMessage, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(OpalSpacing.md)
+        .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile, tint: .accentColor)
     }
 
+    @ViewBuilder
     private var footerBar: some View {
         HStack {
-            Button(isSucceeded ? OpalL10n.text("common.done") : OpalL10n.text("common.cancel"), role: .cancel, action: onCancel)
-                .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .regular, isPill: true))
-                .keyboardShortcut(.cancelAction)
-
-            Spacer()
-
-            if let info = packageInfo {
-                Button(primaryActionTitle) {
-                    onInstall(info, replaceExisting, allowDowngrade)
+            if installState.isSucceeded {
+                Button(OpalL10n.text("apk.btn.install_again"), action: onPrepareReinstall)
+                    .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .regular, isPill: true))
+                    .accessibilityIdentifier("apkInstaller.prepareReinstall")
+                Spacer()
+                Button(OpalL10n.text("common.done"), action: onCancel)
+                    .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("apkInstaller.done")
+            } else {
+                Button(OpalL10n.text("common.cancel"), role: .cancel, action: onCancel)
+                    .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .regular, isPill: true))
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                if let info = packageInfo {
+                    Button(primaryActionTitle) {
+                        guard !installState.isInProgress, let targetDeviceName else { return }
+                        submittedDeviceName = targetDeviceName
+                        onInstall(info, replaceExisting, allowDowngrade)
+                    }
+                    .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
+                    .disabled(installState.isInProgress || targetDeviceName == nil)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("apkInstaller.install")
                 }
-                .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
-                .disabled(installState.isInProgress || targetDeviceName == nil)
-                .keyboardShortcut(.defaultAction)
             }
         }
     }
 
     // MARK: - Formatting & Loading
 
-    private var isSucceeded: Bool {
-        if case .succeeded = installState { return true }
-        return false
-    }
-
     private var primaryActionTitle: String {
-        switch installState {
-        case .uploading, .extracting, .installing: return OpalL10n.text("apk.btn.installing")
-        case .failed: return OpalL10n.text("apk.btn.reinstall")
-        case .succeeded: return OpalL10n.text("apk.btn.install_again")
-        case .idle: return OpalL10n.text("apk.btn.install")
-        }
+        if installState.isInProgress { return OpalL10n.text("apk.btn.installing") }
+        if case .failed = installState { return OpalL10n.text("apk.btn.reinstall") }
+        return OpalL10n.text("apk.btn.install")
     }
 
     private func loadPackageInfo() async {

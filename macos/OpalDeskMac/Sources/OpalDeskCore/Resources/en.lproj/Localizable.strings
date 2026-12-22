@@ -430,6 +430,9 @@
 "apk.stage.succeeded" = "Installation Complete";
 "apk.stage.failed" = "Installation Failed";
 "apk.loading.title" = "Inspecting package…";
+"apk.review.title" = "Install Android Package";
+"apk.review.details" = "Package Details";
+"apk.succeeded.device_fmt" = "Installed on %@";
 "apk.parse_error.title" = "Unable to Inspect Package";
 "apk.unknown_pkg" = "Unknown package";
 "apk.meta.abi" = "Native ABI";
@@ -443,9 +446,9 @@
 "apk.perms.title_fmt" = "Permissions (%d)";
 "apk.perms.sensitive_count_fmt" = "%d sensitive";
 "apk.perms.no_sensitive" = "None sensitive";
-"apk.opt.replace_title" = "Replace existing app (-r)";
+"apk.opt.replace_title" = "Update Existing App";
 "apk.opt.replace_sub" = "Keep app data and update in place";
-"apk.opt.downgrade_title" = "Allow version downgrade (-d)";
+"apk.opt.downgrade_title" = "Allow an Older Version";
 "apk.opt.downgrade_sub" = "Allow installing a lower version over the current app";
 "apk.succeeded.title" = "Installed";
 "apk.succeeded.default" = "Successfully installed on target Android device.";
@@ -541,6 +544,7 @@
 "feedback.unread_fmt" = "Unread feedback replies: %d · View";
 "feedback.mark_read" = "Mark as read";
 "feedback.reply_fmt" = "Developer Reply: %@";
+"feedback.reply.title" = "Developer Reply";
 "feedback.refresh.updated_fmt" = "Synced %d updated feedback records";
 "feedback.refresh.no_change" = "No status changes found";
 "feedback.refresh.failed" = "Refresh failed; please try again later";

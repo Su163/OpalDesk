@@ -31,6 +31,10 @@
 "files.sidebar.title" = "常用目录";
 "files.drop.title" = "松开即可上传到当前手机目录";
 "files.up_help" = "返回上一级目录";
+"files.path.storage" = "手机存储";
+"files.path.ancestors" = "上级文件夹";
+"files.path.navigate_fmt" = "打开 %@";
+"files.path.current_fmt" = "当前文件夹：%@";
 "files.item_count_fmt" = "%d 项";
 "files.hidden.hide_help" = "隐藏以 . 开头的隐藏文件";
 "files.hidden.show_help" = "显示隐藏文件";
@@ -280,6 +284,7 @@
 "files.device.online" = "在线";
 "files.device.offline" = "离线";
 "files.device.reconnect" = "重新连接";
+"files.device.open_separate" = "在独立窗口中打开该设备";
 "files.device.cast_conflict" = "已有其他设备正在投屏，请先停止该设备投屏再打开此应用窗口。";
 "files.device.online_count" = "%d 台设备在线";
 "files.device.casting" = "正在投屏";

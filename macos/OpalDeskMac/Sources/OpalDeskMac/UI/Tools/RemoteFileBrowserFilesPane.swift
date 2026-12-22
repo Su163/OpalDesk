@@ -112,50 +112,12 @@ extension RemoteFileBrowserWindowView {
     // MARK: - Breadcrumbs & View Mode Controls
 
     private var browserSubheaderBar: some View {
-        let parent = FileBrowserPresentation.parentPath(of: currentPath)
-        let crumbs = FileBrowserPresentation.pathBreadcrumbs(for: currentPath)
-
-        return HStack(spacing: OpalSpacing.sm) {
-            OpalGlassIconButton(
-                systemName: "chevron.up",
-                size: 26,
-                iconSize: 11.5,
-                helpText: OpalL10n.text("files.up_help")
-            ) {
-                if let parent { actions.onNavigateToPath(parent) }
-            }
-            .disabled(!isConnected || parent == nil)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(Array(crumbs.enumerated()), id: \.element.id) { index, crumb in
-                        if index > 0 {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        let isLast = index == crumbs.count - 1
-                        Button {
-                            actions.onNavigateToPath(crumb.path)
-                        } label: {
-                            Text(crumb.title)
-                                .font(.system(size: 12, weight: isLast ? .semibold : .regular))
-                                .foregroundStyle(isLast ? .primary : .secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3.5)
-                                .background(
-                                    isLast ? Color.primary.opacity(0.07) : Color.clear,
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!isConnected || isLast)
-                        .help(crumb.path)
-                    }
-                }
-            }
-
-            Spacer(minLength: OpalSpacing.sm)
+        HStack(spacing: OpalSpacing.sm) {
+            RemoteFilePathBar(
+                location: RemoteStorageNavigationPath(currentPath),
+                isConnected: isConnected,
+                onNavigate: actions.onNavigateToPath
+            )
 
             Text(OpalL10n.format("files.item_count_fmt", visibleItems.count))
                 .font(.caption.monospacedDigit())
@@ -268,6 +230,8 @@ extension RemoteFileBrowserWindowView {
 
     // MARK: - Content Area (List / Grid / Empty States)
 
+    private var listActionsWidth: CGFloat { 90 }
+
     @ViewBuilder
     private var fileContentArea: some View {
         if !isConnected {
@@ -352,7 +316,7 @@ extension RemoteFileBrowserWindowView {
             Text(OpalL10n.text("files.col.actions"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 112, alignment: .trailing)
+                .frame(width: listActionsWidth, alignment: .trailing)
         }
         .padding(.horizontal, OpalSpacing.lg)
         .padding(.vertical, 7)
@@ -425,30 +389,16 @@ extension RemoteFileBrowserWindowView {
 
             HStack(spacing: OpalSpacing.xs) {
                 if item.isAndroidPackage {
-                    Button {
-                        actions.onInstallApk(item)
-                    } label: {
-                        Text(OpalL10n.text("files.action.install"))
-                    }
-                    .buttonStyle(OpalLiquidButtonStyle(variant: .emerald, size: .mini, isPill: true))
-                    .help(OpalL10n.text("files.action.install_help"))
+                    OpalGlassIconButton(
+                        systemName: "shippingbox", tint: .secondary, size: 24,
+                        helpText: OpalL10n.text("files.action.install_help")
+                    ) { actions.onInstallApk(item) }
+                } else if isPreviewLoading {
+                    ProgressView().controlSize(.mini).frame(width: 24, height: 24)
+                        .accessibilityLabel(OpalL10n.text("files.quicklook.loading"))
                 }
 
                 if !item.isDirectory {
-                    if isPreviewLoading {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .frame(width: 24, height: 24)
-                    } else {
-                        OpalGlassIconButton(
-                            systemName: "eye",
-                            tint: .secondary,
-                            size: 24,
-                            iconSize: 12.5,
-                            helpText: OpalL10n.text("files.quicklook")
-                        ) { actions.onQuickLookItem(item) }
-                    }
-
                     OpalGlassIconButton(
                         systemName: "arrow.down.circle",
                         tint: .secondary,
@@ -469,7 +419,7 @@ extension RemoteFileBrowserWindowView {
                 .frame(width: 24)
                 .accessibilityLabel(OpalL10n.format("files.action.more_a11y_fmt", item.name))
             }
-            .frame(width: 112, alignment: .trailing)
+            .frame(width: listActionsWidth, alignment: .trailing)
         }
         .padding(.horizontal, OpalSpacing.sm)
         .padding(.vertical, 3)

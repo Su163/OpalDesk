@@ -156,7 +156,7 @@ extension AppModel {
         return try await downloadForQuickLook(item, channel: channel)
     }
 
-    private func downloadForQuickLook(_ item: RemoteFileItem, channel: DeviceFileChannel) async throws -> URL {
+    func downloadForQuickLook(_ item: RemoteFileItem, channel: DeviceFileChannel) async throws -> URL {
         guard !item.isDirectory else {
             throw RemoteFileBrowserError.localFileError(OpalL10n.text("app.files.quicklook_folder"))
         }

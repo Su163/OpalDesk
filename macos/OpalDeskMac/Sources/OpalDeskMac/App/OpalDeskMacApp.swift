@@ -208,13 +208,19 @@ private struct ApkInstallerSheetHostModifier: ViewModifier {
                 preloadedInfo: ctx.preloadedInfo,
                 installState: model.apkInstallState,
                 targetDeviceName: model.isFileDeviceConnected ? model.fileDeviceName : nil,
-                targetPicker: AnyView(DeviceFileTargetPicker(model: model, allowSelection: ctx.remoteFilePath == nil)),
+                targetPicker: AnyView(DeviceFileTargetPicker(
+                    model: model, allowSelection: ctx.remoteFilePath == nil, showsSeparateWindow: false
+                )),
                 onInstall: { info, replaceExisting, allowDowngrade in
                     model.startApkInstallation(
                         info: info,
                         replaceExisting: replaceExisting,
                         allowDowngrade: allowDowngrade
                     )
+                },
+                onPrepareReinstall: {
+                    guard model.apkInstallerContext?.id == ctx.id, model.apkInstallState.isSucceeded else { return }
+                    model.apkInstallState = .idle
                 },
                 onCancel: {
                     model.dismissApkInstaller()

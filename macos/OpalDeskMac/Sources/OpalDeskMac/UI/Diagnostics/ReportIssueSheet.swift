@@ -42,14 +42,20 @@ public struct ReportIssueSheet: View {
         )
     }
 
-    private var alreadySubmittedSameReport: Bool {
-        lastOutcome?.success == true
-            && lastSubmittedDescription != nil
-            && problemDescription.trimmingCharacters(in: .whitespacesAndNewlines) == lastSubmittedDescription
-            && lastSubmittedKind == selectedKind
+    public var body: some View {
+        Group {
+            if let outcome = lastOutcome, outcome.success {
+                reportReceipt(outcome)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                formContent
+            }
+        }
+        .padding(OpalSpacing.xxl)
+        .opalModalSheetChrome(width: 500)
     }
 
-    public var body: some View {
+    private var formContent: some View {
         VStack(alignment: .leading, spacing: OpalSpacing.md) {
             OpalSheetHeader(
                 icon: isFeature ? "lightbulb.fill" : "ant.fill",
@@ -142,7 +148,7 @@ public struct ReportIssueSheet: View {
             }
 
             HStack {
-                Button(lastOutcome?.success == true ? OpalL10n.text("common.done") : OpalL10n.text("common.cancel"), action: onDismiss)
+                Button(OpalL10n.text("common.cancel"), action: onDismiss)
                     .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .regular, isPill: true))
                     .keyboardShortcut(.cancelAction)
                     .disabled(submitting)
@@ -159,8 +165,16 @@ public struct ReportIssueSheet: View {
                     .disabled(!submitAllowed)
             }
         }
-        .padding(OpalSpacing.xxl)
-        .opalModalSheetChrome(width: 500)
+    }
+
+    private func reportReceipt(_ outcome: MacManualReportOutcome) -> some View {
+        VStack(alignment: .leading, spacing: OpalSpacing.lg) {
+            outcomeView(outcome)
+            Button(OpalL10n.text("common.done"), action: onDismiss)
+                .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
+                .keyboardShortcut(.defaultAction)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     private var metadataSummaryCard: some View {
@@ -222,12 +236,12 @@ public struct ReportIssueSheet: View {
 
     private var submitButtonTitle: String {
         if submitting { return OpalL10n.text("report.btn.submitting") }
-        if alreadySubmittedSameReport { return OpalL10n.text("report.btn.submitted") }
         if model.feedbackQuota.isExhausted { return OpalL10n.text("diag.btn.quota_reached") }
         return isFeature ? OpalL10n.text("report.btn.submit_feature") : OpalL10n.text("report.btn.submit_bug")
     }
 
     private func submit() {
+        guard submitAllowed, lastOutcome?.success != true else { return }
         let cleanUser = reporterName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanUser.isEmpty else {
             validationError = OpalL10n.text("report.err.no_name")

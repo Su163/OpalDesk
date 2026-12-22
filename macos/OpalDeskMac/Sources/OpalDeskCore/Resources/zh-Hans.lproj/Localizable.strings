@@ -430,6 +430,9 @@
 "apk.stage.succeeded" = "安装完成";
 "apk.stage.failed" = "安装失败";
 "apk.loading.title" = "正在解析安装包…";
+"apk.review.title" = "安装 Android 应用";
+"apk.review.details" = "安装包详情";
+"apk.succeeded.device_fmt" = "已安装到 %@";
 "apk.parse_error.title" = "无法解析安装包";
 "apk.unknown_pkg" = "未知包名";
 "apk.meta.abi" = "原生架构 (ABI)";
@@ -443,9 +446,9 @@
 "apk.perms.title_fmt" = "申请权限（%d 项）";
 "apk.perms.sensitive_count_fmt" = "含 %d 项敏感权限";
 "apk.perms.no_sensitive" = "无敏感权限";
-"apk.opt.replace_title" = "覆盖安装已有应用 (-r)";
+"apk.opt.replace_title" = "更新已有应用";
 "apk.opt.replace_sub" = "保留现有应用数据并直接更新";
-"apk.opt.downgrade_title" = "允许降级安装 (-d)";
+"apk.opt.downgrade_title" = "允许安装旧版本";
 "apk.opt.downgrade_sub" = "允许安装版本号低于当前已安装版本的安装包";
 "apk.succeeded.title" = "安装成功";
 "apk.succeeded.default" = "已成功安装到目标 Android 设备。";
@@ -541,6 +544,7 @@
 "feedback.unread_fmt" = "反馈有新回复（%d） · 查看详情";
 "feedback.mark_read" = "标为已读";
 "feedback.reply_fmt" = "开发者回复：%@";
+"feedback.reply.title" = "开发者回复";
 "feedback.refresh.updated_fmt" = "已同步 %d 条反馈最新进度";
 "feedback.refresh.no_change" = "暂未查询到状态变更";
 "feedback.refresh.failed" = "刷新失败，请稍后再试";

@@ -180,7 +180,7 @@ public struct ShortcutManagerSheet: View {
         VStack(alignment: .leading, spacing: OpalSpacing.sm) {
             HStack(spacing: OpalSpacing.sm) {
                 OpalSegmentedControl(
-                    selection: $directoryPreset,
+                    selection: Binding(get: { directoryPreset }, set: selectDirectoryPreset),
                     options: [
                         OpalSegmentOption(value: ShortcutDirectoryPreset.spotlightApps, label: OpalL10n.text("shortcut.dir.spotlight_short")),
                         OpalSegmentOption(value: ShortcutDirectoryPreset.desktop, label: OpalL10n.text("shortcut.dir.desktop_short")),
@@ -188,39 +188,29 @@ public struct ShortcutManagerSheet: View {
                     ],
                     compact: true
                 )
-                .onChange(of: directoryPreset) { _, newValue in
-                    switch newValue {
-                    case .spotlightApps:
-                        activeDirectory = AppShortcutBuilder.defaultShortcutsDirectory
-                        reloadShortcuts()
-                    case .desktop:
-                        activeDirectory = AppShortcutBuilder.desktopDirectory
-                        reloadShortcuts()
-                    case .custom:
-                        pickCustomDirectory()
-                    }
-                }
-
                 Spacer(minLength: 4)
 
                 Button(OpalL10n.text("shortcut.choose_dir")) { pickCustomDirectory() }
                     .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .small, isPill: true))
 
-                OpalGlassIconButton(
-                    systemName: "folder",
-                    size: 28,
-                    iconSize: 12,
-                    helpText: OpalL10n.text("shortcut.open_dir_help")
-                ) {
-                    NSWorkspace.shared.open(activeDirectory)
-                }
             }
 
-            Text(activeDirectory.path)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            Button {
+                NSWorkspace.shared.open(activeDirectory)
+            } label: {
+                Label(activeDirectory.path, systemImage: "folder")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, minHeight: OpalControlSize.iconButtonCompact, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opalInteractiveHover(cornerRadius: OpalRadius.control, lift: false)
+            .help(OpalL10n.text("shortcut.open_dir_help") + "\n" + activeDirectory.path)
+            .accessibilityLabel(OpalL10n.text("shortcut.open_dir_help"))
+            .accessibilityValue(activeDirectory.path)
         }
         .padding(OpalSpacing.md)
         .opalGlassSurface(.card, cornerRadius: OpalRadius.card)
@@ -339,8 +329,7 @@ public struct ShortcutManagerSheet: View {
         }
         .padding(.horizontal, OpalSpacing.md)
         .padding(.vertical, 8)
-        .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile)
-        .opalInteractiveHover(cornerRadius: OpalRadius.tile)
+        .opalInteractiveHover(cornerRadius: OpalRadius.control, lift: false)
     }
 
     // MARK: - Batch Creation List
@@ -424,6 +413,7 @@ public struct ShortcutManagerSheet: View {
                 }
             )) { EmptyView() }
                 .toggleStyle(.checkbox)
+                .accessibilityLabel(candidate.appLabel)
 
             OpalAppMonogram(
                 label: candidate.appLabel,
@@ -462,9 +452,9 @@ public struct ShortcutManagerSheet: View {
         }
         .padding(.horizontal, OpalSpacing.md)
         .padding(.vertical, 7)
-        .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile, tint: isSelected ? .accentColor : nil)
-        .opalInteractiveHover(cornerRadius: OpalRadius.tile)
-        .contentShape(RoundedRectangle(cornerRadius: OpalRadius.tile, style: .continuous))
+        .background(isSelected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: OpalRadius.control))
+        .opalInteractiveHover(cornerRadius: OpalRadius.control, lift: false)
+        .contentShape(Rectangle())
         .onTapGesture {
             if isSelected { selectedCandidateIds.remove(candidate.id) }
             else { selectedCandidateIds.insert(candidate.id) }
@@ -568,6 +558,16 @@ public struct ShortcutManagerSheet: View {
         }
     }
 
+    private func selectDirectoryPreset(_ preset: ShortcutDirectoryPreset) {
+        if preset == .custom {
+            pickCustomDirectory()
+            return
+        }
+        directoryPreset = preset
+        activeDirectory = preset == .desktop ? AppShortcutBuilder.desktopDirectory : AppShortcutBuilder.defaultShortcutsDirectory
+        reloadShortcuts()
+    }
+
     private func pickCustomDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -576,14 +576,9 @@ public struct ShortcutManagerSheet: View {
         panel.allowsMultipleSelection = false
         panel.directoryURL = activeDirectory
         panel.prompt = OpalL10n.text("shortcut.panel.prompt")
-        if panel.runModal() == .OK, let url = panel.url {
-            activeDirectory = url
-            directoryPreset = .custom
-            reloadShortcuts()
-        } else if directoryPreset == .custom,
-                  activeDirectory.standardizedFileURL == AppShortcutBuilder.defaultShortcutsDirectory.standardizedFileURL
-        {
-            directoryPreset = .spotlightApps
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        activeDirectory = url
+        directoryPreset = .custom
+        reloadShortcuts()
     }
 }

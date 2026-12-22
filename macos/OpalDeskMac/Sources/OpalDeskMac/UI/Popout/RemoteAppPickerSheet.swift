@@ -127,7 +127,7 @@ public struct RemoteAppPickerSheet: View {
                 } label: {
                     Label(sortByUsage ? OpalL10n.text("picker.sort.usage") : OpalL10n.text("picker.sort.name"), systemImage: sortByUsage ? "flame.fill" : "textformat.abc")
                 }
-                .buttonStyle(OpalLiquidButtonStyle(variant: sortByUsage ? .prominent : .secondary, size: .small, isPill: true))
+                .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .small, isPill: true))
 
                 OpalGlassIconButton(
                     systemName: "arrow.clockwise",
@@ -444,7 +444,7 @@ public struct RemoteAppPickerSheet: View {
         }
         .padding(.horizontal, OpalSpacing.md)
         .padding(.vertical, 8)
-        .opalGlassSurface(.inset, cornerRadius: OpalRadius.tile, tint: isOpen ? .green : nil)
-        .opalInteractiveHover(cornerRadius: OpalRadius.tile, tint: isOpen ? .green : nil)
+        .background(isOpen ? Color.green.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: OpalRadius.control))
+        .opalInteractiveHover(cornerRadius: OpalRadius.control, tint: isOpen ? .green : nil, lift: false)
     }
 }

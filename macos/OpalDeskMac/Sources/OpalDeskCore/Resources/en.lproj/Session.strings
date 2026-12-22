@@ -31,6 +31,10 @@
 "files.sidebar.title" = "Quick Locations";
 "files.drop.title" = "Drop to Upload to Current Folder";
 "files.up_help" = "Go to parent folder";
+"files.path.storage" = "Phone Storage";
+"files.path.ancestors" = "Parent Folders";
+"files.path.navigate_fmt" = "Open %@";
+"files.path.current_fmt" = "Current folder: %@";
 "files.item_count_fmt" = "%d items";
 "files.hidden.hide_help" = "Hide dot-prefixed files";
 "files.hidden.show_help" = "Show hidden files";
@@ -280,6 +284,7 @@
 "files.device.online" = "Online";
 "files.device.offline" = "Offline";
 "files.device.reconnect" = "Reconnect";
+"files.device.open_separate" = "Open Separate Device Window";
 "files.device.cast_conflict" = "Another device is being cast. Stop its cast before opening a window on this device.";
 "files.device.online_count" = "%d devices online";
 "files.device.casting" = "Casting";

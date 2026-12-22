@@ -5,6 +5,7 @@ struct DeviceFileTargetPicker: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
     var allowSelection: Bool = true
+    var showsSeparateWindow: Bool = true
 
     var body: some View {
         let presence = model.devicePresence
@@ -43,14 +44,10 @@ struct DeviceFileTargetPicker: View {
                 .help(OpalL10n.text("files.device.reconnect"))
                 .disabled(model.apkInstallState.isInProgress)
             }
-            if let selected = model.fileDeviceFingerprint {
-                Button {
-                    openWindow(id: "device-files", value: selected)
-                } label: {
-                    Image(systemName: "macwindow.badge.plus")
-                }
-                .buttonStyle(.borderless)
-                .help("Open independent device window")
+            if showsSeparateWindow, let selected = model.fileDeviceFingerprint {
+                OpalGlassIconButton(
+                    systemName: "macwindow.badge.plus", helpText: OpalL10n.text("files.device.open_separate")
+                ) { openWindow(id: "device-files", value: selected) }
             }
         }
         .controlSize(.small)
