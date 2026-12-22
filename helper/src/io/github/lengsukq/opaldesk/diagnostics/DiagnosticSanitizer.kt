@@ -13,6 +13,7 @@ object DiagnosticSanitizer {
     const val DEFAULT_MAX_HELPER_ENTRIES = 200
     const val DEFAULT_MAX_DAEMON_LINES = 200
     const val MAX_DISPLAY_DIAGNOSTICS = 100
+    private const val MAX_CAST_ENDS = 8
     const val DEFAULT_MAX_GZIP_BYTES = 512 * 1024
 
     private val USER_HOME_PATH_REGEX = Regex("""(/(?:Users|home)/)([^/\s"'`]+)""")
@@ -75,7 +76,8 @@ object DiagnosticSanitizer {
             .filter { it.isNotBlank() }
             .toList()
         val recentDaemon = selectDaemonLinesPreservingStartup(daemonLines, maxDaemonLines)
-        val displayDaemon = daemonLines.filter(::isDisplayDiagnosticLine)
+        val castEnds = daemonLines.filter(::isCastEnd).map { it.removePrefix("[DISPLAY_DIAG] ") }.distinct().takeLast(MAX_CAST_ENDS)
+        val displayDaemon = daemonLines.filter { isDisplayDiagnosticLine(it) && !isCastEnd(it) }
             .map { it.removePrefix("[DISPLAY_DIAG] ") }.distinct().takeLast(MAX_DISPLAY_DIAGNOSTICS)
         val displayHelper = (displayDiagnosticEntries + helperEntries.filter { it.tag == "DisplayDiag" })
             .distinctBy { it.formatLine() }.takeLast(MAX_DISPLAY_DIAGNOSTICS)
@@ -98,6 +100,11 @@ object DiagnosticSanitizer {
             appendLine()
         }
         val displayReport = buildString {
+            if (castEnds.isNotEmpty()) {
+                appendLine()
+                appendLine("=== 投屏断链（Host 观察；首帧指已编码，不代表接收端已显示）===")
+                castEnds.forEach { appendLine(it) }
+            }
             if (displayHelper.isNotEmpty() || displayDaemon.isNotEmpty()) {
                 appendLine()
                 appendLine("=== 显示配置专项诊断 (TaskInfo 非应用进程 Resources) ===")
@@ -123,7 +130,9 @@ object DiagnosticSanitizer {
             emptyList()
         }
         val displayBudget = minOf(MAX_DISPLAY_DIAGNOSTICS, maxDaemonLines / 3)
-        val stickyDisplay = daemonLines.filter(::isDisplayDiagnosticLine).takeLast(displayBudget)
+        val castEnds = daemonLines.filter(::isCastEnd).takeLast(minOf(MAX_CAST_ENDS, displayBudget))
+        val stickyDisplay = daemonLines.filter { isDisplayDiagnosticLine(it) && !isCastEnd(it) }
+            .takeLast(displayBudget - castEnds.size) + castEnds
         val sticky = (stickyStartup + stickyPrevCrash + stickyDisplay).distinct()
         if (sticky.isEmpty()) return daemonLines.takeLast(maxDaemonLines)
         val tailBudget = (maxDaemonLines - sticky.size).coerceAtLeast(0)
@@ -138,8 +147,12 @@ object DiagnosticSanitizer {
     private fun isStickyStartupLine(line: String): Boolean =
         line.contains("[STARTUP]") || line.contains("OPALDESK_UNIVERSAL_COMPOSITOR_DAEMON_STARTED")
 
+    private fun isCastEnd(line: String): Boolean =
+        line.contains("/Daemon: OPALDESK_CAST_END ") || line.startsWith("[POSTMORTEM] OPALDESK_CAST_END ") ||
+            line.startsWith("[PREV_CRASH] OPALDESK_CAST_END ")
+
     internal fun isDisplayDiagnosticLine(line: String): Boolean =
-        line.startsWith("[DISPLAY_DIAG] ") || line.contains("/Daemon: OPALDESK_DISPLAY_DIAG ") ||
+        line.startsWith("[DISPLAY_DIAG] ") || isCastEnd(line) || line.contains("/Daemon: OPALDESK_DISPLAY_DIAG ") ||
             line.contains("/Daemon: OPALDESK_HOST_TASK_CONFIG") || line.contains("/Daemon: OPALDESK_TASK_INSET_") ||
             line.contains("/Daemon: OPALDESK_STATUS_INSET_") || line.contains("/Daemon: OPALDESK_VD_INSET_DIAG ") ||
             line.contains("/Daemon: OPALDESK_TASK_DISPLAY_EVENTS") || line.contains("/Daemon: OPALDESK_DENSITY ")

@@ -389,7 +389,7 @@ final class RemoteAuthHandshakeHandler {
                     : new OpalCastProtocol.AuthResultMsg(
                             true, issuedToken, authMsg, deviceName, tlsAcceptor.getCertFingerprint(), permanentTokenFlag);
             okMsg.udpFrameAck = udpChannel != null && hello.udpFrameAck;
-            writeAuthResultImmediate(frameTransport, okMsg);
+            writeSuccessfulAuthResult(current, frameTransport, okMsg);
             clearTimeout.clear();
         });
     }
@@ -443,11 +443,17 @@ final class RemoteAuthHandshakeHandler {
         }
     }
 
-    private static void writeAuthResultImmediate(
+    static void writeSuccessfulAuthResult(ClientSession session, OpalCastFrameTransport frames,
+            OpalCastProtocol.AuthResultMsg accepted) throws IOException {
+        session.trace.authResultFlushed(writeAuthResultImmediate(frames, accepted));
+    }
+
+    private static long writeAuthResultImmediate(
             OpalCastFrameTransport frameTransport, OpalCastProtocol.AuthResultMsg msg) throws IOException {
         byte[] payload = OpalCastProtocol.encodeAuthResult(msg);
-        frameTransport.writeFrame(OpalCastProtocol.TYPE_AUTH_RESULT, 0,
-                RemoteStreamServer.nowTimestampUs(), payload, 0, payload.length);
+        long timestampUs = RemoteStreamServer.nowTimestampUs();
+        frameTransport.writeFrame(OpalCastProtocol.TYPE_AUTH_RESULT, 0, timestampUs, payload, 0, payload.length);
         frameTransport.flush();
+        return timestampUs;
     }
 }

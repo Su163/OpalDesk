@@ -10,7 +10,6 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.util.ArrayDeque;
 import java.util.Iterator;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -120,13 +119,12 @@ final class ClientSession {
     private long lastHealthyNotifyMs = 0L;
     private final java.util.function.LongSupplier monotonicClockMs;
 
-    private final AtomicBoolean closed = new AtomicBoolean(false);
+    final CastSessionTrace trace;
     private volatile boolean desktopExitPending;
     private volatile boolean companionEventsSubscribed = false;
     private volatile OpalCastUdpMediaChannel udpMediaChannel;
     private volatile UdpVideoLease videoLease;
     private boolean tcpVideoStickyUntilKeyFrame = false;
-    volatile String closeReason = "";
     private Thread senderThread;
 
     static ClientSession fromHello(
@@ -190,6 +188,7 @@ final class ClientSession {
         this.permanentTrust = permanentTrust;
         this.sessionRole = (sessionRole != null && !sessionRole.isEmpty())
                 ? sessionRole : OpalCastProtocol.SESSION_ROLE_DESKTOP;
+        this.trace = new CastSessionTrace(sessionId, sinkType, this.sessionRole);
         this.appKey = (appKey != null) ? appKey : "";
         this.clientId = clientId;
         this.clientName = clientName;
@@ -201,11 +200,11 @@ final class ClientSession {
     }
 
     boolean isClosed() {
-        return closed.get();
+        return trace.isClosed();
     }
 
     boolean acceptsUplink() {
-        return !closed.get() && !desktopExitPending;
+        return !isClosed() && !desktopExitPending;
     }
 
     boolean usesTransport(Closeable candidate) {
@@ -230,7 +229,7 @@ final class ClientSession {
     }
 
     void updateTargetBitrateKbps(int bitrateKbps) {
-        if (closed.get() || isAdbLocalSocket || DisplayGeometryUtil.isWiredSinkType(sinkType)) {
+        if (isClosed() || isAdbLocalSocket || DisplayGeometryUtil.isWiredSinkType(sinkType)) {
             return;
         }
         int sendBufBytes = computeWifiTcpSendBufferBytes(bitrateKbps);
@@ -253,7 +252,7 @@ final class ClientSession {
         videoLease = channel != null && feedback ? new UdpVideoLease(
                 channel, frameWriter, monotonicClockMs,
                 () -> { if (listener != null) listener.onRequestIdr(sessionId); }) : null;
-        if (channel != null && closed.get()) {
+        if (channel != null && isClosed()) {
             closeTransportQuietly(channel);
         }
     }
@@ -279,7 +278,7 @@ final class ClientSession {
     }
 
     void expireDesktopUserExit() {
-        if (desktopExitPending && !closed.get()) {
+        if (desktopExitPending && !isClosed()) {
             System.err.println("OPALDESK_DESKTOP_EXIT_FLUSH_TIMEOUT sid=" + sessionId);
             close(OpalCastSessionPayloads.END_REASON_DEX_USER_EXIT);
         }
@@ -489,7 +488,7 @@ final class ClientSession {
             // Safe no-op in pure JVM unit tests.
         }
         try {
-            while (!closed.get()) {
+            while (!isClosed()) {
                 UdpVideoLease lease = videoLease;
                 if (lease != null) lease.tick();
                 QueuedFrame next;
@@ -497,11 +496,11 @@ final class ClientSession {
                 boolean shouldFlush;
                 boolean isDesktopExit;
                 synchronized (queueLock) {
-                    if (!closed.get() && priorityQueue.isEmpty() && videoQueue.isEmpty() && bulkQueue.isEmpty()) {
+                    if (!isClosed() && priorityQueue.isEmpty() && videoQueue.isEmpty() && bulkQueue.isEmpty()) {
                         queueLock.wait(250L);
                         continue;
                     }
-                    if (closed.get()) break;
+                    if (isClosed()) break;
                     // Always drain audio & control frames ahead of queued video frames so large HEVC
                     // frames never head-of-line block tiny ~350-byte AAC packets on Wi-Fi, and only
                     // dispatch at most 1 bulk file chunk when both real-time queues are empty.
@@ -577,20 +576,25 @@ final class ClientSession {
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
-            if (!closed.get()) {
+            if (!isClosed()) {
                 close("Sender interrupted");
             }
         } catch (Throwable t) {
-            if (!closed.get()) {
-                System.err.println("OPALDESK_SENDER_ERR sid=" + sessionId + ": " + t.getMessage());
-                close("Send error: " + t.getMessage());
-            }
+            closeFailure(CastSessionTrace.Operation.SEND, t);
         }
     }
 
     void close(String reason) {
-        if (!closed.compareAndSet(false, true)) return;
-        closeReason = (reason != null) ? reason : "";
+        finishClose(trace.claimHostClose(reason));
+    }
+
+    void closeFailure(CastSessionTrace.Operation operation, Throwable failure) {
+        finishClose(trace.claimFailure(operation, failure));
+    }
+
+    private void finishClose(String summary) {
+        if (summary == null) return;
+        System.out.println(summary);
         long drops;
         int pending;
         synchronized (queueLock) {

@@ -241,8 +241,8 @@ object OpalSentry {
                 val deviceSummary = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
                 val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(now)
                 val env = OpalLogStore.captureEnvironmentSnapshot(appCtx)
-                if (status.connected && env.wiredMouseSummary.isNotEmpty()
-                    && BridgeClient.fetchDaemonLogs(includeWiredMouseSnapshot = true).isNotBlank()
+                if (status.connected
+                    && BridgeClient.fetchDaemonLogs(includeWiredMouseSnapshot = env.wiredMouseSummary.isNotEmpty()).isNotBlank()
                 ) {
                     attachedDaemonLogText = OpalLogStore.daemonLogsFlow.value
                 }

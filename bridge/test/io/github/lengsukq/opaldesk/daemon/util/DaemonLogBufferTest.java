@@ -43,6 +43,24 @@ public class DaemonLogBufferTest {
     }
 
     @Test
+    public void castEndRingRetainsLatestEightEvenWithDisplayAndOrdinaryChurn() {
+        for (int sid = 1; sid <= 12; sid++) {
+            DaemonLogBuffer.recordLine(false, DaemonLogBuffer.CAST_END_MARKER + "sid=" + sid + " reason=peer_closed");
+        }
+        for (int n = 0; n <= DaemonLogBuffer.MAX_DISPLAY_DIAGNOSTIC_LINES; n++) {
+            DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG layout=" + n);
+        }
+        for (int n = 0; n <= DaemonLogBuffer.DEFAULT_MAX_LINES; n++) DaemonLogBuffer.recordLine(false, "noise-" + n);
+        String snapshot = DaemonLogBuffer.snapshotTail(300);
+        assertEquals(300, snapshot.split("\n").length);
+        assertFalse(snapshot.contains("CAST_END sid=4 "));
+        for (int sid = 5; sid <= 12; sid++) assertTrue(snapshot.contains("CAST_END sid=" + sid + " "));
+        assertTrue(snapshot.length() <= DaemonLogBuffer.MAX_SNAPSHOT_CHARS);
+        DaemonLogBuffer.clear();
+        assertEquals("", DaemonLogBuffer.snapshotTail(300));
+    }
+
+    @Test
     public void statusInsetPathAndProviderSampleSurviveOrdinaryTailOverflow() {
         DaemonLogBuffer.recordLine(false, "OPALDESK_STATUS_INSET_FALLBACK displayId=4 reason=provider_api_missing");
         DaemonLogBuffer.recordLine(false, "OPALDESK_TASK_INSET_SUBMITTED displayId=4 taskId=7 width=526");

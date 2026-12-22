@@ -334,6 +334,7 @@ final class OpalCastStandaloneSessionHandler {
                     server.disconnectSession(sessionId, "desktop_launch_failed");
                     return;
                 }
+                server.markCastMilestone(sessionId, CastSessionTrace.Milestone.DESKTOP_READY);
                 if (!s.closed && mouseRouter != null) {
                     mouseRouter.setMouseTarget(config.getMouseTargetMode(), s.displayId);
                 }
@@ -394,8 +395,7 @@ final class OpalCastStandaloneSessionHandler {
         }
         System.out.println("OPALDESK_REMOTE_SESSION_READY sid=" + sessionId
                 + " role=" + (standalone ? "standalone" : (s.isMirror() ? "mirror" : "desktop"))
-                + " displayId=" + s.displayId + " " + s.width + "x" + s.height + "@" + s.fps
-                + " vdUid=" + s.vdUniqueId);
+                + " displayId=" + s.displayId + " " + s.width + "x" + s.height + "@" + s.fps);
     }
 
     /** Before publication this stack owns every acquired resource, including partial setup. */
@@ -415,6 +415,7 @@ final class OpalCastStandaloneSessionHandler {
                     server.disconnectSession(id, "virtual_display_attachment_failed");
                     return false;
                 }
+                server.markCastMilestone(id, CastSessionTrace.Milestone.DISPLAY_ATTACHED);
                 s.audioRequested = hello.audioEnabled;
             }
             s.fileReceiver = new FileTransferReceiver((transferId, status, pathOrError) ->
@@ -509,13 +510,14 @@ final class OpalCastStandaloneSessionHandler {
                 server.sendVideoFrame(sessionId, annexB, length, ProjectionVideoCallbacks.flags(key,inline), tsUs, onRelease);
             }
             @Override public void onEncoderError(String reason) {
-                System.err.println("OPALDESK_REMOTE_ENC_ERR sid=" + sessionId + ": " + reason);
+                System.err.println("OPALDESK_REMOTE_ENC_ERR sid=" + sessionId);
             }
             @Override public void onEncoderRuntimeError(String reason) {
                 onEncoderError(reason);
                 if (s.setupComplete && !s.closed) callbacks.onEncoderFailed(s);
             }
             @Override public void onFirstVideoFrame() {
+                server.markCastMilestone(sessionId, CastSessionTrace.Milestone.FIRST_ENCODED_FRAME);
                 System.out.println("OPALDESK_REMOTE_VIDEO_FIRST_FRAME sid=" + sessionId
                         + " encoderElapsedUs=" + (System.nanoTime() - setupStartNanos) / 1000);
             }
@@ -532,6 +534,7 @@ final class OpalCastStandaloneSessionHandler {
             server.disconnectSession(sessionId, "encoder_start_failed");
             return null;
         }
+        server.markCastMilestone(sessionId, CastSessionTrace.Milestone.ENCODER_STARTED);
         s.width = sink.getWidth();
         s.height = sink.getHeight();
         s.dpi = sink.getDpi();

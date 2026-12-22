@@ -229,6 +229,11 @@ public final class RemoteStreamServer {
         return ok;
     }
 
+    void markCastMilestone(int sessionId, CastSessionTrace.Milestone milestone) {
+        ClientSession session = sessions.getSession(sessionId);
+        if (session != null) session.trace.mark(milestone);
+    }
+
     public void disconnectSession(int sessionId, String reason) { sessions.disconnectSession(sessionId, reason); }
     public void disconnectActiveClient(String reason) { sessions.disconnectAll(reason); }
 
@@ -441,7 +446,6 @@ public final class RemoteStreamServer {
             OpalCastFrameTransport frameTransport, RemoteAuthHandshakeHandler.AdmissionReply reply) {
         int sessionId = current.sessionId;
         int sinkType = current.sinkType;
-        String clientName = current.clientName;
         current.setTargetFps(hello.fps > 0 ? hello.fps : 60f);
         current.setCompanionEventsSubscribed(hello.isCompanion()
                 || (!hello.isStandaloneApp() && !hello.isAppCatalog() && hello.companionEvents));
@@ -450,9 +454,11 @@ public final class RemoteStreamServer {
         boolean accepted = outcome.admission == RemoteSessionRegistry.Admission.ACCEPTED;
         boolean committed = false;
         boolean notifiedConnect = false;
+        CastSessionTrace.Operation operation = CastSessionTrace.Operation.AUTH_REPLY;
         try {
             reply.send(outcome.admission);
             if (!accepted) return;
+            operation = CastSessionTrace.Operation.SETUP;
             committed = sessions.commitSession(current);
             if (!committed) return;
             if (outcome.replacedSession != null) {
@@ -469,28 +475,34 @@ public final class RemoteStreamServer {
             current.startSenderThread();
             if (listener != null) {
                 notifiedConnect = true;
-                listener.onSessionConnected(sessionId, sinkType, current.clientId, clientName, hello);
+                listener.onSessionConnected(sessionId, sinkType, current.clientId, current.clientName, hello);
             }
             while (!tlsAcceptor.isStopped() && !current.isClosed()) {
+                operation = CastSessionTrace.Operation.READ;
                 OpalCastProtocol.Frame frame = frameTransport.readFrame();
-                if (frame == null) break;
+                if (frame == null) {
+                    current.close("peer_closed");
+                    break;
+                }
                 if (current.acceptsUplink()) {
+                    operation = CastSessionTrace.Operation.DISPATCH;
                     RemoteUplinkFrameDispatcher.dispatch(
                             current, frame, listener, authHandler::handleWifiUpgradeRequest, RemoteStreamServer::nowTimestampUs);
                 }
             }
         } catch (Throwable t) {
-            if (!current.isClosed()) {
-                System.out.println("OPALDESK_REMOTE_SESSION_END id=" + sessionId
-                        + " role=" + current.sessionRole + " peer=" + clientName + " reason=" + t.getMessage());
-            }
+            current.closeFailure(operation, t);
         } finally {
             try {
-                current.close(accepted ? "Session closed" : outcome.admission.message);
+                if (!accepted) current.close(outcome.admission.message);
+                else if (!current.isClosed()) {
+                    String fallback = committed ? "session_ended_unspecified" : "reservation_lost";
+                    current.close(tlsAcceptor.isStopped() ? "server_stopped" : fallback);
+                }
                 CastVirtualGamepad.disconnected(current);
                 if (committed) sessions.unregisterSession(current);
                 if (notifiedConnect && listener != null) {
-                    listener.onSessionDisconnected(sessionId, sinkType, current.sessionRole, current.closeReason);
+                    listener.onSessionDisconnected(sessionId, sinkType, current.sessionRole, current.trace.closeReason());
                 }
             } finally {
                 if (committed) sessions.finishTransportCleanup(sessionId);
