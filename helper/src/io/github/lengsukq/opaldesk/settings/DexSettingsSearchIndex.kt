@@ -20,7 +20,7 @@ internal enum class SettingId(
     WIDGET_STORE(DexSettingsCategory.APPEARANCE, "组件商店", "Widget Store"),
     EDIT_DESKTOP(DexSettingsCategory.APPEARANCE, "编辑桌面", "Edit Desktop"),
     LANGUAGE(DexSettingsCategory.APPEARANCE, "应用语言", "Language"),
-    DOCK_POSITION(DexSettingsCategory.DOCK, "显示与位置", "Visibility & placement", "Dock 位置 Dock Position"),
+    DOCK_POSITION(DexSettingsCategory.DOCK, "显示与位置", "Visibility & placement", "Dock 位置 Dock Position 顶栏 状态栏 槽位 布局记忆 外接 车机 display profile layout memory"),
     BAR_LAYOUT(DexSettingsCategory.DOCK, "工具栏布局", "Toolbar layout", "布局与工具栏 顶栏 窗口栏 Dock 编辑 排序 添加 移除 layout & toolbars"),
     BAR_APPEARANCE(DexSettingsCategory.DOCK, "图标与菜单栏外观", "Icons & menu bar appearance",
         "图标风格 图标样式 顶栏 Dock 底栏 网络 Wi-Fi WiFi 通知 电池 电量 充电 时间 日期 秒数 时钟 星期 标题 12 小时 24 小时 图标与菜单栏外观 icon style date clock seconds notifications network battery time title"),

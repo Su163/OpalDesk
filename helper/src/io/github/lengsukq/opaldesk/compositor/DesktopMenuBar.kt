@@ -1,5 +1,9 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+import io.github.lengsukq.opaldesk.prefs.BarLayoutWrite
+import io.github.lengsukq.opaldesk.ui.showBarLayoutResult
+
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -7,7 +11,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.LocalIndication
@@ -50,8 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
-import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.prefs.DockCustomizationStore
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.OpalBrandIcon
@@ -112,20 +113,12 @@ object TopMenuBarPolicy {
         !dockVisible || orbMode
 
     /**
-     * Single source of truth for toggling the global Top Menu Bar (applies across all 5 slots).
-     * Automatically migrates any persisted TOP-edge Dock back to BOTTOM to avoid top-edge conflicts.
+     * A TOP-edge Dock moves only in the scope that owns this menu bar.
      */
     fun toggleTopBarVisible(ctx: Context, enabled: Boolean): Boolean {
-        val migratedTopDock = if (enabled) DockCustomizationStore.migrateOffTopIfNeeded(ctx) else false
-        AppPrefs.setTopBarVisible(ctx, enabled)
-        if (migratedTopDock) {
-            Toast.makeText(
-                ctx,
-                ctx.packString(R.string.topbar_migrated_top_dock_toast),
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-        return migratedTopDock
+        val result = WorkspaceBarsStore.setTopVisible(ctx, enabled)
+        ctx.showBarLayoutResult(result)
+        return result == BarLayoutWrite.DOCK_MOVED
     }
 }
 

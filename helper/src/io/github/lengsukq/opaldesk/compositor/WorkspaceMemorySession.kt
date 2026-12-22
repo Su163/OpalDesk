@@ -23,7 +23,7 @@ internal data class WorkspaceBinding(
         val remote = BridgeClient.remoteStatusFlow.value
         return profile.activeSlotId == slot && profile.loadRevision == revision &&
             BridgeClient.statusFlow.value.connected && DesktopSessionCoordinator.isCurrent(grant) &&
-            (!local || !remote.connected && !remote.moonlightActive)
+            (!local || !remote.connected && !remote.moonlightActive && !remote.hasActiveProjectionDesktop)
     }
 
     suspend fun fresh() = WorkspaceReplay.fresh(grant, width, height)

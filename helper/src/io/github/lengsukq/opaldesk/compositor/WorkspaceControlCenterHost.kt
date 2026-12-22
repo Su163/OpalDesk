@@ -1,5 +1,8 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+import io.github.lengsukq.opaldesk.ui.showBarLayoutResult
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -59,12 +62,12 @@ internal fun WorkspaceControlCenterHost(
     val extDisplay by BridgeService.externalDisplayFlow.collectAsState()
     val phoneTrackpadVisible by ExternalTrackpadBridge.phoneTrackpadVisibleFlow.collectAsState()
 
-    val normalTopBarVisible by AppPrefs.topBarVisibleFlow.collectAsState()
+    val normalTopBarVisible = WorkspaceBarsStore.topBarVisible()
     val normalDockVisible by AppPrefs.dockVisibleFlow.collectAsState()
     val stagePrefs by remember(ctx) { io.github.lengsukq.opaldesk.prefs.StageModePrefs.observe(ctx) }.collectAsState(initial = io.github.lengsukq.opaldesk.prefs.StageModePrefs.current(ctx))
     val topBarVisible = stagePrefs.topVisible(ui.stageRequested, normalTopBarVisible)
     val dockVisible = stagePrefs.dockVisible(ui.stageRequested, normalDockVisible)
-    val normalDockCustom by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
+    val normalDockCustom = WorkspaceBarsStore.dockConfig(ctx)
     val dockCustom = normalDockCustom.copy(autoHide = stagePrefs.dockAutoHide(ui.stageRequested, normalDockCustom.autoHide),
         orbMode = stagePrefs.dockOrbMode(ui.stageRequested, normalDockCustom.orbMode))
     val themeMode by AppPrefs.themeModeFlow.collectAsState()
@@ -154,13 +157,7 @@ internal fun WorkspaceControlCenterHost(
             else AppPrefs.setDockVisible(ctx, enabled)
         },
         onSelectDockPosition = { pos ->
-            if (!DockCustomizationStore.setPositionIfAllowed(ctx, pos, topBarVisible)) {
-                Toast.makeText(
-                    ctx,
-                    ctx.packString(R.string.topbar_blocks_top_dock_toast),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+            ctx.showBarLayoutResult(WorkspaceBarsStore.setPosition(ctx, pos, topBarVisible))
         },
         onToggleDockOrbMode = { enabled ->
             if (!ui.stageRequested) DockCustomizationStore.update(ctx) { it.copy(orbMode = enabled) }
@@ -176,8 +173,11 @@ internal fun WorkspaceControlCenterHost(
             DockCustomizationStore.update(ctx) { it.copy(glassStyle = style) }
             AppPrefs.setDockOpacity(ctx, dockCustom.copy(glassStyle = style).toDockOpacity())
         },
-        onResetDockStyle = {
-            DockCustomizationStore.reset(ctx)
+        onResetDockStyle = reset@{
+            if (!WorkspaceBarsStore.resetDock(ctx)) {
+                Toast.makeText(ctx, ctx.packString(R.string.window_chrome_save_failed), Toast.LENGTH_SHORT).show()
+                return@reset
+            }
             AppPrefs.resetDockAppearance(ctx)
             if (ui.stageRequested) io.github.lengsukq.opaldesk.prefs.StageModePrefs.update(ctx) { it.copy(dock = io.github.lengsukq.opaldesk.prefs.StageBarVisibility.FOLLOW) }
             else AppPrefs.setDockVisible(ctx, true)

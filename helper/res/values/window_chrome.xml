@@ -25,4 +25,8 @@
     <string name="window_chrome_preview">Live preview</string>
     <string name="window_chrome_setup_subtitle">Pick a look for this slot. Change it anytime in DeX Settings.</string>
     <string name="window_chrome_preview_window">Workspace sample</string>
+    <string name="slot_bars_current">Current profile: %1$d · %2$s</string>
+    <string name="slot_bars_independent">Remember the bar layout for this profile</string>
+    <string name="slot_bars_hint">Save the Dock edge and top bar visibility here. Turn this off to use the shared layout.</string>
+    <string name="slot_bars_memory_hint">For a different Dock edge and top bar on each display, open DeX Settings → Top Bar &amp; Dock → Visibility &amp; placement.</string>
 </resources>
