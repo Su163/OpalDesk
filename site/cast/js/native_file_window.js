@@ -1,5 +1,5 @@
 import { fileWorkspaceChannel } from './native_file_workspace.js';
-import { DEFAULT_REMOTE_ROOT, getParentRemotePath, formatBytes } from './file_browser_client.js';
+import { DEFAULT_REMOTE_ROOT, getParentRemotePath, buildPathBreadcrumbs, formatBytes } from './file_browser_client.js';
 import { t, applyDocumentI18n, onLocaleChange, watchLanguageResources } from './i18n.js';
 import { inferApkFormat } from './protocol.js';
 
@@ -8,7 +8,9 @@ const params = new URLSearchParams(location.search);
 const fingerprint = params.get('device') || '';
 const token = params.get('channel') || '';
 let path = DEFAULT_REMOTE_ROOT, entries = [], online = false, busy = false;
-let nextId = 1, retryId = null;
+let nextId = 1, retryId = null, generation = 0;
+let browsing = false, deviceName = '';
+const operations = new Set(['mkdir','upload','apk','open','download','install','rename','delete','retry']);
 const pending = new Map();
 const channel = /^[a-f0-9]{64}$/.test(fingerprint) && /^[a-f0-9]{32}$/.test(token) &&
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(fileWorkspaceChannel(token)) : null;
@@ -19,9 +21,13 @@ function status(message, tone = '') {
   $('status').dataset.tone = tone;
 }
 function controls() {
-  for (const id of ['up','refresh','mkdir','upload','apk']) $(id).disabled = !online || busy;
+  $('up').disabled = !online || path === DEFAULT_REMOTE_ROOT;
+  $('refresh').disabled = !online;
+  for (const id of ['mkdir','upload','apk']) $(id).disabled = !online || busy || browsing;
+  for (const node of document.querySelectorAll('[data-file-write]')) node.disabled = !online || busy || browsing;
   $('deviceState').textContent = online ? t('companion.deviceOnline') : t('fm.notConnectedBanner');
-  $('entries').inert = !online || busy;
+  $('entries').inert = !online;
+  $('path').inert = !online;
 }
 function request(op, args = {}, timeout = 30000) {
   if (!channel) return Promise.reject(new Error('Original device window is unavailable'));
@@ -45,52 +51,122 @@ function button(label, fn) {
   el.type = 'button'; el.className = 'mini-btn'; el.textContent = label; el.onclick = fn;
   return el;
 }
+function mutation(label, fn) {
+  const el = button(label, fn);
+  el.dataset.fileWrite = '';
+  el.disabled = busy || browsing || !online;
+  return el;
+}
+
+function renderPath() {
+  const crumbs = buildPathBreadcrumbs(path);
+  const parent = $('path');
+  parent.replaceChildren();
+  const label = c => c.path === DEFAULT_REMOTE_ROOT ? t('fm.phoneStorage') : c.label;
+  const jump = c => button(label(c), () => void navigate(c.path));
+  const append = el => {
+    if (parent.childElementCount) {
+      const chevron = document.createElement('span');
+      chevron.textContent = '›'; chevron.setAttribute('aria-hidden','true'); parent.append(chevron);
+    }
+    parent.append(el);
+  };
+  const visible = crumbs.length > 3 ? [crumbs[0], null, ...crumbs.slice(-2)] : crumbs;
+  for (const c of visible) {
+    if (!c) {
+      const choose = document.createElement('select');
+      choose.setAttribute('aria-label',t('fm.ancestors'));
+      choose.add(new Option('…','',true,true)); choose.options[0].disabled = true;
+      for (const hidden of crumbs.slice(1,-2)) choose.add(new Option(label(hidden),hidden.path));
+      choose.onchange = () => { const dir=choose.value; choose.selectedIndex=0; void navigate(dir); };
+      append(choose);
+    } else if (c === crumbs.at(-1)) {
+      const current = document.createElement('strong'); current.textContent=label(c);
+      current.title=path; current.setAttribute('aria-current','location'); append(current);
+    } else { const el=jump(c); el.title=c.path; append(el); }
+  }
+}
+
+function installPrompt(name) {
+  return confirm(t('fm.nativeInstallTarget', {file:name, device:deviceName || fingerprint.slice(0, 12)}));
+}
+
 function renderEntries() {
-  $('path').textContent = path;
+  renderPath();
   const filter = $('search').value.toLowerCase();
   const sorted = entries.filter(entry=>String(entry.name).toLowerCase().includes(filter))
     .sort((a,b)=>Number(!!b.isDir)-Number(!!a.isDir)||String(a.name).localeCompare(String(b.name)));
-  $('entries').replaceChildren(...sorted.map(entry => {
-    const row = document.createElement('div'); row.className = 'native-file-row';
-    const name = button((entry.isDir?'▸ ':'')+entry.name,()=>void operate(
-      entry.isDir?'list':'open',{path:entry.path},entry.isDir));
-    name.classList.add('native-file-name');
-    const size = document.createElement('span'); size.className='native-file-size';
+  const list=$('entries');
+  list.replaceChildren(...sorted.map(entry => {
+    const row = document.createElement('div'); row.className='native-file-row';
+    const name = entry.isDir ? button('▸ '+entry.name,()=>void navigate(entry.path))
+      : mutation(entry.name,()=>void operate('open',{path:entry.path}));
+    name.classList.add('native-file-name'); name.title = entry.name;
+    const size=document.createElement('span'); size.className='native-file-size';
     size.textContent=entry.isDir?'':formatBytes(Number(entry.size)||0);
-    const actions=document.createElement('div'); actions.className='native-file-actions';
-    if (!entry.isDir) {
-      actions.append(button(t('fm.nativeDownload'),()=>void operate('download',{path:entry.path})));
-      if (inferApkFormat(entry.path)) actions.append(button(t('fm.tabApk'),()=>{
-        if (confirm(t('fm.nativeInstallConfirm'))) void operate('install',{path:entry.path});
-      }));
+    const more=document.createElement('details'); more.className='file-menu';
+    const summary=document.createElement('summary'); summary.textContent='•••';
+    summary.setAttribute('aria-label',t('fm.actionsFor',{name:entry.name}));
+    const menu=document.createElement('div'); menu.className='file-menu-items';
+    const action=(label,fn)=>menu.append(mutation(label,()=>{more.open=false;summary.focus();fn();}));
+    if(!entry.isDir){
+      action(t('fm.nativeDownload'),()=>void operate('download',{path:entry.path}));
+      if(inferApkFormat(entry.path))action(t('fm.tabApk'),()=>{
+        if(installPrompt(entry.name)) void operate('install',{path:entry.path});
+      });
     }
-    actions.append(button(t('fm.nativeRename'),()=>{
+    action(t('fm.nativeRename'),()=>{
       const value=prompt(t('fm.renamePrompt'),entry.name);
-      if(value && value!==entry.name) void operate('rename',{path:entry.path,name:value},true);
-    }),button(t('fm.nativeDelete'),()=>{
-      if(confirm(t('fm.deleteConfirmOne',{name:entry.name}))) void operate('delete',{path:entry.path},true);
-    }));
-    row.append(name,size,actions);return row;
+      if(value&&value!==entry.name)void operate('rename',{path:entry.path,name:value},true);
+    });
+    action(t('fm.nativeDelete'),()=>{
+      if(confirm(t('fm.deleteConfirmOne',{name:entry.name})))void operate('delete',{path:entry.path},true);
+    });
+    more.append(summary,menu);
+    const reveal=()=>{ for(const other of list.querySelectorAll('.file-menu[open]')) if(other!==more) other.open=false; };
+    more.ontoggle=()=>{if(more.open)reveal();};
+    more.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();more.open=false;summary.focus();}};
+    row.oncontextmenu=e=>{e.preventDefault();more.open=true;reveal();summary.focus();};
+    row.append(name,size,more);return row;
   }));
+  if(!sorted.length && online) {
+    const empty=document.createElement('p');empty.textContent=t(filter?'fm.filterEmpty':'fm.folderEmpty');list.append(empty);
+  }
 }
-async function load(destination) {
-  const response=await request('list',{path:destination},60000);
-  path=response.path || destination;
-  entries=Array.isArray(response.entries)?response.entries:[];
-  renderEntries();
+
+document.addEventListener('pointerdown',event=>{
+  for(const menu of $('entries').querySelectorAll('.file-menu[open]')) {
+    if(!menu.contains(event.target)) menu.open=false;
+  }
+});
+
+async function navigate(destination, {quiet=false}={}) {
+  if(!online)return;
+  const ticket=++generation;
+  browsing=true;controls();
+  try{
+    const response=await request('list',{path:destination},60000);
+    if(!online || ticket!==generation)return;
+    const changed=destination!==path;
+    path=response.path || destination;
+    entries=Array.isArray(response.entries)?response.entries:[];
+    if(changed)$('search').value='';
+    renderEntries();
+    if(!busy && !quiet)status('');
+  }catch(err){if(ticket===generation)status(err?.message||t('common.unknownError'),'error');}
+  finally{if(ticket===generation){browsing=false;controls();}}
 }
 async function operate(op,args={},refresh=false) {
-  if(!online || busy) return;
+  if(!online || busy || browsing || !operations.has(op))return;
+  const sourcePath=path, ticket=generation;
   busy=true;controls();status(t('fm.nativeWorking'));
-  try {
-    if(op==='list') await load(args.path);
-    else {
-      await request(op,args,24*60*60*1000);
-      if(refresh) await load(path);
-    }
-    if(op==='list'||refresh||!$('status').textContent) status(t('fm.nativeDone'));
-  } catch(error) {status(error?.message||t('common.unknownError'),'error');}
-  finally {busy=false;controls();void refreshTasks();}
+  if(['upload','download','retry'].includes(op))$('tasksPanel').open=true;
+  try{
+    await request(op,args,24*60*60*1000);
+    if(refresh && online && path===sourcePath && ticket===generation) await navigate(sourcePath,{quiet:true});
+    if($('status').textContent===t('fm.nativeWorking'))status(t('fm.nativeDone'));
+  }catch(error){status(error?.message||t('common.unknownError'),'error');}
+  finally{busy=false;controls();void refreshTasks();}
 }
 async function refreshTasks() {
   if(!$('tasksPanel').open || !channel) return;
@@ -121,12 +197,13 @@ async function ping() {
   try {
     const state=await request('ping',{},5000);
     const before=online; online=state.online;
-    if(state.name)$('deviceName').textContent=state.name;
-    if(online&&!before&&!busy) void operate('list',{path});
-    if(!online){entries=[];renderEntries();}
+    if(state.name){deviceName=state.name; $('deviceName').textContent=deviceName;}
+    if(online&&!before) void navigate(path);
+    if(!online && before){generation++;browsing=false;entries=[];renderEntries();}
     controls();void refreshTasks();
   } catch {
-    online=false;controls();status(t('fm.notConnectedBanner'),'error');
+    if(online){generation++;browsing=false;entries=[];online=false;renderEntries();}
+    controls();status(t('fm.notConnectedBanner'),'error');
     // The original main window may have exited or reloaded. Do not
     // leave a child UI busy for a whole day waiting for a dead broker.
     for(const [id,waiter] of pending) {
@@ -136,18 +213,19 @@ async function ping() {
   }
   finally {pingRunning=false;}
 }
-$('up').onclick=()=>void operate('list',{path:getParentRemotePath(path)});
-$('refresh').onclick=()=>void operate('list',{path});
+$('up').onclick=()=>void navigate(getParentRemotePath(path));
+$('refresh').onclick=()=>void navigate(path);
 $('mkdir').onclick=()=>{const name=prompt(t('fm.mkdirPrompt'),'');if(name)void operate('mkdir',{path,name},true);};
 $('upload').onclick=()=>$('uploadFile').click();
 $('apk').onclick=()=>$('apkFile').click();
 $('uploadFile').onchange=event=>{const file=event.target.files?.[0];event.target.value='';if(file)void operate('upload',{path,file},true);};
-$('apkFile').onchange=event=>{const file=event.target.files?.[0];event.target.value='';if(file&&confirm(t('fm.nativeInstallConfirm')))void operate('apk',{file});};
+$('apkFile').onchange=event=>{const file=event.target.files?.[0];event.target.value='';if(file&&installPrompt(file.name))void operate('apk',{file});};
 $('retryFile').onchange=event=>{const file=event.target.files?.[0],id=retryId;retryId=null;event.target.value='';if(file&&id)void operate('retry',{id,file},true);};
 $('search').oninput=renderEntries;
 $('tasksPanel').ontoggle=()=>void refreshTasks();
 onLocaleChange(() => {
   applyDocumentI18n();
+  if(deviceName) $('deviceName').textContent=deviceName;
   $('search').placeholder = t('fm.searchPlaceholder');
   renderEntries();
   controls();

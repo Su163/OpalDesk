@@ -115,7 +115,7 @@ export class NativeFileWorkspaceHub {
     const reply = value => {
       if (!entry.closed) entry.channel.postMessage({id:message.id,...value});
     };
-    const readOnly = message.op === 'ping' || message.op === 'tasks';
+    const readOnly = ['ping','tasks','list'].includes(message.op);
     if (!readOnly && entry.busy) { reply({error:'A file operation is already running'}); return; }
     if (!readOnly) entry.busy = true;
     try {

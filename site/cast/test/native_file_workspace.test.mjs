@@ -48,6 +48,8 @@ test('closed native window retains a running task and refuses a second operation
   await Promise.resolve();
   await hub.receive(fp,entry,{id:2,op:'delete',args:{path:file.path}});
   assert.match(messages[0].error,/already running/);
+  await hub.receive(fp,entry,{id:3,op:'list',args:{path:'/sdcard'}});
+  assert.deepEqual(messages.find(message=>message.id===3).result.entries,[file]);
   await hub.receive(fp,entry,{op:'close'});
   assert.equal(hub.windows.get(fp),entry);
   resolve(true);

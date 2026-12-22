@@ -11,6 +11,7 @@ import {
 } from './language_priority.js';
 import { buildLanguageKeySchema } from './language_key_policy.js';
 import { getInstalledLanguagePacks, LANGUAGE_PACKS_KEY, onLanguagePacksChange, reloadLanguagePacks } from './language_pack_store.js';
+import { nativeFileLocales } from './locales/native_files.js';
 import { frameRateLocales } from './locales/frame_rate.js';
 import { workspaceQuickLocales } from './locales/workspace_quick.js';
 import enDict from './locales/en.js';
@@ -37,8 +38,8 @@ const nativeTray = {
 };
 
 export const LOCALE_DICTS = Object.freeze({
-  [LANG_EN]: Object.freeze({ ...enDict, ...workspaceQuickLocales.en, ...frameRateLocales.en, ...nativeTray.en }),
-  [LANG_ZH_CN]: Object.freeze({ ...zhCnDict, ...workspaceQuickLocales['zh-CN'], ...frameRateLocales['zh-CN'], ...nativeTray['zh-CN'] }),
+  [LANG_EN]: Object.freeze({ ...enDict, ...workspaceQuickLocales.en, ...frameRateLocales.en, ...nativeTray.en, ...nativeFileLocales.en }),
+  [LANG_ZH_CN]: Object.freeze({ ...zhCnDict, ...workspaceQuickLocales['zh-CN'], ...frameRateLocales['zh-CN'], ...nativeTray['zh-CN'], ...nativeFileLocales['zh-CN'] }),
 });
 
 export const COMMUNITY_LANGUAGE_SCHEMA = buildLanguageKeySchema(LOCALE_DICTS[LANG_EN]);
