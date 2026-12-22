@@ -78,6 +78,7 @@ class OpalCastClient(
         val openCount: Int = 0,
         val userId: Int = 0,
         val profileType: String = "",
+        val iconPng: String = "",
     ) {
         val isSecondaryProfile: Boolean get() = userId > 0
         val appKey: String get() = ReceiverPolicy.formatAppKey(pkg, userId)

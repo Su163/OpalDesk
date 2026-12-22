@@ -162,6 +162,7 @@ internal class OpalCastWireCodec {
             if (payload.isEmpty()) return
             try {
                 val root = JSONObject(String(payload, StandardCharsets.UTF_8))
+                var iconBudget = 2 * 1024 * 1024
                 val arr = root.optJSONArray("apps")
                 val out = ArrayList<OpalCastClient.RemoteAppEntry>(arr?.length() ?: 0)
                 if (arr != null) {
@@ -179,6 +180,9 @@ internal class OpalCastWireCodec {
                                 openCount = o.optInt("openCount", 0).coerceAtLeast(0),
                                 userId = userId,
                                 profileType = profileType,
+                                iconPng = o.optString("icon").takeIf { encoded ->
+                                    encoded.length in 1..minOf(iconBudget, 88_000)
+                                }.orEmpty().also { iconBudget -= it.length },
                             ),
                         )
                     }

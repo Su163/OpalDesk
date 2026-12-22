@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_file_download">Download</string>
+    <string name="cast_file_preview">Preview</string>
+    <string name="cast_folder_retry">Could not open %1$s · Retry</string>
+    <string name="cast_file_folder_type">Folder</string>
+    <string name="cast_file_type">File</string>
+    <string name="cast_file_storage">Phone storage</string>
+    <string name="cast_file_ancestors">Parent folders</string>
+    <string name="cast_file_preview_failed">Unable to preview this file</string>
+    <string name="cast_catalog_empty">No launchable apps on this device.</string>
+</resources>

@@ -24,7 +24,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import io.github.lengsukq.opalcast.R
@@ -59,7 +59,10 @@ internal class RemoteAppPickerDialog(
     private var allApps: List<OpalCastClient.RemoteAppEntry> = preloadedApps.orEmpty()
     private var query: String = ""
     private var statusTextView: TextView? = null
-    private var listContainer: LinearLayout? = null
+    private var appList: ListView? = null
+    private var rows: CastAppCatalogAdapter? = null
+    private var emptyLabel: TextView? = null
+    private var hasCatalog = preloadedApps != null
     private var handoverToken: String = ""
     private var pendingQuickLaunch = quickLaunchAppKey
 
@@ -143,23 +146,34 @@ internal class RemoteAppPickerDialog(
         })
 
         // Scrollable app list
-        val scroll = object : ScrollView(activity) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // Cap long lists without reserving 240dp below the header in
-                // landscape, split screen or when the search keyboard opens.
-                val ceiling = (resources.displayMetrics.heightPixels * 0.52f).toInt()
-                val remaining = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
-                    ceiling
-                } else {
-                    minOf(ceiling, View.MeasureSpec.getSize(heightMeasureSpec))
-                }
-                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(remaining, View.MeasureSpec.AT_MOST))
-            }
+        val adapter = CastAppCatalogAdapter(activity, ::launchApp) { entry ->
+            ReceiverPrefs.toggleWorkspaceFavorite(activity, host, port, entry.appKey)
+            ReceiverPrefs.rememberWorkspaceApp(activity, host, port, entry.appKey, entry.label, false)
+            onFavoritesChanged()
+            renderApps(keepAnchor = true)
         }
-        val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        listContainer = container
-        scroll.addView(container)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        rows = adapter
+        val list = object : ListView(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val ceiling = (resources.displayMetrics.heightPixels * 0.52f).toInt()
+                val available = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) ceiling
+                    else minOf(ceiling, View.MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            divider = null
+            itemsCanFocus = true
+            setAdapter(adapter)
+            setOnItemClickListener { _, _, position, _ -> adapter.rowAt(position)?.let { launchApp(it.entry) } }
+        }
+        appList = list
+        root.addView(list, LinearLayout.LayoutParams(-1, -2))
+        emptyLabel = TextView(activity).apply {
+            setTextColor(pal.inkMuted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(18))
+            root.addView(this, LinearLayout.LayoutParams(-1,-2))
+        }
 
         dlg.setContentView(root)
         dlg.window?.apply {
@@ -171,16 +185,15 @@ internal class RemoteAppPickerDialog(
         dialog = dlg
         dlg.show()
 
-        if (allApps.isNotEmpty()) {
-            renderApps()
-            maybeQuickLaunch()
-        }
+        renderApps()
+        if (allApps.isNotEmpty()) maybeQuickLaunch()
         resumeCatalog()
     }
 
     /** Caller is the existing viewer session on the main thread. */
     fun updateApps(apps: List<OpalCastClient.RemoteAppEntry>) {
         if (dialog?.isShowing != true) return
+        hasCatalog = true
         allApps = apps
         statusTextView?.text = activity.packString(R.string.picker_remote_count_fmt, apps.size)
         renderApps()
@@ -203,7 +216,8 @@ internal class RemoteAppPickerDialog(
         catalog.pause()
         handoverToken = ""
         allApps = emptyList()
-        listContainer?.removeAllViews()
+        hasCatalog = false
+        renderApps()
         statusTextView?.text = activity.packString(R.string.picker_loading_list)
     }
 
@@ -280,119 +294,41 @@ internal class RemoteAppPickerDialog(
         else statusTextView?.text = activity.packString(R.string.picker_no_match)
     }
 
-    private fun renderApps() {
-        val container = listContainer ?: return
-        val focusedControl = container.findFocus()?.tag as? String
-        container.removeAllViews()
-        val pal = OpalCastTheme.resolve(activity)
-        val filtered = allApps
-            .filter { entry ->
-                if (query.isEmpty()) return@filter true
-                if (entry.label.contains(query, ignoreCase = true) || entry.pkg.contains(query, ignoreCase = true)) {
-                    return@filter true
-                }
-                if (!entry.isSecondaryProfile) return@filter false
-                val badgeText = formatProfileBadge(entry.userId, entry.profileType)
-                badgeText.contains(query, ignoreCase = true) ||
-                    ReceiverPolicy.profileSearchKeywords(entry.userId, entry.profileType)
-                        .any { it.contains(query, ignoreCase = true) }
-            }
-            .sortedWith(
-                compareByDescending<OpalCastClient.RemoteAppEntry> {
-                    ReceiverPrefs.isWorkspaceFavorite(activity, host, port, it.appKey)
-                }.thenByDescending {
-                    ReceiverPrefs.getWorkspaceAppLaunchCount(activity, host, port, it.appKey) * 3 + it.openCount
-                }.thenBy { it.label.lowercase() }.thenBy { it.userId },
-            )
-
-        if (filtered.isEmpty()) {
-            container.addView(TextView(activity).apply {
-                text = if (allApps.isEmpty()) {
-                    activity.packString(R.string.picker_waiting_catalog)
-                } else {
-                    activity.packString(R.string.picker_no_match)
-                }
-                setTextColor(pal.inkMuted)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                gravity = Gravity.CENTER
-                setPadding(0, dp(24), 0, dp(24))
-            })
-            return
+    private fun renderApps(keepAnchor: Boolean = false) {
+        val adapter = rows ?: return
+        val list = appList ?: return
+        val anchor = if (keepAnchor) adapter.rowAt(list.firstVisiblePosition)?.id else null
+        val top = list.getChildAt(0)?.top ?: 0
+        val focus = if (list.hasFocus() && !list.isInTouchMode) list.findFocus()?.tag as? String else null
+        val duplicateNames = allApps.groupingBy { it.label.lowercase() }.eachCount()
+        val result = allApps.asSequence().filter { entry ->
+            query.isEmpty() || entry.label.contains(query, true) || entry.pkg.contains(query, true) ||
+                (entry.isSecondaryProfile && (formatProfileBadge(entry.userId,entry.profileType).contains(query,true) ||
+                    ReceiverPolicy.profileSearchKeywords(entry.userId,entry.profileType).any { it.contains(query,true) }))
+        }.map { entry -> CastCatalogRow(
+            entry, ReceiverPrefs.isWorkspaceFavorite(activity,host,port,entry.appKey),
+            ReceiverPrefs.getWorkspaceAppLaunchCount(activity,host,port,entry.appKey) * 3 + entry.openCount,
+            if(entry.isSecondaryProfile) formatProfileBadge(entry.userId,entry.profileType) else "",
+            duplicateNames.getValue(entry.label.lowercase()) > 1 || (query.isNotBlank() && entry.pkg.contains(query,true)),
+        ) }.sortedWith(compareByDescending<CastCatalogRow>{it.favorite}.thenByDescending{it.rank}
+            .thenBy{it.entry.label.lowercase()}.thenBy{it.entry.userId}).toList()
+        val changed = adapter.submit(result)
+        val empty = result.isEmpty()
+        list.visibility = if(empty) View.GONE else View.VISIBLE
+        emptyLabel?.apply {
+            visibility = if(empty) View.VISIBLE else View.GONE
+            text = activity.packString(when { !hasCatalog -> R.string.picker_waiting_catalog
+                allApps.isEmpty() -> R.string.cast_catalog_empty
+                else -> R.string.picker_no_match })
         }
-
-        for (entry in filtered) {
-            val row = LinearLayout(activity).apply {
-                tag = "launch:" + entry.appKey
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = OpalCastTheme.roundedDrawable(activity, pal.bgElevated, 18, pal.border, 0.8f)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { launchApp(entry) }
-            }
-            val badge = TextView(activity).apply {
-                text = entry.label.take(1).uppercase()
-                setTextColor(pal.accent)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                background = OpalCastTheme.roundedDrawable(activity, pal.accentSoft, 10, pal.accentBorder, 0.8f)
-            }
-            row.addView(badge, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
-
-            val textCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            val titleRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            titleRow.addView(TextView(activity).apply {
-                text = entry.label
-                setTextColor(pal.inkPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (entry.isSecondaryProfile) {
-                val profileBadgeText = formatProfileBadge(entry.userId, entry.profileType)
-                val (badgeBg, badgeFg, badgeBorder) = resolveProfileBadgeColors(entry.userId, entry.profileType)
-                titleRow.addView(
-                    OpalCastTheme.buildBadge(activity, profileBadgeText, badgeBg, badgeFg, badgeBorder),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        leftMargin = dp(6)
-                    },
-                )
-            }
-            textCol.addView(titleRow)
-            textCol.addView(TextView(activity).apply {
-                text = if (entry.isSecondaryProfile) "${entry.pkg} · u${entry.userId}" else entry.pkg
-                setTextColor(pal.inkMuted)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            })
-            row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(8)
-            })
-            val favorite = ReceiverPrefs.isWorkspaceFavorite(activity, host, port, entry.appKey)
-            row.addView(OpalCastTheme.buildPillButton(activity, if (favorite) "★" else "☆", pal.accentSoft, pal.accent) {
-                ReceiverPrefs.toggleWorkspaceFavorite(activity, host, port, entry.appKey)
-                ReceiverPrefs.rememberWorkspaceApp(activity, host, port, entry.appKey, entry.label, false)
-                onFavoritesChanged()
-                renderApps()
-            }.apply {
-                contentDescription = activity.getString(if (favorite) R.string.workspace_unfavorite else R.string.workspace_favorite)
-                tag = "favorite:" + entry.appKey
-                isSelected = favorite
-            })
-
-            container.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            })
-        }
-        if (focusedControl != null && !container.isInTouchMode) {
-            container.findViewWithTag<View>(focusedControl)?.requestFocus()
+        if (changed && !empty) {
+            val focusIndex = if (focus == null) -1 else result.indexOfFirst { focus == "launch:" + it.id || focus == "favorite:" + it.id }
+            val anchorIndex = if (anchor == null) -1 else result.indexOfFirst { it.id == anchor }
+            if (focusIndex >= 0) {
+                list.setSelectionFromTop(focusIndex, top)
+                list.post { if (!list.isInTouchMode && list.hasFocus()) list.findViewWithTag<View>(focus)?.requestFocus() }
+            } else if(anchorIndex >= 0) list.setSelectionFromTop(anchorIndex,top)
+            else list.setSelection(0)
         }
     }
 
@@ -448,15 +384,11 @@ internal class RemoteAppPickerDialog(
             else -> activity.packString(R.string.profile_badge_secondary_fmt, userId)
         }
 
-    private fun resolveProfileBadgeColors(userId: Int, profileType: String): Triple<Int, Int, Int> =
-        when (ReceiverPolicy.normalizeProfileType(profileType, userId)) {
-            ReceiverPolicy.PROFILE_WORK -> Triple(0x293B82F6, 0xFF60A5FA.toInt(), 0x5C3B82F6)
-            ReceiverPolicy.PROFILE_PRIVATE -> Triple(0x298B5CF6, 0xFFA78BFA.toInt(), 0x5C8B5CF6)
-            ReceiverPolicy.PROFILE_GENERIC -> Triple(0x2914B8A6, 0xFF2DD4BF.toInt(), 0x5C14B8A6)
-            else -> Triple(0x29F59E0B, 0xFFF59E0B.toInt(), 0x5CF59E0B)
-        }
-
     private fun cleanup() {
+        rows?.close()
+        rows = null
+        appList = null
+        emptyLabel = null
         pendingQuickLaunch = null
         catalog.pause()
         handoverToken = ""

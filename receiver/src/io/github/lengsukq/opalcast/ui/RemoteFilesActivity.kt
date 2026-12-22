@@ -25,11 +25,14 @@ class RemoteFilesActivity : Activity() {
     private var port = 19878
     private lateinit var fingerprint: String
     private lateinit var peerName: String
-    private var path = "/sdcard"
-    private var entries = emptyList<RemoteFileSession.Entry>()
+    private var directory = CastFileDirectory<RemoteFileSession.Entry>()
+    private val path get() = directory.path
+    private val entries get() = directory.entries
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var titleLabel: TextView
-    private lateinit var pathLabel: TextView
+    private lateinit var pathBar: CastFilePathBar
+    private lateinit var directoryError: TextView
+    private var failedFolder: String? = null
     private lateinit var statusLabel: TextView
     private lateinit var list: ListView
     private lateinit var retry: TextView
@@ -66,7 +69,7 @@ class RemoteFilesActivity : Activity() {
         fingerprint = intent.getStringExtra("fingerprint").orEmpty()
         peerName = intent.getStringExtra("name").orEmpty()
         if (host.isBlank() || !fingerprint.matches(Regex("[0-9a-fA-F]{64}"))) { finish(); return }
-        path = savedInstanceState?.getString("path") ?: "/sdcard"
+        directory = CastFileDirectory(savedInstanceState?.getString("path"))
         uploadDirectory = savedInstanceState?.getString("uploadDirectory") ?: path
         saveJobId = savedInstanceState?.getString("saveJobId")
         reloadJobs(savedInstanceState?.getString("selectedJobId") ?: intent.getStringExtra("jobId"))
@@ -86,13 +89,13 @@ class RemoteFilesActivity : Activity() {
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
         headerCard.addView(titleLabel)
-        pathLabel = TextView(this).apply { setTextColor(pal.inkSecondary); textSize = 12.5f }
-        headerCard.addView(pathLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        pathBar = CastFilePathBar(this, pal, ::navigate)
+        headerCard.addView(pathBar, LinearLayout.LayoutParams(-1, -2))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun action(label: Int, callback: () -> Unit): TextView =
             OpalCastTheme.buildPillButton(this, getString(label), pal.chipBg, pal.inkPrimary, pal.border, onClick = callback)
         fun rowMargins(view: TextView) = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }.also { view.layoutParams = it }
-        bar.addView(action(R.string.remote_files_up) { if (!busy && path != "/sdcard") navigate(path.substringBeforeLast('/').ifEmpty { "/sdcard" }) }.also { rowMargins(it) })
+        bar.addView(action(R.string.remote_files_up) { if (!busy) CastFileLocations.parent(path)?.let(::navigate) }.also { rowMargins(it) })
         bar.addView(action(R.string.remote_files_refresh) { refresh() }.also { rowMargins(it) })
         bar.addView(action(R.string.remote_files_folder) { if (!busy) promptName(null) }.also { rowMargins(it) })
         upload = action(R.string.remote_files_upload) {
@@ -113,6 +116,10 @@ class RemoteFilesActivity : Activity() {
         headerCard.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(bar) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         statusLabel = TextView(this).apply { setTextColor(pal.inkSecondary); textSize = 12.5f }
         headerCard.addView(statusLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        directoryError = OpalCastTheme.buildPillButton(this, "", pal.accentSoft, pal.accent, bold = false) {
+            failedFolder?.let(::navigate)
+        }.apply { visibility = android.view.View.GONE }
+        headerCard.addView(directoryError, LinearLayout.LayoutParams(-1, -2))
         val jobs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         retry = action(R.string.remote_files_retry) { if (!busy) resumeJob() }.also { rowMargins(it) }
         discard = action(R.string.remote_files_discard) { if (!busy) discardJob() }.also { rowMargins(it) }
@@ -144,18 +151,7 @@ class RemoteFilesActivity : Activity() {
         list.setOnItemClickListener { _, _, pos, _ ->
             if (!busy) entries.getOrNull(pos)?.let { entry ->
                 if (entry.directory) navigate(entry.path)
-                else if (queue.size < MAX_JOBS) {
-                    val startNow = queue.isEmpty()
-                    val existing = queue.firstOrNull { it.optString("kind") == "download" &&
-                        it.optString("path") == entry.path && it.optLong("size") == entry.size &&
-                        it.optLong("modifiedMs",-1) == entry.modifiedMs }
-                    if (existing != null) { job = existing; renderStatus(); return@setOnItemClickListener }
-                    persist(JSONObject().put("kind", "download").put("path", entry.path)
-                        .put("name", entry.name).put("size", entry.size)
-                        .put("modifiedMs", entry.modifiedMs)
-                        .put("id", UUID.randomUUID().toString()))
-                    if (startNow) resumeJob()
-                }
+                else showFileActions(entry)
             }
         }
         list.setOnItemLongClickListener { _, _, pos, _ ->
@@ -295,7 +291,7 @@ class RemoteFilesActivity : Activity() {
         if (!::statusLabel.isInitialized) return
         val connected = session() != null
         val current = job
-        pathLabel.text = path
+        pathBar.display(path, connected && !busy)
         if (RemoteTransferOverview.isRunning(fingerprint)) {
             val progress = RemoteTransferOverview.current(fingerprint, current?.optString("id").orEmpty())
             statusLabel.text = if (progress != null) "${progress.bytes} / ${progress.total}" else packString(R.string.remote_files_working)
@@ -312,18 +308,63 @@ class RemoteFilesActivity : Activity() {
         queueButton.isEnabled = !busy && queue.isNotEmpty()
         upload.isEnabled = !busy && queue.size < MAX_JOBS && connected
     }
-    private fun navigate(destination: String) {
-        if (destination == "/sdcard" || destination.startsWith("/sdcard/") ||
-            destination.startsWith("/storage/emulated/0")) {
-            path = destination; refresh()
+    private fun showFileActions(entry: RemoteFileSession.Entry) {
+        if (busy) return
+        val prompt = OpalCastTheme.dialogBuilder(this).setTitle(entry.name)
+            .setMessage(android.text.format.Formatter.formatShortFileSize(this, entry.size.coerceAtLeast(0)))
+            .setPositiveButton(R.string.cast_file_download) { _, _ -> enqueueDownload(entry) }
+            .setNegativeButton(android.R.string.cancel, null)
+        val kind = CastFilePreview.kind(entry.name, entry.size)
+        if (kind != null) prompt.setNeutralButton(R.string.cast_file_preview) { _, _ ->
+            val remote = session()
+            if (remote == null) {
+                Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show()
+                return@setNeutralButton
+            }
+            runJob({ CastFilePreview.read(this, remote, entry, kind) }) { content ->
+                if (visible && session() === remote) CastFilePreview.show(this, entry.name, content)
+            }
+        }
+        prompt.show()
+    }
+
+    private fun enqueueDownload(entry: RemoteFileSession.Entry) {
+        if (session() == null) {
+            Toast.makeText(this, R.string.remote_files_offline, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (busy || entry !in entries || queue.size >= MAX_JOBS) {
+            Toast.makeText(this, R.string.remote_files_transfer_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val startNow = queue.isEmpty()
+        val existing = queue.firstOrNull { it.optString("kind") == "download" &&
+            it.optString("path") == entry.path && it.optLong("size") == entry.size &&
+            it.optLong("modifiedMs",-1) == entry.modifiedMs }
+        if (existing != null) { job = existing; renderStatus(); return }
+        val stored = persist(JSONObject().put("kind", "download").put("path", entry.path)
+            .put("name", entry.name).put("size", entry.size)
+            .put("modifiedMs", entry.modifiedMs)
+            .put("id", UUID.randomUUID().toString()))
+        if (!stored) {
+            Toast.makeText(this, R.string.remote_files_failed, Toast.LENGTH_SHORT).show()
+        } else if (startNow) {
+            resumeJob()
         }
     }
-    private fun refresh() {
-        if (busy) return
-        val channel = session() ?: run { renderStatus(); return }
-        val requestedPath = path
-        runJob({ channel.list(requestedPath) }) { result ->
-            entries = result
+
+    private fun navigate(destination: String) {
+        if (!CastFileLocations.allowed(destination) || busy) return
+        val channel = session()
+        if (channel == null) { folderFailed(destination); return }
+        failedFolder = null
+        directoryError.visibility = android.view.View.GONE
+        runJob({ channel.list(destination) }, onFailure = { folderFailed(destination) }) { result ->
+            if (!directory.commit(destination, result, session() === channel)) {
+                folderFailed(destination)
+                return@runJob
+            }
+            renderStatus()
             val pal = OpalCastTheme.resolve(this)
             list.adapter = object : BaseAdapter() {
                 override fun getCount() = result.size
@@ -340,7 +381,7 @@ class RemoteFilesActivity : Activity() {
                     card.removeAllViews()
                     card.addView(OpalCastTheme.buildBadge(
                         this@RemoteFilesActivity,
-                        if (entry.directory) "DIR" else "FILE",
+                        packString(if (entry.directory) R.string.cast_file_folder_type else R.string.cast_file_type),
                         if (entry.directory) pal.accentSoft else pal.chipBg,
                         if (entry.directory) pal.accent else pal.inkSecondary,
                         if (entry.directory) pal.accentBorder else pal.border,
@@ -356,6 +397,14 @@ class RemoteFilesActivity : Activity() {
             }
         }
     }
+    private fun refresh() = navigate(path)
+
+    private fun folderFailed(destination: String) {
+        failedFolder = destination
+        directoryError.text = packString(R.string.cast_folder_retry, destination.substringAfterLast('/'))
+        directoryError.visibility = android.view.View.VISIBLE
+    }
+
     private fun mutate(operation: (RemoteFileSession) -> Unit) {
         val channel = session() ?: return
         runJob({ operation(channel) }) { refresh() }
@@ -435,7 +484,7 @@ class RemoteFilesActivity : Activity() {
         override fun run() { try { block(::release) } finally { release() } }
         fun cancelPending() { release() }
     }
-    private fun <T> runJob(operation: () -> T, success: (T) -> Unit) {
+    private fun <T> runJob(operation: () -> T, onFailure: (() -> Unit)? = null, success: (T) -> Unit) {
         if (busy || isDestroyed) return
         busy = true
         renderStatus()
@@ -448,12 +497,14 @@ class RemoteFilesActivity : Activity() {
                     busy = false; renderStatus()
                     result.onSuccess(success).onFailure {
                         statusLabel.text = it.message ?: packString(R.string.remote_files_failed)
+                        onFailure?.invoke()
                     }
                 }
             }
         } catch (e: RuntimeException) {
             busy = false; renderStatus()
             statusLabel.text = e.message ?: packString(R.string.remote_files_failed)
+            onFailure?.invoke()
         }
     }
     override fun onResume() {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_file_download">下载</string>
+    <string name="cast_file_preview">预览</string>
+    <string name="cast_folder_retry">未能打开「%1$s」· 重试</string>
+    <string name="cast_file_folder_type">目录</string>
+    <string name="cast_file_type">文件</string>
+    <string name="cast_file_storage">手机存储</string>
+    <string name="cast_file_ancestors">上级目录</string>
+    <string name="cast_file_preview_failed">无法预览此文件</string>
+    <string name="cast_catalog_empty">这台设备没有可启动的应用。</string>
+</resources>
