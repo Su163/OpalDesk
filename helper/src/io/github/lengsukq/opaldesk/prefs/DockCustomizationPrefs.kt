@@ -245,10 +245,10 @@ object DockCustomizationStore {
         return clean
     }
 
-    fun reset(context: Context) {
+    fun reset(context: Context, preservePosition: Boolean = false) {
         ensureHydrated(context)
-        val defaults = DockCustomizationConfig()
         synchronized(lock) {
+            val defaults = DockCustomizationConfig(position = if (preservePosition) _stateFlow.value.position else DockPosition.BOTTOM)
             _stateFlow.value = defaults
             writeToPrefs(prefs(context), defaults)
         }
