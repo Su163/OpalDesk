@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -123,7 +125,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     val dockVisible = !ui.multitaskRequested && stagePrefs.dockVisible(ui.stageRequested, normalDockVisible)
     val dockOpacity by AppPrefs.dockOpacityFlow.collectAsState()
     val dockScale by AppPrefs.dockScaleFlow.collectAsState()
-    val storedDockCustom by remember(ctx) { io.github.lengsukq.opaldesk.prefs.DockCustomizationStore.observe(ctx) }.collectAsState()
+    val storedDockCustom = WorkspaceBarsStore.dockConfig(ctx)
     val dockCustom = storedDockCustom.copy(orbMode = stagePrefs.dockOrbMode(ui.stageRequested, storedDockCustom.orbMode))
     val effectiveDockPos = io.github.lengsukq.opaldesk.prefs.DockCustomizationStore.resolveEffectivePosition(
         position = dockCustom.position,

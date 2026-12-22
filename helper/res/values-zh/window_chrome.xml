@@ -25,4 +25,8 @@
     <string name="window_chrome_preview">实时示例</string>
     <string name="window_chrome_setup_subtitle">为这个工作区挑一套外观，随时可在 DeX 设置中修改。</string>
     <string name="window_chrome_preview_window">工作区示例</string>
+    <string name="slot_bars_current">当前槽位：%1$d · %2$s</string>
+    <string name="slot_bars_independent">单独记住此槽位的栏布局</string>
+    <string name="slot_bars_hint">仅为此槽位保存 Dock 停靠位置和顶栏显隐；关闭后恢复使用共用布局。</string>
+    <string name="slot_bars_memory_hint">要让外接屏和投屏各自记住 Dock 位置和顶栏显隐，请到「DeX 设置 → 顶栏与 Dock 栏 → 显示与位置」开启槽位记忆。</string>
 </resources>

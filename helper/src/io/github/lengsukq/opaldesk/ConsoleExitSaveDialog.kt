@@ -13,6 +13,8 @@ import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.compositor.ConsoleWorkspaceExit
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
+import io.github.lengsukq.opaldesk.prefs.projectionProfileTarget
+import io.github.lengsukq.opaldesk.plugins.ProjectionConnectionService
 import io.github.lengsukq.opaldesk.ui.ExitSaveSlotModal
 import kotlinx.coroutines.launch
 
@@ -91,4 +93,8 @@ private fun displayTargetKey(remote: RemoteStreamStatus, external: BridgeService
         externalHeight = external?.height ?: 0,
         externalNativeWidth = external?.nativeWidth ?: 0,
         externalNativeHeight = external?.nativeHeight ?: 0,
-    ).key
+    ).let { previous ->
+        val plugin = ProjectionConnectionService.status.value
+        remote.projectionProfileTarget(previous, remote.desktopDisplayId, plugin.id?.value?.takeIf { plugin.active },
+            ProfileConfigStore.stateFlow.value.slots).key
+    }

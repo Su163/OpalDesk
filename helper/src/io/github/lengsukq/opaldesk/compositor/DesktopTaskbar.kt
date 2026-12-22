@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+
 import io.github.lengsukq.opaldesk.ui.packText
 
 import androidx.compose.animation.AnimatedVisibility
@@ -148,7 +150,7 @@ fun DexMacTaskbar(
     val dockDrag = LocalDockShortcutDrag.current
     val desktopDrag = io.github.lengsukq.opaldesk.ui.LocalDesktopShortcutDrag.current
     val desktopDragActive by remember(desktopDrag) { androidx.compose.runtime.derivedStateOf { desktopDrag?.isTransferActive == true } }
-    val storedDockCustom by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
+    val storedDockCustom = WorkspaceBarsStore.dockConfig(ctx)
     val theme = LocalCommunityAppearance.current
     val dockCustom = storedDockCustom.copy(autoHide = stageAutoHideOverride ?: storedDockCustom.autoHide,
         glassStyle = theme?.glass ?: storedDockCustom.glassStyle)

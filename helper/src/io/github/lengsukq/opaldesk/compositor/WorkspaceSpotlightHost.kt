@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +62,7 @@ internal fun WorkspaceSpotlightHost(
     val themeMode by AppPrefs.themeModeFlow.collectAsState()
     val externalUiScale by AppPrefs.externalUiScaleFlow.collectAsState()
     val normalDockVisible by AppPrefs.dockVisibleFlow.collectAsState()
-    val normalTopBarVisible by AppPrefs.topBarVisibleFlow.collectAsState()
+    val normalTopBarVisible = WorkspaceBarsStore.topBarVisible()
     val stagePrefs by remember(ctx) { io.github.lengsukq.opaldesk.prefs.StageModePrefs.observe(ctx) }.collectAsState(initial = io.github.lengsukq.opaldesk.prefs.StageModePrefs.current(ctx))
     val dockVisible = !ui.multitaskRequested && stagePrefs.dockVisible(ui.stageRequested, normalDockVisible)
     val topBarVisible = stagePrefs.topVisible(ui.stageRequested, normalTopBarVisible)
@@ -159,7 +161,7 @@ internal fun WorkspaceSpotlightHost(
         }
     }
     val drag = remember { io.github.lengsukq.opaldesk.ui.SpotlightDragController() }
-    val storedDockConfig by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
+    val storedDockConfig = WorkspaceBarsStore.dockConfig(ctx)
     val dockConfig = storedDockConfig.copy(orbMode = stagePrefs.dockOrbMode(ui.stageRequested, storedDockConfig.orbMode))
     val effectiveDockPosition = DockCustomizationStore.resolveEffectivePosition(
         position = dockConfig.position,

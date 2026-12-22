@@ -123,6 +123,7 @@ private fun WorkspaceMemoryPanel(slot: WorkspaceProfileConfig, initial: Workspac
         MemoryTabs(HostWorkspaceEntry.entries.map { stringResource(it.title) }, mode.ordinal) {
             mode = WorkspaceLaunchMode.entries[it]
         }
+        if (mode != WorkspaceLaunchMode.MULTITASK) Hint(stringResource(R.string.slot_bars_memory_hint))
         SectionLabel(stringResource(R.string.wm_restore_later))
         MemoryTabs(policyNames.map { stringResource(it) }, if (choose) -1 else entry.policy.ordinal) {
             policy(WorkspaceMemoryPolicy.entries[it])

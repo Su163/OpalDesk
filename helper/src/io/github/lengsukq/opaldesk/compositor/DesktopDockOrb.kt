@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -124,7 +126,7 @@ fun DesktopDockOrbHost(
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
-    val dockCustom by remember(ctx) { DockCustomizationStore.observe(ctx) }.collectAsState()
+    val dockCustom = WorkspaceBarsStore.dockConfig(ctx)
 
     if (stageMode || !dockCustom.orbMode) {
         val effectivePos = DockCustomizationStore.resolveEffectivePosition(

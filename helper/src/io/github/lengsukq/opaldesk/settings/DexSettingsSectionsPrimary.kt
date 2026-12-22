@@ -34,6 +34,8 @@ import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.DockCustomizationStore
 import io.github.lengsukq.opaldesk.prefs.DockPosition
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+import io.github.lengsukq.opaldesk.ui.showBarLayoutResult
 import io.github.lengsukq.opaldesk.prefs.DockSizePreset
 import io.github.lengsukq.opaldesk.ui.LanguagePriorityPanel
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
@@ -275,9 +277,10 @@ private fun DesktopAppSettings(isZh: Boolean) {
 @Composable
 internal fun DexDockSettingsSection(uiState: WorkspaceUiState, isZh: Boolean) {
     val ctx = LocalContext.current
-    val config by DockCustomizationStore.observe(ctx).collectAsState()
+    val config = WorkspaceBarsStore.dockConfig(ctx)
     val dockVisible by AppPrefs.dockVisibleFlow.collectAsState()
-    val topBarVisible by AppPrefs.topBarVisibleFlow.collectAsState()
+    val topBarVisible = WorkspaceBarsStore.topBarVisible()
+    val owner by ProfileConfigStore.stateFlow.collectAsState()
     val canChangePosition = DockCustomizationStore.canChangePosition(dockVisible, config.orbMode)
     val effectivePos = DockCustomizationStore.resolveEffectivePosition(config.position, config.orbMode, topBarVisible)
     val disabledPositionIndices = when {
@@ -292,9 +295,20 @@ internal fun DexDockSettingsSection(uiState: WorkspaceUiState, isZh: Boolean) {
         subtitle = when {
             uiState.stageRequested -> packText("ui.dex_settings_sections_primary.stage_manager_overrides_bar_visibili.ae108846", "Stage Manager overrides bar visibility. See Stage Manager layout in Windows & Multitasking.", "台前调度可单独控制顶栏与 Dock，见「窗口与多任务」中的台前调度布局。", isZh)
             uiState.multitaskRequested -> packText("ui.dex_settings_sections_primary.multitasking_hides_the_dock_these.3d6b9c01", "Multitasking hides the Dock. These changes apply to the DeX desktop.", "多任务模式不显示 Dock。这里调整的是 DeX 桌面。", isZh)
-            else -> packText("ui.dex_settings_sections_primary.shared_across_profiles.aea8b867", "Shared across profiles", "所有槽位共用", isZh)
+            else -> stringResource(R.string.slot_bars_current, owner.activeSlotId + 1, owner.workingConfig.name)
         },
     ) {
+        val visibleOwner = owner
+        OpalSwitchRow(
+            title = stringResource(R.string.slot_bars_independent),
+            subtitle = stringResource(R.string.slot_bars_hint),
+            checked = visibleOwner.workingConfig.appearance.bars != null,
+            onCheckedChange = { independent ->
+                if (!WorkspaceBarsStore.setIndependent(ctx, visibleOwner, independent))
+                    Toast.makeText(ctx, R.string.window_chrome_save_failed, Toast.LENGTH_SHORT).show()
+            },
+        )
+        DexSettingsDivider()
         OpalSwitchRow(
             title = SettingId.TOP_VISIBLE.title(isZh), subtitle = "", checked = topBarVisible,
             modifier = Modifier.settingSearchHighlight(SettingId.TOP_VISIBLE),
@@ -350,13 +364,7 @@ internal fun DexDockSettingsSection(uiState: WorkspaceUiState, isZh: Boolean) {
                 onSelect = { idx ->
                     if (!canChangePosition) return@OpalSegmentedRow
                     val pos = DockPosition.entries.getOrElse(idx) { DockPosition.BOTTOM }
-                    if (!DockCustomizationStore.setPositionIfAllowed(ctx, pos, topBarVisible)) {
-                        Toast.makeText(
-                            ctx,
-                            packText("ui.dex_settings_sections_primary.top_bar_is_active_turn.a062bd3e", "Top Bar is active — turn it off to place Dock at Top", "已开启顶部菜单栏，Dock 不可置顶（关闭顶栏后可选择）", isZh),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
+                    ctx.showBarLayoutResult(WorkspaceBarsStore.setPosition(ctx, pos, topBarVisible))
                 },
             )
         }
@@ -574,7 +582,10 @@ internal fun DexDockSettingsSection(uiState: WorkspaceUiState, isZh: Boolean) {
                     accent = OpalPalette.AccentAmber, compact = true, modifier = Modifier.weight(1f),
                     onClick = {
                         confirmReset = false
-                        DockCustomizationStore.reset(ctx)
+                        if (!WorkspaceBarsStore.resetDock(ctx)) {
+                            Toast.makeText(ctx, R.string.window_chrome_save_failed, Toast.LENGTH_SHORT).show()
+                            return@OpalButton
+                        }
                         AppPrefs.resetDockAppearance(ctx)
                         io.github.lengsukq.opaldesk.bar.BarLayoutStore.reset(ctx, io.github.lengsukq.opaldesk.bar.BarKind.DOCK)
                         Toast.makeText(ctx, if (isZh) "已恢复默认 Dock 配置" else "Dock settings reset to defaults", Toast.LENGTH_SHORT).show()

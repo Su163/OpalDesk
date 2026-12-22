@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
+
 import android.widget.Toast
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -105,7 +107,7 @@ internal fun WorkspaceContextMenusHost(
         val wallpaperPreset by AppPrefs.wallpaperPresetFlow.collectAsState()
         val customWallpaperPath by AppPrefs.customWallpaperPathFlow.collectAsState()
         val showDesktopGuideIcon by AppPrefs.showDesktopGuideIconFlow.collectAsState()
-        val topBarVisible by AppPrefs.topBarVisibleFlow.collectAsState()
+        val topBarVisible = WorkspaceBarsStore.topBarVisible()
         val phoneTrackpadVisible by ExternalTrackpadBridge.phoneTrackpadVisibleFlow.collectAsState()
 
         val isCurrentlyDark = OpalPalette.isDark
