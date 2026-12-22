@@ -143,6 +143,10 @@ internal object ProfileConfigCodec {
             p.appearance.barIcons?.let { append(",\"slotBarIcons\":").append(MiniJson.quote(it.name)) }
             p.appearance.wallpaper?.let { append(",\"slotWallpaper\":").append(MiniJson.quote(it.name)) }
             p.appearance.onlineWallpaperId?.let { append(",\"slotOnlineWallpaper\":").append(MiniJson.quote(it)) }
+            p.appearance.bars?.let { bars ->
+                append(",\"slotDockEdge\":").append(MiniJson.quote(bars.position.name))
+                append(",\"slotTopVisible\":").append(bars.topVisible)
+            }
             appendMultitaskLayouts(p.multitaskLayouts)
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
@@ -343,7 +347,7 @@ internal object ProfileConfigCodec {
                         appearance = WorkspaceSlotAppearance.fromSaved(
                             po["windowChromeStyle"] as? String, po["slotBarIcons"] as? String,
                             po["slotWallpaper"] as? String, po["slotOnlineWallpaper"] as? String,
-                        ),
+                        ).copy(bars = WorkspaceBars.fromSaved(po["slotDockEdge"], po["slotTopVisible"])),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),
                             windowSupersampleMode = po.int("windowSupersampleMode", legacy.windowSupersampleMode ?: -1).takeIf { it in 0..2 },
