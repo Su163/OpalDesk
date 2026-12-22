@@ -82,17 +82,18 @@ public struct PairingSheetView: View {
             }
 
             if !context.isSubmitting {
-                Button(OpalL10n.text("pairing.reverse_action"), action: onReversePairing)
-                    .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
-                    .frame(maxWidth: .infinity)
+                Button(action: onReversePairing) {
+                    Label(OpalL10n.text("pairing.reverse_action"), systemImage: "qrcode.viewfinder")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
             }
             HStack {
                 Button(context.isSubmitting ? OpalL10n.text("pairing.cancel_request") : OpalL10n.text("common.cancel"), role: .cancel, action: onCancel)
                     .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .regular, isPill: true))
                     .keyboardShortcut(.cancelAction)
 
-                Spacer()
-
+                Spacer(minLength: OpalSpacing.xs)
                 Button(primaryActionTitle, action: onRequestPairing)
                     .buttonStyle(OpalLiquidButtonStyle(variant: .prominent, size: .regular, isPill: true))
                     .disabled(context.isSubmitting)

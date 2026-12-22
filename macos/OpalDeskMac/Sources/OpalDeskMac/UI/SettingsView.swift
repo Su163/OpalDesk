@@ -59,39 +59,28 @@ struct OpalSettingsContentView: View {
     @State private var confirmRevokeAll: Bool = false
     @State private var settingsQuery = ""
 
-    private var matchingCategories: [OpalSettingsCategory] {
-        let terms = settingsQuery.split(whereSeparator: \.isWhitespace)
-        guard !terms.isEmpty else { return OpalSettingsCategory.allCases }
-        return OpalSettingsCategory.allCases.filter { category in
-            let keys: [String]
-            switch category {
-            case .display: keys = ["lang.title", "settings.codec.label", "settings.fps.label", "settings.bitrate.label", "settings.display_mode.label", "settings.dpi.label", "settings.audio.toggle", "settings.hud.title"]
-            case .companion: keys = ["settings.companion.toggle", "settings.notifications.toggle", "settings.otp.toggle", "settings.section.calls", "settings.section.media", "settings.section.ble", "settings.direct_open.title", "settings.section.input_engine", "settings.cmd_ctrl.title", "settings.clipboard.title", "settings.section.gestures"]
-            case .devices: keys = ["settings.adb.detected_title", "settings.adb.custom_title", "settings.usb_tether.toggle", "settings.trusted.empty_title"]
-            case .updates: keys = ["settings.cat.updates"]
-            }
-            let haystack = ([category.title] + keys.map { OpalL10n.text($0) }).joined(separator: " ")
-            return terms.allSatisfy { haystack.localizedCaseInsensitiveContains(String($0)) }
-        }
-    }
-
     var body: some View {
         let _ = model.preferences.localizationRevision
         VStack(alignment: .leading, spacing: OpalSpacing.xl) {
             OpalSearchField(placeholder: OpalL10n.text("workspace.settings_search"), text: $settingsQuery)
-            ViewThatFits(in: .horizontal) {
-                categoryPicker(showIcons: true)
-                categoryPicker(showIcons: false)
-            }
-
             if settingsQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    categoryPicker(showIcons: true)
+                    categoryPicker(showIcons: false)
+                }
                 categoryContent(activeCategory)
-            } else if matchingCategories.isEmpty {
-                Text(OpalL10n.text("workspace.no_matches")).foregroundStyle(.secondary)
             } else {
-                ForEach(matchingCategories) { category in
-                    Text(category.title).font(.headline)
-                    categoryContent(category)
+                let matches = CastSetting.results(for: settingsQuery)
+                if matches.isEmpty {
+                    Text(OpalL10n.text("workspace.no_matches")).foregroundStyle(.secondary)
+                }
+                ForEach(OpalSettingsCategory.allCases) { category in
+                    let rows = matches.filter { $0.category == category }
+                    if !rows.isEmpty {
+                        OpalSettingsGroup(title: category.title) {
+                            ForEach(rows) { setting in settingRow(setting) }
+                        }
+                    }
                 }
             }
         }
@@ -131,149 +120,26 @@ struct OpalSettingsContentView: View {
 
     @ViewBuilder
     private var displaySettingsSections: some View {
-        @Bindable var prefs = model.preferences
-
         OpalSettingsGroup(title: OpalL10n.text("lang.section")) {
-            OpalSettingsRow(
-                title: OpalL10n.text("lang.title"),
-                subtitle: OpalL10n.text("lang.footer"),
-                icon: "globe",
-                iconTint: OpalFluidPalette.brandBlue,
-                showsDivider: false
-            ) {
-                LanguagePriorityControls(preferences: prefs)
-                    .frame(minWidth: 220)
-            }
+            settingRow(.language)
         }
 
         OpalSettingsGroup(title: OpalL10n.text("settings.section.codec_fps")) {
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.codec.label"),
-                subtitle: OpalL10n.text("settings.codec.sub"),
-                icon: "film",
-                iconTint: OpalFluidPalette.brandBlue
-            ) {
-                OpalSegmentedControl(
-                    selection: $prefs.preferredCodec,
-                    options: [
-                        OpalSegmentOption(value: OpalCastVideoCodec.hevc, label: "HEVC"),
-                        OpalSegmentOption(value: OpalCastVideoCodec.h264, label: "H.264"),
-                    ] + (Av1Obu.hardwareDecodeSupported ? [OpalSegmentOption(value: OpalCastVideoCodec.av1, label: OpalL10n.text("settings.codec.av1_beta"))] : []),
-                    compact: true
-                )
-            }
+            settingRow(.codec)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.fps.label"),
-                subtitle: OpalL10n.text("settings.fps.sub"),
-                icon: "speedometer",
-                iconTint: OpalFluidPalette.brandCyan
-            ) {
-                TargetFPSMenu(value: prefs.targetFPS, apply: model.applyTargetFPS)
-            }
+            settingRow(.fps)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.bitrate.label"),
-                subtitle: prefs.bitrateKbps <= 0
-                    ? OpalL10n.text("settings.bitrate.auto_sub")
-                    : OpalL10n.format("settings.bitrate.sub_fmt", prefs.bitrateKbps / 1000),
-                icon: "waveform.path",
-                iconTint: OpalFluidPalette.brandIndigo
-            ) {
-                Picker("", selection: Binding(
-                    get: {
-                        if DisplayPresets.bitrateOptionsKbps.contains(prefs.bitrateKbps) {
-                            return prefs.bitrateKbps
-                        }
-                        return prefs.bitrateKbps <= 0 ? 0 : prefs.bitrateKbps
-                    },
-                    set: { newBitrate in
-                        model.applyBitrateKbps(newBitrate)
-                    }
-                )) {
-                    ForEach(DisplayPresets.bitrateOptionsKbps, id: \.self) { kbps in
-                        Text(kbps == 0 ? OpalL10n.text("settings.bitrate.auto_option") : "\(kbps / 1000) Mbps")
-                            .tag(kbps)
-                    }
-                    if prefs.bitrateKbps > 0 && !DisplayPresets.bitrateOptionsKbps.contains(prefs.bitrateKbps) {
-                        Text("\(prefs.bitrateKbps / 1000) Mbps")
-                            .tag(prefs.bitrateKbps)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 132)
-            }
+            settingRow(.bitrate)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.display_mode.label"),
-                subtitle: OpalL10n.text("settings.display_mode.sub"),
-                icon: "macwindow",
-                iconTint: OpalFluidPalette.brandBlue
-            ) {
-                OpalSegmentedControl(
-                    selection: Binding(
-                        get: { prefs.defaultDisplayMode },
-                        set: { mode in
-                            prefs.defaultDisplayMode = mode
-                            model.displayMode = mode
-                        }
-                    ),
-                    options: [
-                        OpalSegmentOption(value: OpalCastDisplayMode.dex, label: OpalL10n.text("hub.mode.dex")),
-                        OpalSegmentOption(value: OpalCastDisplayMode.mirror, label: OpalL10n.text("hub.mode.mirror")),
-                    ],
-                    compact: true
-                )
-            }
+            settingRow(.displayMode)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.dpi.label"),
-                subtitle: OpalL10n.text("settings.dpi.sub"),
-                icon: "textformat.size",
-                iconTint: OpalFluidPalette.brandViolet,
-                showsDivider: false
-            ) {
-                Picker("", selection: Binding(
-                    get: { prefs.defaultDPI },
-                    set: { newDPI in
-                        prefs.defaultDPI = newDPI
-                        model.selectDPI(newDPI)
-                    }
-                )) {
-                    ForEach(DisplayPresets.dpiOptions, id: \.self) { dpi in
-                        Text(dpi == DisplayPresets.automaticReceiverDPI ? OpalL10n.text("common.auto") : "\(dpi) DPI").tag(dpi)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 112)
-            }
+            settingRow(.dpi)
         }
 
         OpalSettingsGroup(title: OpalL10n.text("settings.section.overlay")) {
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.audio.toggle"),
-                subtitle: OpalL10n.text("settings.audio.sub"),
-                icon: "speaker.wave.2.fill",
-                iconTint: OpalFluidPalette.brandEmerald
-            ) {
-                Toggle("", isOn: $prefs.audioEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
+            settingRow(.audio)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.hud.title"),
-                subtitle: OpalL10n.text("settings.hud.sub"),
-                icon: "gauge.with.dots.needle.67percent",
-                iconTint: OpalFluidPalette.brandCyan,
-                showsDivider: false
-            ) {
-                Toggle("", isOn: $prefs.showHUDStats)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
+            settingRow(.hud)
         }
     }
 
@@ -281,191 +147,37 @@ struct OpalSettingsContentView: View {
 
     @ViewBuilder
     private var inputAndCompanionSections: some View {
-        @Bindable var prefs = model.preferences
-
         OpalSettingsGroup(
             title: OpalL10n.text("settings.section.companion"),
             footer: OpalL10n.text("settings.companion.group_footer")
         ) {
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.companion.toggle"),
-                subtitle: OpalL10n.text("settings.companion.auto_sub"),
-                icon: "bolt.horizontal.circle.fill",
-                iconTint: OpalFluidPalette.brandEmerald
-            ) {
-                Toggle("", isOn: $prefs.companionAutoConnectEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.companionAutoConnectEnabled) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.companion)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.notifications.toggle"),
-                subtitle: OpalL10n.text("settings.notifications.sub"),
-                icon: "bell.badge.fill",
-                iconTint: OpalFluidPalette.brandBlue
-            ) {
-                Toggle("", isOn: $prefs.notificationsSyncEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.notificationsSyncEnabled) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.notifications)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.otp.toggle"),
-                subtitle: OpalL10n.text("settings.otp.sub"),
-                icon: "key.fill",
-                iconTint: OpalFluidPalette.brandAmber
-            ) {
-                Toggle("", isOn: $prefs.autoCopyOtpEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .disabled(!prefs.notificationsSyncEnabled)
-                    .onChange(of: prefs.autoCopyOtpEnabled) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.otp)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.section.calls"),
-                subtitle: OpalL10n.text("settings.calls.sub"),
-                icon: "phone.fill",
-                iconTint: OpalFluidPalette.iosCallGreen
-            ) {
-                HStack(spacing: 10) {
-                    Button(OpalL10n.text("settings.calls.preview_btn")) {
-                        model.previewCallHud()
-                    }
-                    .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .mini, isPill: true))
-                    .disabled(!prefs.callControlEnabled)
+            settingRow(.calls)
 
-                    Toggle("", isOn: $prefs.callControlEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .onChange(of: prefs.callControlEnabled) { _, _ in model.applyCompanionPreferences() }
-                }
-            }
+            settingRow(.media)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.section.media"),
-                subtitle: OpalL10n.text("settings.media.sub"),
-                icon: "music.note",
-                iconTint: .pink
-            ) {
-                Toggle("", isOn: $prefs.mediaRemoteControlEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.mediaRemoteControlEnabled) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.ble)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.section.ble"),
-                subtitle: bleAuthDescription(for: model.discovery.bleAuthState),
-                icon: "dot.radiowaves.left.and.right",
-                iconTint: OpalFluidPalette.brandCyan
-            ) {
-                Toggle("", isOn: $prefs.bleNearbyDiscoveryEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.bleNearbyDiscoveryEnabled) { _, enabled in
-                        model.setBleNearbyDiscoveryEnabled(enabled)
-                    }
-            }
-
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.direct_open.title"),
-                subtitle: prefs.fileDirectOpenMaxMB > 0
-                    ? OpalL10n.format("settings.direct_open.on_sub_fmt", prefs.fileDirectOpenMaxMB)
-                    : OpalL10n.text("settings.direct_open.off_sub"),
-                icon: "doc.viewfinder.fill",
-                iconTint: OpalFluidPalette.brandBlue,
-                showsDivider: false
-            ) {
-                OpalSegmentedControl(
-                    selection: $prefs.fileDirectOpenMaxMB,
-                    options: FileBrowserPresentation.directOpenMaxMBOptions.map { mb in
-                        OpalSegmentOption(
-                            value: mb,
-                            label: mb == 0 ? OpalL10n.text("settings.direct_open.off") : "\(mb)M"
-                        )
-                    },
-                    compact: true
-                )
-            }
+            settingRow(.directOpen)
         }
 
         OpalSettingsGroup(
             title: OpalL10n.text("settings.input.group"),
             footer: OpalL10n.text("settings.input.group_footer")
         ) {
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.section.input_engine"),
-                subtitle: OpalL10n.text("settings.input.sub"),
-                icon: "keyboard",
-                iconTint: OpalFluidPalette.brandIndigo
-            ) {
-                OpalSegmentedControl(
-                    selection: Binding(
-                        get: { prefs.inputBackend },
-                        set: { newBackend in
-                            prefs.inputBackend = newBackend
-                            model.setInputBackend(newBackend)
-                        }
-                    ),
-                    options: [
-                        OpalSegmentOption(value: OpalCastInputBackend.auto, label: OpalL10n.text("common.auto")),
-                        OpalSegmentOption(value: OpalCastInputBackend.uhid, label: "UHID"),
-                        OpalSegmentOption(value: OpalCastInputBackend.inject, label: OpalL10n.text("settings.input.system_short")),
-                    ],
-                    compact: true
-                )
-            }
+            settingRow(.input)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.cmd_ctrl.title"),
-                subtitle: OpalL10n.text("settings.cmd_ctrl.sub"),
-                icon: "command",
-                iconTint: OpalFluidPalette.brandBlue
-            ) {
-                Toggle("", isOn: $prefs.mapCommandToCtrl)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.mapCommandToCtrl) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.commandControl)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.clipboard.title"),
-                subtitle: OpalL10n.text("settings.clipboard.sub"),
-                icon: "doc.on.clipboard",
-                iconTint: OpalFluidPalette.brandCyan
-            ) {
-                Toggle("", isOn: $prefs.clipboardSyncEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.clipboardSyncEnabled) { _, _ in model.applyClipboardSyncPreference() }
-            }
+            settingRow(.clipboard)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("cast.edge.toolbar_visibility"),
-                subtitle: OpalL10n.text("cast.edge.toolbar_visibility_help"),
-                icon: "rectangle.topthird.inset.filled",
-                iconTint: OpalFluidPalette.brandViolet
-            ) {
-                Toggle("", isOn: $prefs.showCastToolbar)
-                    .labelsHidden()
-                    .accessibilityLabel(OpalL10n.text("cast.edge.toolbar_visibility"))
-                    .toggleStyle(.switch)
-            }
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.section.gestures"),
-                subtitle: OpalL10n.text("settings.gestures.sub"),
-                icon: "hand.draw.fill",
-                iconTint: OpalFluidPalette.brandViolet,
-                showsDivider: false
-            ) {
-                Toggle("", isOn: $prefs.enableEdgeNavigationGestures)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.enableEdgeNavigationGestures) { _, _ in model.applyCompanionPreferences() }
-            }
+            settingRow(.toolbar)
+            settingRow(.gestures)
         }
     }
 
@@ -473,57 +185,21 @@ struct OpalSettingsContentView: View {
 
     @ViewBuilder
     private var adbAndTrustedDevicesSections: some View {
-        @Bindable var prefs = model.preferences
-
         OpalSettingsGroup(
             title: OpalL10n.text("settings.adb.group"),
             footer: OpalL10n.text("settings.adb.footer")
         ) {
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.adb.detected_title"),
-                subtitle: model.discovery.adbBinaryPath ?? OpalL10n.text("settings.adb.not_found"),
-                icon: "terminal.fill",
-                iconTint: model.discovery.adbBinaryPath != nil ? OpalFluidPalette.brandEmerald : OpalFluidPalette.brandAmber
-            ) {
-                StatusBadgeView(
-                    text: model.discovery.adbBinaryPath != nil ? OpalL10n.text("settings.adb.ready") : OpalL10n.text("settings.adb.missing"),
-                    color: model.discovery.adbBinaryPath != nil ? OpalFluidPalette.brandEmerald : OpalFluidPalette.brandAmber,
-                    showDot: true
-                )
-            }
+            settingRow(.adbStatus)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.adb.custom_title"),
-                subtitle: OpalL10n.text("settings.adb.custom_sub"),
-                icon: "folder.badge.gearshape",
-                iconTint: OpalFluidPalette.brandBlue
-            ) {
-                HStack(spacing: 8) {
-                    TextField("/opt/homebrew/bin/adb", text: $prefs.customAdbPath)
-                        .opalLiquidInput(cornerRadius: 9)
-                        .frame(width: 210)
-                        .onChange(of: prefs.customAdbPath) { _, _ in model.refreshAdbPath() }
-                    Button(OpalL10n.text("common.browse")) { pickCustomAdbBinary() }
-                        .buttonStyle(OpalLiquidButtonStyle(variant: .secondary, size: .small, isPill: true))
-                }
-            }
+            settingRow(.adbPath)
 
-            OpalSettingsRow(
-                title: OpalL10n.text("settings.usb_tether.toggle"),
-                subtitle: OpalL10n.text("settings.usb_tether.sub"),
-                icon: "cable.connector",
-                iconTint: OpalFluidPalette.brandAmber,
-                showsDivider: false
-            ) {
-                Toggle("", isOn: $prefs.usbTetherDiscoveryEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: prefs.usbTetherDiscoveryEnabled) { _, enabled in
-                        model.setUsbTetherDiscoveryEnabled(enabled)
-                    }
-            }
+            settingRow(.usbTether)
         }
 
+        settingRow(.trust)
+    }
+
+    var trustedSettings: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(OpalL10n.text("settings.trusted.title"))
@@ -576,7 +252,7 @@ struct OpalSettingsContentView: View {
         }
     }
 
-    private func bleAuthDescription(for state: BleAuthorizationState) -> String {
+    func bleAuthDescription(for state: BleAuthorizationState) -> String {
         switch state {
         case .ready:
             return OpalL10n.text("settings.ble.ready")
@@ -591,7 +267,7 @@ struct OpalSettingsContentView: View {
         }
     }
 
-    private func pickCustomAdbBinary() {
+    func pickCustomAdbBinary() {
         guard let url = OpalFilePanels.pickAdbExecutable() else { return }
         model.preferences.customAdbPath = url.path
         model.refreshAdbPath()
