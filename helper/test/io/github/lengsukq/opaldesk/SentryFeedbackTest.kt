@@ -55,6 +55,35 @@ class SentryFeedbackTest {
     }
 
     @Test
+    fun optInGzipRetainsCastClosureAcrossNoiseAndClearsTheAlreadyUploadedTrace() {
+        val old = "09:00:00.000 I/Daemon: OPALDESK_CAST_END sid=31 role=desktop reason=peer_closed"
+        val latest = "09:00:01.000 I/Daemon: OPALDESK_CAST_END sid=32 role=desktop sink=3 authFrameUs=12340 " +
+            "encoderStarted=true displayAttached=true desktopReady=false firstEncodedFrame=true reason=send_socket_error"
+        val overlappingTail = "09:00:02.000 I/Daemon: uploaded-tail"
+        val source = buildList {
+            add("[DISPLAY_DIAG] $old")
+            add("[DISPLAY_DIAG] $latest")
+            add(overlappingTail)
+            repeat(210) { add("09:01:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG display-noise=$it") }
+            repeat(210) { add("09:02:00.000 I/Daemon: ordinary-noise=$it") }
+        }.joinToString("\n")
+        val retained = io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.stripUploadedDaemonPrefix(
+            source, listOf(overlappingTail), setOf(old),
+        )
+        val report = DiagnosticSanitizer.buildSanitizedReportText(
+            appVersion = "1.0.45", deviceSummary = "fixture", reporterName = "", problemDescription = "",
+            status = DaemonStatus(), scene = CompositorScene(), remote = RemoteStreamStatus(),
+            helperEntries = emptyList(), daemonLogText = retained, generatedAtText = "now",
+        )
+        val attached = GZIPInputStream(ByteArrayInputStream(DiagnosticSanitizer.gzipCompress(report)))
+            .bufferedReader().use { it.readText() }
+        val castSection = attached.substringAfter("=== 投屏断链").substringBefore("=== 显示配置专项诊断")
+        assertTrue(castSection.contains(latest))
+        assertFalse(attached.contains(old))
+        assertFalse(castSection.contains("display-noise"))
+    }
+
+    @Test
     fun wiredMouseRetestRemainsInTheOptInReport() {
         val notes = "external=5 crossing=active selectedId=7 verifiedDisplay=0"
         val failedBinding = "14:45:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG wired_mouse_target state=NO_RECORDED_BINDING"

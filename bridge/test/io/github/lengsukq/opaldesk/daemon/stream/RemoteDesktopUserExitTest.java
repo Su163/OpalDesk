@@ -67,7 +67,7 @@ public class RemoteDesktopUserExitTest {
             assertTrue(closed.await(3, TimeUnit.SECONDS));
             assertEquals(List.of("video", "flush", new String(notice, StandardCharsets.UTF_8), "flush", "close"), wire);
             assertEquals(3, released.get());
-            assertEquals(OpalCastSessionPayloads.END_REASON_DEX_USER_EXIT, desktop.closeReason);
+            assertEquals(OpalCastSessionPayloads.END_REASON_DEX_USER_EXIT, desktop.trace.closeReason());
         } finally {
             unblock.countDown();
             desktop.close("test cleanup");

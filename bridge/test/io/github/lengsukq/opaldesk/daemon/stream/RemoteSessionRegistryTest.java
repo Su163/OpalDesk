@@ -184,7 +184,7 @@ public class RemoteSessionRegistryTest {
         AtomicReference<RemoteSessionRegistry.Admission> reply = new AtomicReference<>();
         server.runAuthenticatedSession(rejected, request, null, reply::set);
         assertEquals(PROJECTION_BUSY, reply.get());
-        assertEquals("Another projection is in use", rejected.closeReason);
+        assertEquals("Another projection is in use", rejected.trace.closeReason());
         assertTrue(server.releaseProjectionLease(lease));
 
         ClientSession failed = client(request, "id");

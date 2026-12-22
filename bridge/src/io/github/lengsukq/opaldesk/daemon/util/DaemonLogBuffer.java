@@ -29,6 +29,8 @@ public final class DaemonLogBuffer {
     public static final int DEFAULT_MAX_LINES = 500;
     public static final int MAX_STICKY_LINES = 8;
     public static final int MAX_DISPLAY_DIAGNOSTIC_LINES = 100;
+    public static final String CAST_END_MARKER = "OPALDESK_CAST_END ";
+    private static final int MAX_CAST_END_LINES = 8;
     public static final int MAX_PREV_CRASH_LINES = 48;
     public static final int MAX_LINE_CHARS = 1024;
     public static final int MAX_SNAPSHOT_CHARS = 96 * 1024;
@@ -53,6 +55,7 @@ public final class DaemonLogBuffer {
     private static int bytesSinceFileCheck;
     private static final ArrayDeque<String> RING = new ArrayDeque<>(DEFAULT_MAX_LINES);
     private static final ArrayDeque<String> DISPLAY_DIAGNOSTICS = new ArrayDeque<>(MAX_DISPLAY_DIAGNOSTIC_LINES);
+    private static final ArrayDeque<String> CAST_ENDS = new ArrayDeque<>(MAX_CAST_END_LINES);
     private static final List<StickyEntry> STICKY_HEADERS = new ArrayList<>(MAX_STICKY_LINES);
     private static final List<String> PREV_CRASH_LINES = new ArrayList<>(MAX_PREV_CRASH_LINES);
     private static final AtomicBoolean TEE_INSTALLED = new AtomicBoolean(false);
@@ -98,7 +101,10 @@ public final class DaemonLogBuffer {
                 RING.pollFirst();
             }
             RING.addLast(entry);
-            if (isDisplayDiagnostic(clean)) {
+            if (clean.startsWith(CAST_END_MARKER)) {
+                while (CAST_ENDS.size() >= MAX_CAST_END_LINES) CAST_ENDS.pollFirst();
+                CAST_ENDS.addLast(entry);
+            } else if (isDisplayDiagnostic(clean)) {
                 while (DISPLAY_DIAGNOSTICS.size() >= MAX_DISPLAY_DIAGNOSTIC_LINES) DISPLAY_DIAGNOSTICS.pollFirst();
                 DISPLAY_DIAGNOSTICS.addLast(entry);
             }
@@ -253,6 +259,8 @@ public final class DaemonLogBuffer {
             stickyCopy = STICKY_HEADERS.isEmpty() ? null : new ArrayList<>(STICKY_HEADERS);
             prevCopy = PREV_CRASH_LINES.isEmpty() ? null : new ArrayList<>(PREV_CRASH_LINES);
             displayCopy = new ArrayList<>(DISPLAY_DIAGNOSTICS);
+            // The shared diagnostic budget is taken from the end; keep cast failures through layout churn.
+            displayCopy.addAll(CAST_ENDS);
             int total = RING.size();
             if (total == 0 && stickyCopy == null && prevCopy == null) return "";
             int skip = Math.max(0, total - limit);
@@ -367,6 +375,7 @@ public final class DaemonLogBuffer {
         synchronized (LOCK) {
             RING.clear();
             DISPLAY_DIAGNOSTICS.clear();
+            CAST_ENDS.clear();
             STICKY_HEADERS.clear();
             PREV_CRASH_LINES.clear();
         }
