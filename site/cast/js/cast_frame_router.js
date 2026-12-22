@@ -131,10 +131,11 @@ export function handleDownlinkFrame(app, frame) {
     case TYPE_AUTH_RESULT: {
       const auth = decodeAuthResult(frame.payload);
       if (!auth.ok) {
-        app.disconnectCast(auth.message || t('cast.errAuthRejected'));
+        disconnectCast(app, auth.message || t('cast.errAuthRejected'), { observed: 'auth_rejected' });
         return;
       }
       app.authenticated = true;
+      app.castTrace?.authenticated(frame.timestampUs);
       app.scheduleCastReceiverResize?.();
       app.remoteDisplayMode = DISPLAY_MODE_DEX;
       app.syncFullscreenUi?.();
@@ -157,11 +158,6 @@ export function handleDownlinkFrame(app, frame) {
         app.sendOpalFrame(TYPE_NOTIFICATION_ACTION, 0, encodeNotificationAction({ op: 'sync' }));
         app.companion.renderCompanionHub();
       }
-      app.diagnostics?.log(
-        'I',
-        'Session',
-        `连接认证通过 role=${app.sessionRole} peer=${auth.deviceName || app.activeHost} transport=${app.transportMode}`
-      );
 
       if (app.transportMode !== 'usb') {
         const prevToken =
@@ -196,6 +192,7 @@ export function handleDownlinkFrame(app, frame) {
 
     case TYPE_VIDEO_CONFIG: {
       const cfg = decodeVideoConfig(frame.payload);
+      if (app.castTrace) app.castTrace.videoConfigReceived = true;
       app.remoteCodecId = cfg.codec;
       if (cfg.codec !== VIDEO_CODEC_AV1) {
         app.hevcFallbackInProgress = false;
@@ -207,6 +204,7 @@ export function handleDownlinkFrame(app, frame) {
     }
 
     case TYPE_VIDEO_FRAME: {
+      if (app.castTrace) app.castTrace.videoPacketReceived = true;
       app.abrVideoReceived = true;
       app.video.decodeFrame(frame.payload, frame.flags, frame.timestampUs);
       break;
@@ -227,7 +225,7 @@ export function handleDownlinkFrame(app, frame) {
       try {
         const st = decodeDeviceState(frame.payload);
         if (isDesktopExitNotice(app, st)) {
-          disconnectCast(app, '', { notifyHost: false });
+          disconnectCast(app, '', { notifyHost: false, observed: 'host_exit_notice' });
           app.showToast(t('cast.dexEnded'));
           return;
         }
