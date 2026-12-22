@@ -10,6 +10,7 @@ import { formatEndpointAuthority, castInputPort } from './endpoint.js';
 import { OpalFileBrowserClient } from './file_browser_client.js';
 import { acquireMediaTarget, mediaTargetKey } from './cast_target_gate.js';
 import { DesktopHeartbeat } from './desktop_heartbeat.js';
+import { CastDisconnectTrace } from './cast_disconnect_trace.js';
 import { createReversePairing, drawReverseQr } from './reverse_pairing.js';
 import {
   computeAdaptiveAutoBitrateStep,
@@ -211,7 +212,7 @@ async function startCastConnectionInternal(app, audioOverride, codecOverride) {
     } catch (err) {
       $('connectCastBtn').disabled = false;
       $('connectCastBtn').textContent = defaultBtnLabel;
-      app.setCastError(String(err?.message || err || t('cast.errDesktopConnectFailed')));
+      app.setCastError(String(err?.message || err || t('cast.errDesktopConnectFailed')), 'Desktop connection setup failed');
     }
     return;
   }
@@ -225,7 +226,7 @@ async function startCastConnectionInternal(app, audioOverride, codecOverride) {
         $('castTrustBox').hidden = false;
         $('castTrustMsg').textContent = t('cast.trustProbeMsg', { host, port });
       } else {
-        app.setCastError(t('cast.errProbeFailed', { host, port, error: probe.error }));
+        app.setCastError(t('cast.errProbeFailed', { host, port, error: probe.error }), 'Host health probe failed');
       }
       return;
     }
@@ -268,16 +269,24 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
       app.setCastError(
         isSafariBrowser()
           ? t('cast.errSafariUsb', { port, detail })
-          : t('cast.errWsInitUsb', { url: wsUrl, detail })
+          : t('cast.errWsInitUsb', { url: wsUrl, detail }),
+        'USB WebSocket initialization failed'
       );
     } else {
-      app.setCastError(t('cast.errWsInit', { url: wsUrl, detail }));
+      app.setCastError(t('cast.errWsInit', { url: wsUrl, detail }), 'WebSocket initialization failed');
     }
     return;
   }
   ws.binaryType = 'arraybuffer';
-  ws.addEventListener('close', release, { once: true });
+  // A direct socket replacement reuses the renderer; queued output then has no reliable owner.
+  const trace = new CastDisconnectTrace(app.diagnostics, isUsb, app.desktop.enabled, app.sessionRole, !app.castRendererInUse);
+  app.castRendererInUse = true;
+  ws.addEventListener('close', event => {
+    release();
+    trace.recordLateClose(event);
+  }, { once: true });
   app.ws = ws;
+  app.castTrace = trace;
   // A file request belongs to this exact socket, never the next cast target.
   app.fileBrowserClient = new OpalFileBrowserClient({
     sendFrame: (type, flags, payload) => app.ws === ws && app.authenticated &&
@@ -318,7 +327,7 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
         if ($('approvalDesc')) $('approvalDesc').hidden = true;
         commitment = pairing.commitment;
       } catch (_) {
-        if (app.ws === ws) disconnectCast(app, t('cast.reversePairingFailed'));
+        if (app.ws === ws) disconnectCast(app, t('cast.reversePairingFailed'), { observed: 'pairing_failed' });
         return;
       }
     } else if ($('approvalDesc')) {
@@ -373,16 +382,21 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
     if (!app.sendOpalFrame(TYPE_HELLO, 0, helloPayload)) {
       throw new Error('HELLO was not sent');
     }
+    trace.phase = 'hello_sent';
     rememberReceiverGeometry(ws, reqSpec);
     app.connected = true;
   };
 
-  ws.onopen = () => sendHello().catch((err) => {
+  ws.onopen = () => {
     if (app.ws !== ws) return;
-    const detail = String(err?.message || err || 'HELLO failed');
-    app.diagnostics?.log('E', 'Transport', `HELLO failed: ${detail}`);
-    disconnectCast(app, t('cast.errHelloFailed', { detail }));
-  });
+    trace.phase = 'socket_open';
+    return sendHello().catch((err) => {
+      if (app.ws !== ws) return;
+      const detail = String(err?.message || err || 'HELLO failed');
+      app.diagnostics?.log('E', 'Transport', 'HELLO failed');
+      disconnectCast(app, t('cast.errHelloFailed', { detail }), { observed: 'hello_failed' });
+    });
+  };
 
   ws.onmessage = (ev) => {
     if (app.ws !== ws || !(ev.data instanceof ArrayBuffer)) return;
@@ -398,25 +412,26 @@ export async function openCastWebSocket(app, wsUrl, host, port, isUsb, audioOver
 
   ws.onerror = () => {
     if (app.ws !== ws) return;
+    trace.socketError = true;
     if (!app.authenticated) {
       if (isUsb) {
         const usbTip = app.desktop.enabled
           ? t('cast.errUsbHandshakeDesktop', { port })
           : t('cast.errUsbHandshakeWeb', { port });
-        disconnectCast(app, usbTip);
+        disconnectCast(app, usbTip, { observed: 'socket_error' });
       } else {
-        disconnectCast(app, t('cast.errWsHandshake'));
+        disconnectCast(app, t('cast.errWsHandshake'), { observed: 'socket_error' });
         if (!app.desktop.enabled) $('castTrustBox').hidden = false;
       }
     }
   };
 
   ws.onclose = (ev) => {
-    const wasAuth = app.authenticated;
     if (app.ws !== ws) return;
+    const wasAuth = app.authenticated;
     const defaultFail = isUsb ? t('cast.errUsbSessionFail', { port }) : t('cast.errSessionFail');
     const reason = ev.reason || (wasAuth ? t('cast.errDisconnected') : defaultFail);
-    disconnectCast(app, reason);
+    disconnectCast(app, reason, { observed: 'socket_close', closeEvent: ev });
   };
 }
 
@@ -447,7 +462,7 @@ export function handleAutoCodecFallback(app, nextCodec, detail = '') {
       if (performance.now() - startedAt >= 10000) {
         const audioOverride = !app.audio.muted;
         app.hevcFallbackInProgress = false;
-        disconnectCast(app, '');
+        disconnectCast(app, '', { observed: 'codec_fallback' });
         app.startCastConnection({ audioOverride, codecOverride: nextCodec });
         return;
       }
@@ -466,7 +481,7 @@ export function handleAutoCodecFallback(app, nextCodec, detail = '') {
     // Let the current socket receive a host exit during the grace period.
     // If it ended or was replaced, this fallback is no longer wanted.
     if (app.ws !== ws || !app.connected) return;
-    disconnectCast(app, '');
+    disconnectCast(app, '', { observed: 'codec_fallback' });
     app.startCastConnection({ audioOverride, codecOverride: nextCodec });
   }, 250);
 }
@@ -587,7 +602,8 @@ export async function sendDroppedFiles(app, files) {
   }
 }
 
-export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = {}) {
+export function disconnectCast(app, reasonMessage = '', { notifyHost = true, observed = 'local_disconnect', closeEvent } = {}) {
+  app.castTrace?.end(observed, app.video?.hasRenderedFrame, closeEvent);
   app.virtualGamepad?.dispose();
   app.virtualGamepad = null;
   app.hevcFallbackInProgress = false;
@@ -622,6 +638,7 @@ export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = 
   teardownCastSocket(app);
   app.companion?.onCastOwnerChanged?.();
   app.video.reset();
+  app.castRendererInUse = false;
   app.audio.reset();
   $('stageView').hidden = true;
   $('lobbyView').hidden = false;
@@ -642,11 +659,14 @@ export function disconnectCast(app, reasonMessage = '', { notifyHost = true } = 
   }
   app.syncFullscreenUi?.();
   if (reasonMessage) {
-    app.setCastError(reasonMessage);
+    // Peer-provided display text is not a diagnostic field.
+    app.setCastError(reasonMessage, null);
   }
 }
 
 export function teardownCastSocket(app) {
+  app.castTrace?.end('socket_replaced', app.video?.hasRenderedFrame);
+  app.castTrace = null;
   app.virtualGamepad?.dispose();
   app.virtualGamepad = null;
   app.remoteFps = 0;
@@ -704,7 +724,7 @@ export function startHeartbeat(app) {
       if (!watch.probe(socket, ping)) {
         app.diagnostics?.log('W', 'Transport', 'Desktop heartbeat lost');
         // A dead local tunnel is not a user request to stop the remote desktop.
-        disconnectCast(app, t('cast.errDisconnected'), { notifyHost: false });
+        disconnectCast(app, t('cast.errDisconnected'), { notifyHost: false, observed: 'heartbeat_timeout' });
         return;
       }
     }
