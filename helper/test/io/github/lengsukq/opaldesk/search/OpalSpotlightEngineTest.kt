@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.search
 
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.ui.ConsoleSettingsPage
 import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpalSpotlightEngineTest {
+    @Test
+    fun `wired binding search opens the phone setting not experimental routing`() {
+        val key = ConsoleSectionKeys.GLOBAL_PERIPHERAL_BINDING
+        for (connected in listOf(false, true)) {
+            val items = ConsoleSearchCatalog.buildItems(ConsoleSpotlightState(connected = connected))
+            for (query in listOf("外接桌面全局绑定", "有线外设", "global binding")) {
+                val setting = OpalSpotlightEngine.search(items, query).first { it.item.sectionKey == key }.item
+                assertEquals(2, setting.tabIndex)
+                assertEquals(ConsoleSettingsPage.WIRED_INPUT, ConsoleSettingsPage.forSection(setting.sectionKey!!))
+            }
+        }
+        assertEquals(ConsoleSettingsPage.LABS, ConsoleSettingsPage.forSection(ConsoleSectionKeys.LABS_PERIPHERAL))
+    }
+
 
     @Test
     fun `matches colloquial Chinese synonyms across Host Console catalog`() {

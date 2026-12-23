@@ -47,4 +47,6 @@
     <string name="labs_restore_confirmation">Turn off USB tethering, AV1, navigation gestures, and four-finger exit, and reset the edge width. This stops any USB-only sharing in progress. Profiles, layouts, pairing, and other settings are unchanged.</string>
     <string name="labs_restore_confirm">Reset experiment preferences</string>
     <string name="labs_av1_saved_unavailable">AV1 was enabled earlier, but no compatible decoder is available. Standard decoding is used; you can turn this off.</string>
+    <string name="console_wired_input_summary">Manage wired keyboards, pointers and touch from your phone</string>
+    <string name="console_wired_input_hint">Off by default. Enable only to route supported external devices to a wired desktop. The original DeX switch controls the same setting.</string>
 </resources>

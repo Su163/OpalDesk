@@ -47,4 +47,6 @@
     <string name="labs_restore_confirmation">关闭 USB 网络共享、AV1、外接屏导航手势和四指退出，并恢复手势宽度。若 USB 专用共享正在运行，它会停止。当前槽位、布局、配对及其他设置不变。</string>
     <string name="labs_restore_confirm">确认恢复实验偏好</string>
     <string name="labs_av1_saved_unavailable">已保留此前开启的选项，但没有可用的 AV1 硬件解码器。目前使用常规解码，可在此关闭。</string>
+    <string name="console_wired_input_summary">在手机上设置有线桌面的外接键鼠和触控</string>
+    <string name="console_wired_input_hint">默认关闭。需要把支持的外设交给有线桌面时再开启；这里与 DeX 设置中的开关同步。</string>
 </resources>
