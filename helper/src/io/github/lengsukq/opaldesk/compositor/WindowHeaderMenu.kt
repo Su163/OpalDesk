@@ -1,6 +1,8 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.ui.OpalShapes
+import io.github.lengsukq.opaldesk.ui.WindowBarScale
+import io.github.lengsukq.opaldesk.ui.windowBarHitSize
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -120,19 +122,21 @@ internal object WindowHeaderPolicy {
         widthDp: Float,
         dpiAvailable: Boolean,
         iconAvailable: Boolean,
+        scale: WindowBarScale = WindowBarScale.Default,
     ): WindowHeaderLayoutPlan {
         val clean = BarComponentRegistry.sanitize(BarKind.WINDOW, layout)
         val visible = clean.visibleItems()
         // Reserve the menu first, then admit fixed-size buttons. Keep space for dragging.
-        var remaining = (widthDp - HORIZONTAL_PADDING_DP * 2 - DRAG_RESERVE_DP -
-            MORE_WIDTH_DP - ITEM_SPACING_DP).coerceAtLeast(0f)
+        val contentWidth = widthDp / scale.factor
+        var remaining = (contentWidth - HORIZONTAL_PADDING_DP * 2 - scale.hitUnits(DRAG_RESERVE_DP) -
+            scale.hitUnits(MORE_WIDTH_DP) - ITEM_SPACING_DP).coerceAtLeast(0f)
         val admitted = mutableSetOf(BarComponentId.MORE)
         val commands = WindowHeaderCommand.entries.associateBy { it.id }
         visible.forEach { id ->
             val width = when (id) {
-                BarComponentId.DPI -> if (dpiAvailable && showInlineDpi(widthDp)) commands.getValue(id).widthDp else null
+                BarComponentId.DPI -> if (dpiAvailable && showInlineDpi(contentWidth)) scale.hitUnits(commands.getValue(id).widthDp) else null
                 BarComponentId.ICON -> if (iconAvailable) ICON_WIDTH_DP else null
-                else -> commands[id]?.widthDp
+                else -> commands[id]?.widthDp?.let(scale::hitUnits)
             } ?: return@forEach
             val required = width + ITEM_SPACING_DP
             if (required <= remaining) {
@@ -140,7 +144,7 @@ internal object WindowHeaderPolicy {
                 remaining -= required
             }
         }
-        val titleWidth = if (BarComponentId.TITLE in visible && showTitle(widthDp) &&
+        val titleWidth = if (BarComponentId.TITLE in visible && showTitle(contentWidth) &&
             remaining >= MIN_TITLE_WIDTH_DP + ITEM_SPACING_DP) {
             admitted.add(BarComponentId.TITLE)
             remaining - ITEM_SPACING_DP
@@ -172,7 +176,7 @@ internal fun HeaderMoreButton(
     val fill by animateColorAsState(if (hovered) OpalPalette.ChipFill else Color.Transparent, DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "moreHover")
     Box(
         modifier = Modifier
-            .size(26.dp)
+            .size(windowBarHitSize(26.dp))
             .onGloballyPositioned { coords ->
                 anchor = coords.positionInRoot() + Offset(coords.size.width / 2f, coords.size.height.toFloat())
             }

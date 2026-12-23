@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
+import io.github.lengsukq.opaldesk.ui.WithWindowBarScale
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyleStore
 import io.github.lengsukq.opaldesk.protocol.OpalWindowPinStore
@@ -227,7 +228,9 @@ internal fun CompositorWindowFrameNode(
 
     val frameWidthDp = with(density) { activeFrame.width.coerceAtLeast(minEdge).toDp() }
     val frameHeightDp = with(density) { activeFrame.height.coerceAtLeast(minEdge).toDp() }
-    val headerHeightPx = if (isFullscreen || managed) 0 else LocalWorkspaceWindowChrome.current.captionPx(density)
+    val chrome = LocalWorkspaceWindowChrome.current
+    val barScale = chrome.contentScale(density)
+    val headerHeightPx = if (isFullscreen || managed) 0 else chrome.captionPx(density)
     val currentHeaderHeightPx by rememberUpdatedState(headerHeightPx)
     val managedChrome by rememberUpdatedState(managed)
     val previewChrome by rememberUpdatedState(multitaskPreview)
@@ -369,8 +372,8 @@ internal fun CompositorWindowFrameNode(
                     },
                     reload = { BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.RELOAD_APP) },
                 )
-                val plan = if (minimal) null else remember(customHeader, frameWidthDp, onOpenAppDpi != null, appIcon != null) {
-                    WindowHeaderPolicy.resolve(customHeader, frameWidthDp.value, onOpenAppDpi != null, appIcon != null)
+                val plan = if (minimal) null else remember(customHeader, frameWidthDp, barScale, onOpenAppDpi != null, appIcon != null) {
+                    WindowHeaderPolicy.resolve(customHeader, frameWidthDp.value, onOpenAppDpi != null, appIcon != null, barScale)
                 }
                 val titleMenuAllowed = !occludedByFullscreen && !multitaskPreview && !window.stageParked
                 val openSettings by rememberUpdatedState<(Offset?) -> Boolean>({ anchor ->
@@ -641,7 +644,7 @@ internal fun CompositorWindowFrameNode(
                         }
                     }
                 if (minimal) {
-                    MinimalWindowHeader(activeFrame, with(density) { headerHeightPx.toDp() },
+                    MinimalWindowHeader(activeFrame, with(density) { headerHeightPx.toDp() }, barScale,
                         stageWorkArea?.left ?: with(density) { leftDockInsetDp.dp.roundToPx() },
                         stageWorkArea?.right ?: canvasW - with(density) { rightDockInsetDp.dp.roundToPx() },
                         window.focused, showHold, window.title, ctx.getString(
@@ -660,12 +663,14 @@ internal fun CompositorWindowFrameNode(
                                 val y = size.height - stroke / 2
                                 drawLine(dividerColor, Offset(0f, y), Offset(size.width, y), stroke)
                             }.then(titleDrag)
-                            .padding(horizontal = WindowHeaderPolicy.HORIZONTAL_PADDING_DP.dp),
+                            .padding(horizontal = barScale.drawingDp(WindowHeaderPolicy.HORIZONTAL_PADDING_DP)),
                     ) {
                         Box(Modifier.weight(1f)) {
-                            StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
-                                val actions = buildWindowHeaderActions(ctx, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
-                                onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
+                            WithWindowBarScale(barScale, with(density) { headerHeightPx.toDp() }) {
+                                StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
+                                    val actions = buildWindowHeaderActions(ctx, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
+                                    onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
+                                }
                             }
                         }
                     }
