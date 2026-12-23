@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,9 +47,13 @@ internal fun ExtensionCenter(
     }
     val currentInputLab = inputLabPage
     if (currentInputLab != null) {
-        BackHandler { inputLabPage = currentInputLab.back() }
+        val goBack = { inputLabPage = currentInputLab.back() }
+        // A Presentation has no system Back owner; the page still provides its own Back button.
+        if (LocalNavigationEventDispatcherOwner.current != null || LocalOnBackPressedDispatcherOwner.current != null) {
+            BackHandler(onBack = goBack)
+        }
         InputLabDetails(currentInputLab, inputLabStatus, connected, isZh,
-            back = { inputLabPage = currentInputLab.back() }, navigate = { inputLabPage = it })
+            back = goBack, navigate = { inputLabPage = it })
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
