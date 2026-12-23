@@ -2,6 +2,9 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import android.view.Display;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopHandoff;
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
+
 import io.github.lengsukq.opaldesk.daemon.contract.BridgeBuildConfig;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 
@@ -17,7 +20,7 @@ final class CastSessionEvents {
     static void onSessionConnected(OpalCastCompositorBridge self,
             int sessionId, int sinkType, String clientId, String clientName, OpalCastProtocol.HelloMsg hello) {
         final boolean desktopAdmission = hello == null || (!hello.isCompanion() && !hello.isAppCatalog());
-        final var ownership = io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership.INSTANCE;
+        final var ownership = DesktopOwnership.INSTANCE;
         if (desktopAdmission && !ownership.reserveRemote(sessionId, hello == null || !hello.isStandaloneApp())) {
             System.out.println("OPALDESK_DESKTOP_ADMISSION_DENIED remote sid=" + sessionId);
             self.server.disconnectSession(sessionId, "desktop_session_busy");
@@ -40,9 +43,12 @@ final class CastSessionEvents {
             if (hello == null || !hello.isCompanion()) self.wifiCoordinator.onSessionConnected();
             if (!self.server.beginOpalCastSetup(sessionId)) return;
             try {
-                if (desktopAdmission && !ownership.awaitRemotePredecessor(sessionId, 8000)) {
-                    self.server.disconnectSession(sessionId, "desktop_handoff_timeout");
-                    return;
+                if (desktopAdmission) {
+                    DesktopHandoff handoff = ownership.awaitDesktopHandoff(sessionId, 8000);
+                    if (handoff.outcome != DesktopHandoff.Outcome.READY) {
+                        self.server.disconnectHandoff(sessionId, handoff);
+                        return;
+                    }
                 }
                 self.sessionHandler.setupSession(sessionId, sinkType, hello);
             } finally {
@@ -54,6 +60,8 @@ final class CastSessionEvents {
     }
 
     static void onSessionDisconnected(OpalCastCompositorBridge self, int sessionId, int sinkType, String sessionRole, String reason) {
+        DesktopOwnership ownership = DesktopOwnership.INSTANCE;
+        ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.DISPATCH);
         Cleanup.run("fileManager", () -> self.fileManager.disconnectPulls(sessionId));
         Cleanup.run("hostShareOffers", () -> self.hostShareOffers.disconnect(sessionId));
         ActiveRemoteSession s;
@@ -80,6 +88,7 @@ final class CastSessionEvents {
         }
         boolean wasCompanion = (s != null && s.companion)
                 || OpalCastProtocol.SESSION_ROLE_COMPANION.equalsIgnoreCase(sessionRole);
+        ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.INPUT);
         self.workspaceQuick.disconnect(s);
         if (s != null) {
             synchronized (s.inputStateLock) { s.closed = true; }
@@ -87,13 +96,17 @@ final class CastSessionEvents {
             Cleanup.run("held input", () -> self.inputAdapter.releaseSessionHeldInput(s, noSessionsRemain));
         }
         try {
+            ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.DEVICES);
             Cleanup.run("media devices", () -> self.mediaDevices.onSessionDisconnected(sessionId));
+            ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.HOST_STATE);
             if (wasDesktop) {
                 Cleanup.run("mirror listener", self.displayModeCoordinator::unregisterMirrorDisplayListener);
                 if (self.mouseRouter != null) Cleanup.run("mouse route", self.mouseRouter::releaseToLocal);
                 self.restoreHostPower();
             }
+            ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.RESOURCES);
             if (s != null) Cleanup.run("session resources", () -> self.sessionHandler.closeSessionResources(s));
+            ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.GLOBAL_STATE);
             if (s != null && !wasCompanion) {
                 final boolean wasStandalone = s.standalone;
                 Cleanup.run("audio reconciliation", () -> self.worker.execute(() -> {
@@ -110,7 +123,7 @@ final class CastSessionEvents {
             }
         } finally {
             // Keep admission closed until session cleanup and global resets finish.
-            io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership.INSTANCE.finishRemoteDisconnect(sessionId);
+            ownership.finishRemoteDisconnect(sessionId);
             if (!wasCompanion) self.notifyRemoteStateChanged();
         }
     }
