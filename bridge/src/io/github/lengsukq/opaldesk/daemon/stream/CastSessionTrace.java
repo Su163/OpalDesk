@@ -2,6 +2,8 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import io.github.lengsukq.opaldesk.daemon.util.DaemonLogBuffer;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopHandoff;
+
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.SocketException;
@@ -69,6 +71,13 @@ final class CastSessionTrace {
 
     synchronized void mark(Milestone milestone) {
         if (!isClosed()) reached.add(milestone);
+    }
+
+    String claimHandoffClose(DesktopHandoff handoff) {
+        String code = handoff.outcome.closeCode();
+        if (code.isEmpty()) throw new IllegalArgumentException("ready handoff is not a closure");
+        String end = claimEnd(code, code);
+        return end == null ? null : end + handoff.diagnosticFields();
     }
 
     String claimHostClose(String reason) {

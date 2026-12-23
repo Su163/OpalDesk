@@ -1,5 +1,8 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopHandoff;
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
+
 import io.github.lengsukq.opaldesk.daemon.util.AppIdentity;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
@@ -584,6 +587,10 @@ final class ClientSession {
         }
     }
 
+    void closeHandoff(DesktopHandoff handoff) {
+        finishClose(trace.claimHandoffClose(handoff));
+    }
+
     void close(String reason) {
         finishClose(trace.claimHostClose(reason));
     }
@@ -595,6 +602,9 @@ final class ClientSession {
     private void finishClose(String summary) {
         if (summary == null) return;
         System.out.println(summary);
+        boolean desktop = OpalCastProtocol.SESSION_ROLE_DESKTOP.equals(sessionRole);
+        DesktopOwnership ownership = DesktopOwnership.INSTANCE;
+        if (desktop) ownership.observeTransport(sessionId, DesktopHandoff.Transport.DRAIN_QUEUE);
         long drops;
         int pending;
         synchronized (queueLock) {
@@ -605,8 +615,11 @@ final class ClientSession {
         }
         OpalCastUdpMediaChannel udp = this.udpMediaChannel;
         this.udpMediaChannel = null;
+        if (desktop) ownership.observeTransport(sessionId, DesktopHandoff.Transport.CLOSE_UDP);
         closeTransportQuietly(udp);
+        if (desktop) ownership.observeTransport(sessionId, DesktopHandoff.Transport.CLOSE_STREAM);
         closeTransportQuietly(transport);
+        if (desktop) ownership.observeTransport(sessionId, DesktopHandoff.Transport.CLOSED);
         System.out.println("OPALDESK_REMOTE_QUEUE_END sid=" + sessionId
                 + " dropped=" + drops + " pending=" + pending);
     }

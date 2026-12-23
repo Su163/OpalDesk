@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopHandoff;
+
 import android.net.LocalSocket;
 import android.os.Build;
 import android.os.SystemClock;
@@ -232,6 +234,11 @@ public final class RemoteStreamServer {
     void markCastMilestone(int sessionId, CastSessionTrace.Milestone milestone) {
         ClientSession session = sessions.getSession(sessionId);
         if (session != null) session.trace.mark(milestone);
+    }
+
+    void disconnectHandoff(int sessionId, DesktopHandoff handoff) {
+        ClientSession s = sessions.getSession(sessionId);
+        if (s != null) s.closeHandoff(handoff);
     }
 
     public void disconnectSession(int sessionId, String reason) { sessions.disconnectSession(sessionId, reason); }

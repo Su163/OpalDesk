@@ -28,6 +28,9 @@ public final class DesktopOwnership {
     private static final class RemoteLease {
         final boolean desktop;
         boolean setup = true, disconnected;
+        DesktopHandoff.Transport transport = DesktopHandoff.Transport.OPEN;
+        DesktopHandoff.Cleanup cleanup = DesktopHandoff.Cleanup.NONE;
+        long transportSinceNs = System.nanoTime(), cleanupSinceNs = transportSinceNs;
         RemoteLease(boolean desktop) { this.desktop = desktop; }
     }
 
@@ -227,6 +230,7 @@ public final class DesktopOwnership {
     public boolean cleanupDeadHelper(Runnable cleanup) {
         synchronized (this) {
             processCleanup = true;
+            notifyAll();
             draining = true;
             rendererReady = false;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -288,20 +292,62 @@ public final class DesktopOwnership {
 
     /** Desktop replacement waits for the previous desktop's transport/resource cleanup. */
     public synchronized boolean awaitRemotePredecessor(int id, long timeoutMs) {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        return awaitDesktopHandoff(id, timeoutMs).outcome == DesktopHandoff.Outcome.READY;
+    }
+
+    public synchronized DesktopHandoff awaitDesktopHandoff(int id, long timeoutMs) {
+        final long start = System.nanoTime();
+        final long deadline = start + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         while (true) {
-            RemoteLease lease = remote.get(id);
-            if (processCleanup || lease == null || lease.disconnected) return false;
-            if (!lease.desktop) return true;
-            boolean older = false;
-            for (Map.Entry<Integer, RemoteLease> entry : remote.entrySet()) {
-                if (!entry.getValue().desktop || entry.getKey() == id) continue;
-                if (entry.getKey() > id) return false;
-                older = true;
+            RemoteLease current = remote.get(id);
+            int older = -1, newer = -1;
+            if (current != null && current.desktop) {
+                for (Map.Entry<Integer, RemoteLease> entry : remote.entrySet()) {
+                    int other = entry.getKey();
+                    if (!entry.getValue().desktop || other == id) continue;
+                    if (other > id) newer = Math.max(newer, other);
+                    else if (older < 0 || other < older) older = other;
+                }
             }
-            if (!older) return true;
-            if (!awaitChange(deadline)) return false;
+            if (processCleanup) return observation(DesktopHandoff.Outcome.PROCESS_CLEANUP, start, -1);
+            if (newer >= 0) return observation(DesktopHandoff.Outcome.SUPERSEDED, start, newer);
+            if (current == null || current.disconnected || current.transport != DesktopHandoff.Transport.OPEN)
+                return observation(DesktopHandoff.Outcome.CURRENT_CLOSED, start, -1);
+            if (older < 0) return observation(DesktopHandoff.Outcome.READY, start, -1);
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) return observation(DesktopHandoff.Outcome.TIMEOUT, start, older);
+            try {
+                TimeUnit.NANOSECONDS.timedWait(this, remaining);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return observation(DesktopHandoff.Outcome.INTERRUPTED, start, older);
+            }
         }
+    }
+
+    private DesktopHandoff observation(DesktopHandoff.Outcome outcome, long start, int blocker) {
+        long now = System.nanoTime();
+        RemoteLease lease = remote.get(blocker);
+        return new DesktopHandoff(outcome, TimeUnit.NANOSECONDS.toMillis(now - start), blocker,
+                lease == null ? DesktopHandoff.Transport.OPEN : lease.transport,
+                lease == null ? DesktopHandoff.Cleanup.NONE : lease.cleanup, lease != null && lease.setup,
+                lease == null ? 0 : TimeUnit.NANOSECONDS.toMillis(now - lease.transportSinceNs),
+                lease == null ? 0 : TimeUnit.NANOSECONDS.toMillis(now - lease.cleanupSinceNs));
+    }
+
+    public synchronized void observeTransport(int id, DesktopHandoff.Transport stage) {
+        RemoteLease lease = remote.get(id);
+        if (lease == null || !lease.desktop || stage.ordinal() <= lease.transport.ordinal()) return;
+        lease.transport = stage;
+        lease.transportSinceNs = System.nanoTime();
+        if (stage == DesktopHandoff.Transport.DRAIN_QUEUE) notifyAll();
+    }
+
+    public synchronized void observeCleanup(int id, DesktopHandoff.Cleanup stage) {
+        RemoteLease lease = remote.get(id);
+        if (lease == null || !lease.desktop || stage.ordinal() <= lease.cleanup.ordinal()) return;
+        lease.cleanup = stage;
+        lease.cleanupSinceNs = System.nanoTime();
     }
 
     private boolean awaitChange(long deadline) {
@@ -330,6 +376,7 @@ public final class DesktopOwnership {
         RemoteLease lease = remote.get(id);
         if (lease == null) return;
         lease.disconnected = true;
+        observeCleanup(id, DesktopHandoff.Cleanup.FINISHED);
         if (!lease.setup) remote.remove(id);
         if (expectedRemoteSession == id) {
             expectedRemoteDisplay = -1;
