@@ -250,7 +250,7 @@ public final class ExternalMouseRouter {
         if (displayId > 0 && (displayId == activeExternalDisplayId || displayId == observedExternalDisplayId)) {
             cancelTemporaryMouseTarget();
             synchronized (lock) { crossing.forget(); }
-            System.out.println("OPALDESK_MOUSE_EXT_DISPLAY_REMOVED id=" + displayId + " -> returning mouse to Display 0");
+            System.out.println("OPALDESK_MOUSE_EXT_DISPLAY_REMOVED id=" + displayId);
             boolean prevPhysicalExt = hasPhysicalExternalDisplay();
             synchronized (lock) {
                 if (displayId == activeExternalDisplayId) {
@@ -270,8 +270,10 @@ public final class ExternalMouseRouter {
             }
             resyncBindings();
             if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
-            if (services != null && !localDesktopPinned && !remoteDesktopActive
-                    && !hasPhysicalExternalDisplay()) services.restoreDefaultDisplayTopFocus();
+            boolean restoreFocus = services != null && !localDesktopPinned && !remoteDesktopActive
+                    && !hasPhysicalExternalDisplay();
+            if (restoreFocus) services.restoreDefaultDisplayTopFocus();
+            if (prevPhysicalExt) diagnostics.afterExit(synthesizer, displayId, "display_removed", restoreFocus);
         }
     }
 
@@ -508,6 +510,7 @@ public final class ExternalMouseRouter {
 
     public synchronized void releaseToLocal() {
         cancelTemporaryMouseTarget();
+        int previousDisplay = observedExternalDisplayId;
         boolean prevPhysicalExt = hasPhysicalExternalDisplay();
         localDesktopPinned = false;
         synchronized (lock) {
@@ -522,7 +525,9 @@ public final class ExternalMouseRouter {
         resyncBindings();
         sweepLegacyAssociations();
         if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
-        if (services != null && !remoteDesktopActive) services.restoreDefaultDisplayTopFocus();
+        boolean restoreFocus = services != null && !remoteDesktopActive;
+        if (restoreFocus) services.restoreDefaultDisplayTopFocus();
+        if (prevPhysicalExt) diagnostics.afterExit(synthesizer, previousDisplay, "release", restoreFocus);
     }
 
     public void setRemoteDesktopActive(boolean active) {
@@ -760,10 +765,12 @@ public final class ExternalMouseRouter {
         crossing.forget();
         comboKeyboardBoundToOuter = false;
         if (boundByKey.isEmpty()) return;
+        int recorded = boundByKey.size();
+        int submitted = 0;
         for (ExternalMouseEventSynthesizer.BoundMouse bm : boundByKey.values()) {
-            synthesizer.unbindSingle(bm);
+            if (synthesizer.unbindSingle(bm)) submitted++;
         }
         boundByKey.clear();
-        System.out.println("OPALDESK_MOUSE_RETURNED_LOCAL");
+        diagnostics.unbound(recorded, submitted);
     }
 }

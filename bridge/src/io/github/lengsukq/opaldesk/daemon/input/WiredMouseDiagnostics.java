@@ -75,6 +75,36 @@ final class WiredMouseDiagnostics {
         log.accept(report.toString());
     }
 
+    void unbound(int recorded, int submitted) {
+        log.accept(PREFIX + "unbind recorded=" + recorded + " submitted=" + submitted
+                + " notSubmitted=" + (recorded - submitted) + " cursorDisplay=unverified");
+    }
+
+    /** One bounded readback on a physical desktop exit, never a motion poll or a routing decision. */
+    void afterExit(ExternalMouseEventSynthesizer source, int previousDisplay, String reason, boolean restoreFocus) {
+        StringBuilder line = new StringBuilder(PREFIX).append("exit reason=").append(reason)
+                .append(" previousExternal=").append(previousDisplay)
+                .append(" focusRestoreRequested=").append(restoreFocus);
+        try {
+            if (source.isReady()) {
+                int pointers = 0;
+                for (InputDevice device : source.readPhysicalInputDevices()) {
+                    if (!ExternalMouseEventSynthesizer.isPointer(device)) continue;
+                    if (++pointers > DEVICE_SAMPLE_LIMIT) continue;
+                    Integer association = BetaPeripheralRouter.associatedDisplay(device);
+                    line.append(" [id=").append(device.getId()).append(" associatedDisplay=")
+                            .append(association == null ? "unknown" : association.toString()).append(']');
+                }
+                line.append(" pointers=").append(pointers);
+            } else {
+                line.append(" deviceReadback=unavailable");
+            }
+        } catch (RuntimeException unavailable) {
+            line.append(" deviceReadback=failed");
+        }
+        log.accept(line.append(" cursorDisplay=unverified").toString());
+    }
+
     private static void appendDevices(StringBuilder report, ExternalMouseRouter router) {
         int deviceCount = 0;
         for (InputDevice device : router.synthesizer.readPhysicalInputDevices()) {

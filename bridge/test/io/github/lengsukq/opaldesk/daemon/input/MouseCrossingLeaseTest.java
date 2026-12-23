@@ -74,7 +74,7 @@ public class MouseCrossingLeaseTest {
             targets.put(key, uid);
             return 1;
         }
-        @Override void unbindSingle(BoundMouse mouse) { targets.remove(mouse.descriptor); }
+        @Override boolean unbindSingle(BoundMouse mouse) { targets.remove(mouse.descriptor); return true; }
     }
 
     @Before public void connectPhysicalDesktop() throws Exception {

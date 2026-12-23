@@ -513,7 +513,7 @@ public class ExternalMouseRouterTest {
                 targets.add(uid);
                 return 1;
             }
-            @Override void unbindSingle(BoundMouse bm) {}
+            @Override boolean unbindSingle(BoundMouse bm) { return true; }
         };
         ExternalMouseRouter router = new ExternalMouseRouter(null, cfg, null, synth);
         // A monitor was selected while the local desktop was paused. Resume without releaseToLocal().
@@ -574,8 +574,9 @@ public class ExternalMouseRouterTest {
             }
 
             @Override
-            void unbindSingle(BoundMouse bm) {
+            boolean unbindSingle(BoundMouse bm) {
                 unbindCount[0]++;
+                return true;
             }
         };
 
@@ -650,7 +651,7 @@ public class ExternalMouseRouterTest {
                 bindCount[0]++;
                 return 1;
             }
-            @Override void unbindSingle(BoundMouse bm) { unbindCount[0]++; }
+            @Override boolean unbindSingle(BoundMouse bm) { unbindCount[0]++; return true; }
         };
         ExternalMouseRouter router = new ExternalMouseRouter(null, cfg, null, fakeSynth);
         router.setMouseTarget(BridgeProtocol.MOUSE_TARGET_PIN_LOCAL_DISPLAY0, -1);
@@ -705,7 +706,7 @@ public class ExternalMouseRouterTest {
                 boundDescriptors.add(descriptor + "@" + displayUniqueId);
                 return 1;
             }
-            @Override void unbindSingle(BoundMouse bm) {}
+            @Override boolean unbindSingle(BoundMouse bm) { return true; }
         };
         ExternalMouseRouter router = new ExternalMouseRouter(null, cfg, null, fakeSynth);
         assertEquals(1, router.setMouseTarget(BridgeProtocol.MOUSE_TARGET_EXTERNAL, 2));
