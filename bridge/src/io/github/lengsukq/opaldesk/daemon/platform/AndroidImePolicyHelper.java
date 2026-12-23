@@ -143,16 +143,9 @@ final class AndroidImePolicyHelper {
     }
 
     void ensurePointerIconVisible() {
-        if (services.iInputManager != null) {
-            Method m = AndroidServices.findMethodOrNull(
-                    services.iInputManager.getClass(), "setPointerIconVisible", boolean.class);
-            if (m != null) {
-                try {
-                    m.invoke(services.iInputManager, true);
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                }
-            }
-        }
+        PointerVisibilityRequest.Result result = PointerVisibilityRequest.show(services.iInputManager);
+        System.out.println("OPALDESK_DISPLAY_DIAG wired_mouse_visibility requested=true result=" + result
+                + " rendered=unverified");
     }
 
     void focusDisplayTaskOnly(int displayId) {

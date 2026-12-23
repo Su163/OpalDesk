@@ -333,35 +333,18 @@ class ExternalMouseEventSynthesizer {
         return 0;
     }
 
-    void unbindSingle(BoundMouse bm) {
+    /** True only means that the removal call returned; it says nothing about pointer placement. */
+    boolean unbindSingle(BoundMouse bm) {
+        String method;
+        String key = bm.location;
         switch (bm.bindKind) {
-            case 1:
-                if (bm.descriptor != null) {
-                    invokeInputMethod("removeUniqueIdAssociationByDescriptor",
-                            new Class<?>[]{String.class}, bm.descriptor);
-                }
-                break;
-            case 2:
-                if (bm.location != null) {
-                    invokeInputMethod("removeUniqueIdAssociationByPort",
-                            new Class<?>[]{String.class}, bm.location);
-                }
-                break;
-            case 3:
-                if (bm.location != null) {
-                    invokeInputMethod("removeUniqueIdAssociation",
-                            new Class<?>[]{String.class}, bm.location);
-                }
-                break;
-            case 4:
-                if (bm.location != null) {
-                    invokeInputMethod("removePortAssociation",
-                            new Class<?>[]{String.class}, bm.location);
-                }
-                break;
-            default:
-                break;
+            case 1: method = "removeUniqueIdAssociationByDescriptor"; key = bm.descriptor; break;
+            case 2: method = "removeUniqueIdAssociationByPort"; break;
+            case 3: method = "removeUniqueIdAssociation"; break;
+            case 4: method = "removePortAssociation"; break;
+            default: return false;
         }
+        return key != null && invokeInputMethod(method, new Class<?>[]{String.class}, key);
     }
 
     boolean unbindDescriptor(String descriptor) {
