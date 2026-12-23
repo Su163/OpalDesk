@@ -2,6 +2,8 @@ package io.github.lengsukq.opaldesk.daemon.stream;
 
 import io.github.lengsukq.opaldesk.daemon.sink.DisplaySink;
 import io.github.lengsukq.opaldesk.daemon.util.DaemonLogBuffer;
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopHandoff;
+import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
@@ -49,6 +51,39 @@ public class CastSessionTraceTest {
         assertTrue(report, report.contains(marker));
         assertEquals(report, report.indexOf(marker), report.lastIndexOf(marker));
         return report;
+    }
+
+    @Test public void delayedDesktopCleanupIsInTheActualHostReport() {
+        DesktopOwnership gate = new DesktopOwnership();
+        gate.reserveRemote(SID - 1); gate.finishRemoteSetup(SID - 1); gate.reserveRemote(SID);
+        gate.observeTransport(SID - 1, DesktopHandoff.Transport.CLOSED);
+        gate.observeCleanup(SID - 1, DesktopHandoff.Cleanup.RESOURCES);
+        InputStream input = new InputStream() {
+            @Override public int read() {
+                server.disconnectHandoff(SID, gate.awaitDesktopHandoff(SID, 0));
+                return -1;
+            }
+        };
+        OpalCastFrameTransport frames = OpalCastFrameTransport.raw(input, new ByteArrayOutputStream());
+        ClientSession current = session(frames, () -> {});
+        String report = captureEnd(current, frames);
+        assertTrue(report, report.contains("firstEncodedFrame=false reason=desktop_handoff_timeout handoffWaitMs="));
+        assertTrue(report, report.contains("blockingSid=40 blockingTransport=closed"));
+        assertTrue(report, report.contains("blockingCleanup=resources"));
+        assertEquals("desktop_handoff_timeout", current.trace.closeReason());
+    }
+
+    @Test public void supersededDoesNotClaimEightSecondTimeoutAndEarlierCloseStillWins() {
+        DesktopOwnership gate = new DesktopOwnership();
+        gate.reserveRemote(SID); gate.reserveRemote(SID + 1);
+        DesktopHandoff result = gate.awaitDesktopHandoff(SID, 8000);
+        CastSessionTrace trace = new CastSessionTrace(SID, DisplaySink.SINK_REMOTE_WIFI, "desktop");
+        assertTrue(trace.claimHandoffClose(result).contains("reason=desktop_handoff_superseded"));
+        assertNull(trace.claimHostClose("peer_closed"));
+        CastSessionTrace peerClosedFirst = new CastSessionTrace(SID, DisplaySink.SINK_REMOTE_WIFI, "desktop");
+        peerClosedFirst.claimHostClose("peer_closed");
+        assertNull(peerClosedFirst.claimHandoffClose(result));
+        assertEquals("peer_closed", peerClosedFirst.closeReason());
     }
 
     @Test public void successfulAuthTimestampMatchesWireAndFirstEncodedFrameDoesNotImplyDesktopReady() throws Exception {
