@@ -86,7 +86,7 @@ final class AndroidDisplayPowerHelper {
             DisplayBrightnessRestorer.BrightnessSnapshot.defaultSnapshot();
 
     AndroidDisplayPowerHelper(AndroidServices services) {
-        this(services, null, new HostScreenWakeMonitor());
+        this(services, null, null);
     }
 
     AndroidDisplayPowerHelper(
@@ -95,7 +95,8 @@ final class AndroidDisplayPowerHelper {
             HostScreenWakeMonitor wakeMonitor) {
         this.services = services;
         this.powerBackend = (powerBackend != null) ? powerBackend : new DefaultDisplayPowerBackend();
-        this.wakeMonitor = (wakeMonitor != null) ? wakeMonitor : new HostScreenWakeMonitor();
+        this.wakeMonitor = (wakeMonitor != null) ? wakeMonitor :
+                new HostScreenWakeMonitor(null, services != null ? services.inputManager : null);
     }
 
     void setOverrideBackupFile(File backupFile) {

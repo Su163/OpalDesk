@@ -2,7 +2,6 @@ package io.github.lengsukq.opaldesk
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -127,24 +129,23 @@ internal fun buildConsoleSpotlightState(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ConsoleBlackoutWakeOverlay() {
     val ctx = LocalContext.current
+    val view = LocalView.current
+    val wakeGesture = remember(ctx) {
+        HostWakeTouchGesture(ctx) {
+            BridgeClient.setHostScreenPowerAsync(true) { ok ->
+                if (ok) Toast.makeText(ctx, ctx.packString(R.string.toast_host_screen_on), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        BridgeClient.setHostScreenPowerAsync(true) { ok ->
-                            if (ok) {
-                                Toast.makeText(ctx, ctx.packString(R.string.toast_host_screen_on), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                )
-            },
+            .pointerInteropFilter { event -> wakeGesture.consume(event, view.display?.displayId) },
         contentAlignment = Alignment.Center,
     ) {
         Column(
