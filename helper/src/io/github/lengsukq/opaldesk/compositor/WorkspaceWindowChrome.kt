@@ -3,11 +3,10 @@ package io.github.lengsukq.opaldesk.compositor
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import io.github.lengsukq.opaldesk.prefs.WindowChromeSizes
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
-
-internal const val COMPACT_WINDOW_HEADER_DP = 20f
 
 internal val LocalWorkspaceWindowChrome = staticCompositionLocalOf { WorkspaceWindowChrome() }
 
@@ -19,8 +18,15 @@ internal data class WorkspaceWindowChrome(val minimal: Boolean = false, val comp
 internal fun supportsMinimalWindowChrome(mode: WorkspaceMode, hasStageArea: Boolean): Boolean =
     mode == WorkspaceMode.DESKTOP || (mode == WorkspaceMode.STAGE && hasStageArea)
 
-internal fun windowChromeRequestPx(style: WindowChromeStyle?, allowed: Boolean, density: Density): Int =
-    if (allowed && style == WindowChromeStyle.MINIMAL) with(density) { COMPACT_WINDOW_HEADER_DP.dp.roundToPx() } else 0
+internal fun windowChromeRequestPx(
+    style: WindowChromeStyle?, allowed: Boolean, density: Density,
+    sizes: WindowChromeSizes = WindowChromeSizes.defaults, maxHeaderPx: Int = Int.MAX_VALUE,
+): Int {
+    val effective = style ?: WindowChromeStyle.STANDARD
+    val height = sizes.height(effective)
+    if (!allowed || (effective == WindowChromeStyle.STANDARD && height == WindowChromeSizes.defaults.classicDp)) return 0
+    return with(density) { height.dp.roundToPx().coerceAtMost(maxHeaderPx) }
+}
 
 internal fun workspaceWindowChrome(
     allowed: Boolean, requestedMinimal: Boolean, scene: CompositorScene, rendererGeneration: Long?,
@@ -31,5 +37,5 @@ internal fun workspaceWindowChrome(
     val acceptedHeight = scene.compactHeaderPx.takeIf {
         rendererGeneration != null && rendererGeneration > 0 && rendererGeneration == scene.chromeRendererGeneration
     } ?: return WorkspaceWindowChrome(minimal = requestedMinimal)
-    return WorkspaceWindowChrome(minimal = acceptedHeight > 0, compactHeightPx = acceptedHeight)
+    return WorkspaceWindowChrome(minimal = requestedMinimal, compactHeightPx = acceptedHeight)
 }

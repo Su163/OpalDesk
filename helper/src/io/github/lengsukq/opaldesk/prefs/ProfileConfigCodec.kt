@@ -140,6 +140,9 @@ internal object ProfileConfigCodec {
             append(",\"autoRestoreLayout\":").append(p.autoRestoreLayout)
             append(",\"startupMode\":").append(MiniJson.quote(p.startupMode.name))
             append(",\"windowChromeStyle\":").append(MiniJson.quote(p.windowChromeStyle?.name ?: "UNSET"))
+            val sizes = p.appearance.chromeSizes
+            if (sizes.classicDp != WindowChromeSizes.defaults.classicDp) append(",\"slotClassicHeaderDp\":").append(sizes.classicDp)
+            if (sizes.minimalDp != WindowChromeSizes.defaults.minimalDp) append(",\"slotMinimalHeaderDp\":").append(sizes.minimalDp)
             p.appearance.barIcons?.let { append(",\"slotBarIcons\":").append(MiniJson.quote(it.name)) }
             p.appearance.wallpaper?.let { append(",\"slotWallpaper\":").append(MiniJson.quote(it.name)) }
             p.appearance.onlineWallpaperId?.let { append(",\"slotOnlineWallpaper\":").append(MiniJson.quote(it)) }
@@ -347,7 +350,10 @@ internal object ProfileConfigCodec {
                         appearance = WorkspaceSlotAppearance.fromSaved(
                             po["windowChromeStyle"] as? String, po["slotBarIcons"] as? String,
                             po["slotWallpaper"] as? String, po["slotOnlineWallpaper"] as? String,
-                        ).copy(bars = WorkspaceBars.fromSaved(po["slotDockEdge"], po["slotTopVisible"])),
+                        ).copy(
+                            bars = WorkspaceBars.fromSaved(po["slotDockEdge"], po["slotTopVisible"]),
+                            chromeSizes = WindowChromeSizes.fromSaved(po.int("slotClassicHeaderDp", -1), po.int("slotMinimalHeaderDp", -1)),
+                        ),
                         displayPreferences = SlotDisplayPreferences(
                             desktopUiScale = po.double("desktopUiScale", legacy.desktopUiScale.toDouble()).toFloat(),
                             windowSupersampleMode = po.int("windowSupersampleMode", legacy.windowSupersampleMode ?: -1).takeIf { it in 0..2 },

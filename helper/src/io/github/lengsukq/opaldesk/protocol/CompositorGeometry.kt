@@ -14,7 +14,7 @@ object CompositorGeometry {
     const val TOP_BAR_DP = 0f
     /** Workstation Top Menu Bar height when enabled globally across all slots. */
     const val TOP_BAR_ENABLED_DP = 28f
-    const val HEADER_HEIGHT_DP = 36f
+    val HEADER_HEIGHT_DP = io.github.lengsukq.opaldesk.input.WindowCaptionSizing.CLASSIC_DEFAULT_DP.toFloat()
     const val DOCK_INSET_DP = 70f
     const val MIN_WIN_W_DP = 250f
     const val MIN_WIN_H_DP = 240f

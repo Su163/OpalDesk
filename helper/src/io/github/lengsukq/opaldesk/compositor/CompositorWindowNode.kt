@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -226,11 +227,7 @@ internal fun CompositorWindowFrameNode(
 
     val frameWidthDp = with(density) { activeFrame.width.coerceAtLeast(minEdge).toDp() }
     val frameHeightDp = with(density) { activeFrame.height.coerceAtLeast(minEdge).toDp() }
-    val headerHeightPx = when {
-        isFullscreen || managed -> 0
-        minimal -> LocalWorkspaceWindowChrome.current.captionPx(density)
-        else -> with(density) { CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx() }
-    }
+    val headerHeightPx = if (isFullscreen || managed) 0 else LocalWorkspaceWindowChrome.current.captionPx(density)
     val currentHeaderHeightPx by rememberUpdatedState(headerHeightPx)
     val managedChrome by rememberUpdatedState(managed)
     val previewChrome by rememberUpdatedState(multitaskPreview)
@@ -653,10 +650,16 @@ internal fun CompositorWindowFrameNode(
                         onFill = { if (minimalScope?.isCurrent(window.windowId) == true) toggleFill() },
                         dragModifier = titleDrag)
                 } else if (plan != null) {
+                    val dividerColor = OpalPalette.DividerColor
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().height(CompositorGeometry.HEADER_HEIGHT_DP.dp)
-                            .desktopTitleBarFilm(headerBg).then(titleDrag)
+                        modifier = Modifier.fillMaxWidth().height(with(density) { headerHeightPx.toDp() })
+                            .desktopTitleBarFilm(headerBg).drawWithContent {
+                                drawContent()
+                                val stroke = .75.dp.toPx()
+                                val y = size.height - stroke / 2
+                                drawLine(dividerColor, Offset(0f, y), Offset(size.width, y), stroke)
+                            }.then(titleDrag)
                             .padding(horizontal = WindowHeaderPolicy.HORIZONTAL_PADDING_DP.dp),
                     ) {
                         Box(Modifier.weight(1f)) {
@@ -668,7 +671,6 @@ internal fun CompositorWindowFrameNode(
                     }
                 }
 
-                if (!minimal) Box(Modifier.fillMaxWidth().height(0.75.dp).background(OpalPalette.DividerColor))
             }
 
             // One mounted surface; fixed render resolutions fit inside the window without stretching.

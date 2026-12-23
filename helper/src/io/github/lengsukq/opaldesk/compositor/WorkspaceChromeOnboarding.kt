@@ -40,7 +40,7 @@ internal fun WorkspaceChromeOnboarding(
             val result = withContext(Dispatchers.IO) {
                 ProfileConfigStore.updateSlotAppearance(ctx, owner.slot, owner.revision, true, verifyOwner = {
                     ui.canOfferSlotAppearance(owner) && BridgeClient.sceneFlow.value.visibleWindows.none { it.isFullscreen }
-                }) { current -> appearance.copy(bars = current.bars) }
+                }) { current -> appearance.copy(bars = current.bars, chromeSizes = current.chromeSizes) }
             }
             if (!result && ui.canOfferSlotAppearance(owner)) Toast.makeText(ctx, failure, Toast.LENGTH_SHORT).show()
             saving = false
