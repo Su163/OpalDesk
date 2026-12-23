@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 /** One map for drill-in, search and pinned links. Never write UI expansion to profile preferences. */
 internal val SettingId.disclosureGroup: SettingId?
     get() = when (anchor) {
-        SettingId.BAR_LAYOUT, SettingId.DOCK_SEARCH, SettingId.DOCK_SETTINGS -> SettingId.BAR_LAYOUT
+        SettingId.BAR_LAYOUT, SettingId.WINDOW_BAR_HEIGHT, SettingId.DOCK_SEARCH, SettingId.DOCK_SETTINGS -> SettingId.BAR_LAYOUT
         SettingId.BAR_APPEARANCE -> SettingId.BAR_APPEARANCE
         SettingId.ORB, SettingId.ORB_ENABLE, SettingId.ORB_DIM, SettingId.ORB_HOVER,
         SettingId.ORB_OPACITY, SettingId.ORB_SNAP -> SettingId.ORB
