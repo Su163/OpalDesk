@@ -48,6 +48,29 @@ public class CompactWindowChromeTest {
         assertEquals(before + 2, driver.resizeCount);
     }
 
+    @Test public void tallClassicOnDenseShortCanvasChangesOnlyAppArea() throws Exception {
+        var cfg = config();
+        cfg.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 1280, 720, 320);
+        var driver = new CompositorEngineTest.RecordingDriver();
+        var engine = new CompositorEngine(cfg, new VirtualDisplayPool(driver, 4, false),
+                new CompositorEngineTest.FakeRuntime(), null);
+        int wid = engine.openOrFocusWindow("com.example.notes", "", 20, 20, 620, 620);
+        assertTrue(engine.attachWindowSurface(wid, new Object(), 0, 0, 0, 60f) > 0);
+        var previous = engine.getWindowSnapshot(wid);
+        int originalHeight = previous.contentHeight, originalDpi = previous.contentDpi;
+        IntRect originalFrame = previous.frame;
+        engine.applyWorkspaceGeometry(false, false, 71L, 104); // 52dp, more than the old 10%-of-viewport cap.
+        var tall = engine.getWindowSnapshot(wid);
+        assertTrue(engine.toSceneJson().contains("\"compactHeaderPx\":104"));
+        assertEquals(originalFrame, tall.frame);
+        assertEquals(originalDpi, tall.contentDpi);
+        assertEquals(originalHeight - 32, tall.contentHeight);
+        engine.applyWorkspaceGeometry(false, false, 71L, 105);
+        assertEquals(originalHeight - 32, engine.getWindowSnapshot(wid).contentHeight);
+        engine.applyWorkspaceGeometry(false, false, 71L, 0);
+        assertEquals(originalHeight, engine.getWindowSnapshot(wid).contentHeight);
+    }
+
     @Test public void stageUsesSameCaptionAndFullscreenAndMultitaskKeepWholeBuffer() throws Exception {
         var driver = new CompositorEngineTest.RecordingDriver();
         var engine = new CompositorEngine(config(), new VirtualDisplayPool(driver, 4, false),

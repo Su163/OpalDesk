@@ -16,7 +16,7 @@ internal object BackupProfiles {
             "desktopUiScale", "windowSupersampleMode"),
         BackupType.SOUND_AND_TOUCH to setOf("audioBitrate", "trackpadSensitivity"),
         BackupType.APPEARANCE to setOf("windowChromeStyle", "slotBarIcons", "slotWallpaper", "slotOnlineWallpaper",
-            "slotDockEdge", "slotTopVisible"),
+            "slotDockEdge", "slotTopVisible", "slotClassicHeaderDp", "slotMinimalHeaderDp"),
         BackupType.STAGE_RAIL to setOf("top", "dock", "autoHideRail", "railPosition", "railDensity"),
         BackupType.MULTITASK_GRID to setOf("multitaskLayouts"),
         BackupType.SAVED_DESKTOP to setOf("savedLayout"),

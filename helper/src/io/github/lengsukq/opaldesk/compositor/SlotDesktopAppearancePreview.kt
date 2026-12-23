@@ -81,7 +81,8 @@ internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance, s
                 TopActionIcon(id, icons.style(BarKind.TOP, id), tint, 12.dp)
             }
         }
-        ExampleWindow(appearance.windowChrome == WindowChromeStyle.MINIMAL, Modifier.align(Alignment.Center)
+        val style = appearance.windowChrome ?: WindowChromeStyle.STANDARD
+        ExampleWindow(style == WindowChromeStyle.MINIMAL, appearance.chromeSizes.height(style), Modifier.align(Alignment.Center)
             .fillMaxWidth(.56f).height(if (short) 61.dp else 80.dp))
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).background(glass, RoundedCornerShape(7.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -91,14 +92,13 @@ internal fun SlotDesktopAppearancePreview(appearance: WorkspaceSlotAppearance, s
 }
 
 @Composable
-private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
+private fun ExampleWindow(minimal: Boolean, headerDp: Int, modifier: Modifier) {
     val surface = OpalPalette.WindowCanvasBg
     val header = OpalPalette.GlassHeaderFocused
     val rim = OpalPalette.BorderSubtle
     val grip = OpalPalette.TextSecondary
     val shape = RoundedCornerShape(7.dp)
-    val headerFraction = if (minimal) .22f * COMPACT_WINDOW_HEADER_DP /
-        io.github.lengsukq.opaldesk.protocol.CompositorGeometry.HEADER_HEIGHT_DP else .22f
+    val headerFraction = .22f * headerDp / io.github.lengsukq.opaldesk.protocol.CompositorGeometry.HEADER_HEIGHT_DP
     BoxWithConstraints(modifier.clip(shape).border(1.dp, rim, shape).background(surface)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
@@ -109,7 +109,7 @@ private fun ExampleWindow(minimal: Boolean, modifier: Modifier) {
             } else {
                 drawRect(header, size = Size(w, h * headerFraction))
                 listOf(Color(0xFFFF605C), Color(0xFFFFBD44), Color(0xFF00CA4E)).forEachIndexed { i, color ->
-                    drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * .12f))
+                    drawCircle(color, 2.dp.toPx(), Offset(w * (.085f + i * .052f), h * headerFraction / 2f))
                 }
             }
             repeat(2) { i ->

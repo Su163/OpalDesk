@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.input.WindowCaptionSizing
+import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WorkspaceBarsStore
 
 import android.widget.Toast
@@ -602,8 +604,10 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     // Sync physical canvas dimensions, effective DPI & dynamic top/bottom insets with daemon compositor
     val geometryGrant = LocalDesktopRenderGrant.current
     val allowMinimal = supportsMinimalWindowChrome(ui.workMode, rail.workArea != null)
-    val requestedHeaderPx = windowChromeRequestPx(profileState.workingConfig.windowChromeStyle, allowMinimal, density)
-    val windowChrome = workspaceWindowChrome(allowMinimal, requestedHeaderPx > 0, scene, geometryGrant?.generation)
+    val appearance = profileState.workingConfig.appearance
+    val requestedHeaderPx = windowChromeRequestPx(appearance.windowChrome, allowMinimal, density,
+        appearance.chromeSizes, WindowCaptionSizing.maxRequestPx(canvasH, dpiInt))
+    val windowChrome = workspaceWindowChrome(allowMinimal, appearance.windowChrome == WindowChromeStyle.MINIMAL, scene, geometryGrant?.generation)
     // Don't change live buffer geometry underneath a strict saved-layout replay.
     val headerConfig = requestedHeaderPx.takeIf {
         ui.workspaceModeResolved && (!ui.memory.busy || scene.windows.isEmpty())

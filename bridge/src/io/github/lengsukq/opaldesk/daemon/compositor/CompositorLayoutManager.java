@@ -6,6 +6,8 @@ import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
 
+import io.github.lengsukq.opaldesk.input.WindowCaptionSizing;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -37,7 +39,6 @@ final class CompositorLayoutManager {
                 || WindowContract.PRES_FULLSCREEN.equals(ws.presentation));
     }
 
-    private static final int MAX_HEADER_CANVAS_DIVISOR = 10;
     private final DaemonConfig config;
     private final CompositorEngine.AppRuntimeBridge runtimeBridge;
     private int nextZOrder = 1;
@@ -56,7 +57,7 @@ final class CompositorLayoutManager {
 
     boolean updateChromeLocked(long generation, int requestedHeaderPx) {
         if (generation <= 0 || requestedHeaderPx < 0
-                || requestedHeaderPx > config.getCanvasHeight() / MAX_HEADER_CANVAS_DIVISOR) return false;
+                || requestedHeaderPx > WindowCaptionSizing.maxRequestPx(config.getCanvasHeight(), config.getCanvasDpi())) return false;
         if (chromeRendererGeneration == generation && compactHeaderPx == requestedHeaderPx) return false;
         chromeRendererGeneration = generation;
         compactHeaderPx = requestedHeaderPx;
