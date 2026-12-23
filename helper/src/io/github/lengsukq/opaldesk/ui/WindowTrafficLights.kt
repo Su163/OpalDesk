@@ -134,6 +134,35 @@ fun MacTrafficLightButton(
     alwaysShowSymbol: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val labelText = when (type) {
+        TrafficLightType.CLOSE -> stringResource(R.string.window_action_close)
+        TrafficLightType.MINIMIZE -> stringResource(R.string.window_action_minimize)
+        TrafficLightType.FULLSCREEN -> stringResource(
+            if (isFullscreen) R.string.taskbar_fs_exit else R.string.taskbar_fullscreen,
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .size(windowBarHitSize(22.dp))
+            .clip(CircleShape)
+            .semantics {
+                contentDescription = labelText
+                role = Role.Button
+            }
+            .desktopMotionClick(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        WindowTrafficLightFace(type, focused, isFullscreen, hovered, alwaysShowSymbol)
+    }
+}
+
+/** The preview uses this same non-interactive drawing, never fake clickable window commands. */
+@Composable
+internal fun WindowTrafficLightFace(
+    type: TrafficLightType, focused: Boolean, isFullscreen: Boolean = false,
+    hovered: Boolean = false, alwaysShowSymbol: Boolean = false,
+) {
     val activeVisual = focused || hovered || alwaysShowSymbol
     val fill = when {
         !activeVisual -> OpalPalette.TrafficInactive
@@ -158,78 +187,58 @@ fun MacTrafficLightButton(
         TrafficLightType.MINIMIZE -> Color(0xFF5C3B00)
         TrafficLightType.FULLSCREEN -> Color(0xFF004D12)
     }.copy(alpha = symbolAlpha)
-    val labelText = when (type) {
-        TrafficLightType.CLOSE -> stringResource(R.string.window_action_close)
-        TrafficLightType.MINIMIZE -> stringResource(R.string.window_action_minimize)
-        TrafficLightType.FULLSCREEN -> stringResource(
-            if (isFullscreen) R.string.taskbar_fs_exit else R.string.taskbar_fullscreen,
-        )
-    }
-
     Box(
         modifier = Modifier
-            .size(22.dp)
+            .size(12.5.dp)
             .clip(CircleShape)
-            .semantics {
-                contentDescription = labelText
-                role = Role.Button
-            }
-            .desktopMotionClick(onClick = onClick),
+            .background(fill)
+            .border(0.75.dp, stroke, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(12.5.dp)
-                .clip(CircleShape)
-                .background(fill)
-                .border(0.75.dp, stroke, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (symbolAlpha > 0f) {
-                Canvas(modifier = Modifier.size(7.5.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val sw = 1.25.dp.toPx()
-                    when (type) {
-                        TrafficLightType.CLOSE -> {
-                            drawLine(symbolTint, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), sw, StrokeCap.Round)
-                            drawLine(symbolTint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), sw, StrokeCap.Round)
-                        }
-                        TrafficLightType.MINIMIZE -> {
-                            drawLine(symbolTint, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.84f, h * 0.50f), sw, StrokeCap.Round)
-                        }
-                        TrafficLightType.FULLSCREEN -> {
-                            if (WindowTrafficLightPolicy.greenGlyphMode(isFullscreen) == FullscreenTrafficLightGlyphMode.ENTER_FULLSCREEN) {
-                                val tr = Path().apply {
-                                    moveTo(w * 0.40f, h * 0.14f)
-                                    lineTo(w * 0.86f, h * 0.14f)
-                                    lineTo(w * 0.86f, h * 0.60f)
-                                    close()
-                                }
-                                val bl = Path().apply {
-                                    moveTo(w * 0.14f, h * 0.40f)
-                                    lineTo(w * 0.14f, h * 0.86f)
-                                    lineTo(w * 0.60f, h * 0.86f)
-                                    close()
-                                }
-                                drawPath(tr, symbolTint)
-                                drawPath(bl, symbolTint)
-                            } else {
-                                val trIn = Path().apply {
-                                    moveTo(w * 0.52f, h * 0.48f)
-                                    lineTo(w * 0.52f, h * 0.14f)
-                                    lineTo(w * 0.86f, h * 0.48f)
-                                    close()
-                                }
-                                val blIn = Path().apply {
-                                    moveTo(w * 0.48f, h * 0.52f)
-                                    lineTo(w * 0.48f, h * 0.86f)
-                                    lineTo(w * 0.14f, h * 0.52f)
-                                    close()
-                                }
-                                drawPath(trIn, symbolTint)
-                                drawPath(blIn, symbolTint)
+        if (symbolAlpha > 0f) {
+            Canvas(modifier = Modifier.size(7.5.dp)) {
+                val w = size.width
+                val h = size.height
+                val sw = 1.25.dp.toPx()
+                when (type) {
+                    TrafficLightType.CLOSE -> {
+                        drawLine(symbolTint, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), sw, StrokeCap.Round)
+                        drawLine(symbolTint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), sw, StrokeCap.Round)
+                    }
+                    TrafficLightType.MINIMIZE -> {
+                        drawLine(symbolTint, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.84f, h * 0.50f), sw, StrokeCap.Round)
+                    }
+                    TrafficLightType.FULLSCREEN -> {
+                        if (WindowTrafficLightPolicy.greenGlyphMode(isFullscreen) == FullscreenTrafficLightGlyphMode.ENTER_FULLSCREEN) {
+                            val tr = Path().apply {
+                                moveTo(w * 0.40f, h * 0.14f)
+                                lineTo(w * 0.86f, h * 0.14f)
+                                lineTo(w * 0.86f, h * 0.60f)
+                                close()
                             }
+                            val bl = Path().apply {
+                                moveTo(w * 0.14f, h * 0.40f)
+                                lineTo(w * 0.14f, h * 0.86f)
+                                lineTo(w * 0.60f, h * 0.86f)
+                                close()
+                            }
+                            drawPath(tr, symbolTint)
+                            drawPath(bl, symbolTint)
+                        } else {
+                            val trIn = Path().apply {
+                                moveTo(w * 0.52f, h * 0.48f)
+                                lineTo(w * 0.52f, h * 0.14f)
+                                lineTo(w * 0.86f, h * 0.48f)
+                                close()
+                            }
+                            val blIn = Path().apply {
+                                moveTo(w * 0.48f, h * 0.52f)
+                                lineTo(w * 0.48f, h * 0.86f)
+                                lineTo(w * 0.14f, h * 0.52f)
+                                close()
+                            }
+                            drawPath(trIn, symbolTint)
+                            drawPath(blIn, symbolTint)
                         }
                     }
                 }

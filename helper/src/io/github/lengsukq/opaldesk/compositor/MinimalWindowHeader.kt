@@ -49,13 +49,12 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
+import io.github.lengsukq.opaldesk.ui.WindowBarScale
 import io.github.lengsukq.opaldesk.ui.packStringResource
 
 internal const val WINDOW_SETTINGS_HOLD_MS = 1_200L
 internal const val HOLD_FEEDBACK_MS = 200L
 internal const val WINDOW_DOUBLE_TAP_MS = 280L
-private const val GRIP_WIDTH_DP = 48f
-private const val GRIP_TOUCH_WIDTH_DP = 112f
 
 // Minimum touch target expansion must not take the first rows of the live app.
 internal fun minimalGripContains(point: Offset, size: IntSize): Boolean =
@@ -124,11 +123,11 @@ internal suspend fun AwaitPointerEventScope.awaitMinimalHeaderPress(
 
 @Composable
 internal fun MinimalWindowHeader(
-    frame: WindowRect, height: Dp, visibleLeft: Int, visibleRight: Int, focused: Boolean, holdFeedback: Boolean,
+    frame: WindowRect, height: Dp, scale: WindowBarScale, visibleLeft: Int, visibleRight: Int, focused: Boolean, holdFeedback: Boolean,
     title: String, fillLabel: String, onSettings: () -> Unit, onFill: () -> Unit, dragModifier: Modifier,
 ) {
     val density = LocalDensity.current
-    val width = with(density) { minOf(GRIP_TOUCH_WIDTH_DP.dp, frame.width.toDp()) }
+    val width = with(density) { minOf(scale.gripHitWidth, frame.width.toDp()) }
     val offset = minimalGripOffset(frame, visibleLeft, visibleRight, with(density) { width.roundToPx() })
     val settingsLabel = packStringResource(R.string.window_minimal_settings)
     val gestures = packStringResource(R.string.window_minimal_gestures_v2)
@@ -170,8 +169,8 @@ internal fun MinimalWindowHeader(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.width(GRIP_WIDTH_DP.dp).height(8.dp)) {
-                val thickness = 4.dp.toPx()
+            Canvas(Modifier.width(scale.gripWidth).height(scale.gripThickness * 2)) {
+                val thickness = scale.gripThickness.toPx()
                 val top = (size.height - thickness) / 2
                 val radius = CornerRadius(thickness / 2)
                 drawRoundRect(tint, Offset(0f, top), Size(size.width, thickness), radius)

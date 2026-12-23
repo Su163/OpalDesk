@@ -8,9 +8,18 @@ import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 
+import io.github.lengsukq.opaldesk.ui.WindowBarScale
+import kotlin.math.roundToInt
+
 internal val LocalWorkspaceWindowChrome = staticCompositionLocalOf { WorkspaceWindowChrome() }
 
 internal data class WorkspaceWindowChrome(val minimal: Boolean = false, val compactHeightPx: Int = 0) {
+    fun contentScale(density: Density): WindowBarScale {
+        if (compactHeightPx <= 0) return WindowBarScale.Default // Older daemons never acknowledged a custom size.
+        val style = if (minimal) WindowChromeStyle.MINIMAL else WindowChromeStyle.STANDARD
+        return WindowBarScale.forHeight(style, (compactHeightPx / density.density).roundToInt())
+    }
+
     fun captionPx(density: Density): Int =
         compactHeightPx.takeIf { it > 0 } ?: with(density) { CompositorGeometry.HEADER_HEIGHT_DP.dp.roundToPx() }
 }

@@ -47,6 +47,7 @@ import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.ResizeEdge
 import io.github.lengsukq.opaldesk.protocol.WindowRect
+import io.github.lengsukq.opaldesk.ui.windowBarHitSize
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
@@ -61,7 +62,7 @@ internal fun HeaderSubtleIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(windowBarHitSize(24.dp))
             .clip(RoundedCornerShape(6.dp))
             .desktopMotionClick(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -79,15 +80,16 @@ internal fun HeaderDpiButton(focused: Boolean, onClick: () -> Unit) {
     val description = stringResource(R.string.taskbar_ctx_custom_dpi)
     Box(
         modifier = Modifier
-            .size(width = 28.dp, height = 24.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) OpalPalette.ChipFill else Color.Transparent)
+            .size(windowBarHitSize(28.dp), windowBarHitSize(24.dp))
             .semantics { contentDescription = description }
             .desktopMotionClick(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        OpalText(text = "%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = if (focused) OpalPalette.TextSecondary else OpalPalette.TextMuted, maxLines = 1)
+        Box(Modifier.size(28.dp, 24.dp).clip(RoundedCornerShape(6.dp))
+            .background(if (focused) OpalPalette.ChipFill else Color.Transparent), contentAlignment = Alignment.Center) {
+            OpalText(text = "%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = if (focused) OpalPalette.TextSecondary else OpalPalette.TextMuted, maxLines = 1)
+        }
     }
 }
 
