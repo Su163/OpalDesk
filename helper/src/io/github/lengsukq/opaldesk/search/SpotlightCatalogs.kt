@@ -353,6 +353,16 @@ object ConsoleSearchCatalog {
             sectionKey = ConsoleSectionKeys.PER_APP_DPI,
         ),
         SpotlightItem(
+            id = "section_${ConsoleSectionKeys.GLOBAL_PERIPHERAL_BINDING}",
+            category = SpotlightCategory.CONSOLE_SECTION,
+            title = "外接桌面全局绑定",
+            subtitle = "从手机管理有线桌面的外接键鼠、触控和笔",
+            keywords = listOf("全局绑定", "有线外设", "键鼠绑定", "外屏鼠标", "wired peripherals", "global binding", "bind peripherals"),
+            pinyinInitials = "wjzmqjbd,qjbd,yxws",
+            tabIndex = 2,
+            sectionKey = ConsoleSectionKeys.GLOBAL_PERIPHERAL_BINDING,
+        ),
+        SpotlightItem(
             id = "section_${ConsoleSectionKeys.PERIPHERALS_WALLPAPER}",
             category = SpotlightCategory.CONSOLE_SECTION,
             title = "外接键鼠、指针速度与桌面壁纸",

@@ -94,6 +94,7 @@ object ConsoleSectionKeys {
     const val APP_UPDATE_GUIDE = "tab2_app_update_guide"
     const val SLOTS_AUTO_LAYOUT = "tab2_slots_auto_layout"
     const val AUDIO_MEDIA = "tab2_audio_media"
+    const val GLOBAL_PERIPHERAL_BINDING = "tab2_global_peripheral_binding"
     const val BACKUP = "tab2_backup"
     const val LABS = "tab2_labs"
     const val USB_TETHER_BETA = "tab2_usb_tether_beta" // Legacy deep link now opens Labs.
@@ -133,6 +134,7 @@ object ConsoleSectionKeys {
         APP_UPDATE_GUIDE,
         SLOTS_AUTO_LAYOUT,
         AUDIO_MEDIA,
+        GLOBAL_PERIPHERAL_BINDING,
         BACKUP,
         LABS,
         USB_TETHER_BETA,
