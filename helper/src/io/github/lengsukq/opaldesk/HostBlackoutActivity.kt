@@ -7,8 +7,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Display
-import android.view.GestureDetector
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
@@ -144,18 +142,11 @@ class HostBlackoutActivity : Activity() {
         window.setBackgroundDrawableResource(android.R.color.black)
         val black = View(this).apply {
             setBackgroundColor(Color.BLACK)
-            val detector = GestureDetector(this@HostBlackoutActivity, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent): Boolean = true
-                override fun onDoubleTap(e: MotionEvent): Boolean {
-                    io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.i("ScreenPower", "pseudo_blackout double_tap_exit")
-                    finishAndRemoveTask()
-                    return true
-                }
-            })
-            setOnTouchListener { _, event ->
-                detector.onTouchEvent(event)
-                true
+            val wakeGesture = HostWakeTouchGesture(this@HostBlackoutActivity) {
+                io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.i("ScreenPower", "pseudo_blackout double_tap_exit source=local_touch")
+                finishAndRemoveTask()
             }
+            setOnTouchListener { view, event -> wakeGesture.consume(event, view.display?.displayId) }
         }
         setContentView(black)
         hideBars()

@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import android.hardware.input.InputManager;
 import android.os.SystemClock;
 
 import io.github.lengsukq.opaldesk.daemon.util.ShellCommand;
@@ -87,12 +88,18 @@ public final class HostScreenWakeMonitor {
     private final AtomicBoolean active = new AtomicBoolean(false);
     private volatile int generation = 0;
     private final WakeLauncher launcher;
+    private final InputManager inputManager;
 
     public HostScreenWakeMonitor() {
         this(null);
     }
 
     HostScreenWakeMonitor(WakeLauncher launcher) {
+        this(launcher, null);
+    }
+
+    HostScreenWakeMonitor(WakeLauncher launcher, InputManager inputManager) {
+        this.inputManager = inputManager;
         this.launcher = (launcher != null) ? launcher : this::launchDiscoveryThread;
     }
 
@@ -264,14 +271,23 @@ public final class HostScreenWakeMonitor {
      * Discovers internal touchscreen and physical volume-key evdev nodes via {@code getevent -p}
      * without vendor hardcodes.
      */
-    private static List<DeviceSpec> discoverWakeDevices() {
-        ShellCommand.Result result = ShellCommand.runWithTimeout(new String[]{"/system/bin/getevent", "-p"}, 3000L);
-        List<DeviceSpec> devices = parseWakeDevicesFromDump(result.output);
-        // getevent enumeration can be incomplete despite readable sysfs capability metadata.
+    private List<DeviceSpec> discoverWakeDevices() {
+        // -p alone omits EVIOCGID bus and EVIOCGPHYS location. Add only PRINT_DEVICE_INFO;
+        // hardware identifiers in this command's output stay in memory and are never logged.
+        ShellCommand.Result result = ShellCommand.runWithTimeout(
+                new String[]{"/system/bin/getevent", "-p", "-v8"}, 3000L);
         int wordBits = android.os.Build.SUPPORTED_64_BIT_ABIS != null
                 && android.os.Build.SUPPORTED_64_BIT_ABIS.length > 0 ? 64 : 32;
+        return discoverWakeDevices(result.output, new File(SYSFS_INPUT_ROOT), wordBits,
+                WakeDeviceEvidence.from(inputManager), result.isSuccess());
+    }
+
+    static List<DeviceSpec> discoverWakeDevices(String dump, File root, int wordBits,
+            WakeDeviceEvidence evidence, boolean enumerationOk) {
+        List<DeviceSpec> devices = parseWakeDevicesFromDump(dump, path -> probeSysfsDevice(path, root), evidence);
+        // A second source can add capabilities, but it cannot override positive evidence of an external bus.
         List<DeviceSpec> sysfs;
-        try { sysfs = discoverSysfsWakeDevices(new File(SYSFS_INPUT_ROOT), wordBits); }
+        try { sysfs = discoverSysfsWakeDevices(root, wordBits, evidence); }
         catch (RuntimeException denied) {
             System.err.println("OPALDESK_WAKE_SYSFS_UNAVAILABLE " + denied.getClass().getSimpleName());
             sysfs = java.util.Collections.emptyList();
@@ -280,12 +296,17 @@ public final class HostScreenWakeMonitor {
         for (DeviceSpec spec : devices) combined.put(spec.path, spec);
         for (DeviceSpec spec : sysfs) combined.merge(spec.path, spec, (a, b) ->
                 new DeviceSpec(a.path, a.name, a.isTouch || b.isTouch, a.isVolumeKey || b.isVolumeKey));
-        System.out.println("OPALDESK_WAKE_DISCOVERY geteventOk=" + result.isSuccess()
+        combined.keySet().removeIf(evidence::wasExcluded);
+        System.out.println("OPALDESK_WAKE_DISCOVERY geteventOk=" + enumerationOk
                 + " getevent=" + devices.size() + " sysfs=" + sysfs.size() + " candidates=" + combined.size());
         return new ArrayList<>(combined.values());
     }
 
     static List<DeviceSpec> discoverSysfsWakeDevices(File root, int wordBits) {
+        return discoverSysfsWakeDevices(root, wordBits, new WakeDeviceEvidence());
+    }
+
+    private static List<DeviceSpec> discoverSysfsWakeDevices(File root, int wordBits, WakeDeviceEvidence evidence) {
         List<DeviceSpec> out = new ArrayList<>();
         File[] events = root.listFiles((dir, name) -> name.matches("event[0-9]+"));
         if (events == null) return out;
@@ -299,7 +320,7 @@ public final class HostScreenWakeMonitor {
             boolean wake = hasCapability(key, 0x8f, wordBits);
             boolean volume = hasCapability(key, 0x72, wordBits) || hasCapability(key, 0x73, wordBits);
             maybeAddDevice(out, "/dev/input/" + event.getName(), readFirstLineQuietly(new File(device, "name")),
-                    "", "", touch, wake, volume, path -> probeSysfsDevice(path, root));
+                    "", "", touch, wake, volume, path -> probeSysfsDevice(path, root), evidence);
         }
         return out;
     }
@@ -318,6 +339,11 @@ public final class HostScreenWakeMonitor {
     }
 
     static List<DeviceSpec> parseWakeDevicesFromDump(String dump, SysfsProbe sysfsProbe) {
+        return parseWakeDevicesFromDump(dump, sysfsProbe, new WakeDeviceEvidence());
+    }
+
+    private static List<DeviceSpec> parseWakeDevicesFromDump(String dump, SysfsProbe sysfsProbe,
+            WakeDeviceEvidence evidence) {
         List<DeviceSpec> out = new ArrayList<>();
         if (dump == null || dump.isEmpty()) return out;
         SysfsProbe probe = (sysfsProbe != null) ? sysfsProbe : (p -> SysfsDeviceInfo.EMPTY);
@@ -336,7 +362,7 @@ public final class HostScreenWakeMonitor {
             String line = raw.trim();
             if (line.startsWith("add device ")) {
                 maybeAddDevice(out, curPath, curName, curBusType, curLocation,
-                        hasTouchCaps, hasWakeKey, hasVolumeKey, probe);
+                        hasTouchCaps, hasWakeKey, hasVolumeKey, probe, evidence);
                 int colon = line.indexOf(':');
                 curPath = (colon > 0) ? line.substring(colon + 1).trim() : null;
                 curName = "";
@@ -354,6 +380,10 @@ public final class HostScreenWakeMonitor {
                 inKeySection = false;
             } else if (line.startsWith("location:")) {
                 curLocation = line.substring(9).trim().replace("\"", "");
+                inKeySection = false;
+            } else if (line.startsWith("vendor ") || line.startsWith("product ")
+                    || line.startsWith("version ") || line.startsWith("id:")) {
+                // Identity fields can contain a hex number that is also a valid input event code.
                 inKeySection = false;
             } else if (line.startsWith("KEY (0001):")) {
                 inKeySection = true;
@@ -388,7 +418,7 @@ public final class HostScreenWakeMonitor {
             }
         }
         maybeAddDevice(out, curPath, curName, curBusType, curLocation,
-                hasTouchCaps, hasWakeKey, hasVolumeKey, probe);
+                hasTouchCaps, hasWakeKey, hasVolumeKey, probe, evidence);
         return out;
     }
 
@@ -411,20 +441,28 @@ public final class HostScreenWakeMonitor {
             boolean hasTouchCaps,
             boolean hasWakeKey,
             boolean hasVolumeKey,
-            SysfsProbe sysfsProbe) {
-        if (path == null || !path.startsWith("/dev/input/event")) return;
+            SysfsProbe sysfsProbe,
+            WakeDeviceEvidence evidence) {
+        if (path == null || !path.startsWith("/dev/input/event") || evidence.wasExcluded(path)) return;
         String safeName = (name != null) ? name : "";
         String lower = safeName.toLowerCase(Locale.US);
-        if (lower.contains("opaldesk") || lower.contains("virtual") || lower.contains("uinput")) return;
+        if (lower.contains("opaldesk") || lower.contains("virtual") || lower.contains("uinput")) {
+            evidence.exclude(path);
+            return;
+        }
         boolean isTouch = hasTouchCaps || (hasWakeKey && lower.contains("touch"));
         boolean isVolume = hasVolumeKey;
-        if (!isTouch && !isVolume) return;
 
         SysfsDeviceInfo sysfs = sysfsProbe.probe(path);
         if (sysfs == null) sysfs = SysfsDeviceInfo.EMPTY;
 
         String externalBusOrPathReason = detectExternalBusOrSysfsReason(dumpBusType, dumpLocation, sysfs);
+        if (externalBusOrPathReason == null && evidence.isExternalOnly(safeName)
+                && unknownBus(sysfs.busType) && unknownBus(dumpBusType)) {
+            externalBusOrPathReason = "android_external";
+        }
         if (externalBusOrPathReason != null) {
+            evidence.exclude(path);
             System.out.println("OPALDESK_WAKE_MONITOR_SKIP_EXTERNAL dev=" + path
                     + " name=" + safeName + " reason=" + externalBusOrPathReason);
             return;
@@ -478,6 +516,11 @@ public final class HostScreenWakeMonitor {
             return "location:" + locMarker;
         }
         return null;
+    }
+
+    private static boolean unknownBus(String bus) {
+        String normalized = normalizeBusType(bus);
+        return normalized.isEmpty() || "0000".equals(normalized);
     }
 
     static boolean isExternalBusType(String normalizedBusType) {
