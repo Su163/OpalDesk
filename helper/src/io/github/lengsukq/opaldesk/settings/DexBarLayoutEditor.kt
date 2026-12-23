@@ -76,6 +76,7 @@ internal fun DexBarLayoutEditor(isZh: Boolean) {
     val searchTarget = LocalSettingSearchTarget.current
     LaunchedEffect(searchTarget) {
         when (searchTarget?.id) {
+            SettingId.WINDOW_BAR_HEIGHT -> selectKind(BarKind.WINDOW)
             SettingId.DOCK_SEARCH, SettingId.DOCK_SETTINGS -> {
                 selectKind(BarKind.DOCK)
                 libraryQuery = ""
@@ -116,6 +117,7 @@ internal fun DexBarLayoutEditor(isZh: Boolean) {
                 },
             )
             OpalText(stringResource(R.string.window_chrome_slot_scope), fontSize = 11.sp, color = OpalPalette.TextSecondary)
+            WindowChromeSizeEditor(style, ::saveFailed)
             if (style == WindowChromeStyle.MINIMAL) {
                 OpalText(stringResource(R.string.window_minimal_gestures_v2), fontSize = 11.sp, color = OpalPalette.TextSecondary)
                 return@DexSettingsGroupCard

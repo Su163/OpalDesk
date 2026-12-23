@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="window_chrome_style">窗口栏样式</string>
+    <string name="window_chrome_height">窗口栏高度</string>
+    <string name="window_chrome_height_value">窗口栏高度 · %1$d dp</string>
+    <string name="window_chrome_reset_height">还原高度</string>
     <string name="window_chrome_standard">经典 Mac 式</string>
     <string name="window_chrome_minimal">极简模式</string>
     <string name="window_chrome_slot_scope">仅应用于当前槽位的 DeX 和台前调度，切回经典时恢复原来的按钮布局。</string>

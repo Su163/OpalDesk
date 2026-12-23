@@ -46,6 +46,7 @@ class DexSettingsNavigationTest {
             "窗口输入注入后端" to SettingId.INPUT_BACKEND,
             "鼠标兼容模式" to SettingId.MOUSE_INPUT,
             "显示桌面设置图标" to SettingId.SETTINGS_ICON,
+            "窗口栏高度" to SettingId.WINDOW_BAR_HEIGHT,
             "显示搜索图标" to SettingId.DOCK_SEARCH,
             "USB-C" to SettingId.WIRED_ROTATION,
             "伪息屏" to SettingId.BLACKOUT_MODE,
