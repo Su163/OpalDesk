@@ -506,7 +506,7 @@ fun OutputResolutionSectionContent(
             )
         }
 
-        // 5. Built-in Quick Presets (1080p / 2K / 4K / 16:10 / 21:9 / 720p / 9:16 Portrait)
+        // 5. Built-in Quick Presets (1080p / 2K / 4K / 16:10 / 3:2 / 21:9 / 720p / 9:16 Portrait)
         BuiltinResolutionPresetsSection(
             hasExternalDisplay = extDisplay != null,
             isConnected = isConnected,

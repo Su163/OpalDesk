@@ -58,7 +58,7 @@ object CustomResolutionPolicy {
     val DEFAULT_CUSTOM_SPEC = CustomResolutionSpec(1920, 1080, 60, "1080p")
 
     /**
-     * Built-in quick resolution presets spanning 16:9, 2K, 4K, 16:10, 21:9 ultrawide,
+     * Built-in quick resolution presets spanning 16:9, 2K, 4K, 16:10, 3:2, 21:9 ultrawide,
      * lightweight 720p, and 9:16 vertical monitors.
      */
     val BUILTIN_PRESETS: List<CustomResolutionSpec> = listOf(
@@ -68,6 +68,7 @@ object CustomResolutionPolicy {
         CustomResolutionSpec(2560, 1440, 120, "2K 高刷"),
         CustomResolutionSpec(2560, 1600, 60, "2.5K 16:10"),
         CustomResolutionSpec(2880, 1800, 60, "Mac 16:10"),
+        CustomResolutionSpec(1920, 1280, 60, "3:2 (15:10)"),
         CustomResolutionSpec(3440, 1440, 60, "21:9 带鱼屏"),
         CustomResolutionSpec(2560, 1080, 60, "21:9 准带鱼"),
         CustomResolutionSpec(3840, 2160, 60, "4K UHD"),

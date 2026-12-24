@@ -14,6 +14,14 @@ import kotlin.math.abs
 class CustomResolutionPolicyTest {
 
     @Test
+    fun threeByTwoQuickPresetUsesAnExactEvenCanvasAt60Hz() {
+        val preset = CustomResolutionPolicy.BUILTIN_PRESETS.single { it.width == 1920 && it.height == 1280 }
+        assertEquals(60, preset.fps)
+        assertEquals("3:2", CustomResolutionPolicy.formatAspectRatioLabel(preset.width, preset.height))
+        assertEquals(preset, CustomResolutionPolicy.sanitize(preset.width, preset.height, preset.fps, preset.label))
+    }
+
+    @Test
     fun castDensityFollowsAspectFitCanvasInsteadOfFixedDpi() {
         val phone = CustomResolutionPolicy.computePeerCastRequestSpec(1440, 3200, 560, 60f)
         assertEquals(1152, phone.width)
