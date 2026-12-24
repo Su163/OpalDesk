@@ -3,6 +3,7 @@ import itertools
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import textwrap
 
@@ -88,8 +89,12 @@ def main():
         for fail in files:
             log.write_text("")
             output.write_text("")
-            result = run(UPLOAD, PATH=str(root) + ":" + env["PATH"],
-                         MOCK_LOG=str(log), MOCK_FAIL=fail)
+            (root / "dist/existing-release-assets.json").write_text("[]")
+            guard = Path(__file__).resolve().with_name("release-draft-guard.py")
+            result = subprocess.run([sys.executable, str(guard), "upload"],
+                                    cwd=root, env=dict(env, PATH=str(root) + ":" + env["PATH"],
+                                                       MOCK_LOG=str(log), MOCK_FAIL=fail),
+                                    capture_output=True, text=True)
             assert result.returncode == 1, (fail, result.stderr)
             assert log.read_text().splitlines() == files, fail
             assert ("android_published=true" in output.read_text()) == (fail not in GROUPS["ANDROID"])
