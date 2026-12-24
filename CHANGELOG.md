@@ -8,7 +8,15 @@ All notable changes to **OpalDesk** will be documented in this file.
 
 ## [Unreleased]
 
-- **Casting:** add an off-by-default Labs opt-in to try retaining remote desktop and single-app casting connections after locking the phone (Android 13+, subject to system permission). Apps may be locked and require unlocking the phone; mirroring still follows the lock screen. Screen-off is not locking.
+## [1.0.45] - 2026-12-24
+
+- **Desktop:** choose portrait, landscape or system orientation; optionally retain each workspace profile's Dock placement and status bar visibility, and independently scale classic and minimalist window chrome including the DeX Settings window.
+- **Display and input:** add 3:2 canvas preset, refine dual-display arrangement and wired pointer binding, correct external touch wake handling and recover interrupted display/task transitions.
+- **Casting:** improve authenticated reconnect diagnostics and recent Windows device routing; add an off-by-default Labs option to try retaining a Cast connection on lock (Android 13+, subject to system permission). Apps may remain locked; unlock the phone before continuing. Mirroring follows the lock screen; screen-off is not locking.
+- **Receivers:** refine remote file browsing, APK installation, settings and pairing across Android, macOS and Windows; update Android receiver and Windows/Web visual design.
+- **Plugins:** existing stable catalog remains unchanged. CarPlay, ICCOA CarLink and AirPlay remain experimental; Input Lab remains beta-only.
+
+See [v1.0.45 release notes](scripts/v1.0.45-notes.md).
 
 ## [1.0.44] - 2026-12-19
 
