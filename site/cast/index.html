@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="./workspace.css" />
   <link rel="stylesheet" href="./device-lobby.css" />
   <link rel="stylesheet" href="./desktop-edge.css" />
+  <link rel="stylesheet" href="./cast-signal.css" />
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true">
@@ -76,10 +77,9 @@
     </header>
 
     <main class="lobby-main">
-      <section class="hero-copy">
-        <h1 id="heroTitle" data-i18n="hero.webTitle">Your devices</h1>
-        <p id="heroSubtitle" data-i18n="hero.webSubtitle">Connect to a device, open its desktop, or launch a remote app.</p>
-      </section>
+      <section class="hero-copy"><div class="signal-intro">
+        <p class="signal-eyebrow"><span class="signal-eyebrow-dot" aria-hidden="true"></span><span>OPALCAST</span><span class="signal-eyebrow-rule" aria-hidden="true"></span><span data-i18n="signal.desktopEdition">WINDOWS EDITION</span></p><h1 id="heroTitle" data-i18n="hero.webTitle">Your devices</h1><p id="heroSubtitle" data-i18n="hero.webSubtitle">Connect to a device, open its desktop, or launch a remote app.</p></div>
+        <div class="signal-orbit" aria-hidden="true"><svg viewBox="0 0 340 250" fill="none" focusable="false"><defs><radialGradient id="signalGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(170 122) rotate(90) scale(118 152)"><stop stop-color="#B7EFE1" stop-opacity=".70"/><stop offset=".55" stop-color="#8AD9D4" stop-opacity=".19"/><stop offset="1" stop-color="#8AD9D4" stop-opacity="0"/></radialGradient><linearGradient id="signalOpal" x1="120" y1="39" x2="222" y2="177" gradientUnits="userSpaceOnUse"><stop stop-color="#E9FFF5"/><stop offset=".28" stop-color="#A6ECDD"/><stop offset=".62" stop-color="#50B9BC"/><stop offset="1" stop-color="#3C587F"/></linearGradient><linearGradient id="signalShine" x1="134" y1="55" x2="176" y2="135" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".76"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><circle cx="170" cy="123" r="118" fill="url(#signalGlow)"/><g stroke="currentColor" stroke-width="1.1" opacity=".22"><ellipse cx="170" cy="123" rx="139" ry="58" transform="rotate(-19 170 123)"/><ellipse cx="170" cy="123" rx="122" ry="81" transform="rotate(33 170 123)"/><ellipse cx="170" cy="123" rx="100" ry="36" transform="rotate(-43 170 123)" stroke-dasharray="2 8"/></g><g transform="rotate(13 170 107)"><path d="M170 42C195 52 223 78 224 104c2 29-22 58-54 74-33-19-59-45-57-78 1-25 30-51 57-58Z" fill="url(#signalOpal)" stroke="#F1FFFA" stroke-opacity=".74" stroke-width="1.3"/><path d="M170 42C195 52 223 78 224 104c2 29-22 58-54 74-33-19-59-45-57-78 1-25 30-51 57-58Z" fill="none" stroke="#185C68" stroke-opacity=".24" stroke-width="6" stroke-dasharray="3 5"/><path d="M129 88c11-24 33-38 51-42-11 17-18 42-8 59 7 11 22 18 37 15-9 24-27 40-39 58-30-18-50-45-47-71 0-6 2-12 6-19Z" fill="url(#signalShine)"/><path d="M139 115c18 12 44 15 73 2M147 131c18 9 33 12 53 4" stroke="#fff" stroke-opacity=".28" stroke-width="1.1"/></g><g fill="#fff"><circle cx="44" cy="133" r="4.5"/><circle cx="44" cy="133" r="9" fill="none" stroke="currentColor" stroke-opacity=".18"/><circle cx="272" cy="84" r="4.5" fill="currentColor"/><circle cx="272" cy="84" r="11" fill="none" stroke="currentColor" stroke-opacity=".23"/><circle cx="237" cy="215" r="3.5" fill="#DCA16F"/><circle cx="237" cy="215" r="8" fill="none" stroke="#DCA16F" stroke-opacity=".32"/></g><g class="signal-glint" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".75"><path d="M269 36v15m-7.5-7.5h15M60 70v8m-4-4h8"/></g></svg></div></section>
 
       <!-- Browser compatibility warnings -->
       <div id="browserWarnBanner" class="alert-banner warn" hidden></div>
@@ -103,8 +103,8 @@
         <div id="paneCast" class="tab-pane">
           <div id="workspaceConnectionFeedback" class="workspace-connection-feedback" aria-live="polite"></div>
           <section id="workspaceHome">
-          <div class="workspace-search-row"><label class="field"><span data-i18n="workspace.deviceSearch">Search devices</span><input id="workspaceDeviceSearch" type="search" autocomplete="off" data-i18n-placeholder="workspace.deviceSearch" placeholder="Search devices" /></label><button id="workspaceSettingsBtn" type="button" class="mini-btn" data-i18n="workspace.settings">Connection settings</button></div>
-          <div class="workspace-layout-row"><label class="field"><span data-i18n="workspace.layout">Layout</span><select id="workspaceLayoutSelect"><option value="list" data-i18n="workspace.list">List</option><option value="grid" data-i18n="workspace.grid">Grid</option><option value="large" data-i18n="workspace.large">Large cards</option></select></label><p id="workspaceSearchEmpty" class="hint-text" role="status" data-i18n="workspace.noDevices" hidden>No matching devices</p></div>
+          <div class="signal-query-bar"><div class="workspace-search-row"><label class="field"><span data-i18n="workspace.deviceSearch">Search devices</span><input id="workspaceDeviceSearch" type="search" autocomplete="off" data-i18n-placeholder="workspace.deviceSearch" placeholder="Search devices" /></label><button id="workspaceSettingsBtn" type="button" class="mini-btn" data-i18n="workspace.settings">Connection settings</button></div>
+          <div class="workspace-layout-row"><label class="field"><span data-i18n="workspace.layout">Layout</span><select id="workspaceLayoutSelect"><option value="list" data-i18n="workspace.list">List</option><option value="grid" data-i18n="workspace.grid">Grid</option><option value="large" data-i18n="workspace.large">Large cards</option></select></label><p id="workspaceSearchEmpty" class="hint-text" role="status" data-i18n="workspace.noDevices" hidden>No matching devices</p></div></div>
           <div class="cast-workspace-grid">
             <div class="cast-primary-col">
               <header class="device-library-intro">

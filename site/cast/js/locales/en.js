@@ -67,6 +67,7 @@ export default Object.freeze({
   'workspace.performance': 'Performance',
   'hero.webTitle': 'Your devices',
   'hero.webSubtitle': 'Connect to a device, open its desktop, or launch a remote app.',
+  'signal.desktopEdition': 'WINDOWS EDITION',
   'hero.desktopTitle': 'Your devices',
   'hero.desktopSubtitle': 'Discover nearby devices and resume your workspace.',
 

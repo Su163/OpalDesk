@@ -67,6 +67,7 @@ export default Object.freeze({
   'workspace.performance': '性能监控',
   'hero.webTitle': '我的设备',
   'hero.webSubtitle': '连接设备，打开远程桌面或启动独立应用。',
+  'signal.desktopEdition': 'Windows 桌面版',
   'hero.desktopTitle': '我的设备',
   'hero.desktopSubtitle': '发现附近设备，继续你的远程工作。',
 

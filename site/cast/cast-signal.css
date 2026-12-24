@@ -1,0 +1,264 @@
+/* OpalCast desktop lobby — an owned visual world for the signal, not a stack of generic cards.
+   All selectors are scoped to the Tauri/Windows shell so shared web layouts stay untouched. */
+
+body.desktop-app {
+  --signal-canvas: #edf3ee;
+  --signal-surface: #fbfdf9;
+  --signal-soft: #f2f7f2;
+  --signal-ink: #102e32;
+  --signal-muted: #536f73;
+  --signal-line: rgba(20, 68, 70, .14);
+  --signal-accent: #0b6e74;
+  --signal-accent-soft: rgba(11, 110, 116, .09);
+  --signal-mint: #a6e6d5;
+  --signal-warm: #c8874e;
+  --signal-shadow: 0 28px 64px -42px rgba(12, 54, 57, .38), 0 2px 5px rgba(12, 54, 57, .035);
+  background: radial-gradient(ellipse 70% 46% at 8% 0%, #d9ece2 0%, transparent 62%),
+    radial-gradient(ellipse 49% 40% at 100% 8%, #e8dfd0 0%, transparent 60%), var(--signal-canvas);
+  background-attachment: fixed;
+}
+[data-theme="prism-pulse"] body.desktop-app {
+  --signal-canvas: #0b1a1e;
+  --signal-surface: #13292e;
+  --signal-soft: #183136;
+  --signal-ink: #eef7f2;
+  --signal-muted: #a8c4c3;
+  --signal-line: rgba(184, 231, 222, .14);
+  --signal-accent: #75d5cd;
+  --signal-accent-soft: rgba(117, 213, 205, .1);
+  --signal-shadow: 0 28px 64px -38px rgba(0, 0, 0, .72), inset 0 1px 0 rgba(255, 255, 255, .07);
+  background: radial-gradient(ellipse 60% 47% at 7% 0%, #143c3c 0%, transparent 63%),
+    radial-gradient(ellipse 44% 36% at 100% 8%, #353028 0%, transparent 60%), var(--signal-canvas);
+  background-attachment: fixed;
+}
+body.desktop-app .ambient-backdrop { display: none; }
+body:not(.desktop-app) :is(.signal-eyebrow,.signal-orbit) { display: none; }
+body:not(.desktop-app) .hero-copy { display: block; }
+body.desktop-app .lobby-shell { max-width: 1340px; padding: 18px 28px 44px; }
+body.desktop-app .lobby-shell .top-nav {
+  padding: 9px 13px 9px 16px; border-radius: 18px; border: 1px solid var(--signal-line);
+  background: color-mix(in srgb, var(--signal-surface) 78%, transparent);
+  box-shadow: 0 12px 34px -28px rgba(6, 40, 44, .5), inset 0 1px 0 rgba(255, 255, 255, .55);
+  backdrop-filter: blur(22px) saturate(130%);
+}
+body.desktop-app .brand-title { font-size: 17px; font-weight: 680; letter-spacing: -.025em; }
+body.desktop-app .brand-badge { background: var(--signal-accent-soft); color: var(--signal-accent); border: 0; letter-spacing: .05em; }
+body.desktop-app .top-nav .status-pill { background: transparent; border-color: var(--signal-line); color: var(--signal-muted); padding: 4px 9px; }
+body.desktop-app .top-nav .nav-actions { gap: 5px; }
+body.desktop-app .top-nav .pill-btn { border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--signal-muted); font-size: 12px; }
+body.desktop-app .top-nav .pill-btn:hover { color: var(--signal-ink); background: var(--signal-accent-soft); border-color: transparent; }
+body.desktop-app .top-nav .lang-select { border-color: var(--signal-line); }
+
+/* The Opal signal: one signature object, set against generous quiet space. */
+body.desktop-app .lobby-shell .hero-copy {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: center;
+  min-height: 254px; margin: 16px 0; padding: 30px 34px 30px 38px;
+  border: 1px solid var(--signal-line); border-radius: 30px; overflow: hidden;
+  background: linear-gradient(118deg, var(--signal-surface) 23%, color-mix(in srgb, var(--signal-surface) 75%, var(--signal-mint)) 100%);
+  box-shadow: var(--signal-shadow); isolation: isolate;
+}
+body.desktop-app .hero-copy::before {
+  content: ""; position: absolute; z-index: -1; right: 4%; top: -100%; width: 500px; height: 500px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(139, 224, 203, .25), transparent 68%);
+}
+[data-theme="prism-pulse"] body.desktop-app .hero-copy { background: linear-gradient(118deg, #12292e 22%, #163b3e 100%); }
+body.desktop-app .lobby-shell .hero-copy h1 {
+  margin: 0; max-width: 630px; color: var(--signal-ink); font-size: clamp(34px, 4.8vw, 56px);
+  line-height: 1.09; font-weight: 690; letter-spacing: -.055em; text-wrap: balance;
+}
+body.desktop-app .lobby-shell .hero-copy p { max-width: 480px; margin: 15px 0 0; color: var(--signal-muted); font-size: 14.5px; line-height: 1.58; }
+body.desktop-app .hero-copy .signal-eyebrow {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 15px; color: var(--signal-accent);
+  font-size: 10.5px; line-height: 1; font-weight: 720; letter-spacing: .135em;
+}
+body.desktop-app .signal-eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--signal-warm); box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal-warm) 14%, transparent); }
+body.desktop-app .signal-eyebrow-rule { width: 20px; height: 1px; background: color-mix(in srgb, var(--signal-accent) 40%, transparent); }
+body.desktop-app .signal-orbit { width: 292px; height: 212px; justify-self: end; color: #1a7579; }
+[data-theme="prism-pulse"] body.desktop-app .signal-orbit { color: #83dcd3; filter: saturate(115%); }
+body.desktop-app .signal-orbit svg { width: 100%; height: 100%; overflow: visible; }
+body.desktop-app .signal-orbit { animation: signal-drift 8s ease-in-out infinite; }
+
+/* The lobby becomes one calm workbench. The hero owns the drama; controls stay precise. */
+body.desktop-app .lobby-shell .lobby-card {
+  display: block; padding: 18px 24px 26px; border: 1px solid var(--signal-line); border-radius: 26px;
+  background: color-mix(in srgb, var(--signal-surface) 94%, transparent);
+  box-shadow: var(--signal-shadow); backdrop-filter: blur(22px) saturate(125%);
+}
+body.desktop-app .lobby-shell .lobby-card .segmented-bar.three-tabs {
+  position: static; display: flex; flex-direction: row; width: auto; margin: 0 0 20px; padding: 4px;
+  border: 0; border-radius: 14px; background: var(--signal-soft); box-shadow: inset 0 1px 2px rgba(16, 52, 54, .05); backdrop-filter: none;
+}
+body.desktop-app .lobby-shell .lobby-card .seg-btn {
+  flex: 1; min-height: 40px; padding: 7px 12px; text-align: center; border: 1px solid transparent;
+  border-radius: 10px; color: var(--signal-muted); font-size: 12.5px; font-weight: 600; letter-spacing: .005em;
+}
+body.desktop-app .lobby-shell .lobby-card .seg-btn:hover { color: var(--signal-ink); }
+body.desktop-app .lobby-shell .lobby-card .seg-btn.active {
+  color: var(--signal-ink); background: var(--signal-surface); border-color: var(--signal-line);
+  box-shadow: 0 2px 7px rgba(16, 52, 54, .08), inset 0 1px 0 #fff;
+}
+[data-theme="prism-pulse"] body.desktop-app .lobby-shell .lobby-card .seg-btn.active { background: #213c41; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+body.desktop-app .lobby-shell :is(.workspace-search-row,.workspace-layout-row) .field > span { color: var(--signal-muted); font-size: 10.5px; font-weight: 680; letter-spacing: .055em; text-transform: uppercase; }
+body.desktop-app .lobby-shell :is(.workspace-search-row,.workspace-layout-row) :is(input,select) { min-height: 40px; border-color: var(--signal-line); background: var(--signal-soft); border-radius: 11px; color: var(--signal-ink); }
+body.desktop-app .workspace-layout-row { justify-content: flex-start; align-items: center; margin-bottom: 16px; }
+body.desktop-app .workspace-layout-row label { flex-direction: row; }
+body.desktop-app .workspace-layout-row label { display: inline-flex; align-items: center; gap: 8px; max-width: none; }
+body.desktop-app .workspace-layout-row label > span { white-space: nowrap; }
+body.desktop-app .workspace-layout-row select { width: 112px; }
+body.desktop-app .mini-btn { border-radius: 10px; border-color: var(--signal-line); background: var(--signal-soft); color: var(--signal-ink); }
+body.desktop-app .lobby-shell .cast-workspace-grid { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(260px, .76fr); gap: 26px; align-items: start; }
+body.desktop-app .lobby-shell .cast-primary-col { padding: 0; gap: 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+body.desktop-app .lobby-shell .cast-companion-col {
+  gap: 12px; padding: 17px; border: 1px solid var(--signal-line); border-radius: 22px;
+  background: linear-gradient(155deg, var(--signal-soft), color-mix(in srgb, var(--signal-soft) 72%, transparent)); box-shadow: none;
+}
+body.desktop-app .device-library-intro { display: block; padding: 4px 2px 0; }
+body.desktop-app .device-library-intro h2 { font-size: 18px; font-weight: 680; letter-spacing: -.025em; }
+body.desktop-app .device-library-intro p { margin: 4px 0 0; font-size: 11.5px; color: var(--signal-muted); }
+body.desktop-app .sub-toggle-row { gap: 3px; padding: 3px; border-radius: 12px; background: var(--signal-soft); width: fit-content; }
+body.desktop-app .chip-btn { border-color: transparent; border-radius: 9px; font-size: 11.5px; min-height: 32px; }
+body.desktop-app .chip-btn.active { background: var(--signal-surface); color: var(--signal-accent); border-color: var(--signal-line); box-shadow: 0 1px 4px rgba(16, 52, 54, .06); }
+body.desktop-app .lobby-shell .cast-primary-col .info-box,
+body.desktop-app .lobby-shell .recent-wrap {
+  padding: 17px; border: 1px solid var(--signal-line); border-radius: 18px; background: var(--signal-soft); box-shadow: none; backdrop-filter: none;
+}
+body.desktop-app .info-box-head strong, body.desktop-app .recent-head { font-size: 12.5px; letter-spacing: -.005em; }
+body.desktop-app .hint-text { color: var(--signal-muted); line-height: 1.55; }
+body.desktop-app .cast-primary-col .device-manual { border-top: 1px solid var(--signal-line); padding-top: 10px; }
+body.desktop-app .device-manual > summary { font-size: 12px; color: var(--signal-muted); }
+body.desktop-app .field input, body.desktop-app .field select { border-radius: 10px; min-height: 40px; border-color: var(--signal-line); }
+body.desktop-app .lobby-shell .primary-btn { min-height: 44px; padding: 11px 18px; border-radius: 12px; background: var(--signal-accent); box-shadow: 0 8px 20px -12px rgba(6, 75, 83, .75), inset 0 1px 0 rgba(255, 255, 255, .22); font-weight: 660; letter-spacing: .005em; }
+[data-theme="prism-pulse"] body.desktop-app .lobby-shell .primary-btn { color: #092a2c; }
+body.desktop-app .lobby-shell .primary-btn:hover { background: color-mix(in srgb, var(--signal-accent) 88%, #000); }
+body.desktop-app .lobby-shell .cast-companion-col > * {
+  min-width: 0; margin: 0; padding: 14px 0 2px; border: 0; border-top: 1px solid var(--signal-line);
+  border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+}
+body.desktop-app .lobby-shell .cast-companion-col > :first-child { padding-top: 0; border-top: 0; }
+body.desktop-app .lobby-shell .cast-companion-col #standaloneHistorySection {
+  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+}
+body.desktop-app .cast-companion-col .info-box-head, body.desktop-app .cast-companion-col .recent-head { margin-bottom: 6px; }
+body.desktop-app .cast-companion-col p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.55; }
+body.desktop-app .cast-companion-col .info-box-head .mini-btn { min-height: 30px; padding: 5px 9px; font-size: 11px; }
+body.desktop-app :is(button, input, select, a):focus-visible { outline: 2px solid var(--signal-accent); outline-offset: 2px; }
+
+@keyframes signal-drift { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (max-width: 1020px) {
+  body.desktop-app .lobby-shell .cast-workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  body.desktop-app .lobby-shell .hero-copy { grid-template-columns: minmax(0, 1fr) 230px; }
+  body.desktop-app .signal-orbit { width: 230px; height: 175px; }
+  body.desktop-app .lobby-shell .cast-companion-col { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  body.desktop-app .lobby-shell { padding: 12px 12px 30px; }
+  body.desktop-app .lobby-shell .hero-copy { grid-template-columns: 1fr; min-height: 0; padding: 25px 23px; border-radius: 24px; }
+  body.desktop-app .signal-orbit { position: absolute; right: -55px; top: 11px; width: 210px; height: 175px; opacity: .26; }
+  body.desktop-app .hero-copy .signal-intro { position: relative; z-index: 1; }
+  body.desktop-app .lobby-shell .hero-copy h1 { font-size: 37px; max-width: 80%; }
+  body.desktop-app .lobby-shell .lobby-card { padding: 14px 14px 18px; }
+  body.desktop-app .lobby-shell .lobby-card .segmented-bar.three-tabs { flex-wrap: wrap; }
+  body.desktop-app .lobby-shell .lobby-card .seg-btn { flex-basis: 42%; }
+  body.desktop-app .device-library-intro { display: block; }
+  body.desktop-app .device-library-intro p { margin-top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.desktop-app .signal-orbit { animation: none; }
+  body.desktop-app .lobby-shell *, body.desktop-app .stage-toolbar { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (forced-colors: active) {
+  body.desktop-app .signal-orbit { display: none; }
+  body.desktop-app .top-nav, body.desktop-app .lobby-card, body.desktop-app .hero-copy { border: 1px solid CanvasText; }
+}
+
+
+/* Query and settings share one measured rail; fields are lit from above, never raw browser boxes. */
+body.desktop-app .signal-query-bar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px 14px; margin-bottom: 16px; }
+body.desktop-app .signal-query-bar .workspace-search-row { padding: 0; gap: 8px; align-items: end; }
+body.desktop-app .signal-query-bar .workspace-layout-row { align-self: end; margin: 0; flex-wrap: nowrap; }
+body.desktop-app .signal-query-bar #workspaceSearchEmpty { position: absolute; margin: 0; transform: translateY(27px); }
+body.desktop-app .field { gap: 7px; }
+body.desktop-app .field > span { font-size: 10px; font-weight: 680; letter-spacing: .075em; text-transform: uppercase; color: var(--signal-muted); }
+body.desktop-app :is(.field input,.field select,#appSearchInput,.diag-search-input,.fm-search-input,.dialer-input,textarea):not([type="checkbox"]):not([type="radio"]) {
+  min-height: 42px; padding: 10px 14px; border: 1px solid var(--signal-line); border-radius: 12px;
+  background-color: var(--signal-surface); color: var(--signal-ink); font-size: 13px; line-height: 1.35;
+  box-shadow: inset 0 1px 2px rgba(17, 54, 56, .035), 0 1px 0 rgba(255, 255, 255, .55);
+  transition: border-color .16s ease, box-shadow .18s ease, background-color .16s ease;
+}
+[data-theme="prism-pulse"] body.desktop-app :is(.field input,.field select,#appSearchInput,.diag-search-input,.fm-search-input,.dialer-input,textarea):not([type="checkbox"]):not([type="radio"]) { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .18); }
+body.desktop-app :is(input,textarea)::placeholder { color: var(--signal-muted); opacity: .66; }
+body.desktop-app .field :is(input,select):hover { border-color: color-mix(in srgb, var(--signal-accent) 38%, transparent); background-color: var(--signal-surface); }
+body.desktop-app .field :is(input,select):focus, body.desktop-app :is(#appSearchInput,.diag-search-input,.fm-search-input,.dialer-input,textarea):focus {
+  outline: none; border-color: var(--signal-accent); background-color: var(--signal-surface);
+  box-shadow: 0 0 0 3px var(--signal-accent-soft), inset 0 1px 1px rgba(10, 40, 42, .03);
+}
+body.desktop-app select:not([multiple]):not(.pill-btn):not(.lang-select):not(.tb-select) {
+  appearance: none; -webkit-appearance: none; padding-right: 36px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3.5 5.25 3.5 3.5 3.5-3.5' fill='none' stroke='%23536f73' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 13px;
+}
+[data-theme="prism-pulse"] body.desktop-app select:not([multiple]):not(.pill-btn):not(.lang-select):not(.tb-select) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3.5 5.25 3.5 3.5 3.5-3.5' fill='none' stroke='%23a8c4c3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body.desktop-app select option { background: var(--signal-surface); color: var(--signal-ink); }
+body.desktop-app .field > small, body.desktop-app .hint-text { font-size: 11px; line-height: 1.55; color: var(--signal-muted); }
+body.desktop-app :is(.primary-btn,.ghost-btn,.mini-btn,.chip-btn,.seg-btn) { font-family: inherit; }
+body.desktop-app :is(.mini-btn,.ghost-btn):not(:disabled) {
+  border: 1px solid var(--signal-line); border-radius: 10px; background: linear-gradient(180deg, var(--signal-surface), var(--signal-soft));
+  color: var(--signal-ink); font-weight: 640; box-shadow: inset 0 1px 0 rgba(255,255,255,.58), 0 1px 3px rgba(20,58,60,.045);
+}
+[data-theme="prism-pulse"] body.desktop-app :is(.mini-btn,.ghost-btn):not(:disabled) { box-shadow: inset 0 1px 0 rgba(255,255,255,.055); }
+body.desktop-app :is(.mini-btn,.ghost-btn):hover:not(:disabled) { border-color: color-mix(in srgb, var(--signal-accent) 40%, transparent); background: var(--signal-surface); color: var(--signal-accent); transform: none; }
+body.desktop-app :is(.primary-btn,.mini-btn,.ghost-btn):active:not(:disabled) { transform: translateY(1px); }
+body.desktop-app .mini-btn { min-height: 36px; padding: 7px 12px; font-size: 11.5px; }
+body.desktop-app .text-btn { padding: 6px 8px; border-radius: 8px; color: var(--signal-accent); font-size: 11.5px; }
+body.desktop-app .text-btn:hover { background: var(--signal-accent-soft); }
+body.desktop-app .switch-row { gap: 11px; font-size: 12px; line-height: 1.45; color: var(--signal-ink); }
+body.desktop-app .switch-row input[type="checkbox"] {
+  width: 42px; height: 24px; border: 1px solid var(--signal-line); background: color-mix(in srgb, var(--signal-ink) 13%, transparent);
+  box-shadow: inset 0 1px 3px rgba(8, 42, 44, .12);
+}
+body.desktop-app .switch-row input[type="checkbox"]::after { top: 2px; left: 2px; width: 18px; height: 18px; background: #fff; box-shadow: 0 1px 3px rgba(10, 45, 48, .30), 0 0 0 .5px rgba(8, 42, 44, .08); }
+body.desktop-app .switch-row input[type="checkbox"]:checked { background: var(--signal-accent); border-color: transparent; }
+body.desktop-app .switch-row input[type="checkbox"]:checked::after { transform: translateX(18px); }
+body.desktop-app .status-pill { border: 1px solid var(--signal-line); background: var(--signal-soft); color: var(--signal-muted); font-size: 10.5px; }
+body.desktop-app .chip-btn { border: 1px solid transparent; border-radius: 9px; color: var(--signal-muted); font-weight: 620; }
+body.desktop-app .chip-btn:hover { color: var(--signal-ink); }
+body.desktop-app .chip-btn.active { color: var(--signal-accent); background: var(--signal-surface); border-color: var(--signal-line); box-shadow: 0 1px 4px rgba(16, 52, 54, .07); }
+body.desktop-app .compat-mode-row, body.desktop-app .usb-tether-beta-box { border-color: var(--signal-line); border-radius: 14px; background: var(--signal-soft); }
+body.desktop-app .device-tools-panel, body.desktop-app .device-picker-rail { background: var(--signal-soft); border-color: var(--signal-line); border-radius: 20px; box-shadow: none; }
+body.desktop-app .workspace-device-dialog { background: var(--signal-surface); border-color: var(--signal-line); border-radius: 24px; }
+body.desktop-app ::-webkit-scrollbar { width: 10px; height: 10px; }
+body.desktop-app ::-webkit-scrollbar-track { background: transparent; }
+body.desktop-app ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: color-mix(in srgb, var(--signal-ink) 22%, transparent) padding-box; }
+
+/* Video controls live on dark, one layer above the picture: tinted glass, never flat black pills. */
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact {
+  padding: 6px; border: 1px solid rgba(183, 234, 222, .17); border-radius: 19px;
+  background: color-mix(in srgb, #11272b 81%, transparent); color: #eff8f4;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .13);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .tb-actions > .tb-btn { border-radius: 13px; color: #d8e9e5; }
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .tb-actions > .tb-btn:hover,
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .tb-actions > .tb-btn[aria-expanded="true"] { background: rgba(119, 218, 205, .18); color: #fff; }
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .tb-btn.active { background: rgba(119, 218, 205, .16); color: #9dede3; }
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .tb-sep { width: 1px; height: 20px; background: rgba(206, 238, 230, .15); }
+body.desktop-app .native-cast-stage:not(.cast-native-caption) #stageToolbar.cast-toolbar-compact .live-dot { background: #89e1d0; box-shadow: 0 0 0 4px rgba(137, 225, 208, .12); }
+body.desktop-app .cast-more[open] { background: linear-gradient(155deg, #213b40f5, #0d2024f8 78%); border: 1px solid rgba(173, 227, 215, .22); border-radius: 19px; color: #eef7f2; box-shadow: 0 24px 64px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .1); }
+body.desktop-app .cast-more[open] h3 { color: #a8c8c5; letter-spacing: .04em; }
+body.desktop-app .cast-more[open] .tb-btn { border-radius: 11px; border-color: transparent; background: transparent; color: #e6f1ed; }
+body.desktop-app .cast-more[open] .tb-btn:hover, body.desktop-app .cast-more[open] .tb-btn[aria-expanded="true"] { background: rgba(115, 211, 199, .13); border-color: rgba(158, 227, 214, .16); color: #fff; }
+body.desktop-app .cast-more[open] footer { border-top-color: rgba(174, 224, 213, .16); }
+body.desktop-app .cast-more[open] :is(button,select):focus-visible { outline: 2px solid #9fe7db; outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  body.desktop-app .signal-query-bar { grid-template-columns: minmax(0,1fr); }
+  body.desktop-app .signal-query-bar .workspace-layout-row { justify-content: flex-start; }
+}
+
+body.desktop-app .signal-query-bar { position: relative; }
+body.desktop-app .workspace-settings-panel { background: var(--signal-soft); border-color: var(--signal-line); border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38); backdrop-filter: none; }
+body.desktop-app .workspace-setting-heading { color: var(--signal-ink); font-size: 12px; font-weight: 690; letter-spacing: -.005em; margin-top: 17px; }
+body.desktop-app .workspace-settings-panel .field select, body.desktop-app .workspace-settings-panel .field input { background-color: var(--signal-surface); }
+body.desktop-app .desktop-panel { box-shadow: none; }
