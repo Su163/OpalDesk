@@ -11,12 +11,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,7 +52,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
-import io.github.lengsukq.opaldesk.ui.WithWindowBarScale
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyleStore
 import io.github.lengsukq.opaldesk.protocol.OpalWindowPinStore
@@ -68,7 +64,6 @@ import io.github.lengsukq.opaldesk.protocol.WindowRect
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalPalette
-import io.github.lengsukq.opaldesk.ui.desktopTitleBarFilm
 import io.github.lengsukq.opaldesk.ui.WindowTrafficLightPolicy
 import io.github.lengsukq.opaldesk.bar.*
 import kotlinx.coroutines.CoroutineStart
@@ -653,25 +648,10 @@ internal fun CompositorWindowFrameNode(
                         onFill = { if (minimalScope?.isCurrent(window.windowId) == true) toggleFill() },
                         dragModifier = titleDrag)
                 } else if (plan != null) {
-                    val dividerColor = OpalPalette.DividerColor
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().height(with(density) { headerHeightPx.toDp() })
-                            .desktopTitleBarFilm(headerBg).drawWithContent {
-                                drawContent()
-                                val stroke = .75.dp.toPx()
-                                val y = size.height - stroke / 2
-                                drawLine(dividerColor, Offset(0f, y), Offset(size.width, y), stroke)
-                            }.then(titleDrag)
-                            .padding(horizontal = barScale.drawingDp(WindowHeaderPolicy.HORIZONTAL_PADDING_DP)),
-                    ) {
-                        Box(Modifier.weight(1f)) {
-                            WithWindowBarScale(barScale, with(density) { headerHeightPx.toDp() }) {
-                                StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
-                                    val actions = buildWindowHeaderActions(ctx, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
-                                    onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
-                                }
-                            }
+                    ClassicWindowCaption(with(density) { headerHeightPx.toDp() }, barScale, headerBg, titleDrag) {
+                        StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
+                            val actions = buildWindowHeaderActions(ctx, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
+                            onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
                         }
                     }
                 }

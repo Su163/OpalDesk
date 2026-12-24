@@ -60,9 +60,11 @@ internal fun HeaderSubtleIconButton(
     focused: Boolean,
     onClick: () -> Unit,
 ) {
+    val description = stringResource(R.string.window_header_back)
     Box(
         modifier = Modifier
             .size(windowBarHitSize(24.dp))
+            .semantics { contentDescription = description }
             .clip(RoundedCornerShape(6.dp))
             .desktopMotionClick(onClick = onClick),
         contentAlignment = Alignment.Center,

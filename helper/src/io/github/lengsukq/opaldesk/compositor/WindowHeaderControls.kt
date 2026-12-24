@@ -1,18 +1,15 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -22,17 +19,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.R
-import io.github.lengsukq.opaldesk.bar.BarComponentId
-import io.github.lengsukq.opaldesk.bar.BarLayoutRenderer
 import io.github.lengsukq.opaldesk.protocol.AppProfileKey
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
-import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.DesktopStyledAppIcon
-import io.github.lengsukq.opaldesk.ui.MacTrafficLightButton
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
-import io.github.lengsukq.opaldesk.ui.TrafficLightType
 
 internal data class WindowHeaderControls(
     val close: () -> Unit,
@@ -85,25 +77,14 @@ internal fun StandardWindowHeaderControls(
     ctx: Context, window: CompositorWindow, plan: WindowHeaderLayoutPlan, icon: ImageBitmap?,
     controls: WindowHeaderControls, onMore: (Offset) -> Unit,
 ) {
-    BarLayoutRenderer(plan.layout, scrollable = false, limitSideWidth = false) { id ->
-        when (id) {
-            BarComponentId.CLOSE -> MacTrafficLightButton(TrafficLightType.CLOSE, window.focused, onClick = controls.close)
-            BarComponentId.MINIMIZE -> MacTrafficLightButton(TrafficLightType.MINIMIZE, window.focused, onClick = controls.minimize)
-            BarComponentId.FULLSCREEN -> MacTrafficLightButton(TrafficLightType.FULLSCREEN, window.focused, onClick = controls.fullscreen)
-            BarComponentId.BACK -> HeaderSubtleIconButton(ChromeGlyph.BACK, window.focused, controls.back)
-            BarComponentId.ICON -> if (icon != null) DesktopStyledAppIcon(
+    ClassicWindowCaptionItems(plan, window.title, window.focused, window.isFullscreen,
+        CaptionControls(controls.close, controls.minimize, controls.fullscreen, controls.back, controls.dpi),
+        onMore, icon = {
+            if (icon != null) DesktopStyledAppIcon(
                 bitmap = icon, preserveProfileBadge = window.isSecondaryProfile, contentDescription = window.title,
                 modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)),
             )
-            BarComponentId.TITLE -> Row(Modifier.widthIn(max = plan.titleWidthDp.dp), verticalAlignment = Alignment.CenterVertically) {
-                OpalText(window.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (window.focused) OpalPalette.TextPrimary else OpalPalette.TextSecondary, maxLines = 1)
-                if (window.isSecondaryProfile) ProfileBadge(ctx, window)
-            }
-            BarComponentId.DPI -> controls.dpi?.let { HeaderDpiButton(window.focused, it) } ?: Unit
-            BarComponentId.MORE -> HeaderMoreButton(window.focused, onMore)
-        }
-    }
+        }, titleSuffix = { if (window.isSecondaryProfile) ProfileBadge(ctx, window) })
 }
 
 @Composable
