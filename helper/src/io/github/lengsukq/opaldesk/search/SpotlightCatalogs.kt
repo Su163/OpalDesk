@@ -493,10 +493,10 @@ object ConsoleSearchCatalog {
         SpotlightItem(
             id = "section_${ConsoleSectionKeys.LABS_LOCKED_CAST}",
             category = SpotlightCategory.CONSOLE_SECTION,
-            title = "锁屏后继续投屏（Beta）",
-            subtitle = "独立桌面和单应用投屏 · 默认关闭，重新开始投屏后生效",
+            title = "锁屏时尝试保留投屏连接（Beta）",
+            subtitle = "尝试保留连接；应用可能被系统锁定 · 默认关闭，重启投屏生效",
             badge = "Beta",
-            keywords = listOf("锁屏", "锁屏投屏", "锁屏继续", "息屏", "keyguard", "lock screen", "always unlocked"),
+            keywords = listOf("锁屏", "锁屏投屏", "锁屏继续", "保留连接", "息屏", "keyguard", "lock screen", "keep casting while locked"),
             pinyinInitials = "spjhxtp,sp,tp",
             tabIndex = 2,
             sectionKey = ConsoleSectionKeys.LABS_LOCKED_CAST,

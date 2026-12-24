@@ -2,15 +2,15 @@
 <resources>
     <string name="labs_link_hint">提前体验投屏、解码与有线桌面功能</string>
     <string name="labs_link_to">前往实验室</string>
-    <string name="labs_cast_link_hint">USB 网络共享、锁屏后继续投屏、AV1 和 Moonlight</string>
+    <string name="labs_cast_link_hint">USB 网络共享、锁屏连接保留、AV1 和 Moonlight</string>
     <string name="labs_intro">按需启用实验功能</string>
     <string name="labs_scope">这些是当前设备的实验设置，不随配置槽位切换。投屏传输和低延迟策略仍自动选择，普通投屏和画质设置不变。</string>
     <string name="labs_cast">投屏与解码</string>
     <string name="labs_external">有线桌面与输入</string>
     <string name="labs_usb">USB 网络共享直连</string>
     <string name="labs_usb_hint">使用系统 USB 网络共享发现设备，无需 ADB。开启后立即显示直连入口；关闭会停止本机正在运行的 USB 专用共享。</string>
-    <string name="labs_locked_cast">锁屏后继续投屏（Beta）</string>
-    <string name="labs_locked_cast_hint">默认关闭。开启后，独立桌面和单应用投屏会在 Android 13 及以上系统尝试保持锁屏后的画面与操作；是否可用取决于系统是否授予虚拟屏权限。重新开始投屏后生效。镜像投屏始终跟随手机锁屏。</string>
+    <string name="labs_locked_cast">锁屏时尝试保留投屏连接（Beta）</string>
+    <string name="labs_locked_cast_hint">默认关闭。Android 13 及以上、系统允许时，独立桌面和单应用投屏会尝试在手机锁屏后保留连接。系统可能锁定应用或显示锁屏画面，需在手机上解锁后再继续操作；仅息屏不等于锁屏。重新开始投屏后生效。镜像投屏仍跟随手机锁屏。</string>
     <string name="labs_av1">优先 AV1 接收</string>
     <string name="labs_av1_hint">仅影响本机接收投屏，两端需支持硬件编解码。重新连接后生效。</string>
     <string name="labs_av1_unavailable">未发现可用的 AV1 硬件解码器，常规解码不受影响。</string>
@@ -46,7 +46,7 @@
     <string name="labs_peripheral_targets_hint">不改变键盘和手柄路由。共用同一 HID 接口的设备优先使用数位笔目标。</string>
     <string name="labs_restore">恢复实验偏好默认值</string>
     <string name="labs_restore_hint">仅恢复已保存的实验选项；Moonlight 和外设绑定可通过各自的开关结束。</string>
-    <string name="labs_restore_confirmation">关闭 USB 网络共享、锁屏后继续投屏、AV1、外接屏导航手势和四指退出，并恢复手势宽度。若 USB 专用共享正在运行，它会停止。当前槽位、布局、配对及其他设置不变。</string>
+    <string name="labs_restore_confirmation">关闭 USB 网络共享、锁屏连接保留、AV1、外接屏导航手势和四指退出，并恢复手势宽度。若 USB 专用共享正在运行，它会停止。当前槽位、布局、配对及其他设置不变。</string>
     <string name="labs_restore_confirm">确认恢复实验偏好</string>
     <string name="labs_av1_saved_unavailable">已保留此前开启的选项，但没有可用的 AV1 硬件解码器。目前使用常规解码，可在此关闭。</string>
     <string name="console_wired_input_summary">在手机上设置有线桌面的外接键鼠和触控</string>

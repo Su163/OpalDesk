@@ -238,7 +238,7 @@ object OpalFaqCatalog {
                 "在系统最近任务界面下拉或点击菜单「锁定」OpalDesk，并将其加入系统管家的自启动与防清理白名单。",
                 "无线投屏（尤其是 Miracast 投电视）时，部分机型物理息屏会导致画面冻结或断连，建议优先使用触控板顶部的「暗屏触控」。",
                 "退出 DeX 自动亮屏；软黑屏期间可双击屏幕、双击音量+或同时按音量±唤醒主机屏幕。",
-                "真正锁屏后要尝试继续投屏，可在「实验室 → 锁屏后继续投屏（Beta）」开启（默认关闭，重新开始投屏生效）。仅独立桌面和单应用投屏、Android 13+ 且系统允许时可用；镜像投屏仍跟随锁屏。",
+                "如需尝试保留锁屏后的投屏连接，可开启「实验室 → 锁屏时尝试保留投屏连接（Beta）」（默认关闭，重新开始投屏生效）。仅独立桌面和单应用投屏、Android 13+ 且系统允许时可用；应用可能被系统锁定，需解锁手机后再继续操作。镜像投屏仍跟随锁屏。息屏并不等于锁屏。",
             ),
             keywords = listOf(
                 "熄屏", "息屏", "黑屏", "断连", "后台", "杀后台", "电池", "省电", "白名单", "暗屏触控",
@@ -487,7 +487,7 @@ object OpalFaqCatalog {
                 "Lock OpalDesk in the system Recents switcher and add it to your ROM's autostart / memory cleanup allowlist.",
                 "On wireless TV (Miracast) sessions, use \"Dim Pad\" in the phone trackpad toolbar instead of physical screen-off if your ROM drops video on sleep.",
                 "Exiting DeX automatically wakes the host screen; during soft screen-off you can double-tap the screen, double-press Volume+, or press Volume+ and Volume- together to wake it.",
-                "To try casting after a true lock, enable Labs → Keep casting while locked (Beta); it is off by default and applies when you start casting again. Only remote desktop and single-app casting on Android 13+ can try it; mirroring still follows the lock screen.",
+                "To try retaining the Cast connection after locking the phone, enable Labs → Try to keep Cast connected on lock (Beta). It is off by default and applies when you restart casting. Only remote desktop and single-app casting on Android 13+ can try it, if the system permits. Apps may be locked; unlock the phone before continuing. Mirroring still follows the lock screen. Screen-off is not locking.",
             ),
             keywords = listOf(
                 "screen off", "black screen", "disconnect", "background", "battery", "unrestricted", "whitelist", "dim pad",

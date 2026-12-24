@@ -2,15 +2,15 @@
 <resources>
     <string name="labs_link_hint">Preview casting, decoding, and wired desktop features</string>
     <string name="labs_link_to">Open Labs</string>
-    <string name="labs_cast_link_hint">USB tethering, lock-screen casting, AV1, and Moonlight</string>
+    <string name="labs_cast_link_hint">USB tethering, Cast connection retention on lock, AV1, and Moonlight</string>
     <string name="labs_intro">Try experimental features</string>
     <string name="labs_scope">Experiments apply to this device, not a profile. Transport and latency still adapt automatically. Standard casting and quality settings are unchanged.</string>
     <string name="labs_cast">Casting &amp; decoding</string>
     <string name="labs_external">Wired desktop &amp; input</string>
     <string name="labs_usb">USB tethering</string>
     <string name="labs_usb_hint">Discover peers over Android USB tethering without ADB. Appears immediately in Interconnect; turning off stops USB-only sharing on this device.</string>
-    <string name="labs_locked_cast">Keep casting while locked (Beta)</string>
-    <string name="labs_locked_cast_hint">Off by default. On Android 13+, remote desktop and single-app casting try to stay active after the phone locks. The system decides whether the required display permission is granted. Restart casting to apply; mirroring always follows the phone lock screen.</string>
+    <string name="labs_locked_cast">Try to keep Cast connected on lock (Beta)</string>
+    <string name="labs_locked_cast_hint">Off by default. On Android 13+, remote desktop and single-app casting try to retain the connection after the phone locks, if the system permits. Apps may be locked or show the lock screen; unlock the phone before continuing. Screen-off is not the same as locking. Restart casting to apply. Mirroring still follows the phone lock screen.</string>
     <string name="labs_av1">Prefer AV1 when receiving</string>
     <string name="labs_av1_hint">Receiving only. Both devices need compatible hardware. Takes effect when you reconnect.</string>
     <string name="labs_av1_unavailable">No compatible AV1 hardware decoder. Standard decoding is unaffected.</string>
@@ -46,7 +46,7 @@
     <string name="labs_peripheral_targets_hint">Keyboard and gamepad routing are unchanged. A shared HID interface uses the pen target.</string>
     <string name="labs_restore">Reset experiment preferences</string>
     <string name="labs_restore_hint">Resets saved experiment preferences only. Use the individual switches to stop Moonlight or peripheral routing.</string>
-    <string name="labs_restore_confirmation">Turn off USB tethering, lock-screen casting, AV1, navigation gestures, and four-finger exit, and reset the edge width. This stops any USB-only sharing in progress. Profiles, layouts, pairing, and other settings are unchanged.</string>
+    <string name="labs_restore_confirmation">Turn off USB tethering, Cast connection retention on lock, AV1, navigation gestures, and four-finger exit, and reset the edge width. This stops any USB-only sharing in progress. Profiles, layouts, pairing, and other settings are unchanged.</string>
     <string name="labs_restore_confirm">Reset experiment preferences</string>
     <string name="labs_av1_saved_unavailable">AV1 was enabled earlier, but no compatible decoder is available. Standard decoding is used; you can turn this off.</string>
     <string name="console_wired_input_summary">Manage wired keyboards, pointers and touch from your phone</string>

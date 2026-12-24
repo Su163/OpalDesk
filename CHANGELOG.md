@@ -8,7 +8,7 @@ All notable changes to **OpalDesk** will be documented in this file.
 
 ## [Unreleased]
 
-- **Casting:** add an off-by-default Labs opt-in to attempt keeping remote desktop and single-app casting unlocked after the phone locks (Android 13+, subject to system permission); mirroring still follows the lock screen.
+- **Casting:** add an off-by-default Labs opt-in to try retaining remote desktop and single-app casting connections after locking the phone (Android 13+, subject to system permission). Apps may be locked and require unlocking the phone; mirroring still follows the lock screen. Screen-off is not locking.
 
 ## [1.0.44] - 2026-12-19
 

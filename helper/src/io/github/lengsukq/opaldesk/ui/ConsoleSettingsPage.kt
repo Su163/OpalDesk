@@ -78,7 +78,7 @@ internal fun SpotlightItem.withSettingsDestination(zh: Boolean): SpotlightItem {
         Keys.BACKUP -> "Backup & restore"
         Keys.LABS -> "Labs"
         Keys.USB_TETHER_BETA -> "USB tethering (Beta)"
-        Keys.LABS_LOCKED_CAST -> "Keep casting while locked (Beta)"
+        Keys.LABS_LOCKED_CAST -> "Try to keep Cast connected on lock (Beta)"
         Keys.LABS_AV1 -> "Prefer AV1 when receiving"
         Keys.LABS_GESTURES -> "External navigation gestures"
         Keys.LABS_PERIPHERAL -> "Native peripheral routing"

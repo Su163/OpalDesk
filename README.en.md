@@ -71,7 +71,7 @@ These captures are from the Xiaomi Pad 8 Pro (Android 17) and Xiaomi 14 Pro (And
 - **Transfers and updates**: Safer resume and no-clobber download handling; manual update checks in Android, macOS and Windows controllers (no installer updates in Web). Windows installers are available; feature coverage and hardware acceptance vary by client and device.
 
 - **Native input and video:** preserves native Android touch, key, wheel and stylus semantics. H.264/HEVC remain defaults; optional AV1 hardware streaming is a preview and requires compatible endpoints.
-- **Independent screen-off:** use the casting screen-off action, with simulated blackout fallback when hardware screen-off is unavailable. This is not the system lock action.
+- **Independent screen-off and Cast connection retention:** use the casting screen-off action, with simulated blackout fallback when hardware screen-off is unavailable. This is not the system lock action. The off-by-default Labs option “Try to keep Cast connected on lock (Beta)” attempts to keep remote desktop and single-app casting connected after locking on Android 13+, if the system permits. Apps may be locked; unlock the phone before continuing. Mirroring still follows the lock screen.
 - **AI automation preview:** an authorized local MCP endpoint provides state inspection, window control, screenshots and debugging via ADB forwarding; see the [MCP guide](docs/automation-mcp-plan.md).
 
 ### Desktop and interconnect enhancements
