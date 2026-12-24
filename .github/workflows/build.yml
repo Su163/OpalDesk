@@ -185,7 +185,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             GRADLE_ARGS+=(:helper:assembleDebug :receiver:testDebugUnitTest :receiver:assembleDebug)
           fi
-          ./gradlew "${GRADLE_ARGS[@]}"
+          bash scripts/ci-gradle-retry.sh ./gradlew "${GRADLE_ARGS[@]}"
 
           VER="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' helper/build.gradle.kts | head -n 1)"
           VER="${VER:-0.0.1}"
@@ -397,7 +397,7 @@ jobs:
           if [ "${OPALCAST_ALLOW_UNSIGNED:-0}" = "1" ]; then
             ARGS+=(--allow-unsigned)
           fi
-          ./scripts/build-receiver.sh "${ARGS[@]}"
+          bash scripts/ci-gradle-retry.sh ./scripts/build-receiver.sh "${ARGS[@]}"
 
       - name: Cleanup temporary receiver keystore
         if: always()
