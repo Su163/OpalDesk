@@ -56,6 +56,7 @@
 
     <!-- Home hero & device badges -->
     <string name="home_join_qq_badge">加入 QQ 频道</string>
+    <string name="home_hero_eyebrow">OPALCAST  /  RECEIVER</string>
     <string name="home_subtitle">通用安卓被投屏端 · 适配 32/64 位与低版本系统</string>
     <string name="home_abi_64_fmt">%1$s · 64位</string>
     <string name="home_abi_32_fmt">%1$s · 32位</string>

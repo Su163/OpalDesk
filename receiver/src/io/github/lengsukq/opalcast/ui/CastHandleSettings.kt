@@ -76,7 +76,7 @@ private class CastHandleEditor(
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
-                0xFF275487.toInt(), 0xFF176E82.toInt(), 0xFF504779.toInt(),
+                0xFF1B5863.toInt(), 0xFF2A8286.toInt(), 0xFF264E61.toInt(),
             )).apply { cornerRadius = castDockDp(18).toFloat() }
             addView(preview, LayoutParams(MATCH_PARENT, castDockDp(CastHandleStyle.DIAMETER.last + 12)))
             addView(LinearLayout(context).apply {

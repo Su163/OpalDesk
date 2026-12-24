@@ -56,6 +56,7 @@
 
     <!-- Home hero & device badges -->
     <string name="home_join_qq_badge">QQ Channel</string>
+    <string name="home_hero_eyebrow">OPALCAST  /  RECEIVER</string>
     <string name="home_subtitle">Universal Android cast receiver · 32/64-bit &amp; legacy OS ready</string>
     <string name="home_abi_64_fmt">%1$s · 64-bit</string>
     <string name="home_abi_32_fmt">%1$s · 32-bit</string>

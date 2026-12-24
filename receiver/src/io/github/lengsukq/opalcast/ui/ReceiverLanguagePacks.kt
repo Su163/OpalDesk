@@ -1,6 +1,7 @@
 package io.github.lengsukq.opalcast.ui
 
 import android.app.Activity
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -95,18 +96,22 @@ private class ReceiverLanguageEditor(
             addSpaced(line((index + 1).toString() + " · " + name), 10)
             if (!priority.followsSystem) drawPriorityControls(priority, index)
         }
-        if (priority.tags.size < LanguagePriority.MAX) names.filterKeys { it !in priority.tags }.forEach { (tag, name) ->
-            addSpaced(button(language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name))) {
-                applyPriority(priority.add(tag))
-            }, 6)
+        if (priority.tags.size < LanguagePriority.MAX) {
+            val additions = names.filterKeys { it !in priority.tags }.map { (tag, name) ->
+                button(language.text("language.add", "Add {name}", "添加 {name}", mapOf("name" to name))) {
+                    applyPriority(priority.add(tag))
+                }
+            }
+            if (additions.isNotEmpty()) addSpaced(OpalCastTheme.buildActionStrip(activity, *additions.toTypedArray()), 6)
         }
         val locals = installed.associateBy { it.pack.metadata.id }
-        library.samples.filter { it.metadata.type == "language" &&
-            it.metadata.versionCode > (locals[it.metadata.id]?.pack?.metadata?.versionCode ?: 0L) }.forEach { pack ->
-            addSpaced(button(label("安装内置语言包", "Install bundled language") + " · " + pack.metadata.title) {
+        val bundled = library.samples.filter { it.metadata.type == "language" &&
+            it.metadata.versionCode > (locals[it.metadata.id]?.pack?.metadata?.versionCode ?: 0L) }.map { pack ->
+            button(label("安装内置语言包", "Install bundled language") + " · " + pack.metadata.title) {
                 change { AndroidResourcePacks.installSample(activity, TARGET, pack.metadata.id) }
-            }, 8)
+            }
         }
+        if (bundled.isNotEmpty()) addSpaced(OpalCastTheme.buildActionStrip(activity, *bundled.toTypedArray()), 8)
         drawRemote(state, locals)
         installed.forEach(::drawInstalled)
         status = line("").apply { visibility = View.GONE }.also { addSpaced(it, 8) }
@@ -175,7 +180,7 @@ private class ReceiverLanguageEditor(
     }
 
     private fun button(title: String, click: () -> Unit): TextView =
-        OpalCastTheme.buildPillButton(activity, title, palette.chipBg, palette.inkPrimary, palette.border, bold = false, onClick = click)
+        OpalCastTheme.buildPillButton(activity, title, Color.TRANSPARENT, palette.inkPrimary, palette.border, bold = false, onClick = click)
 
     private fun line(value: String): TextView = TextView(activity).apply {
         text = value

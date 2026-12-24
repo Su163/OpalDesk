@@ -68,7 +68,7 @@ internal fun CastHomeActivity.buildContent() {
     val headerBlock = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = OpalCastTheme.featureSurface(this@buildContent, pal)
-        setPadding(dp(18), dp(17), dp(18), dp(16))
+        setPadding(dp(20), dp(17), dp(16), dp(15))
     }
     val headerTopRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -78,14 +78,26 @@ internal fun CastHomeActivity.buildContent() {
     val headerTitleText = TextView(this).apply {
         text = packString(R.string.app_name)
         setTextColor(pal.inkPrimary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 31f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 29f)
+        letterSpacing = -0.02f
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
     val headerSubtitleText = TextView(this).apply {
         text = packString(R.string.home_subtitle)
         setTextColor(pal.inkSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        letterSpacing = -0.005f
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
+    headerTitleCol.addView(TextView(this).apply {
+        text = packString(R.string.home_hero_eyebrow)
+        setTextColor(pal.accent)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        letterSpacing = 0.14f
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(0, 0, 0, dp(4))
+    })
     headerTitleCol.addView(headerTitleText)
     headerTitleCol.addView(
         headerSubtitleText,
@@ -99,6 +111,10 @@ internal fun CastHomeActivity.buildContent() {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = dp(8)
         },
+    )
+    headerTopRow.addView(
+        CastSignalArtworkView(this, pal),
+        LinearLayout.LayoutParams(dp(104), dp(104)).apply { marginStart = dp(4) },
     )
     headerBlock.addView(headerTopRow)
 
@@ -343,7 +359,7 @@ internal fun CastHomeActivity.buildContent() {
         minHeight = dp(48)
         isSingleLine = true
         setText(deviceQuery)
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
+        background = OpalCastTheme.fieldSurface(this@buildContent, pal)
         setPadding(dp(12), dp(9), dp(12), dp(9))
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -445,7 +461,7 @@ internal fun CastHomeActivity.buildContent() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         minHeight = dp(48)
         isSingleLine = true
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
+        background = OpalCastTheme.fieldSurface(this@buildContent, pal)
         setPadding(dp(12), dp(9), dp(12), dp(9))
     }
     manualInputRow.addView(
@@ -524,7 +540,7 @@ internal fun CastHomeActivity.buildContent() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         minHeight = dp(48)
         isSingleLine = true
-        background = OpalCastTheme.roundedDrawable(this@buildContent, pal.inputBg, 99, pal.border, 1f)
+        background = OpalCastTheme.fieldSurface(this@buildContent, pal)
         setPadding(dp(12), dp(9), dp(12), dp(9))
     }
     settingsColumn.addView(settingsSearch, cardMargins())
