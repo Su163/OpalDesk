@@ -138,17 +138,19 @@ export async function ensureDesktopTlsTunnel(app, host, port, wsPath, explicitPi
   return app.desktop.startTlsWsTunnel(host, port, wsPath, evalRes.actualFingerprint);
 }
 
-export async function startCastConnection(app, { audioOverride = null, codecOverride = null } = {}) {
+export async function startCastConnection(app, {
+  audioOverride = null, codecOverride = null, expectedFingerprint = app.explicitCertPin || '',
+} = {}) {
   if (app.castConnectInFlight) return;
   app.castConnectInFlight = true;
   try {
-    await startCastConnectionInternal(app, audioOverride, codecOverride);
+    await startCastConnectionInternal(app, audioOverride, codecOverride, expectedFingerprint);
   } finally {
     app.castConnectInFlight = false;
   }
 }
 
-async function startCastConnectionInternal(app, audioOverride, codecOverride) {
+async function startCastConnectionInternal(app, audioOverride, codecOverride, expectedFingerprint) {
   app.setCastError('');
   $('castTrustBox').hidden = true;
 
@@ -199,7 +201,7 @@ async function startCastConnectionInternal(app, audioOverride, codecOverride) {
         return;
       }
 
-      const tunnel = await ensureDesktopTlsTunnel(app, host, port, '/ws', app.explicitCertPin);
+      const tunnel = await ensureDesktopTlsTunnel(app, host, port, '/ws', expectedFingerprint);
       if (!tunnel) {
         $('connectCastBtn').disabled = false;
         $('connectCastBtn').textContent = defaultBtnLabel;
@@ -447,6 +449,8 @@ export function computeInitialStreamSpec(app) {
 
 export function handleAutoCodecFallback(app, nextCodec, detail = '') {
   if (!['hevc', 'h264'].includes(nextCodec) || app.hevcFallbackInProgress || !app.connected) return;
+  const pinnedRetry = app.desktop?.enabled && app.transportMode !== 'usb' && app.activeVerifiedFingerprint
+    ? { expectedFingerprint: app.activeVerifiedFingerprint } : {};
   const av1Failure = nextCodec === 'hevc';
   if (nextCodec === 'hevc' && !app.codecCaps?.hevc) nextCodec = 'h264';
   if (av1Failure) {
@@ -463,7 +467,7 @@ export function handleAutoCodecFallback(app, nextCodec, detail = '') {
         const audioOverride = !app.audio.muted;
         app.hevcFallbackInProgress = false;
         disconnectCast(app, '', { observed: 'codec_fallback' });
-        app.startCastConnection({ audioOverride, codecOverride: nextCodec });
+        app.startCastConnection({ audioOverride, codecOverride: nextCodec, ...pinnedRetry });
         return;
       }
       app.sendOpalFrame(TYPE_REQUEST_IDR, FLAG_IDR_AV1_DECODE_FAILED);
@@ -482,7 +486,7 @@ export function handleAutoCodecFallback(app, nextCodec, detail = '') {
     // If it ended or was replaced, this fallback is no longer wanted.
     if (app.ws !== ws || !app.connected) return;
     disconnectCast(app, '', { observed: 'codec_fallback' });
-    app.startCastConnection({ audioOverride, codecOverride: nextCodec });
+    app.startCastConnection({ audioOverride, codecOverride: nextCodec, ...pinnedRetry });
   }, 250);
 }
 

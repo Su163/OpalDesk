@@ -1,6 +1,7 @@
 import { readTargetFps, setTargetFps } from './frame_rate.js';
 import { clearReceiverToolbarOverride, isReceiverToolbarHidden, syncHiddenFullscreenExits } from './receiver_toolbar_preference.js';
-import { DEFAULT_CAST_PORT } from './endpoint.js';
+import { DEFAULT_CAST_PORT, formatEndpointAuthority } from './endpoint.js';
+import { resolveRecentDeviceRoute } from './recent_device_route.js';
 import { DEFAULT_CAMERA_FPS, DEFAULT_CAMERA_HEIGHT, DEFAULT_CAMERA_WIDTH } from './camera_capturer.js';
 import { formatShortFingerprint } from './desktop_bridge.js';
 import { DEFAULT_MIC_CHANNELS, DEFAULT_MIC_SAMPLE_RATE } from './mic_capturer.js';
@@ -351,11 +352,12 @@ export function renderRecentDevices(app) {
       btn.title = shortFp ? t('cast.recentFpTitle', { fp: shortFp }) : '';
       btn.textContent = `${dev.displayName || dev.host} (${dev.host}:${dev.port})`;
       btn.addEventListener('click', () => {
+        const route = resolveRecentDeviceRoute(dev, app.desktop.mdnsDevices);
         app.explicitCertPin = '';
         app.selectTransportMode('wifi');
-        $('castHostInput').value = dev.host;
-        $('castPortInput').value = String(dev.port ?? DEFAULT_CAST_PORT);
-        app.startCastConnection();
+        $('castHostInput').value = route.host;
+        $('castPortInput').value = String(route.port);
+        app.startCastConnection({ expectedFingerprint: route.certFingerprint });
       });
 
       const appBtn = document.createElement('button');
@@ -364,13 +366,12 @@ export function renderRecentDevices(app) {
       appBtn.title = t('cast.recentStandaloneTitle');
       appBtn.textContent = t('cast.recentStandaloneBtn');
       appBtn.addEventListener('click', () => {
+        const route = resolveRecentDeviceRoute(dev, app.desktop.mdnsDevices);
         app.standalone.openLobbyAppPicker({
           transport: 'wifi',
-          host: dev.host,
-          port: dev.port ?? DEFAULT_CAST_PORT,
-          deviceKey: `${dev.host}:${dev.port ?? DEFAULT_CAST_PORT}`,
-          deviceName: dev.displayName || dev.host,
-          certFingerprint: dev.certFingerprint || '',
+          ...route,
+          deviceKey: formatEndpointAuthority(route.host, route.port),
+          deviceName: dev.displayName || route.host,
         });
       });
 
