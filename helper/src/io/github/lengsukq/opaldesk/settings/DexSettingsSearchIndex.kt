@@ -133,6 +133,8 @@ internal enum class SettingId(
     MOONLIGHT(DexSettingsCategory.LABS, "Moonlight 串流", "Moonlight streaming", "投屏协议 发送 低延迟 plugin protocol beta"),
     LABS_OVERVIEW(DexSettingsCategory.LABS, "实验室", "Labs", "Beta 内测 实验性 投屏协议 低延迟 experimental lab low latency"),
     USB_TETHER(DexSettingsCategory.LABS, "USB 网络共享直连", "USB tethering", "实验性 USB 网络共享 (Beta) 有线 无 ADB RNDIS beta"),
+    LOCKED_CAST(DexSettingsCategory.LABS, "锁屏后继续投屏（Beta）", "Keep casting while locked (Beta)",
+        "锁屏 锁屏投屏 锁屏继续 息屏 后台 虚拟屏 keyguard lock screen always unlocked"),
     PREFER_AV1(DexSettingsCategory.LABS, "优先 AV1 接收", "Prefer AV1 when receiving", "优先 AV1 接收（内测） Receive with AV1 (Beta) 硬件解码 画质 codec"),
     IPV6(DexSettingsCategory.PLUGINS, "IPv6 公网远程控制", "IPv6 public remote access"),
     DDNS(DexSettingsCategory.PLUGINS, "DDNS 动态域名", "DDNS Dynamic DNS"),

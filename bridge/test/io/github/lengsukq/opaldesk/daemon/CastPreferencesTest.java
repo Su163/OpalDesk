@@ -42,9 +42,10 @@ public class CastPreferencesTest {
         DaemonConfig config = new DaemonConfig(main);
         assertEquals(256_000, config.getCastAudioBitrate());
         assertFalse(config.isPseudoBlackoutPreferred());
+        assertFalse(config.isKeepCastUnlocked());
         config.saveMainConf();
         String[] fields = new String(Files.readAllBytes(main.toPath()), StandardCharsets.UTF_8).trim().split(",");
-        assertEquals(21, fields.length);
+        assertEquals(22, fields.length);
         Files.write(main.toPath(), String.join(",", java.util.Arrays.copyOf(fields, 16)).getBytes(StandardCharsets.UTF_8));
         DaemonConfig legacy = new DaemonConfig(main);
         legacy.loadAll();
@@ -53,13 +54,16 @@ public class CastPreferencesTest {
         assertFalse(legacy.isMouseTouchCompatibility());
         assertEquals(256_000, legacy.getCastAudioBitrate());
         assertFalse(legacy.isPseudoBlackoutPreferred());
+        assertFalse(legacy.isKeepCastUnlocked());
         legacy.setCastAudioBitrate(320_000);
         legacy.setPseudoBlackoutPreferred(true);
+        legacy.setKeepCastUnlocked(true);
         legacy.updateDisplayPrefs(-1, -1, -1, -1, -1, 1);
         DaemonConfig restored = new DaemonConfig(main);
         restored.loadAll();
         assertEquals(320_000, restored.getCastAudioBitrate());
         assertTrue(restored.isPseudoBlackoutPreferred());
         assertTrue(restored.isMouseTouchCompatibility());
+        assertTrue(restored.isKeepCastUnlocked());
     }
 }

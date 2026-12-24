@@ -21,6 +21,7 @@ internal fun DexLabsSettingsSection(bridge: BridgeClient, isZh: Boolean, onSelec
         Modifier.settingSearchHighlight(when (entry) {
             LabEntry.OVERVIEW -> SettingId.LABS_OVERVIEW
             LabEntry.USB -> SettingId.USB_TETHER
+            LabEntry.LOCKED_CAST -> SettingId.LOCKED_CAST
             LabEntry.AV1 -> SettingId.PREFER_AV1
             LabEntry.EXTERNAL_GESTURES -> SettingId.EXTERNAL_GESTURES
             LabEntry.PERIPHERAL_ROUTING -> SettingId.PERIPHERAL_ROUTING

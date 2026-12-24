@@ -238,10 +238,11 @@ object OpalFaqCatalog {
                 "在系统最近任务界面下拉或点击菜单「锁定」OpalDesk，并将其加入系统管家的自启动与防清理白名单。",
                 "无线投屏（尤其是 Miracast 投电视）时，部分机型物理息屏会导致画面冻结或断连，建议优先使用触控板顶部的「暗屏触控」。",
                 "退出 DeX 自动亮屏；软黑屏期间可双击屏幕、双击音量+或同时按音量±唤醒主机屏幕。",
+                "真正锁屏后要尝试继续投屏，可在「实验室 → 锁屏后继续投屏（Beta）」开启（默认关闭，重新开始投屏生效）。仅独立桌面和单应用投屏、Android 13+ 且系统允许时可用；镜像投屏仍跟随锁屏。",
             ),
             keywords = listOf(
                 "熄屏", "息屏", "黑屏", "断连", "后台", "杀后台", "电池", "省电", "白名单", "暗屏触控",
-                "自动亮屏", "音量键", "唤醒",
+                "自动亮屏", "音量键", "唤醒", "锁屏", "锁屏投屏",
             ),
         ),
         OpalFaqEntry(
@@ -486,10 +487,11 @@ object OpalFaqCatalog {
                 "Lock OpalDesk in the system Recents switcher and add it to your ROM's autostart / memory cleanup allowlist.",
                 "On wireless TV (Miracast) sessions, use \"Dim Pad\" in the phone trackpad toolbar instead of physical screen-off if your ROM drops video on sleep.",
                 "Exiting DeX automatically wakes the host screen; during soft screen-off you can double-tap the screen, double-press Volume+, or press Volume+ and Volume- together to wake it.",
+                "To try casting after a true lock, enable Labs → Keep casting while locked (Beta); it is off by default and applies when you start casting again. Only remote desktop and single-app casting on Android 13+ can try it; mirroring still follows the lock screen.",
             ),
             keywords = listOf(
                 "screen off", "black screen", "disconnect", "background", "battery", "unrestricted", "whitelist", "dim pad",
-                "auto wake", "volume key", "wake",
+                "auto wake", "volume key", "wake", "lock screen", "keyguard",
             ),
         ),
         OpalFaqEntry(

@@ -166,7 +166,8 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
             int[] chosen = new int[1];
             display = VirtualDisplayFactory.createWithFlagFallback(services.displayManager,
                     "OpalDesk-Projection", width, height, sink.getDpi(),
-                    OpalCastStandaloneSessionHandler.desktopVdCandidates(), requested.fps, surface, chosen);
+                    OpalCastStandaloneSessionHandler.desktopVdCandidates(),
+                    requested.fps, surface, chosen, config.isKeepCastUnlocked());
             if (display == null || display.getDisplay() == null) {
                 return false;
             }

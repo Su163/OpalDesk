@@ -28,6 +28,17 @@ public final class DisplayContract {
     public static final int VD_FLAGS_TRUSTED_FOCUS = 0x04449;
     /** DisplayManager.VIRTUAL_DISPLAY_FLAG_TRUSTED (1<<10): permits local IME & system input policies. */
     public static final int VD_FLAG_TRUSTED = 1 << 10;
+    /**
+     * DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP (1<<11): the virtual display gets its
+     * own DisplayGroup instead of sharing the primary display's state.
+     */
+    public static final int VD_FLAG_OWN_DISPLAY_GROUP = 1 << 11;
+    /**
+     * DisplayManager.VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (1<<12): Android 13+ keeps this virtual
+     * display unlocked while the primary display shows the keyguard. It is only honored outside
+     * the default display group, so it must be combined with VD_FLAG_OWN_DISPLAY_GROUP.
+     */
+    public static final int VD_FLAG_ALWAYS_UNLOCKED = 1 << 12;
     public static final int VD_FLAG_SECURE = 0x0004;
     /** DisplayManager.VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL (1<<8): never dump tasks onto Display 0. */
     public static final int VD_FLAG_DESTROY_CONTENT_ON_REMOVAL = 1 << 8;

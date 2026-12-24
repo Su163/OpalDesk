@@ -336,6 +336,11 @@ public final class BridgeBinderService extends Binder {
                 if (reply != null) reply.writeInt(1);
                 return true;
             }
+            case BridgeProtocol.TX_SET_KEEP_CAST_UNLOCKED: {
+                config.setKeepCastUnlocked(data.readInt() != 0);
+                if (reply != null) reply.writeInt(1);
+                return true;
+            }
             case BridgeProtocol.TX_SET_CAST_AUDIO_BITRATE: {
                 config.setCastAudioBitrate(data.readInt());
                 if (reply != null) reply.writeInt(1);

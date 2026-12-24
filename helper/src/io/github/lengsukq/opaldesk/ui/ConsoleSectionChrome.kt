@@ -98,6 +98,7 @@ object ConsoleSectionKeys {
     const val BACKUP = "tab2_backup"
     const val LABS = "tab2_labs"
     const val USB_TETHER_BETA = "tab2_usb_tether_beta" // Legacy deep link now opens Labs.
+    const val LABS_LOCKED_CAST = "tab2_labs_locked_cast"
     const val LABS_AV1 = "tab2_labs_av1"
     const val LABS_GESTURES = "tab2_labs_gestures"
     const val LABS_PERIPHERAL = "tab2_labs_peripheral"
@@ -138,6 +139,7 @@ object ConsoleSectionKeys {
         BACKUP,
         LABS,
         USB_TETHER_BETA,
+        LABS_LOCKED_CAST,
         LABS_AV1,
         LABS_GESTURES,
         LABS_PERIPHERAL,

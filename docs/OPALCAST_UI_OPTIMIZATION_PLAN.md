@@ -12,7 +12,7 @@
 ## 反馈怎么用
 
 - [#6](https://github.com/lengsukq/OpalDesk/issues/6)：接收端优先处理可关闭的实时/平均 FPS、无线延迟与 DPI 入口。关窗闪烁、桌面顶栏/壁纸/主题与搜索重复单列为 OpalDesk 主端验收。
-- [#3](https://github.com/lengsukq/OpalDesk/issues/3)：把「关闭手机显示」「锁屏」「停止投屏」分清。没有硬件复测前，不承诺物理锁屏后串流一定继续。
+- [#3](https://github.com/lengsukq/OpalDesk/issues/3)：把「关闭手机显示」「锁屏」「停止投屏」分清。实验室新增默认关闭的「锁屏后继续投屏」，仅独立桌面/单应用投屏在 Android 13+ 且系统允许时尝试；镜像模式受系统锁屏限制，仍待硬件复测，不承诺所有设备物理锁屏后串流都能继续。
 - [#7](https://github.com/lengsukq/OpalDesk/issues/7)、[#8](https://github.com/lengsukq/OpalDesk/issues/8)、[#13](https://github.com/lengsukq/OpalDesk/issues/13)：建议分别验证应用分辨率/DPI、主端旋转策略，以及窗口缩放/切全屏不重载应用。归因到正确层级，四端验证可见结果。
 - [#9](https://github.com/lengsukq/OpalDesk/issues/9) 至 [#12](https://github.com/lengsukq/OpalDesk/issues/12)：建议验证左键拖拽、不同窗口触控归属、指针位置的 Ctrl+滚轮内容缩放、单应用多点。来自其他项目的经验，先复现再定缺陷，不为这些建议全局改注入。
 - [#14](https://github.com/lengsukq/OpalDesk/issues/14)：区域截图排在基础交互之后。以平台能力为准，不承诺全局抢占系统快捷键。

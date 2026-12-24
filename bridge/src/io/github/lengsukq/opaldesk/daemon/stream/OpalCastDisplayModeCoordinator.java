@@ -269,7 +269,8 @@ final class OpalCastDisplayModeCoordinator {
                     VirtualDisplay dexVd = VirtualDisplayFactory.createWithFlagFallback(
                             services.displayManager, "OpalDesk-Remote",
                             alignedW, alignedH, alignedDpi,
-                            OpalCastStandaloneSessionHandler.desktopVdCandidates(), 0f, newSurface, chosenFlags);
+                            OpalCastStandaloneSessionHandler.desktopVdCandidates(),
+                            0f, newSurface, chosenFlags, config.isKeepCastUnlocked());
                     if (dexVd != null && dexVd.getDisplay() != null) {
                         boolean trusted = VirtualDisplayFactory.resolveTrusted(dexVd,
                                 (chosenFlags[0] & DisplayContract.VD_FLAG_TRUSTED) != 0);

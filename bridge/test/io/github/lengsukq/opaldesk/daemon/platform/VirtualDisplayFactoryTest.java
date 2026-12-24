@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -82,5 +84,44 @@ public class VirtualDisplayFactoryTest {
         VirtualDisplayFactory.ResolvedCreateMethod noConfig =
                 VirtualDisplayFactory.resolveCreateMethod(Api34DisplayManager.class, null);
         assertEquals(VirtualDisplayFactory.CreateMode.LEGACY_6_ARG, noConfig.mode);
+    }
+
+    @Test
+    public void alwaysUnlockedCandidateAddsDisplayGroupFlagsFromAndroid13() {
+        int dcor = DisplayContract.VD_FLAG_DESTROY_CONTENT_ON_REMOVAL;
+        int[] base = new int[]{
+                DisplayContract.VD_FLAGS_TRUSTED_FOCUS | dcor,
+                DisplayContract.VD_FLAGS_TRUSTED_FOCUS,
+                DisplayContract.VD_FLAGS_BASE_PUBLIC
+        };
+        int lockFlags = DisplayContract.VD_FLAG_OWN_DISPLAY_GROUP
+                | DisplayContract.VD_FLAG_ALWAYS_UNLOCKED;
+        assertEquals(base[0] | lockFlags,
+                VirtualDisplayFactory.alwaysUnlockedCandidateFlags(base, 33));
+        assertEquals(base[0] | lockFlags,
+                VirtualDisplayFactory.alwaysUnlockedCandidateFlags(base, 37));
+    }
+
+    @Test
+    public void alwaysUnlockedCandidateRequiresAndroid13() {
+        int[] base = new int[]{DisplayContract.VD_FLAGS_TRUSTED_FOCUS};
+        assertEquals(-1, VirtualDisplayFactory.alwaysUnlockedCandidateFlags(base, 32));
+        assertEquals(-1, VirtualDisplayFactory.alwaysUnlockedCandidateFlags(base, 30));
+    }
+
+    @Test
+    public void alwaysUnlockedCandidateIsNotDuplicated() {
+        int lockFlags = DisplayContract.VD_FLAG_OWN_DISPLAY_GROUP
+                | DisplayContract.VD_FLAG_ALWAYS_UNLOCKED;
+        int[] alreadyPreferred = new int[]{
+                DisplayContract.VD_FLAGS_TRUSTED_FOCUS | lockFlags,
+                DisplayContract.VD_FLAGS_TRUSTED_FOCUS
+        };
+        assertEquals(alreadyPreferred[0],
+                VirtualDisplayFactory.alwaysUnlockedCandidateFlags(alreadyPreferred, 33));
+        assertEquals(alreadyPreferred[0],
+                VirtualDisplayFactory.alwaysUnlockedCandidateFlags(alreadyPreferred, 37));
+        assertEquals(-1, VirtualDisplayFactory.alwaysUnlockedCandidateFlags(null, 33));
+        assertEquals(-1, VirtualDisplayFactory.alwaysUnlockedCandidateFlags(new int[0], 33));
     }
 }

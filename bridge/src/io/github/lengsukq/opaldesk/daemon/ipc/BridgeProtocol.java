@@ -174,6 +174,8 @@ public final class BridgeProtocol {
     public static final int TX_MOUSE_CROSSING = 125;
     public static final int TX_VIRTUAL_GAMEPAD = 126;
     public static final int TX_REQUEST_HOST_PHYSICAL_OFF = 128;
+    /** Labs opt-in: attempt always-unlocked independent displays for remote desktop / app casting. */
+    public static final int TX_SET_KEEP_CAST_UNLOCKED = 129;
     // Transaction 60 retired: old independent-window parcel layout.
     public static final int TX_OPEN_INDEPENDENT_WINDOW = 69;
     public static final int TX_HOLD_RESOURCE_RECLAIM = 61;

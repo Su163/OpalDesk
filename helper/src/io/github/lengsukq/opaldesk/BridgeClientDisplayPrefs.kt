@@ -7,6 +7,7 @@ import io.github.lengsukq.opaldesk.external.ResolutionOutputChannel
 import io.github.lengsukq.opaldesk.external.SlotResolutionAction
 import io.github.lengsukq.opaldesk.external.SlotResolutionEvalInput
 import io.github.lengsukq.opaldesk.external.SlotResolutionPolicy
+import io.github.lengsukq.opaldesk.prefs.CastAndCompanionPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WorkspaceProfileConfig
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
@@ -82,6 +83,19 @@ internal fun BridgeClient.updateMouseTouchCompatibilityAsyncImpl(enabled: Boolea
             d.writeInt(if (enabled) 1 else 0)
         }) { it.readInt() }
         refreshStatus()
+    }
+}
+
+internal fun BridgeClient.setKeepCastUnlockedAsyncImpl(enabled: Boolean) {
+    ioExec.execute {
+        val svc = getService() ?: return@execute
+        val accepted = transact(
+            svc,
+            BridgeProtocol.Tx.SET_KEEP_CAST_UNLOCKED,
+            oneway = false,
+            writeArgs = { d -> d.writeInt(if (enabled) 1 else 0) },
+        ) { it.readInt() != 0 } ?: false
+        if (!accepted) OpalLogStore.w("Cast", "keep_cast_unlocked_sync_rejected enabled=$enabled")
     }
 }
 
@@ -521,6 +535,14 @@ internal fun BridgeClient.syncProfileToDaemonSync(
         },
     ) { it.readInt() }
     syncSlotDisplayPrefsSync(svc, profile)
+    transact(
+        svc,
+        BridgeProtocol.Tx.SET_KEEP_CAST_UNLOCKED,
+        oneway = false,
+        writeArgs = { d ->
+            d.writeInt(if (CastAndCompanionPrefs.isKeepCastUnlocked(appContext)) 1 else 0)
+        },
+    ) { it.readInt() }
     // Reconnection must not replace the daemon's newer persisted window memory
     // with the last explicitly saved slot. Explicit slot switches still apply
     // their saved bounds, without dropping entries absent from the slot.

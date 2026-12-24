@@ -137,6 +137,16 @@ public final class DaemonConfig {
         saveMainConf();
     }
 
+    /** Labs opt-in: try an always-unlocked independent display for remote desktop / app casting. */
+    public boolean isKeepCastUnlocked() {
+        synchronized (lock) { return keepCastUnlocked; }
+    }
+
+    public void setKeepCastUnlocked(boolean enabled) {
+        synchronized (lock) { keepCastUnlocked = enabled; }
+        saveMainConf();
+    }
+
     public int getCastAudioBitrate() {
         synchronized (lock) { return castAudioBitrate; }
     }
@@ -262,6 +272,7 @@ public final class DaemonConfig {
     int audioRouteMode = AUDIO_ROUTE_SPLIT_BY_APP;
     int castAudioBitrate = CastAudioBitrate.DEFAULT;
     boolean pseudoBlackoutPreferred;
+    boolean keepCastUnlocked;
     boolean forcePhoneSpeaker = false;
     boolean preferLocalAudio = false;
     int dexImeDisplayMode = InputContract.DEX_IME_DISPLAY_AUTO;

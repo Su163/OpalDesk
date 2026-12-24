@@ -46,6 +46,9 @@ internal object CastAndCompanionPrefs {
     private const val KEY_PSEUDO_BLACKOUT_MODE = "pseudo_blackout_mode_v1"
     private val _pseudoBlackoutFlow = MutableStateFlow(false)
     val pseudoBlackoutFlow = _pseudoBlackoutFlow.asStateFlow()
+    private const val KEY_KEEP_CAST_UNLOCKED = "keep_cast_unlocked_v1"
+    private val _keepCastUnlockedFlow = MutableStateFlow(false)
+    val keepCastUnlockedFlow: StateFlow<Boolean> = _keepCastUnlockedFlow.asStateFlow()
     val castAudioBitrates = listOf(128_000, 256_000, 320_000)
     private val _castAudioBitrateFlow = MutableStateFlow(256_000)
     val castAudioBitrateFlow = _castAudioBitrateFlow.asStateFlow()
@@ -103,6 +106,7 @@ internal object CastAndCompanionPrefs {
     fun hydrate(p: SharedPreferences) {
         reloadPortable(p)
         _pseudoBlackoutFlow.value = p.getBoolean(KEY_PSEUDO_BLACKOUT_MODE, false)
+        _keepCastUnlockedFlow.value = p.getBoolean(KEY_KEEP_CAST_UNLOCKED, false)
         _castAudioBitrateFlow.value = normalizeAudioBitrate(p.getInt(KEY_CAST_AUDIO_BITRATE, 256_000))
         _sortAppsByUsageFlow.value = p.getBoolean(KEY_SORT_APPS_BY_USAGE, true)
         _appLaunchCountsFlow.value = parseLaunchCounts(p.getString(KEY_APP_LAUNCH_COUNTS, null))
@@ -140,6 +144,16 @@ internal object CastAndCompanionPrefs {
 
     fun setPseudoBlackoutMode(ctx: Context?, enabled: Boolean) {
         ProfileConfigStore.persistSlotDisplayPreferences(ctx) { it.copy(pseudoBlackout = enabled) }
+    }
+
+    fun isKeepCastUnlocked(ctx: Context?): Boolean {
+        AppPrefs.hydrateFlows(ctx)
+        return _keepCastUnlockedFlow.value
+    }
+
+    fun setKeepCastUnlocked(ctx: Context?, enabled: Boolean) {
+        AppPrefs.sharedPrefs(ctx)?.edit()?.putBoolean(KEY_KEEP_CAST_UNLOCKED, enabled)?.apply()
+        _keepCastUnlockedFlow.value = enabled
     }
 
     fun normalizeCastBitrateKbps(raw: Int): Int =

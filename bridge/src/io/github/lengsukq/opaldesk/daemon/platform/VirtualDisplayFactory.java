@@ -2,8 +2,11 @@ package io.github.lengsukq.opaldesk.daemon.platform;
 
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.os.Build;
 import android.view.Display;
 import android.view.Surface;
+
+import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -216,6 +219,57 @@ public final class VirtualDisplayFactory {
             }
         }
         return null;
+    }
+
+    /**
+     * Explicit Labs opt-in. When enabled, tries an Android 13+ always-unlocked independent
+     * display group before the unchanged fallback path; disabled callers keep the exact original
+     * cache and candidate order.
+     */
+    public static VirtualDisplay createWithFlagFallback(
+            DisplayManager dm,
+            String name,
+            int width,
+            int height,
+            int dpi,
+            int[] candidateFlags,
+            float refreshRate,
+            Surface surface,
+            int[] chosenFlagsOut,
+            boolean keepCastUnlocked) {
+        int flags = (keepCastUnlocked && dm != null)
+                ? alwaysUnlockedCandidateFlags(candidateFlags, Build.VERSION.SDK_INT) : -1;
+        if (flags != -1) {
+            VirtualDisplay vd = tryCreateOnce(dm, name, width, height, dpi, flags, refreshRate, surface);
+            if (vd != null) {
+                sLastAcceptedFlags = flags;
+                if (chosenFlagsOut != null && chosenFlagsOut.length > 0) chosenFlagsOut[0] = flags;
+                System.out.println("OPALDESK_VD_ALWAYS_UNLOCKED flags=0x" + Integer.toHexString(flags));
+                return vd;
+            }
+        }
+        return createWithFlagFallback(dm, name, width, height, dpi, candidateFlags,
+                refreshRate, surface, chosenFlagsOut);
+    }
+
+    /**
+     * Returns a first candidate that asks Android 13+ to keep an independent virtual display
+     * unlocked while the primary display shows the keyguard. AOSP honors always-unlocked only
+     * outside the default display group, so both flags go together. Returns {@code -1} before
+     * Android 13. Devices without the shell ADD_TRUSTED_DISPLAY /
+     * ADD_ALWAYS_UNLOCKED_DISPLAY permissions reject the attempt and callers fall back unchanged.
+     *
+     * <p>This is deliberately not applied to mirror displays: auto-mirror clears
+     * OWN_DISPLAY_GROUP, and the mirror necessarily follows the default display's keyguard.
+     */
+    public static int alwaysUnlockedCandidateFlags(int[] candidateFlags, int sdkInt) {
+        if (candidateFlags == null || candidateFlags.length == 0
+                || sdkInt < Build.VERSION_CODES.TIRAMISU) return -1;
+        int preferred = candidateFlags[0];
+        int alwaysUnlockedFlags = DisplayContract.VD_FLAG_OWN_DISPLAY_GROUP
+                | DisplayContract.VD_FLAG_ALWAYS_UNLOCKED;
+        return (preferred & alwaysUnlockedFlags) == alwaysUnlockedFlags
+                ? preferred : preferred | alwaysUnlockedFlags;
     }
 
     /**

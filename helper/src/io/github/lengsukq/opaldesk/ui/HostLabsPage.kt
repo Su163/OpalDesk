@@ -31,6 +31,7 @@ import io.github.lengsukq.opaldesk.ui.ConsoleSectionKeys as Keys
 internal enum class LabEntry(val consoleKey: String) {
     OVERVIEW(Keys.LABS),
     USB(Keys.USB_TETHER_BETA),
+    LOCKED_CAST(Keys.LABS_LOCKED_CAST),
     AV1(Keys.LABS_AV1),
     EXTERNAL_GESTURES(Keys.LABS_GESTURES),
     PERIPHERAL_ROUTING(Keys.LABS_PERIPHERAL),
@@ -51,12 +52,13 @@ internal fun HostLabsPage(
     val gesturePrefs = remember(ctx) { DesktopThemePrefs.observe(ctx) }
     val theme by gesturePrefs.collectAsState()
     val usbEnabled by AppPrefs.usbTetherCastEnabledFlow.collectAsState()
+    val keepCastUnlocked by CastAndCompanionPrefs.keepCastUnlockedFlow.collectAsState()
     val av1Enabled by CastAndCompanionPrefs.peerAv1Flow.collectAsState()
     val av1Supported = remember { PeerAv1Capabilities.available() }
     val peripheral = observePeripheralRouting(connected)
     val mouseConfig by MousePointerPrefs.config.collectAsState()
     var confirmingReset by remember { mutableStateOf(false) }
-    val changed = usbEnabled || av1Enabled || theme != theme.withDefaultExternalNavigation()
+    val changed = usbEnabled || keepCastUnlocked || av1Enabled || theme != theme.withDefaultExternalNavigation()
 
     MacGlassSectionCard(modifier = anchor(LabEntry.OVERVIEW), contentPadding = PaddingValues(14.dp)) {
         OpalStatusBadge(label = "Beta", color = OpalPalette.AccentAmber)
@@ -71,6 +73,14 @@ internal fun HostLabsPage(
             subtitle = stringResource(R.string.labs_usb_hint),
             checked = usbEnabled,
             onCheckedChange = { ctx.setUsbExperiment(it) },
+        )
+        LabDivider()
+        OpalSwitchRow(
+            modifier = anchor(LabEntry.LOCKED_CAST),
+            title = stringResource(R.string.labs_locked_cast),
+            subtitle = stringResource(R.string.labs_locked_cast_hint),
+            checked = keepCastUnlocked,
+            onCheckedChange = { ctx.setKeepCastUnlockedExperiment(it) },
         )
         LabDivider()
         OpalSwitchRow(
@@ -114,6 +124,7 @@ internal fun HostLabsPage(
         LabsResetDialog(onDismiss = { confirmingReset = false }) {
             confirmingReset = false
             if (AppPrefs.usbTetherCastEnabledFlow.value) ctx.setUsbExperiment(false)
+            if (CastAndCompanionPrefs.keepCastUnlockedFlow.value) ctx.setKeepCastUnlockedExperiment(false)
             if (CastAndCompanionPrefs.peerAv1Flow.value) CastAndCompanionPrefs.setPeerAv1(ctx, false)
             DesktopThemePrefs.update(ctx) { it.withDefaultExternalNavigation() }
         }
@@ -131,4 +142,9 @@ private fun Context.setUsbExperiment(enabled: Boolean) {
             BridgeClient.setWifiStreamEnabledAsync(false)
         }
     }
+}
+
+private fun Context.setKeepCastUnlockedExperiment(enabled: Boolean) {
+    CastAndCompanionPrefs.setKeepCastUnlocked(this, enabled)
+    BridgeClient.setKeepCastUnlockedAsync(enabled)
 }

@@ -604,7 +604,8 @@ final class OpalCastStandaloneSessionHandler {
             int[] candidates = standalone ? standaloneVdCandidates() : desktopVdCandidates();
             int[] chosenFlags = new int[1];
             vd = VirtualDisplayFactory.createWithFlagFallback(
-                    services.displayManager, vdName, s.width, s.height, s.dpi, candidates, 0f, codecSurf, chosenFlags);
+                    services.displayManager, vdName, s.width, s.height, s.dpi, candidates, 0f, codecSurf,
+                    chosenFlags, config.isKeepCastUnlocked());
             s.vd = vd;
             s.vdTrusted = VirtualDisplayFactory.resolveTrusted(vd,
                     (chosenFlags[0] & DisplayContract.VD_FLAG_TRUSTED) != 0);

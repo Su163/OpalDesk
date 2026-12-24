@@ -8,6 +8,8 @@ All notable changes to **OpalDesk** will be documented in this file.
 
 ## [Unreleased]
 
+- **Casting:** add an off-by-default Labs opt-in to attempt keeping remote desktop and single-app casting unlocked after the phone locks (Android 13+, subject to system permission); mirroring still follows the lock screen.
+
 ## [1.0.44] - 2026-12-19
 
 - **Desktop:** preserve the selected mode when reopening a retained workspace and keep enlarged Stage previews sharp.

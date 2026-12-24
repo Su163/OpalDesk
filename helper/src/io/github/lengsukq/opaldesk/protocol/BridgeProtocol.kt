@@ -156,6 +156,7 @@ object BridgeProtocol {
         const val MOUSE_CROSSING = 125
         const val VIRTUAL_GAMEPAD = 126
         const val REQUEST_HOST_PHYSICAL_OFF = 128
+        const val SET_KEEP_CAST_UNLOCKED = 129
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61
