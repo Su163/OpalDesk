@@ -9,10 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.key
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -20,8 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
-import io.github.lengsukq.opaldesk.ui.WindowTrafficLightCluster
+import io.github.lengsukq.opaldesk.compositor.CaptionControls
 import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.desktopPanelEntrance
@@ -39,7 +35,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
@@ -76,10 +71,8 @@ import io.github.lengsukq.opaldesk.compositor.WorkspaceUiState
 import io.github.lengsukq.opaldesk.notifications.OpalNotificationStore
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
-import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.LocalOpalColors
 import io.github.lengsukq.opaldesk.ui.OpalButton
-import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.ui.LocalSettingSearchTarget
@@ -119,7 +112,6 @@ internal fun DexSettingsOverlay(
     var searchTarget by remember { mutableStateOf<SettingSearchTarget?>(null) }
     var searchSequence by remember { mutableStateOf(0L) }
     var phoneInDetail by remember(initialCategory) { mutableStateOf(initialCategory != DexSettingsCategory.APPEARANCE) }
-    val swapHeaderButtons by AppPrefs.swapWindowHeaderButtonsFlow.collectAsState()
     var maximized by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
@@ -184,6 +176,7 @@ internal fun DexSettingsOverlay(
         val compact = layoutMode == DexSettingsLayoutMode.COMPACT_PHONE
         val navigateBack: () -> Unit = {
             when {
+                uiState.windowHeaderMenu != null -> uiState.windowHeaderMenu = null
                 editingPersonalization -> editingPersonalization = false
                 compact && phoneInDetail -> {
                     phoneInDetail = false
@@ -196,9 +189,7 @@ internal fun DexSettingsOverlay(
                 else -> onDismiss()
             }
         }
-        if (uiState.dexSettingsFocused && LocalOnBackPressedDispatcherOwner.current != null) {
-            BackHandler(onBack = navigateBack)
-        }
+        DexSettingsBackHandler(uiState, navigateBack)
         val outerShape = if (maximized) OpalShapes.compact else OpalShapes.panel
         val limitX = with(density) { ((maxWidth - normalWidth) / 2f).toPx() }.coerceAtLeast(0f)
         val limitY = with(density) { ((maxHeight - normalHeight) / 2f).toPx() }.coerceAtLeast(0f)
@@ -237,46 +228,19 @@ internal fun DexSettingsOverlay(
                     }
                 },
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(CompositorGeometry.HEADER_HEIGHT_DP.dp + 8.dp)
-                    .background(if (uiState.dexSettingsFocused) OpalPalette.GlassHeaderFocused else OpalPalette.GlassHeaderUnfocused)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 72.dp)
-                        .pointerInput(maximized, limitX, limitY) {
-                            detectDragGestures { change, amount ->
-                                if (!maximized) {
-                                    change.consume()
-                                    dragOffset = Offset(
-                                        (dragOffset.x + amount.x).coerceIn(-limitX, limitX),
-                                        (dragOffset.y + amount.y).coerceIn(-limitY, limitY),
-                                    )
-                                }
-                            }
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OpalGlyphIcon(glyph = ChromeGlyph.CONTROL_CENTER, tint = OpalPalette.TextSecondary, size = 14.dp)
-                    Spacer(Modifier.width(7.dp))
-                    OpalText(text = packText("ui.dex_settings_app.dex_settings.86582beb", "DeX Settings", "DeX 设置", isZh),
-                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-                WindowTrafficLightCluster(
-                    focused = uiState.dexSettingsFocused,
-                    isFullscreen = maximized,
-                    rightAligned = swapHeaderButtons,
-                    modifier = Modifier.align(if (swapHeaderButtons) Alignment.CenterEnd else Alignment.CenterStart),
-                    onClose = onDismiss,
-                    onMinimize = { uiState.minimizeDexSettings(selectedCategory) },
-                    onToggleFullscreen = { maximized = !maximized },
-                )
-            }
-            Box(Modifier.fillMaxWidth().height(0.8.dp).background(OpalPalette.DividerColor))
+            DexSettingsCaption(
+                ui = uiState, width = windowWidth, maximized = maximized,
+                title = packText("ui.dex_settings_app.dex_settings.86582beb", "DeX Settings", "DeX 设置", isZh),
+                controls = CaptionControls(onDismiss, { uiState.minimizeDexSettings(selectedCategory) },
+                    { maximized = !maximized }, navigateBack),
+                onDrag = { delta ->
+                    if (!maximized) dragOffset = Offset(
+                        (dragOffset.x + delta.x).coerceIn(-limitX, limitX),
+                        (dragOffset.y + delta.y).coerceIn(-limitY, limitY),
+                    )
+                },
+                onEditBar = { searchQuery = ""; selectResult(SettingId.WINDOW_BAR_HEIGHT) },
+            )
             val quickLinks: @Composable () -> Unit = {
                 if (searchQuery.isBlank()) DexSettingsQuickLinks(
                     personalization = personalization, isZh = isZh, connected = daemonStatus.connected,

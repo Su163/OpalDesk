@@ -81,12 +81,16 @@ data class WindowHeaderAction(
 )
 
 data class WindowHeaderMenuRequest(
-    val windowId: Int,
+    /** Null is the host-owned DeX Settings window; it has no daemon window ID. */
+    val windowId: Int?,
     val anchor: Offset,
     val actions: List<WindowHeaderAction>,
     val valid: (() -> Boolean)? = null,
     val title: String? = null,
-)
+) {
+    internal fun hasVisibleOwner(settingsVisible: Boolean, appVisible: (Int) -> Boolean): Boolean =
+        (valid?.invoke() != false) && (windowId?.let(appVisible) ?: settingsVisible)
+}
 
 internal enum class WindowHeaderCommand(val id: String, val labelRes: Int, val icon: WindowMenuIcon, val widthDp: Float) {
     CLOSE(BarComponentId.CLOSE, R.string.window_action_close, WindowMenuIcon.CLOSE, 22f),

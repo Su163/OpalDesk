@@ -772,7 +772,7 @@ class ExternalDesktopActivity : ComponentActivity() {
         if (runningInPresentationMode && presentation?.offerGamepadKey(event) == true) return true
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(this))
-        return dispatchExternalDesktopKeyEvent(
+        return window.dispatchExternalDesktopKeyEvent(
             event = event,
             runningInPresentationMode = runningInPresentationMode,
             directImeVisible = directImeVisible,

@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk
 
 import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
+import io.github.lengsukq.opaldesk.settings.settingsCaptionOwnsBack
 import android.content.Context
 import android.content.Intent
 import io.github.lengsukq.opaldesk.compositor.systemAllowsPlaybackRotation
@@ -524,6 +525,7 @@ class DesktopActivity : ComponentActivity() {
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
         if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
+        if (window.settingsCaptionOwnsBack(event)) return super.dispatchKeyEvent(event)
 
         val isPhysicalKey = WorkstationKeyDispatcher.isPhysicalKeyboardEvent(event)
         val forwardImeSwitch = WorkstationKeyDispatcher.shouldForwardImeSwitchToWindow(

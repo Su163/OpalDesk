@@ -204,7 +204,9 @@ internal fun WorkspaceContextMenusHost(
     // Header menus live above app surfaces, not inside a clipped TextureView/window.
     ui.windowHeaderMenu?.let { request ->
         val menuScene by BridgeClient.sceneFlow.collectAsState()
-        val visible = request.valid?.invoke() != false && menuScene.visibleWindows.any { it.windowId == request.windowId }
+        val visible = request.hasVisibleOwner(ui.dexSettingsFocused && ui.canPresentSettings()) { id ->
+            menuScene.visibleWindows.any { it.windowId == id }
+        }
         LaunchedEffect(visible, request.windowId) {
             if (!visible && ui.windowHeaderMenu == request) ui.windowHeaderMenu = null
         }

@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.settings.settingsCaptionOwnsBack
+import android.view.Window
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
@@ -55,7 +57,7 @@ import io.github.lengsukq.opaldesk.ui.OpalTheme
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 
-internal fun dispatchExternalDesktopKeyEvent(
+internal fun Window.dispatchExternalDesktopKeyEvent(
     event: KeyEvent,
     runningInPresentationMode: Boolean,
     directImeVisible: Boolean,
@@ -67,6 +69,7 @@ internal fun dispatchExternalDesktopKeyEvent(
     if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
     if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
     if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
+    if (settingsCaptionOwnsBack(event)) return superDispatch(event)
 
     val hostSoftImeVisible = directImeVisible || (presentation?.isImeActive == true)
     val isPhysicalKey = WorkstationKeyDispatcher.isPhysicalKeyboardEvent(event)
