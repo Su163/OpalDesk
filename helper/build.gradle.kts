@@ -304,6 +304,8 @@ val generateSentryReleaseMetadata = tasks.register<SentryReleaseMetadataTask>("g
     outputs.cacheIf { false }
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    // Trade direct DEX mapping for smaller standalone APK downloads.
+    variant.packaging.dex.useLegacyPackaging.set(true)
     variant.sources.assets?.addGeneratedSourceDirectory(generateSentryReleaseMetadata, SentryReleaseMetadataTask::outputDirectory)
 }
 
