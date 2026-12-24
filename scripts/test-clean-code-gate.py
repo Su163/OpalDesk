@@ -11,7 +11,7 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parents[1]
 FULL_STUBS = (
     "test-file-lines.py", "verify-architecture.py", "verify-opalcast-wire.py",
-    "plugin-policy.py", "test-build-plugins.py", "test-release-isolation.py", "test-ci-gradle-retry.py",
+    "plugin-policy.py", "test-build-plugins.py", "test-release-isolation.py", "test-release-draft-guard.py", "test-ci-gradle-retry.py",
     "test-cast-soak.py", "test-clean-code-gate.py", "test-resource-language-keys.py",
 )
 
