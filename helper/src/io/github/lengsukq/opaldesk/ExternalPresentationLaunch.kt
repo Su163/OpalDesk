@@ -158,7 +158,7 @@ internal fun ExternalDesktopActivity.attemptPresentationWithRecovery(
                     presentationTrackpadState.setManualVisibility(true)
                     ExternalTrackpadBridge.setPhoneTrackpadVisible(true, presentationTrackpadCloser)
                 },
-                onDismissPresentation = ::dismissPresentation,
+                onDismissPresentation = { dismissPresentation(HostScreenPowerSource.EXTERNAL_DESKTOP_EXIT) },
             )
             return
         } catch (t: Throwable) {
