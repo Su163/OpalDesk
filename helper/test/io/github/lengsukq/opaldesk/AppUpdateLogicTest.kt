@@ -32,6 +32,25 @@ class AppUpdateLogicTest {
 
 
     @Test
+    fun versionBumpResetsBetaRevisionAndSupersedesPreviousStableAndPreview() {
+        val oldTag = "beta-v1.0.45-r18"
+        val newTag = "beta-v1.0.46-r1"
+        fun beta(version: String, revision: String): String {
+            val tag = "beta-v$version-$revision"
+            val apk = "v$version-$revision-OpalDesk.apk"
+            return """{"tag_name":"$tag","draft":false,"prerelease":true,"assets":[{"name":"$apk","browser_download_url":"https://github.com/Su163/OpalDesk/releases/download/$tag/$apk"}]}"""
+        }
+        val list = listOf(beta("1.0.45", "r18"), beta("1.0.46", "r1")).joinToString(",", "[", "]")
+        val selected = AppUpdateLogic.parseBetaReleaseList(list)
+        assertEquals(newTag, selected?.tagName)
+        assertEquals("v1.0.46-r1-OpalDesk.apk", selected?.apkAssetName)
+        assertEquals("1.0.46-r1", AppUpdateLogic.installedVersion("1.0.46", "r1"))
+        assertTrue(AppUpdateLogic.isNewerVersion("1.0.45", newTag))
+        assertTrue(AppUpdateLogic.isNewerVersion("1.0.45-r18", newTag))
+        assertFalse(AppUpdateLogic.isNewerVersion("1.0.46-r1", oldTag))
+    }
+
+    @Test
     fun reminderSnoozeExpiresAfterSevenDaysAndDoesNotBecomePermanent() {
         val now = 1_800_000_000_000L
         val until = AppUpdateLogic.reminderSnoozeUntil(now)
