@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.platform.HostScreenPowerOrigin;
 import io.github.lengsukq.opaldesk.daemon.util.Cleanup;
 
 import android.hardware.display.VirtualDisplay;
@@ -401,7 +402,7 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
                 handler.releaseVirtualDisplayResources(display, owned ? displayId : -1, false, "", owned));
         if (sink != null) Cleanup.run("projection encoder", sink::stop);
         Cleanup.run("host power", () -> {
-            if (displayId > 0 && services.isHostScreenOff()) services.setPrimaryPhysicalDisplayPower(true);
+            if (displayId > 0 && services.isHostScreenOff()) services.setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.PROJECTION_RELEASED);
         });
         display = null;
         sink = null;

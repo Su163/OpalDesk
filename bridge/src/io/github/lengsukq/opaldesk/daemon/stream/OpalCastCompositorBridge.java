@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.platform.HostScreenPowerOrigin;
 import android.os.ParcelFileDescriptor;
 import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id;
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionResources;
@@ -568,7 +569,7 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
 
     void restoreHostPower() {
         Cleanup.run("host power", () -> {
-            if (services != null && services.isHostScreenOff()) services.setPrimaryPhysicalDisplayPower(true);
+            if (services != null && services.isHostScreenOff()) services.setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.CAST_SESSION_ENDED);
         });
     }
 

@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon.stream;
 
+import io.github.lengsukq.opaldesk.daemon.platform.HostScreenPowerOrigin;
 import android.view.Display;
 import android.view.KeyEvent;
 
@@ -175,7 +176,7 @@ final class CastSystemActions {
             case OpalCastProtocol.SYS_TOGGLE_BLACKOUT:
                 if (!s.standalone) {
                     boolean powerOn = (msg.arg == 0);
-                    self.services.setPrimaryPhysicalDisplayPower(powerOn);
+                    self.services.setPrimaryPhysicalDisplayPower(powerOn, HostScreenPowerOrigin.REMOTE_COMMAND);
                     self.pushDeviceState.accept(s);
                     self.notifyRemoteStateChanged.run();
                 }

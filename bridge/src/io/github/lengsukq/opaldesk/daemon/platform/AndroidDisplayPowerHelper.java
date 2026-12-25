@@ -160,7 +160,7 @@ final class AndroidDisplayPowerHelper {
             logicalResetRequired = resetLogical;
             hostScreenOff = true;
         }
-        boolean recovered = setPrimaryPhysicalDisplayPower(true);
+        boolean recovered = setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.CRASH_RECOVERY);
         if (recovered) {
             System.out.println("OPALDESK_HOST_BLACKOUT_RECOVERED rawBrightness=" + rawBrightness);
         }
@@ -178,7 +178,13 @@ final class AndroidDisplayPowerHelper {
     }
 
     boolean setPrimaryPhysicalDisplayPower(boolean screenOn) {
+        return setPrimaryPhysicalDisplayPower(screenOn, HostScreenPowerOrigin.HELPER_COMMAND);
+    }
+
+    boolean setPrimaryPhysicalDisplayPower(boolean screenOn, HostScreenPowerOrigin origin) {
         synchronized (screenTransitionLock) {
+            System.out.println("OPALDESK_HOST_SCREEN_REQUEST on=" + screenOn + " source=" + origin
+                    + " previousMode=" + hostBlackoutMode());
             // Restore the active mode regardless of subsequent slot/preference changes.
             if (pseudoScreenOff) return !screenOn || setPseudoScreenOff(false);
             if (screenOn) return setActualPhysicalDisplayPower(true);
@@ -198,7 +204,11 @@ final class AndroidDisplayPowerHelper {
 
     void requestPrimaryPhysicalDisplayOff() {
         synchronized (screenTransitionLock) {
-            if (!pseudoScreenOff && !hostScreenOff) requestPhysicalOffLocked();
+            if (!pseudoScreenOff && !hostScreenOff) {
+                System.out.println("OPALDESK_HOST_SCREEN_REQUEST on=false source="
+                        + HostScreenPowerOrigin.PHYSICAL_OFF_REQUEST + " previousMode=" + hostBlackoutMode());
+                requestPhysicalOffLocked();
+            }
         }
     }
 
@@ -369,7 +379,7 @@ final class AndroidDisplayPowerHelper {
 
     private void startWakeMonitor() {
         try {
-            wakeMonitor.start(() -> setPrimaryPhysicalDisplayPower(true));
+            wakeMonitor.start(() -> setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.KERNEL_WAKE_MONITOR));
         } catch (SecurityException denied) {
             wakeMonitor.stop();
             System.err.println("OPALDESK_WAKE_MONITOR_SKIP reason=launch_denied");
@@ -388,10 +398,13 @@ final class AndroidDisplayPowerHelper {
                 return false;
             }
             int mode = screenOn ? POWER_MODE_NORMAL : POWER_MODE_OFF;
-            return HostDisplayPowerDispatch.submit(screenOn, resetLogical,
+            HostDisplayPowerDispatch.Result result = HostDisplayPowerDispatch.dispatch(screenOn, resetLogical,
                     () -> prepareSurfacePowerRequest(mode, screenOn, recordOff),
                     () -> requestLogicalPower(screenOn, recordOff),
                     () -> requestIsolatedPower(mode, screenOn, recordOff));
+            System.out.println("OPALDESK_HOST_SCREEN_BACKEND on=" + screenOn + " route=" + result.route
+                    + " logicalOutcome=" + result.logicalOutcome + " accepted=" + result.accepted);
+            return result.accepted;
         }
 
         private BooleanSupplier prepareSurfacePowerRequest(int mode, boolean screenOn, Consumer<Boolean> recordOff) {

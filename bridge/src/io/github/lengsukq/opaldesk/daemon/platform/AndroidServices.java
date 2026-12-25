@@ -254,6 +254,9 @@ public final class AndroidServices {
     public String hostBlackoutMode() { return displayPowerHelper.hostBlackoutMode(); }
     public int enableConnectedExternalDisplays() { return displayPowerHelper.enableDisabledConnectedExternalDisplays(); }
     public boolean setPrimaryPhysicalDisplayPower(boolean screenOn) { return displayPowerHelper.setPrimaryPhysicalDisplayPower(screenOn); }
+    public boolean setPrimaryPhysicalDisplayPower(boolean screenOn, HostScreenPowerOrigin origin) {
+        return displayPowerHelper.setPrimaryPhysicalDisplayPower(screenOn, origin);
+    }
     public void requestPrimaryPhysicalDisplayOff() { displayPowerHelper.requestPrimaryPhysicalDisplayOff(); }
     public void configurePseudoBlackout(java.util.function.BooleanSupplier preferred,
             java.util.function.BooleanSupplier allowed, HostScreenBlackOverlay overlay) {
