@@ -221,7 +221,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             if (targetDisplayId > Display.DEFAULT_DISPLAY && displayId == targetDisplayId) {
                 OpalLogStore.i(TAG, "External display removed: displayId=$displayId, closing workstation")
                 lastAutoNormalizedDisplayId = -1
-                dismissPresentation()
+                dismissPresentation(HostScreenPowerSource.EXTERNAL_DISPLAY_REMOVED)
                 if (!finishTaskAfterExternalDisplayRemoval()) closeDesktopRenderer {}
             }
         }
@@ -745,7 +745,7 @@ class ExternalDesktopActivity : ComponentActivity() {
 
         displayManager?.unregisterDisplayListener(displayListener)
         displayManager = null
-        dismissPresentation()
+        dismissPresentation(HostScreenPowerSource.EXTERNAL_DESKTOP_EXIT)
         ExternalTrackpadBridge.clearSessionIfOwner(this)
         if (physicalLaunchDisplay > 0) logPrimaryDisplayConfiguration(this, "after_dismiss", physicalLaunchDisplay)
         afterUiDisposal()
@@ -782,14 +782,14 @@ class ExternalDesktopActivity : ComponentActivity() {
         )
     }
 
-    internal fun dismissPresentation() {
+    internal fun dismissPresentation(source: HostScreenPowerSource) {
         val p = presentation
         presentation = null
         desktopExit.releaseOnce(DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             BridgeClient.releaseExternalMouseRoutingAsync()
             syncExternalDesktopAudioRoute(this, entering = false)
             BridgeClient.setDexImeSessionActive("external_desktop", false)
-            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.restoreHostScreenAsync()
+            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.restoreHostScreenAsync(source)
         }
         runCatching { p?.dismiss() }.onFailure {
             OpalLogStore.w(TAG, "Presentation dismiss failed: ${it.javaClass.simpleName}")

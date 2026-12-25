@@ -491,7 +491,7 @@ class DesktopActivity : ComponentActivity() {
         if (DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
             BridgeClient.setLocalDesktopMousePinAsync(false)
             BridgeClient.setDexImeSessionActive("local_desktop", false)
-            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.setHostScreenPowerAsync(true)
+            if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.setHostScreenPowerAsync(true, HostScreenPowerSource.LOCAL_DESKTOP_EXIT)
         }
         super.onDestroy()
         DesktopSessionCoordinator.release(this)

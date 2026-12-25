@@ -159,11 +159,12 @@ private fun BridgeClient.submitPhysicalOff(
     transact(svc, BridgeProtocol.Tx.REQUEST_HOST_PHYSICAL_OFF, oneway = false, writeArgs = {}) { Unit }
 }
 
-internal fun BridgeClient.requestHostPowerFeedback(screenOn: Boolean, onFeedback: (Int) -> Unit) =
-    setHostScreenPowerAsyncImpl(screenOn, null, onFeedback)
+internal fun BridgeClient.requestHostPowerFeedback(
+    screenOn: Boolean, source: HostScreenPowerSource = HostScreenPowerSource.MANUAL, onFeedback: (Int) -> Unit,
+) = setHostScreenPowerAsyncImpl(screenOn, null, onFeedback, source = source)
 
-internal fun BridgeClient.restoreHostScreenAsync() =
-    setHostScreenPowerAsyncImpl(screenOn = true, onDone = null, automaticRestore = true)
+internal fun BridgeClient.restoreHostScreenAsync(source: HostScreenPowerSource) =
+    setHostScreenPowerAsyncImpl(screenOn = true, onDone = null, automaticRestore = true, source = source)
 
 // A blackout may still be queued at disposal. Only skip a restore when we have actually
 // observed the transition from off to on, never on stale/unknown state or explicit input.
@@ -173,6 +174,7 @@ internal fun redundantHostRestore(automatic: Boolean, wasOff: Boolean, now: Daem
 internal fun BridgeClient.setHostScreenPowerAsyncImpl(
     screenOn: Boolean, onDone: ((Boolean) -> Unit)?, onFeedback: ((Int) -> Unit)? = null,
     automaticRestore: Boolean = false,
+    source: HostScreenPowerSource, wakeKey: String? = null, keyRepeat: Boolean? = null,
 ) {
     val requestedBinder = currentBinderFast()
     val originGrant = DesktopSessionCoordinator.commandGrant()
@@ -183,10 +185,12 @@ internal fun BridgeClient.setHostScreenPowerAsyncImpl(
         val svc = requestedBinder?.takeIf { currentBinderFast() === it &&
             (screenOn || DesktopSessionCoordinator.isControlOriginCurrent(originGrant)) }
         if (screenOn && svc != null && redundantHostRestore(automaticRestore, wasOff, _statusFlow.value)) {
+            OpalLogStore.i("ScreenPower", "restore already_on source=$source")
             return@execute
         }
         val start = android.os.SystemClock.elapsedRealtime()
-        OpalLogStore.i("ScreenPower", "request on=$screenOn daemon=${svc != null} previouslyOff=${_statusFlow.value.hostScreenOff} cast=${_remoteStatusFlow.value.connected}")
+        OpalLogStore.i("ScreenPower", "request on=$screenOn source=$source wakeKey=$wakeKey keyRepeat=$keyRepeat daemon=${svc != null}" +
+            " previouslyOff=${_statusFlow.value.hostScreenOff} mode=${_statusFlow.value.hostBlackoutMode} cast=${_remoteStatusFlow.value.connected}")
         if (!screenOn && !ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout) {
             submitPhysicalOff(svc, onDone, onFeedback)
             return@execute
@@ -230,7 +234,12 @@ internal fun BridgeClient.tryWakeHostScreenFromKeyEventImpl(event: android.view.
     }
     if (!isWakeKey) return false
     if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-        setHostScreenPowerAsync(true)
+        val source = runCatching {
+            val device = event.device
+            HostScreenPowerSource.keyDevice(device != null, device?.isExternal == true, device?.isVirtual == true)
+        }.getOrDefault(HostScreenPowerSource.KEY_UNKNOWN)
+        setHostScreenPowerAsyncImpl(true, null, source = source,
+            wakeKey = android.view.KeyEvent.keyCodeToString(event.keyCode), keyRepeat = event.repeatCount > 0)
     }
     return true
 }

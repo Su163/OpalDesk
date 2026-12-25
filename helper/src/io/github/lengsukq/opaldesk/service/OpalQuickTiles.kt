@@ -12,6 +12,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.HostScreenPowerSource
 import io.github.lengsukq.opaldesk.requestHostPowerFeedback
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
@@ -239,7 +240,7 @@ class HostScreenOffTileService : BaseOpalTileService() {
         }
         val nextScreenOn = curStatus.hostScreenOff
         OpalLogStore.i("Tile", "HostScreenOffTileService -> setHostScreenPower(on=$nextScreenOn)")
-        BridgeClient.requestHostPowerFeedback(nextScreenOn) { message ->
+        BridgeClient.requestHostPowerFeedback(nextScreenOn, HostScreenPowerSource.QUICK_TILE) { message ->
             renderFromFlows()
             requestAllTilesUpdate(applicationContext)
             showToast(getString(message))
