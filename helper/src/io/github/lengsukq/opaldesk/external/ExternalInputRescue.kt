@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.HostScreenPowerSource
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.DesktopSessionPolicy
@@ -52,7 +53,7 @@ internal object ExternalInputRescue {
         val active = Session(ext.displayId, ExternalTrackpadBridge.currentSessionEpoch(), ++sequence,
             SystemClock.elapsedRealtime() + TIMEOUT_MS, Phase.SWITCHING, (TIMEOUT_MS / 1000).toInt(), grant)
         mutableSession.value = active
-        if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.setHostScreenPowerAsync(true)
+        if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.setHostScreenPowerAsync(true, HostScreenPowerSource.INPUT_RESCUE)
         BridgeClient.setTemporaryMouseTargetAsync(AppPrefs.MOUSE_TARGET_LOCAL, active.displayId) {
             if (mutableSession.value?.requestId != active.requestId ||
                 mutableSession.value?.phase != Phase.SWITCHING) return@setTemporaryMouseTargetAsync

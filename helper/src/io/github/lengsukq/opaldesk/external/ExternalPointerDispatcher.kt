@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.HostScreenPowerSource
 import io.github.lengsukq.opaldesk.ExternalDesktopActivity
 import io.github.lengsukq.opaldesk.service.DisplayLaunchHelper
 
@@ -378,7 +379,7 @@ class HardwareMouseDetectingFrameLayout(
 object ExternalTrackpadLauncher {
     fun openPhoneTrackpad(ctx: Context): Boolean {
         if (BridgeClient.statusFlow.value.hostScreenOff) {
-            BridgeClient.setHostScreenPowerAsync(true)
+            BridgeClient.setHostScreenPowerAsync(true, HostScreenPowerSource.PHONE_TRACKPAD)
         }
         val target = ExternalTrackpadPolicy.resolveTrackpadTarget(
             remote = BridgeClient.remoteStatusFlow.value,

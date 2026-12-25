@@ -136,7 +136,7 @@ internal fun ConsoleBlackoutWakeOverlay() {
     val view = LocalView.current
     val wakeGesture = remember(ctx) {
         HostWakeTouchGesture(ctx) {
-            BridgeClient.setHostScreenPowerAsync(true) { ok ->
+            BridgeClient.setHostScreenPowerAsync(true, HostScreenPowerSource.LOCAL_TOUCH_GESTURE) { ok ->
                 if (ok) Toast.makeText(ctx, ctx.packString(R.string.toast_host_screen_on), Toast.LENGTH_SHORT).show()
             }
         }

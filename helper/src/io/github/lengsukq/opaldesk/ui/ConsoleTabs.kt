@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.HostScreenPowerSource
 import io.github.lengsukq.opaldesk.requestHostPowerFeedback
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
@@ -348,8 +349,10 @@ internal fun TouchInputTroubleshootingTipCard(
     }
 }
 
-internal fun toggleHostScreenPowerWithToast(ctx: Context, screenOn: Boolean) {
-    BridgeClient.requestHostPowerFeedback(screenOn) { message ->
+internal fun toggleHostScreenPowerWithToast(
+    ctx: Context, screenOn: Boolean, source: HostScreenPowerSource = HostScreenPowerSource.MANUAL,
+) {
+    BridgeClient.requestHostPowerFeedback(screenOn, source) { message ->
         Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 }

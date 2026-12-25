@@ -445,8 +445,10 @@ object BridgeClient {
         onDone: ((Boolean) -> Unit)? = null,
     ) = setExternalDisplayModeAsyncImpl(displayId, width, height, fps, scalingMode, onDone)
 
-    fun setHostScreenPowerAsync(screenOn: Boolean, onDone: ((Boolean) -> Unit)? = null) =
-        setHostScreenPowerAsyncImpl(screenOn, onDone)
+    fun setHostScreenPowerAsync(
+        screenOn: Boolean, source: HostScreenPowerSource = HostScreenPowerSource.MANUAL,
+        onDone: ((Boolean) -> Unit)? = null,
+    ) = setHostScreenPowerAsyncImpl(screenOn, onDone, source = source)
 
     fun tryWakeHostScreenFromKeyEvent(event: android.view.KeyEvent): Boolean =
         tryWakeHostScreenFromKeyEventImpl(event)

@@ -574,7 +574,10 @@ class BridgeService : Service() {
             val action = intent?.action ?: return
             if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
                 if (BridgeClient.statusFlow.value.hostScreenOff) {
-                    BridgeClient.restoreHostScreenAsync()
+                    BridgeClient.restoreHostScreenAsync(
+                        if (action == Intent.ACTION_SCREEN_ON) HostScreenPowerSource.SCREEN_ON_BROADCAST
+                        else HostScreenPowerSource.USER_PRESENT_BROADCAST,
+                    )
                 }
             }
         }
