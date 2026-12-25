@@ -217,11 +217,11 @@ object OpalFaqCatalog {
             id = ID_APP_ASPECT_DPI,
             category = OpalFaqCategory.DISPLAY_ACTIVATION,
             question = "部分 App 画面比例异常、黑边或字体过小",
-            summary = "通过单应用独立 DPI 调节显示密度，或切换桌面 / 平板 / 竖屏窗口预设与 1:1 点对点输出。",
+            summary = "应用内容缩放、窗口大小和外屏信号是三件事：先分清是字太小、布局没变还是画面留边。",
             steps = listOf(
-                "进入「显示 → 单 App 独立 DPI」，或在 DeX 桌面内右键/长按应用图标，或在窗口菜单与全屏控制栏中点击 DPI，单独调高或调低该应用的 DPI。",
-                "在窗口标题栏或布局菜单中切换「桌面 / 平板 / 竖屏」窗口比例预设，以适配竖屏优先的移动应用。",
-                "若 4:3 或异形便携屏两侧出现黑边，前往「显示 → 自定义分辨率与刷新率」开启「点对点原生输出（关闭系统缩放）」。",
+                "在窗口标题栏或菜单打开应用显示设置，调文字和控件的百分比，松开后保存。不想改变应用内容时，只调整窗口大小。",
+                "应用按窗口空间自动布局，无须选手机或平板预设。若改变窗口后仍未切换单双栏，可从菜单重新加载该应用。",
+                "外屏留边时，比较桌面画布与显示器报告的实际输出。例如 1920×1280 的画布在 1920×1080 的信号里等比显示，仍可能留边。",
                 "若电视画面边缘被裁切，可在「外接屏与无线投电视」中微调 0–6% 防裁边安全边距（Overscan）。",
             ),
             keywords = listOf(
@@ -336,8 +336,8 @@ object OpalFaqCatalog {
             category = OpalFaqCategory.PLUGINS_UPDATES,
             question = "如何安装、更新和卸载插件？",
             summary = "官方插件按需安装，与主程序更新独立。",
-            steps = listOf("激活引擎后进入官方插件中心下载安装。", "提示不兼容或需修复时检查主程序与插件版本。", "先断开使用中的插件会话，Moonlight 原生库已加载时按提示重启引擎。"),
-            keywords = listOf("插件", "安装", "更新", "卸载", "Moonlight", "IPv6", "CarPlay", "ICCOA"),
+            steps = listOf("激活引擎后进入手机的官方插件页。车机连接器和 AirPlay 即使列在正式目录中，功能仍属实验性。", "输入实验室使用单独的 .opinput 签名数据包：主程序和插件渠道都选内测，再到输入实验室检查更新或导入。", "提示不兼容时核对主程序与插件版本。", "先断开使用中的插件会话，Moonlight 原生库已加载时按提示重启引擎。"),
+            keywords = listOf("插件", "安装", "更新", "卸载", "Moonlight", "IPv6", "CarPlay", "ICCOA", "AirPlay", "输入实验室", "手柄", "遥控器"),
         ),
         OpalFaqEntry(
             id = "beta_channel",
@@ -466,11 +466,11 @@ object OpalFaqCatalog {
             id = ID_APP_ASPECT_DPI,
             category = OpalFaqCategory.DISPLAY_ACTIVATION,
             question = "App aspect ratio issues, black bars, or tiny fonts",
-            summary = "Adjust Per-App Custom DPI, switch Desktop / Tablet / Portrait window presets, or enable 1:1 native pixel output.",
+            summary = "App scaling, window size and the monitor’s input signal are separate. Identify which one is causing the problem before changing settings.",
             steps = listOf(
-                "Open Console → Display → Per-App Custom DPI (or right-click / long-press an app icon or use the window/fullscreen DPI menu in DeX) to tune density for that specific app.",
-                "Switch between Desktop, Tablet, and Portrait window presets to match mobile-first apps.",
-                "To fix side black bars on 4:3 or portable monitors, enable \"1:1 Native Pixel Output\" under Display → Custom Resolution & Refresh Rate.",
+                "Open app display settings from the window title bar or menu. Adjust the percentage and release to save. Resize the window instead if only its bounds should change.",
+                "Apps lay out their content automatically. If an app does not change its layout after a resize, use Reload app; no phone or tablet preset is required.",
+                "For black bars, compare the desktop canvas with the signal the monitor reports. A 1920×1280 canvas fitted into a 1920×1080 signal can still have bars.",
                 "If a TV crops screen edges or the dock, adjust TV Safe Margin (Overscan) from 0% to 6%.",
             ),
             keywords = listOf(
@@ -585,8 +585,8 @@ object OpalFaqCatalog {
             category = OpalFaqCategory.PLUGINS_UPDATES,
             question = "How do I install, update or remove plugins?",
             summary = "Official plugins are installed on demand and updated independently.",
-            steps = listOf("Activate the engine and open Official Plugins.", "Check host and plugin versions if compatibility or repair warnings appear.", "Stop active sessions and restart the engine if Moonlight requires it."),
-            keywords = listOf("plugin", "install", "update", "removal"),
+            steps = listOf("Activate the engine and open Plugins on the phone. Vehicle connectors and AirPlay are experimental even when listed in the stable catalog.", "For Input Lab, select beta for both the app and official plugins; download or import the signed .opinput pack in Input Lab.", "Check host and plugin versions if compatibility or repair warnings appear.", "Stop active sessions and restart the engine if Moonlight requires it."),
+            keywords = listOf("plugin", "install", "update", "removal", "AirPlay", "Input Lab", "gamepad", "remote control"),
         ),
         OpalFaqEntry(
             id = "beta_channel",
