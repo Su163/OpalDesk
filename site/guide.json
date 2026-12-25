@@ -1,65 +1,65 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-17",
+  "updatedAt": "2026-12-25",
   "headline": "OpalDesk 使用指南",
-  "subtitle": "免 Root · 多窗合成工作站 · 云端热更新文档",
+  "subtitle": "设置桌面、连接另一块屏幕、排查投屏和输入问题",
   "announcement": {
-    "badge": "窗口体验",
-    "title": "统一自动布局与独立应用缩放",
-    "body": "自由调整窗口，无需选择手机或平板显示模式。通过标题栏的百分比按钮或应用显示设置调整界面大小；部分应用需要重新加载才会切换单双栏布局。"
+    "badge": "桌面外观",
+    "title": "同一部手机，外屏和车机可用不同布局",
+    "body": "选中相应槽位，在 DeX 设置搜「窗口栏大小」，可分别调整经典或极简样式。「顶栏与 Dock 栏 → 显示与位置」还可单独记住此槽位的 Dock 位置与顶栏显隐。"
   },
   "sections": [
     {
       "id": "features",
-      "title": "核心特性",
+      "title": "日常操作",
       "items": [
         {
-          "badge": "多窗布局",
+          "badge": "窗口",
           "accent": "blue",
-          "title": "真多窗桌面与一键分屏",
-          "body": "支持自由拖拽缩放、边缘八向贴边、2~8 窗一键分屏排版与 5 套持久化桌面配置槽位。",
-          "action": "open_tiling",
-          "actionLabel": "分屏布局"
+          "title": "拖动、放大或调整极简窗口",
+          "body": "在支持的 DeX 或台前调度槽位中选「极简模式」。拖顶部横条移动，双击放大或还原，拖右下角缩放。按住横条 1.2 秒不动打开窗口设置。",
+          "action": "open_dock_settings",
+          "actionLabel": "顶栏与 Dock"
         },
         {
-          "badge": "即时应用",
+          "badge": "应用大小",
           "accent": "cyan",
-          "title": "自动布局与应用独立缩放",
-          "body": "全局显示密度可调整；单个应用通过百分比设置界面大小，松手即生效并记忆配置。较大的缩放比例可能使应用切换为紧凑布局；必要时重新加载应用。",
+          "title": "窗口栏太大，还是应用里的字太小？",
+          "body": "窗口栏大小只调标题、按钮和横条。要改应用内容，从窗口标题栏或菜单打开应用显示设置，调百分比后松手保存。若应用没有切换单双栏，可重新加载该应用。",
           "action": "open_dpi",
           "actionLabel": "显示设置"
         },
         {
-          "badge": "键鼠优化",
+          "badge": "桌面与启动",
           "accent": "emerald",
-          "title": "物理键盘输入法与快捷键",
-          "body": "连接物理键盘时直接显示系统中文候选栏；所有桌面快捷键可随时查看、总开关关闭或单项禁用。",
-          "action": "open_shortcuts",
-          "actionLabel": "查看快捷键"
-        },
-        {
-          "badge": "外接大屏",
-          "accent": "amber",
-          "title": "有线显示器 & 无线电视投屏",
-          "body": "支持 USB-C / HDMI 外接屏高刷输出与 Miracast 无线电视独立投射，搭配手机精准触控板与一键息屏省电。",
-          "action": "open_control_center",
-          "actionLabel": "控制中心"
-        },
-        {
-          "badge": "跨端协同",
-          "accent": "blue",
-          "title": "Mac / Windows / Web 投屏与音频分流",
-          "body": "支持局域网与 USB 跨端投屏桌面或独立应用小窗，默认开启手机与 DeX 按应用独立音频分流。新版可在显示设置中自定义目标帧率（30–185 FPS）。实际帧率受屏幕、编解码能力和网络影响，请以实际体验为准。",
+          "title": "按 Home 直接进入指定桌面",
+          "body": "手机「设置 → 桌面与启动 → 默认桌面应用」中申请系统默认桌面角色。自动进入可跟随槽位或指定模式；引擎未就绪时仍可从启动页打开本机应用。",
           "action": "open_console",
           "actionLabel": "打开控制台"
         },
         {
-          "badge": "个性化",
+          "badge": "迁移",
+          "accent": "blue",
+          "title": "只导出或导入需要的配置",
+          "body": "手机「设置 → 备份与恢复」中选择类别和槽位。导入前先看预览：所选设置和同编号槽位布局会被替换，按应用配置合并，模板只新增。备份不含应用或信任凭据。",
+          "action": "open_console",
+          "actionLabel": "打开控制台"
+        },
+        {
+          "badge": "外接屏",
+          "accent": "amber",
+          "title": "只把一个应用放到另一块屏幕",
+          "body": "有线：在手机「显示 → 外接显示器」选择「显示单应用」。Android OpalCast：在设备工作区选择「单应用全屏」；它不需要应用小窗的悬浮窗权限。两者都不是主屏镜像。",
+          "action": "open_console",
+          "actionLabel": "打开控制台"
+        },
+        {
+          "badge": "扩展",
           "accent": "cyan",
-          "title": "Dock 自定义与下拉快捷磁贴",
-          "body": "支持隐藏底部 Dock、调节透明度与缩放比例；系统下拉控制中心支持添加「进入 DeX / 息屏 / 无线投屏」磁贴。",
-          "action": "open_dock_settings",
-          "actionLabel": "自定义 Dock"
+          "title": "投屏插件和输入实验室怎么选？",
+          "body": "普通局域网投屏不用插件。手机「插件」可单独装 Moonlight、IPv6、CarPlay、ICCOA CarLink 和 AirPlay，后面三项是实验功能。输入实验室需要主程序和插件渠道均为内测，再在其页面下载签名数据包。",
+          "action": "open_console",
+          "actionLabel": "打开控制台"
         }
       ]
     },
@@ -68,44 +68,44 @@
       "title": "实用技巧与排障",
       "items": [
         {
-          "badge": "输入法",
-          "accent": "emerald",
-          "title": "物理键盘中英文切换与冲突处理",
-          "body": "物理键盘模式下可直接用 Shift+Space、Ctrl+Space 或地球键切换中英文；若 Ctrl+W / Alt+Tab / Esc 与浏览器、终端或游戏冲突，可在快捷键面板中单独关闭。",
-          "action": "open_shortcuts",
-          "actionLabel": "快捷键设置"
+          "badge": "息屏",
+          "accent": "amber",
+          "title": "想关手机屏幕，又要继续操作桌面？",
+          "body": "优先用投屏工具栏的息屏。伪息屏只是遮住手机画面，不能用于镜像。实验室「锁屏时尝试保留投屏连接」不等于解锁应用；若显示系统锁屏，仍需在手机上解锁。",
+          "action": "open_console",
+          "actionLabel": "打开控制台"
         },
         {
           "badge": "外接屏",
           "accent": "blue",
-          "title": "外接显示器分辨率与直投提示",
-          "body": "有线 USB-C / HDMI 建议保持「自动（推荐）」模式以优先 Shell 直投原生分辨率；电视画面被裁切时可在手机触控板或设置中调节 0–6% 过扫描边距。",
+          "title": "选了 3:2，外屏为什么还有黑边？",
+          "body": "逻辑画布和物理输出不是同一个尺寸。若画布为 1920×1280、显示器实际接收 1920×1080，等比显示可能有黑边。先核对两个尺寸和显示器支持的模式，不要靠改窗口栏或应用 DPI 消除黑边。",
           "action": "open_console",
-          "actionLabel": "显示设置"
+          "actionLabel": "打开控制台"
         },
         {
-          "badge": "触控注入",
-          "accent": "amber",
-          "title": "如遇个别机型点击无响应",
-          "body": "部分 ROM 限制系统输入注入时，可在主控制台「设置 → 引擎配置」中将输入后端切换为「/dev/uhid 内核通道」，立即恢复多点触控与键鼠响应。",
-          "action": "open_console",
-          "actionLabel": "引擎设置"
+          "badge": "键鼠",
+          "accent": "emerald",
+          "title": "为什么右键变成返回？",
+          "body": "在 DeX 设置搜索「键鼠映射」，编辑右键返回规则。只想在办公软件中保留右键菜单，就在「不使用此映射的应用」勾选该应用并保存；全局不需要才关闭该规则。",
+          "action": "open_shortcuts",
+          "actionLabel": "查看快捷键"
         },
         {
-          "badge": "问题反馈",
+          "badge": "连接",
           "accent": "cyan",
-          "title": "一键上报诊断日志与交流频道",
-          "body": "遇到偶发闪退或外接屏适配问题，可在主控制台「日志」页一键上报脱敏日志（不截屏），或加入 QQ 频道 OpalDesk 获取最新版与实时反馈。",
-          "action": "join_qq",
-          "actionLabel": "加入 QQ 频道"
+          "title": "连接一下就断开时怎么排查？",
+          "body": "核对主机与接收端版本、设备身份和网络。手机启用 VPN 或代理时，确认局域网仍可直连。若仍失败，从两端导出同一时间段的日志，注明连接方式、出错时间和是否已经出现首帧。",
+          "action": "open_console",
+          "actionLabel": "打开控制台"
         }
       ]
     }
   ],
   "links": [
     {
-      "label": "GitHub 仓库",
-      "url": "https://github.com/lengsukq/OpalDesk",
+      "label": "完整使用手册",
+      "url": "https://github.com/lengsukq/OpalDesk/blob/main/docs/USER_GUIDE.md",
       "action": "open_url"
     },
     {

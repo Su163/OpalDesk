@@ -3,8 +3,7 @@
 ## Operation
 
 The default mouse, keyboard, IME and window routes remain unchanged. In DeX settings,
-External Input & Shortcuts exposes the session-only Native Peripheral Routing (Beta)
-switch. It is off by default and enabling it directly uses native routing with Android source
+search **Native Peripheral Routing (Beta)**, or open **Labs**, for the session-only switch. It is off by default and enabling it directly uses native routing with Android source
 masks, without requiring specific vendor names, exclusive device capabilities or
 absolute-axis combinations. Android remains responsible for hardware recognition.
 There is no separate strict mode or compatibility switch.
@@ -34,9 +33,7 @@ screen. Temporary host-input rescue suspends native peripheral associations.
 
 ## Move across displays (Beta)
 
-In **Display → Peripherals & Desktop Wallpaper → Physical mouse**, or the
-equivalent DeX mouse settings, choose one dedicated USB/Bluetooth mouse and
-the position of the external monitor. The switch is off by default and only
+In phone or DeX settings, open **Labs → Wired desktop & input → Move across displays · Beta**. Choose one dedicated USB/Bluetooth mouse and place the external monitor in the layout. The switch is off by default and only
 applies to this wired desktop session. It does not require enabling the separate
 pen/touch routing option. A manual target change takes priority.
 
