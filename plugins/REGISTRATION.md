@@ -1,6 +1,6 @@
 # 官方插件注册与开发指南
 
-适用于 Host API 1–4。此规范针对 OpalDesk 仓库内的官方插件，不是第三方任意代码插件平台。[受信登记](../shared/plugins/official-plugins.json)和[正式分发目录](dist/registry.json)均包含 `moonlight`、`ipv6`、`carplay`、`iccoa`。第三方组件和翻译走独立的[扩展中心](../docs/EXTENSION_CENTER.md)。新增插件 ID 仍需要宿主明确信任登记；通用设置和媒体能力不需要重复开发协议专用宿主接口。
+适用于 Host API 1–4。此规范针对 OpalDesk 仓库内的官方插件，不是第三方任意代码插件平台。[受信登记](../shared/plugins/official-plugins.json)和[正式分发目录](dist/registry.json)均包含 `moonlight`、`ipv6`、`carplay`、`iccoa`、`airplay`。输入实验室采用[独立签名数据包](input-lab/README.md)，没有可执行入口，不在这两份目录中。第三方组件和翻译走独立的[扩展中心](../docs/EXTENSION_CENTER.md)。新增插件 ID 仍需要宿主明确信任登记；通用设置和媒体能力不需要重复开发协议专用宿主接口。
 
 ## 1. 注册结构
 
@@ -26,8 +26,9 @@
 | `ipv6` | `ipv6.Ipv6ExtensionImpl` | `Ipv6Extension` | `any`（无 native） |
 | `carplay`（实验） | `carplay.CarPlayExtensionImpl` | `ProjectionProvider`（API 3；旧 API 2 仅设置） | `any`（无 native） |
 | `iccoa`（实验） | `iccoa.IccoaExtensionImpl` | `ProjectionProvider` | `any`（无 native） |
+| `airplay`（实验） | `airplay.AirPlayExtensionImpl` | `ProjectionProvider` | `any`（无 native） |
 
-ICCOA 和 CarPlay 的 Helper 入口分别为 `iccoa.IccoaConnector` 与 `carplay.CarPlayConnector`，各自与对应的 Daemon 入口打在同一签名包。宿主在 `shared/plugins/official-plugins.json` 登记固定的 `connector`，目前只允许 API 3、无 native 且 `localOnly` 的插件使用。运行 `python3 scripts/plugin-policy.py` 检查登记。`localOnly` 不代表只能手动导入：两个连接器可走官方目录，但[下载器](../helper/src/io/github/lengsukq/opaldesk/plugins/OfficialPluginDownloads.kt)不为它们回退到旧 Release。实际连接边界见 [CarPlay](carplay/README.md) 和 [ICCOA](iccoa/README.md)。
+ICCOA、CarPlay 和 AirPlay 的 Helper 入口分别为 `iccoa.IccoaConnector`、`carplay.CarPlayConnector` 和 `airplay.AirPlayConnector`，各自与对应的 Daemon 入口打在同一签名包。宿主在 `shared/plugins/official-plugins.json` 登记固定的 `connector`，目前只允许 API 3、无 native 且 `localOnly` 的插件使用。运行 `python3 scripts/plugin-policy.py` 检查登记。`localOnly` 不代表只能手动导入：三个连接器均可走官方目录，但[下载器](../helper/src/io/github/lengsukq/opaldesk/plugins/OfficialPluginDownloads.kt)不为它们回退到旧 Release。实际连接边界见 [CarPlay](carplay/README.md)、[ICCOA](iccoa/README.md) 和 [AirPlay](airplay/README.md)。
 
 IPv6 另有 Helper 入口 `io.github.lengsukq.opaldesk.extensions.ipv6.DdnsProviderImpl`，实现 `shared/plugins/src/.../plugin/sdk/DdnsProviderExtension.java`，由 `DdnsPluginRuntime.kt` 验证并加载同一签名包。DDNS 凭据由宿主管理，不进入通用设置或 Daemon。
 

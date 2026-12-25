@@ -1,17 +1,14 @@
 # Gamepad Mapping (experimental)
 
-An optional, host-bundled Android feature. It is not a downloadable daemon plugin:
-Android's foreground input dispatch needs a Helper-side capability, which the
-daemon plugin runtime does not currently expose. The mapping model is kept in
+Physical gamepad mapping is an optional [Input Lab](../input-lab/README.md) capability. The Android host handles foreground input; a signed beta data pack enables access. The controller is not an executable daemon plugin. The mapping model is kept in
 this module; the Helper validates the foreground desktop owner and translates a
 bounded set of pointer and keyboard actions. No system-wide capture is used.
 
-Open **OpalDesk → Extension Center → Plugins → Gamepad Mapping → Configure**.
+On the phone, set both the app and official plugin channels to beta. Open **OpalDesk → Plugins → Input Lab**, download the signed pack (or import its `.opinput`), then choose **Physical gamepad**.
 Pair the controller in Android or plug it in over USB, choose it, and enable
 mapping. Play with the preview before opening a local or wired desktop. The
 default View/Select button pauses/resumes mapping; leave it mapped if you want
-to switch to game input quickly. Wireless Cast and simultaneous controllers
-are not supported in this revision. The physical mouse and the Moonlight
+to switch to game input quickly. This physical-controller mapping targets the local or wired workstation. For invited Cast players, see the separate [virtual gamepad](../../docs/VIRTUAL_GAMEPAD.md). The physical mouse and the Moonlight
 plugin keep their existing bindings.
 
 Validation checklist: check joystick drift, sustained pointer velocity, light
