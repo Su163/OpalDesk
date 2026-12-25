@@ -41,6 +41,44 @@ public class HostPhysicalScreenOffTest {
                 () -> ALREADY_ON, UNEXPECTED_POWER_PATH));
     }
 
+    @Test public void diagnosticsReportActualRouteAndOutcomeWithoutAddingRetries() {
+        HostDisplayPowerDispatch.Result direct = HostDisplayPowerDispatch.dispatch(false, false, () -> () -> false,
+                () -> { throw new AssertionError("rejected direct request must not retry"); }, UNEXPECTED_POWER_PATH);
+        assertEquals(HostDisplayPowerDispatch.Route.SURFACE_CONTROL, direct.route);
+        assertFalse(direct.accepted);
+        assertNull(direct.logicalOutcome);
+        HostDisplayPowerDispatch.Result logical = HostDisplayPowerDispatch.dispatch(false, false, () -> null,
+                () -> REQUESTED, UNEXPECTED_POWER_PATH);
+        assertEquals(HostDisplayPowerDispatch.Route.DISPLAY_MANAGER, logical.route);
+        assertEquals(REQUESTED, logical.logicalOutcome);
+        assertTrue(logical.accepted);
+        HostDisplayPowerDispatch.Result isolated = HostDisplayPowerDispatch.dispatch(false, false, () -> null,
+                () -> UNAVAILABLE, () -> true);
+        assertEquals(HostDisplayPowerDispatch.Route.ISOLATED_SURFACE_CONTROL, isolated.route);
+        assertEquals(UNAVAILABLE, isolated.logicalOutcome);
+        assertTrue(isolated.accepted);
+        HostDisplayPowerDispatch.Result restored = HostDisplayPowerDispatch.dispatch(true, true,
+                () -> { throw new AssertionError("logical reset must remain logical"); }, () -> ALREADY_ON,
+                UNEXPECTED_POWER_PATH);
+        assertEquals(HostDisplayPowerDispatch.Route.DISPLAY_MANAGER, restored.route);
+        assertEquals(ALREADY_ON, restored.logicalOutcome);
+        assertTrue(restored.accepted);
+    }
+
+    @Test public void diagnosticOriginsDoNotChangePhysicalOffAndWakeBehavior() {
+        for (HostScreenPowerOrigin origin : HostScreenPowerOrigin.values()) {
+            FakeBackend backend = new FakeBackend();
+            backend.acceptOff = true;
+            AndroidDisplayPowerHelper helper = makeHelper(backend);
+            helper.requestPrimaryPhysicalDisplayOff();
+            assertEquals("physical_requested", helper.hostBlackoutMode());
+            assertTrue(helper.setPrimaryPhysicalDisplayPower(true, origin));
+            assertFalse(helper.isHostScreenOff());
+            assertEquals(1, backend.offRequests);
+            assertEquals(1, backend.onRequests);
+        }
+    }
+
     @Test public void recordsLogicalRouteBeforeOffAndRetriesResetAfterDaemonRestart() throws Exception {
         File marker = temp.newFile("blackout");
         FakeBackend original = new FakeBackend();
