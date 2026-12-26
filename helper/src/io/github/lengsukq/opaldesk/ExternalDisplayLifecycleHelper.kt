@@ -276,7 +276,7 @@ internal fun exitExternalDesktopByUser(
 ) {
     ExternalAutoLaunchState.stabilityTracker.onDirectExtendedEndedNormally(externalDisplayId)
     BridgeService.markExternalDisplayUserDismissed(externalDisplayId)
-    ExternalTrackpadBridge.clearSessionIfOwner(activity)
+    // The renderer releases its own routing lease before clearing ownership in onDestroy.
     activity.finishAndRemoveTask()
 }
 
@@ -297,12 +297,10 @@ internal fun findExternalDisplay(
 
 internal fun syncExternalMouseRouting(ctx: Context, extDisplayId: Int) {
     if (extDisplayId <= Display.DEFAULT_DISPLAY) return
-    if (ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay) {
-        // Isolate host USB/Bluetooth peripherals on Display 0 while casting to Windows/macOS
-        // so attached USB mice do not jump onto the virtual cast display or paint a duplicate cursor.
-        BridgeClient.releaseExternalMouseRoutingAsync()
-        return
-    }
+    val live = ExternalTrackpadBridge.ownershipFlow.value.session
+    // The daemon owns Cast's temporary Display-0 anchor. A virtual renderer never
+    // acquires or releases the user's physical-monitor selection.
+    if (!live.isPhysicalActive || live.isRemoteCastDisplay || live.displayId != extDisplayId) return
     val mode = AppPrefs.getMouseTarget(ctx)
     if (io.github.lengsukq.opaldesk.external.ExternalInputRescue.owns(extDisplayId)) return
     BridgeClient.setMouseTargetAsync(mode, extDisplayId)

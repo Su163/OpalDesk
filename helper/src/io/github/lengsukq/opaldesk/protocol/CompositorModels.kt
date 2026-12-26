@@ -108,6 +108,7 @@ data class RemoteStreamStatus(
     val moonlightActive: Boolean = false,
     val publicIpv6PluginAvailable: Boolean = true,
     val projectionTrackpadToken: Long = 0L,
+    val nativeDesktopSessionToken: Long = 0L,
 ) {
     val hasActiveProjectionDesktop: Boolean
         get() = projectionTrackpadToken > 0 && desktopDisplayId > 0

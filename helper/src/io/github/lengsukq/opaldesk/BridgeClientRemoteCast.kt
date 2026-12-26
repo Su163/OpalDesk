@@ -96,6 +96,7 @@ private fun BridgeClient.readRemoteStatus(): RemoteStreamStatus? {
             moonlightActive = if (r.dataAvail() >= 4) r.readInt() != 0 else false,
             publicIpv6PluginAvailable = if (r.dataAvail() >= 4) r.readInt() != 0 else true,
             projectionTrackpadToken = if (r.dataAvail() >= Long.SIZE_BYTES) r.readLong() else 0L,
+            nativeDesktopSessionToken = if (r.dataAvail() >= Long.SIZE_BYTES) r.readLong() else 0L,
         )
     }?.takeIf { publishRemoteStatus(svc, it) }
 }

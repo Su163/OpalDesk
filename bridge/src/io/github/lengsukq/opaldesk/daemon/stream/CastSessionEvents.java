@@ -101,7 +101,6 @@ final class CastSessionEvents {
             ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.HOST_STATE);
             if (wasDesktop) {
                 Cleanup.run("mirror listener", self.displayModeCoordinator::unregisterMirrorDisplayListener);
-                if (self.mouseRouter != null) Cleanup.run("mouse route", self.mouseRouter::releaseToLocal);
                 self.restoreHostPower();
             }
             ownership.observeCleanup(sessionId, DesktopHandoff.Cleanup.RESOURCES);

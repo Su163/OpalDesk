@@ -173,7 +173,6 @@ final class CastSessionControl {
         self.fileIoWorker.shutdown();
         self.apkInstallWorker.shutdown();
         Cleanup.run("mediaDevices", () -> self.mediaDevices.shutdown());
-        if (self.mouseRouter != null) Cleanup.run("mouseRouter", () -> self.mouseRouter.releaseToLocal());
         for (ActiveRemoteSession s : openSessions) {
             if (s != null) {
                 synchronized (s.inputStateLock) { s.closed = true; }
@@ -199,7 +198,7 @@ final class CastSessionControl {
                 g.width,g.height,g.fps*100,base.bitrateKbps,base.wifiEnabled,base.wifiPort,
                 base.certFingerprint,base.activeSessionPermanent,base.trustedCount,base.lanIp,
                 g.displayId,base.usbTetherIp,base.usbTetherInterface,base.tlsBindScope,base.standalonePackagesCsv,
-                projection.phoneTrackpadToken);
+                projection.phoneTrackpadToken, 0L);
     }
 
     static void endDesktopCastByUser(OpalCastCompositorBridge self, int sessionId, int displayId) {

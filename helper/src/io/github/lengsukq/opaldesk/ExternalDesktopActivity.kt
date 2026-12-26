@@ -786,7 +786,8 @@ class ExternalDesktopActivity : ComponentActivity() {
         val p = presentation
         presentation = null
         desktopExit.releaseOnce(DesktopSessionCoordinator.ownsCurrentDaemon(this)) {
-            BridgeClient.releaseExternalMouseRoutingAsync()
+            val owned = ExternalTrackpadBridge.ownershipFlow.value
+            if (owned.owner === this && owned.session.isPhysicalActive && !owned.session.isRemoteCastDisplay) BridgeClient.releaseExternalMouseRoutingAsync()
             syncExternalDesktopAudioRoute(this, entering = false)
             BridgeClient.setDexImeSessionActive("external_desktop", false)
             if (BridgeClient.statusFlow.value.hostScreenOff) BridgeClient.restoreHostScreenAsync(source)

@@ -134,6 +134,7 @@ final class DeviceTransactions {
                     reply.writeInt(self.remoteBridge != null && self.remoteBridge.isGameStreamActive() ? 1 : 0);
                     reply.writeInt(io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginRuntime.ipv6Available() ? 1 : 0);
                     reply.writeLong(st.projectionTrackpadToken);
+                    reply.writeLong(st.nativeDesktopSessionToken);
                 }
                 return true;
             }
@@ -660,7 +661,7 @@ final class DeviceTransactions {
         int displayId = data.readInt();
         long gesture = data.readLong();
         long projectionToken = remaining == nativeTargetSize ? 0L : data.readLong();
-        if (remaining != nativeTargetSize && projectionToken <= 0L) return false;
+        if (remaining != nativeTargetSize && (projectionToken == 0L || projectionToken == Long.MIN_VALUE)) return false;
         return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons,
                 displayId, gesture, projectionToken);
     }
