@@ -279,6 +279,13 @@ public final class CompositorEngine {
     public Set<String> getOpenWindowPackages() { synchronized (lock) { return CompositorSceneSerializer.getOpenWindowPackages(sessionsById.values()); } }
     public List<WindowAppTarget> getOpenWindowAppTargets() { synchronized (lock) { return CompositorSceneSerializer.getOpenWindowAppTargets(sessionsById.values()); } }
     public WindowSession getWindowSnapshot(int windowId) { synchronized (lock) { return sessionsById.get(windowId); } }
+    /** Snapshot only display IDs for the read-only phone preview security check. Do not call platform under lock. */
+    public int[] liveWindowDisplayIds() {
+        synchronized (lock) {
+            return sessionsById.values().stream().filter(w -> w.displayId > 0 && w.isLive())
+                    .mapToInt(w -> w.displayId).distinct().toArray();
+        }
+    }
     public WindowSession getFocusedLiveWindow() { synchronized (lock) { return CompositorSceneSerializer.getFocusedLiveWindow(sessionsById.values()); } }
 
     /** Direct input is permitted only for the current, attached, confirmed and geometrically unchanged task. */

@@ -66,7 +66,7 @@ public final class PhoneOutputTarget {
 
     private static boolean unlocked(OpalCastCompositorBridge bridge) {
         try {
-            return !bridge.config.isSecureCaptureEnabled() && PhonePreviewLockPolicy.isUnlocked(bridge.services);
+            return PhonePreviewLockPolicy.isUnlocked(bridge.services);
         } catch (RuntimeException | LinkageError unavailable) { return false; }
     }
 
@@ -78,6 +78,16 @@ public final class PhoneOutputTarget {
     private static boolean safeEncodedDisplay(OpalCastCompositorBridge bridge, int id) {
         Display d = bridge.services.displayManager.getDisplay(id);
         return d != null && (d.getFlags() & (Display.FLAG_SECURE | Display.FLAG_SUPPORTS_PROTECTED_BUFFERS)) == 0;
+    }
+
+    /** The daemon's secure-capture hint is always true even in rootless mode; it only requests
+     * candidate VD flags. Use actual acquired live window display capabilities, never the hint.
+     * Do not expose a composited desktop containing secure-capable source surfaces. */
+    private static boolean safeCompositedWindows(OpalCastCompositorBridge bridge) {
+        for (int id : bridge.compositor.liveWindowDisplayIds()) {
+            if (!safeEncodedDisplay(bridge, id)) return false;
+        }
+        return true;
     }
 
     private static boolean nativeEligible(OpalCastCompositorBridge bridge, ActiveRemoteSession s) {
@@ -150,7 +160,8 @@ public final class PhoneOutputTarget {
         long generation = s.standalone ? 0 : DesktopOwnership.INSTANCE.remoteDesktopRendererGeneration(s.sessionId, geometry.displayId);
         if (!s.standalone && generation <= 0) return unavailable("native_renderer");
         if (!sameDisplay(bridge, geometry.displayId, geometry.uniqueId)) return unavailable("display_identity");
-        if (!safeEncodedDisplay(bridge, geometry.displayId)) return unavailable("secure_display");
+        if (!safeEncodedDisplay(bridge, geometry.displayId) || (!s.standalone && !safeCompositedWindows(bridge)))
+            return unavailable("secure_display");
         if (!displayGeometryMatches(bridge, geometry.displayId, geometry.targetWidth, geometry.targetHeight, rotation))
             return unavailable("display_geometry_mismatch");
         BooleanSupplier valid = () -> unlocked(bridge)
@@ -160,7 +171,8 @@ public final class PhoneOutputTarget {
                 && s.sink == sink && s.isInputGeometryCurrent(geometry)
                 && displayGeometryMatches(bridge, geometry.displayId, geometry.targetWidth, geometry.targetHeight, rotation)
                 && sameDisplay(bridge, geometry.displayId, geometry.uniqueId)
-                && safeEncodedDisplay(bridge, geometry.displayId);
+                && safeEncodedDisplay(bridge, geometry.displayId)
+                && (s.standalone || safeCompositedWindows(bridge));
         return new PhoneOutputTarget(geometry.streamWidth, geometry.streamHeight, rotation, valid,
                 surface -> PhonePreviewFallback.open(surface, geometry.displayId, geometry.streamWidth, geometry.streamHeight,
                         valid, () -> sink.startPhonePreview(surface, valid)),
@@ -191,7 +203,8 @@ public final class PhoneOutputTarget {
                 && DesktopOwnership.INSTANCE.projectionPreviewRendererGeneration(token, id) == generation
                 && resource.phonePreviewSink(token, id) == sink && sink.isActive()
                 && width == sink.getWidth() && height == sink.getHeight()
-                && sameDisplay(bridge, id, unique) && safeEncodedDisplay(bridge, id);
+                && sameDisplay(bridge, id, unique) && safeEncodedDisplay(bridge, id)
+                && safeCompositedWindows(bridge);
         return new PhoneOutputTarget(width, height, rotation, valid,
                 surface -> PhonePreviewFallback.open(surface, id, width, height, valid,
                         () -> sink.startPhonePreview(surface, valid)),
@@ -219,7 +232,7 @@ public final class PhoneOutputTarget {
         BooleanSupplier valid = () -> {
             if (!unlocked(bridge) || bridge.hasAnyActiveSession()
                     || DesktopOwnership.INSTANCE.physicalPreviewRendererGeneration(id) != generation
-                    || !sameDisplay(bridge, id, unique)) return false;
+                    || !sameDisplay(bridge, id, unique) || !safeCompositedWindows(bridge)) return false;
             Display current = bridge.services.displayManager.getDisplay(id);
             if (current == null || current.getRotation() != rotation) return false;
             Point actual = new Point();
