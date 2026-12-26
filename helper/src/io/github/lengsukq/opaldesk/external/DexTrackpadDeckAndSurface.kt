@@ -449,7 +449,12 @@ private class PrecisionTrackpadView(
             sceneMouse?.cancel()
             return false
         }
+        if (gestureActive) {
+            sceneMouse?.cancel()
+            return true
+        }
         if (!WorkspacePeripheralAccess.isExternalMouse(event)) {
+            sceneMouse?.rejectDevice()
             sceneMouse?.cancelDevice(event.deviceId)
             return false
         }
@@ -521,7 +526,14 @@ private class PrecisionTrackpadView(
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        sceneMouse?.reportWindowFocus?.invoke(hasWindowFocus)
+        // Focus callback may itself begin a still-held physical contact. Repeat the
+        // view's admission guards, not only the original event-time checks.
+        if (isAttachedToWindow && isShown && display?.displayId == android.view.Display.DEFAULT_DISPLAY && !gestureActive) {
+            sceneMouse?.onWindowFocusChanged(hasWindowFocus, width, height)
+        } else {
+            sceneMouse?.cancel()
+            sceneMouse?.onWindowFocusChanged(false, width, height)
+        }
         if (!hasWindowFocus) {
             finishGesture(true)
             // A native remote mouse injects into another display and may move system focus
@@ -529,6 +541,11 @@ private class PrecisionTrackpadView(
             // verifies the exact new focus with the daemon. The wired fallback stays strict.
             releaseMouse(includeScene = sceneMouse?.retainsOutputFocus != true)
         }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw || h != oldh) sceneMouse?.clearPending()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
