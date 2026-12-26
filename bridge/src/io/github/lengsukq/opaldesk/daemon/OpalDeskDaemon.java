@@ -213,8 +213,7 @@ public final class OpalDeskDaemon implements Runnable {
                 config,
                 compositor,
                 displayDriver,
-                inputRouter,
-                mouseRouter);
+                inputRouter);
         this.remoteBridge.setPairingEventConsumer(helperBridge::pushPairingEvent);
         this.remoteBridge.setWorkspaceQuickRenderer(helperBridge::requestWorkspaceQuick);
         this.remoteBridge.setNotificationActionConsumer(helperBridge::dispatchNotificationAction);

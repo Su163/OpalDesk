@@ -195,6 +195,8 @@ final class OpalCastWifiUpgradeCoordinator {
         NetworkInterfaceClassifier.Endpoint usbEp =
                 NetworkInterfaceClassifier.selectUsbTetherEndpoint(nicSnapshots);
         String standaloneCsv = standalonePackagesCsvSupplier.get();
+        int desktopDisplayId = activeDesktopDisplayIdSupplier.getAsInt();
+        long renderer = active ? DesktopTrackpadOwner.token(main, desktopSessionId, desktopDisplayId) : 0L;
         return new RemoteStatusSnapshot(
                 active,
                 active ? server.getActiveSinkType() : DisplaySink.SINK_NONE,
@@ -206,11 +208,11 @@ final class OpalCastWifiUpgradeCoordinator {
                 active && server.isActiveSessionPermanent(),
                 server.getTrustedCount(),
                 lanIp != null ? lanIp : "",
-                activeDesktopDisplayIdSupplier.getAsInt(),
+                desktopDisplayId,
                 usbEp.ipv4,
                 usbEp.interfaceName,
                 server.getWifiBindScope(),
-                standaloneCsv != null ? standaloneCsv : "");
+                standaloneCsv != null ? standaloneCsv : "", 0L, renderer);
     }
 
     RemoteStreamServer.WifiConfigStatus configureWifi(boolean enable, int port, int bindScope) {

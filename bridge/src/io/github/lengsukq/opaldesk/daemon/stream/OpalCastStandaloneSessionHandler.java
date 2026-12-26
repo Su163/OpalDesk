@@ -13,7 +13,6 @@ import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
-import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.ImeDisplayPolicyResolver;
 import io.github.lengsukq.opaldesk.daemon.input.MouseRoutingPolicy;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
@@ -54,7 +53,6 @@ final class OpalCastStandaloneSessionHandler {
     private final CompositorEngine compositor;
     private final AndroidDisplayDriver displayDriver;
     private final PerDisplayInputRouter inputRouter;
-    private final ExternalMouseRouter mouseRouter;
     private final RemoteStreamServer server;
     private final RemoteMediaDevicesCoordinator mediaDevices;
     private final RemoteFileManager fileManager;
@@ -70,7 +68,6 @@ final class OpalCastStandaloneSessionHandler {
             CompositorEngine compositor,
             AndroidDisplayDriver displayDriver,
             PerDisplayInputRouter inputRouter,
-            ExternalMouseRouter mouseRouter,
             RemoteStreamServer server,
             RemoteMediaDevicesCoordinator mediaDevices,
             RemoteFileManager fileManager,
@@ -84,7 +81,6 @@ final class OpalCastStandaloneSessionHandler {
         this.compositor = compositor;
         this.displayDriver = displayDriver;
         this.inputRouter = inputRouter;
-        this.mouseRouter = mouseRouter;
         this.server = server;
         this.mediaDevices = mediaDevices;
         this.fileManager = fileManager;
@@ -326,7 +322,6 @@ final class OpalCastStandaloneSessionHandler {
 
         if (!standalone) {
             if (s.isMirror()) {
-                if (mouseRouter != null) mouseRouter.releaseToLocal();
                 callbacks.onRegisterMirrorListener();
             } else {
                 if (!launchRemoteDesktopHost(s.displayId, sessionId)) {
@@ -335,9 +330,6 @@ final class OpalCastStandaloneSessionHandler {
                     return;
                 }
                 server.markCastMilestone(sessionId, CastSessionTrace.Milestone.DESKTOP_READY);
-                if (!s.closed && mouseRouter != null) {
-                    mouseRouter.setMouseTarget(config.getMouseTargetMode(), s.displayId);
-                }
             }
         } else if (!s.appPackage.isEmpty()) {
             config.recordAppLaunch(s.appPackage);

@@ -10,7 +10,6 @@ import android.view.Display;
 import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
-import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.InputBindingEngine;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
@@ -65,7 +64,6 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
     final DaemonConfig config;
     final CompositorEngine compositor;
     final PerDisplayInputRouter inputRouter;
-    final ExternalMouseRouter mouseRouter;
     final RemoteStreamServer server;
     final RemoteClipboard clipboardRoute;
     private final RemoteFileRequests fileRequests;
@@ -158,13 +156,11 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
             DaemonConfig config,
             CompositorEngine compositor,
             AndroidDisplayDriver displayDriver,
-            PerDisplayInputRouter inputRouter,
-            ExternalMouseRouter mouseRouter) {
+            PerDisplayInputRouter inputRouter) {
         this.services = services;
         this.config = config;
         this.compositor = compositor;
         this.inputRouter = inputRouter;
-        this.mouseRouter = mouseRouter;
         TrustStoreManager trustStore = new TrustStoreManager(TRUST_FILE);
         String devName = (Build.MODEL != null && !Build.MODEL.trim().isEmpty())
                 ? Build.MODEL.trim() : "Android Device";
@@ -200,7 +196,7 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
                 () -> desktopSessionId, this::getActiveDesktopDisplayId,
                 this::getActiveStandalonePackagesCsv, this::notifyRemoteStateChanged);
         this.sessionHandler = new OpalCastStandaloneSessionHandler(
-                services, config, compositor, displayDriver, inputRouter, mouseRouter,
+                services, config, compositor, displayDriver, inputRouter,
                 server, mediaDevices, fileManager, sessions, () -> desktopSessionId,
                 () -> localHostTextFieldFocused, this::isBridgeImeActive,
                 new OpalCastStandaloneSessionHandler.SessionCallbacks() {
@@ -245,7 +241,7 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
                     }
                 });
         this.displayModeCoordinator = new OpalCastDisplayModeCoordinator(
-                services, config, mouseRouter, server, mediaDevices, sessions,
+                services, config, server, mediaDevices, sessions,
                 () -> desktopSessionId, this::isBridgeImeActive, worker,
                 this::pushDeviceState, this::notifyRemoteStateChanged, sessionHandler);
         this.inputBindingEngine = new InputBindingEngine();
@@ -528,9 +524,7 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
 
     public boolean injectHostTrackpadEvent(int action, float x, float y, float hScroll, float vScroll,
             int buttons, int displayId, long gesture, long projectionToken) {
-        return projectionToken == 0L
-                ? inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, displayId, gesture)
-                : projectionSessions.injectPhoneTrackpad(projectionToken, displayId, gesture, action, x, y, hScroll, vScroll, buttons);
+        return DesktopTrackpadOwner.dispatch(this, action, x, y, hScroll, vScroll, buttons, displayId, gesture, projectionToken);
     }
 
     public InputBindingEngine getInputBindingEngine() {

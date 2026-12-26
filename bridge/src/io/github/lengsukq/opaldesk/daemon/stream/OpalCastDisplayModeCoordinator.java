@@ -10,7 +10,6 @@ import android.view.Display;
 
 import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
-import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.ImeDisplayPolicyResolver;
 import io.github.lengsukq.opaldesk.daemon.input.MouseRoutingPolicy;
 import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
@@ -31,7 +30,6 @@ import java.util.function.IntSupplier;
 final class OpalCastDisplayModeCoordinator {
     private final AndroidServices services;
     private final DaemonConfig config;
-    private final ExternalMouseRouter mouseRouter;
     private final RemoteStreamServer server;
     private final RemoteMediaDevicesCoordinator mediaDevices;
     private final Map<Integer, ActiveRemoteSession> sessions;
@@ -49,7 +47,6 @@ final class OpalCastDisplayModeCoordinator {
     OpalCastDisplayModeCoordinator(
             AndroidServices services,
             DaemonConfig config,
-            ExternalMouseRouter mouseRouter,
             RemoteStreamServer server,
             RemoteMediaDevicesCoordinator mediaDevices,
             Map<Integer, ActiveRemoteSession> sessions,
@@ -61,7 +58,6 @@ final class OpalCastDisplayModeCoordinator {
             OpalCastStandaloneSessionHandler sessionHandler) {
         this.services = services;
         this.config = config;
-        this.mouseRouter = mouseRouter;
         this.server = server;
         this.mediaDevices = mediaDevices;
         this.sessions = sessions;
@@ -214,9 +210,6 @@ final class OpalCastDisplayModeCoordinator {
             return;
         }
 
-        if (mouseRouter != null) {
-            mouseRouter.releaseToLocal();
-        }
         services.focusDisplay(Display.DEFAULT_DISPLAY);
         mediaDevices.syncAudioRoutingForMode(true);
         server.updateSessionTargetFps(s.sessionId, s.fps);
@@ -321,9 +314,6 @@ final class OpalCastDisplayModeCoordinator {
         if (!sessionHandler.launchRemoteDesktopHost(s.displayId, s.sessionId)) {
             server.disconnectSession(s.sessionId, "desktop_launch_failed");
             return;
-        }
-        if (!s.closed && mouseRouter != null) {
-            mouseRouter.setMouseTarget(config.getMouseTargetMode(), s.displayId);
         }
         if (!s.closed) {
             mediaDevices.syncAudioRoutingForMode(false);
