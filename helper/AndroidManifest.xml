@@ -198,6 +198,16 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|colorMode|density|uiMode" />
 
         <activity
+            android:name=".external.StandalonePhonePreviewActivity"
+            android:exported="false"
+            android:label="@string/phone_preview_tab"
+            android:excludeFromRecents="true"
+            android:taskAffinity="io.github.lengsukq.opaldesk.outputPreview"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
+
+        <activity
             android:name=".external.RemoteTrackpadActivity"
             android:exported="false"
             android:label="@string/activity_remote_trackpad_label"

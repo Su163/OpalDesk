@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.external
 
 import android.content.Context
 
-internal enum class TrackpadMode { TOUCHPAD, AIR }
+internal enum class TrackpadMode { TOUCHPAD, AIR, OUTPUT }
 internal enum class PrimaryOwner(val bit: Int) { SURFACE(1), BUTTON(2), LOCK(4), PHYSICAL_MOUSE(8) }
 
 /** Emit only aggregate transitions; releasing one owner must not release another. */

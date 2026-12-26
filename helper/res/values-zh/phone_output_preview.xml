@@ -1,0 +1,11 @@
+<resources>
+    <string name="phone_preview_tab">画面触控</string>
+    <string name="phone_preview_hint">直接点按或滑动画面，操作投屏端。</string>
+    <string name="phone_preview_connecting">正在等待投屏画面…</string>
+    <string name="phone_preview_unavailable">暂时无法安全预览此输出</string>
+    <string name="phone_preview_retry">重试</string>
+    <string name="phone_preview_expand">展开</string>
+    <string name="phone_preview_collapse">收起</string>
+    <string name="phone_preview_back">返回</string>
+    <string name="phone_preview_unavailable_notice">画面触控暂不可用，当前投屏不受影响。</string>
+</resources>
