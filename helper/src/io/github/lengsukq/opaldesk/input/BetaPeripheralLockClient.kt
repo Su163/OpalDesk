@@ -148,6 +148,7 @@ internal object BetaPeripheralLockClient {
         val supportsGlobal = mutableState.value.globalSupported
         mutableState.value = mutableState.value.copy(pending = true, failed = false)
         executor.execute {
+            val previous = mutableState.value
             synchronized(this) {
                 if (connection != epoch || BridgeClient.getService() !== service) return@execute
             }
@@ -184,6 +185,10 @@ internal object BetaPeripheralLockClient {
                     touchExternal = mutableState.value.touchExternal
                 }
             }
+            val next = mutableState.value
+            if (connection == epoch && (previous.enabled != next.enabled || previous.global != next.global)) {
+                CompositePointerShunt.refreshFromCurrentState()
+            }
         }
     }
 
@@ -204,6 +209,7 @@ internal object BetaPeripheralLockClient {
                 val diagnostics = if (it.dataAvail() > 0) it.readString().orEmpty() else ""
                 readConfiguration(it, parsed)?.copy(diagnostics = diagnostics)
             }
+            val previous = mutableState.value
             synchronized(this) {
                 if (connection == epoch) {
                     polling = false
@@ -216,6 +222,10 @@ internal object BetaPeripheralLockClient {
                         touchExternal = actual.touchExternal
                     }
                 }
+            }
+            val next = mutableState.value
+            if (connection == epoch && (previous.enabled != next.enabled || previous.global != next.global)) {
+                CompositePointerShunt.refreshFromCurrentState()
             }
         }
     }

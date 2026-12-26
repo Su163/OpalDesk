@@ -120,9 +120,11 @@ public class DeferredPointerRouteTest {
         assertNotEquals("local:replacement",router.activeDisplayUniqueId);
     }
 
-    @Test public void mouseGamepadOrJoystickCompositeNeverQualifies() {
-        assertTrue(ExternalMouseEventSynthesizer.unambiguousPointer(true,false,InputDevice.SOURCE_MOUSE));
-        for (int other:new int[]{InputDevice.SOURCE_GAMEPAD,InputDevice.SOURCE_JOYSTICK})
-            assertFalse(ExternalMouseEventSynthesizer.unambiguousPointer(true,false,InputDevice.SOURCE_MOUSE | other));
+    @Test public void mouseGamepadOrJoystickCompositeIsARoutingCandidateNotAReadbackFailure() {
+        assertEquals(PointerDeviceEligibility.DeviceClass.POINTER_ONLY,
+                PointerDeviceEligibility.classify(true, false, InputDevice.SOURCE_MOUSE));
+        for (int other : new int[]{InputDevice.SOURCE_GAMEPAD, InputDevice.SOURCE_JOYSTICK})
+            assertEquals(PointerDeviceEligibility.DeviceClass.COMPOSITE_POINTER,
+                    PointerDeviceEligibility.classify(true, false, InputDevice.SOURCE_MOUSE | other));
     }
 }

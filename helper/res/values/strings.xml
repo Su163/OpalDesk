@@ -363,6 +363,15 @@
     <string name="display_mouse_toast_local">External mouse/keyboard switched to phone screen</string>
     <string name="display_mouse_toast_ext_bound">External mouse/keyboard routed to cast/external display</string>
     <string name="display_mouse_toast_ext_pending">Set to prefer cast/external display when connected</string>
+    <string name="display_mouse_reason_composite_active">Composite mouse split active: the mouse stays on the external display; gamepad keys and axes follow Android\'s default focus</string>
+    <string name="display_mouse_reason_composite_unsupported">This composite mouse needs per-event splitting, but system injection is unavailable; not bound</string>
+    <string name="display_mouse_reason_system_refused">The system refused external input association</string>
+    <string name="display_mouse_reason_occupied">This input device is already owned by another display; not taken over</string>
+    <string name="display_mouse_reason_readback_empty">The system reported no external association (empty readback)</string>
+    <string name="display_mouse_reason_readback_pending">Waiting for the system to confirm the external association</string>
+    <string name="display_mouse_reason_readback_unavailable">Could not read the system association</string>
+    <string name="display_mouse_reason_cleanup_refused">Previous external association cleanup is unconfirmed; not taking over</string>
+    <string name="display_mouse_reason_no_target">No external target is currently available</string>
     <string name="display_pointer_speed_title">Pointer Speed (Trackpad &amp; Mouse)</string>
     <string name="display_pointer_speed_reset">%1$s · Reset</string>
     <string name="display_speed_fine">0.50× Fine</string>

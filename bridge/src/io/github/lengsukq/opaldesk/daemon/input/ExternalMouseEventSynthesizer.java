@@ -279,7 +279,7 @@ class ExternalMouseEventSynthesizer {
     /** Stable ownership readback of precisely the native descriptor/port method we would change. */
     Integer associatedOwner(BoundMouse route) {
         if (!isReady()) return null;
-        Integer result = null;
+        PointerReadbackPolicy.Accumulator result = new PointerReadbackPolicy.Accumulator();
         try {
             for (int id : services.inputManager.getInputDeviceIds()) {
                 InputDevice device = services.inputManager.getInputDevice(id);
@@ -288,22 +288,12 @@ class ExternalMouseEventSynthesizer {
                 boolean matches = route.bindKind == 1 ? route.descriptor.equals(device.getDescriptor())
                         : route.location.equals(location);
                 if (!matches) continue;
-                // A descriptor/port mutation affects every matching EventHub node, not only a sampled mouse.
-                if (result != null || !unambiguousPointer(isPointer(device), device.isVirtual(), device.getSources())
-                        || (route.descriptor != null && !route.descriptor.isEmpty()
-                            && !route.descriptor.equals(device.getDescriptor()))
-                        || (route.location != null && !route.location.isEmpty() && !route.location.equals(location))) return null;
-                Integer observed = BetaPeripheralRouter.associatedDisplay(device);
-                if (observed == null || result != null && !result.equals(observed)) return null;
-                result = observed;
+                // A descriptor/port mutation affects every matching EventHub node, not only a
+                // sampled mouse. Read the actual association without re-running device eligibility.
+                result.observe(BetaPeripheralRouter.associatedDisplay(device));
             }
         } catch (RuntimeException | LinkageError unavailable) { return null; }
-        return result;
-    }
-
-    static boolean unambiguousPointer(boolean pointer, boolean virtual, int sources) {
-        return pointer && !virtual && (sources & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
-                && (sources & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK;
+        return result.result();
     }
 
     int nextKind(String descriptor, String location, String unique, int port, int after) {

@@ -178,6 +178,8 @@ public final class BridgeProtocol {
     public static final int TX_SET_KEEP_CAST_UNLOCKED = 129;
     public static final int TX_PHONE_OUTPUT_PREVIEW = 130;
     public static final int TX_CHECK_REMOTE_WORKSPACE_FOCUS = 131;
+    public static final int TX_SET_COMPOSITE_POINTER_SHUNT = 132;
+    public static final int TX_INJECT_COMPOSITE_POINTER_EVENT = 133;
     // Transaction 60 retired: old independent-window parcel layout.
     public static final int TX_OPEN_INDEPENDENT_WINDOW = 69;
     public static final int TX_HOLD_RESOURCE_RECLAIM = 61;

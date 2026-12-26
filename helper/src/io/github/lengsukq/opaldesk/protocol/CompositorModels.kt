@@ -47,6 +47,7 @@ data class DaemonStatus(
     val nativeMotionPassthrough: Boolean = false,
     val nativeKeyPassthrough: Boolean = false,
     val hostBlackoutMode: HostBlackoutMode = HostBlackoutMode.UNKNOWN,
+    val mouseRouteReason: Int = BridgeProtocol.MouseRouteReason.UNKNOWN,
 ) {
     val restartRequired: Boolean get() = connected && versionState == DaemonVersionState.RESTART_REQUIRED
     /** A connected legacy daemon can report its status, but cannot service workspace commands. */

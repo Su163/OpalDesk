@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.update
 
 import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes
 import io.github.lengsukq.opaldesk.download.GitHubDownloadRoutes.Route as DownloadRoute
+import io.github.lengsukq.opaldesk.update.TrustedApkTransfer.TransferFailure.Kind
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,10 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -34,10 +33,6 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object AppUpdateManager {
     private const val TAG = "OpalAppUpdate"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 18_000
-    private const val MAX_REDIRECTS = 5
-    private const val MIN_VALID_APK_BYTES = 512L * 1024L
 
     sealed class UpdateState {
         data object Idle : UpdateState()
@@ -151,7 +146,7 @@ object AppUpdateManager {
                 if (AppUpdateLogic.isNewerVersion(currentVersion, latest.versionName)) {
                     // Reuse an already downloaded & verified APK if present in cache
                     val cachedFile = resolveCachedApkFile(appCtx, latest)
-                    if (cachedFile != null && verifyApkFile(appCtx, cachedFile, latest) == null) {
+                    if (cachedFile != null && TrustedApkTransfer.verifyApkFile(appCtx, cachedFile, latest) == null) {
                         _stateFlow.value = UpdateState.ReadyToInstall(latest, cachedFile.absolutePath)
                     } else {
                         _stateFlow.value = UpdateState.UpdateAvailable(latest)
@@ -167,7 +162,7 @@ object AppUpdateManager {
             } catch (t: Throwable) {
                 Log.w(TAG, "Update check failed: ${t.message}")
                 _stateFlow.value = if (userInitiated) {
-                    UpdateState.Error("检查更新失败：${friendlyNetworkError(t)}")
+                    UpdateState.Error("检查更新失败：${TrustedApkTransfer.friendlyNetworkError(t)}")
                 } else {
                     prevState
                 }
@@ -188,80 +183,30 @@ object AppUpdateManager {
             _stateFlow.value = UpdateState.Error("GitHub 未提供校验值，请切换直连下载", release)
             return
         }
-        val effectiveUrl = AppUpdateLogic.buildDownloadUrl(release.apkDownloadUrl, route)
         val cancellation = UpdateDownloadCancellation()
         if (!activeDownload.compareAndSet(null, cancellation)) return
         _stateFlow.value = UpdateState.Downloading(release, 0L, release.apkSizeBytes)
 
         Thread({
-            val updatesDir = File(appCtx.cacheDir, "updates").apply { mkdirs() }
+            val updatesDir = UpdateCachePolicy.autoUpdateDirectory(appCtx.cacheDir).apply { mkdirs() }
             val safeName = "${release.tagName}_${release.apkAssetName.ifBlank { "OpalDesk.apk" }}"
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
             val finalFile = File(updatesDir, safeName)
             val partFile = File(updatesDir, "$safeName.part")
 
-            var conn: HttpURLConnection? = null
             try {
-                if (partFile.exists()) partFile.delete()
-                conn = openValidatedHttpsGet(
-                    urlStr = effectiveUrl,
-                    accept = "application/octet-stream",
-                    userAgent = "OpalDesk/${getCurrentVersionName(appCtx)}",
-                    originalApk = release.apkDownloadUrl,
+                TrustedApkTransfer.downloadVerifiedApk(
+                    ctx = appCtx,
+                    release = release,
+                    partFile = partFile,
                     route = route,
+                    userAgent = "OpalDesk/${getCurrentVersionName(appCtx)}",
                     cancellation = cancellation,
+                    onProgress = { downloaded, total ->
+                        _stateFlow.value = UpdateState.Downloading(release, downloaded, total)
+                    },
+                    requireDigest = false,
                 )
-                val code = conn.responseCode
-                if (code != 200) throw IllegalStateException("HTTP $code")
-                val limit = release.apkSizeBytes.takeIf { it > 0 } ?: (256L * 1024 * 1024)
-                if (conn.contentLengthLong > limit) throw IllegalStateException("安装包超过发布大小")
-                val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
-                var lastEmitMs = 0L
-
-                conn.inputStream.use { input ->
-                    FileOutputStream(partFile).use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            cancellation.checkActive()
-                            val read = input.read(buf)
-                            cancellation.checkActive()
-                            if (read < 0) break
-                            if (read == 0) continue
-                            if (read > limit - downloaded) throw IllegalStateException("安装包超过发布大小")
-                            output.write(buf, 0, read)
-                            digest.update(buf, 0, read)
-                            downloaded += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitMs >= 120L || (contentLength > 0L && downloaded >= contentLength)) {
-                                lastEmitMs = now
-                                _stateFlow.value = UpdateState.Downloading(release, downloaded, contentLength)
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-
-                cancellation.checkActive()
-                // Verify SHA-256 if GitHub API supplied one
-                if (!release.apkSha256.isNullOrBlank()) {
-                    if (!AppUpdateLogic.verifiedDigest(release.apkSha256, digest.digest())) {
-                        partFile.delete()
-                        _stateFlow.value = UpdateState.Error("安装包 SHA-256 校验未通过，请重新下载", release)
-                        return@Thread
-                    }
-                }
-
-                // Verify minimum size & packageName integrity
-                val validationError = verifyApkFile(appCtx, partFile, release)
-                cancellation.checkActive()
-                if (validationError != null) {
-                    partFile.delete()
-                    _stateFlow.value = UpdateState.Error(validationError, release)
-                    return@Thread
-                }
-
                 if (finalFile.exists()) finalFile.delete()
                 if (!partFile.renameTo(finalFile)) {
                     partFile.copyTo(finalFile, overwrite = true)
@@ -276,15 +221,32 @@ object AppUpdateManager {
                 partFile.delete()
                 Log.w(TAG, "APK download failed: ${t.message}")
                 _stateFlow.value = if (cancellation.isCancelled) UpdateState.UpdateAvailable(release)
-                    else UpdateState.Error("下载失败：${friendlyNetworkError(t)}", release)
+                    else UpdateState.Error(updateDownloadErrorMessage(t), release)
             } finally {
-                try {
-                    conn?.disconnect()
-                } catch (_: Throwable) {
-                }
                 activeDownload.compareAndSet(cancellation, null)
             }
         }, "OpalUpdateDownload").start()
+    }
+
+    private fun updateDownloadErrorMessage(t: Throwable): String {
+        val failure = t as? TrustedApkTransfer.TransferFailure
+        if (failure != null) {
+            return when (failure.kind) {
+                Kind.DIGEST_MISMATCH -> "安装包 SHA-256 校验未通过，请重新下载"
+                Kind.FILE_INCOMPLETE -> "安装包下载不完整，请重试"
+                Kind.SIZE_MISMATCH -> "安装包大小校验异常，请重试"
+                Kind.PACKAGE_MISMATCH -> "安装包包名不匹配（${failure.detail}），已阻止安装"
+                Kind.PACKAGE_UNPARSEABLE -> "安装包解析失败，文件可能已损坏"
+                Kind.MISSING_DIGEST -> "GitHub 未提供校验值，请切换直连下载"
+                Kind.INVALID_URL -> "该版本未提供有效的安装包下载链接，请前往 GitHub 页面下载"
+                Kind.DOWNLOAD_TOO_LARGE -> "下载失败：安装包超过发布大小"
+                Kind.HTTP_ERROR -> "下载失败：HTTP ${failure.httpCode}"
+                Kind.EMPTY_REDIRECT -> "下载失败：Empty redirect location"
+                Kind.TOO_MANY_REDIRECTS -> "下载失败：Too many redirects"
+                Kind.INSECURE_REDIRECT -> "下载链接安全校验未通过"
+            }
+        }
+        return "下载失败：${TrustedApkTransfer.friendlyNetworkError(t)}"
     }
 
     fun cancelDownload() {
@@ -306,7 +268,7 @@ object AppUpdateManager {
      */
     fun installDownloadedApk(ctx: Context, apkPath: String): Boolean {
         val file = File(apkPath)
-        if (!file.isFile || file.length() < MIN_VALID_APK_BYTES) {
+        if (!file.isFile || file.length() < TrustedApkTransfer.MIN_VALID_APK_BYTES) {
             Toast.makeText(ctx, "安装包文件不存在或已失效，请重新下载", Toast.LENGTH_SHORT).show()
             return false
         }
@@ -361,7 +323,7 @@ object AppUpdateManager {
         val userAgent = "OpalDesk/$currentVersion"
         var conn: HttpURLConnection? = null
         try {
-            conn = openValidatedHttpsGet(
+            conn = TrustedApkTransfer.openValidatedHttpsGet(
                 urlStr = channel.apiUrl,
                 accept = "application/vnd.github+json",
                 userAgent = userAgent,
@@ -390,8 +352,8 @@ object AppUpdateManager {
             conn = (URL(AppUpdateLogic.LATEST_RELEASE_WEB_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                connectTimeout = TrustedApkTransfer.CONNECT_TIMEOUT_MS
+                readTimeout = TrustedApkTransfer.READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", userAgent)
             }
             val code = conn.responseCode
@@ -408,58 +370,8 @@ object AppUpdateManager {
         }
     }
 
-    private fun openValidatedHttpsGet(
-        urlStr: String,
-        accept: String,
-        userAgent: String,
-        originalApk: String? = null,
-        route: DownloadRoute = DownloadRoute.DIRECT,
-        cancellation: UpdateDownloadCancellation? = null,
-    ): HttpURLConnection {
-        var current = urlStr
-        for (hop in 0..MAX_REDIRECTS) {
-            cancellation?.checkActive()
-            val conn = if (originalApk != null) {
-                if (!GitHubDownloadRoutes.isReleaseHop(current, originalApk, route)) {
-                    throw SecurityException("Unexpected APK redirect")
-                }
-                GitHubDownloadRoutes.openPublic(current)
-            } else {
-                // Release metadata, including the trusted digest, never traverses a mirror.
-                if (current != urlStr || AppUpdateLogic.UpdateChannel.entries.none { it.apiUrl == current }) {
-                    throw SecurityException("Unexpected release API redirect")
-                }
-                URL(current).openConnection() as HttpURLConnection
-            }
-            conn.apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", accept)
-                setRequestProperty("User-Agent", userAgent)
-            }
-            val code = try {
-                cancellation?.attach(conn)
-                conn.responseCode.also { cancellation?.checkActive() }
-            } catch (t: Throwable) {
-                runCatching { conn.disconnect() }
-                throw t
-            }
-            if (code in listOf(301, 302, 303, 307, 308)) {
-                val location = conn.getHeaderField("Location").orEmpty()
-                conn.disconnect()
-                if (location.isBlank()) throw IllegalStateException("Empty redirect location")
-                current = URL(URL(current), location).toString()
-                continue
-            }
-            return conn
-        }
-        throw IllegalStateException("Too many redirects")
-    }
-
     private fun resolveCachedApkFile(ctx: Context, release: AppUpdateLogic.ReleaseInfo): File? {
-        val updatesDir = File(ctx.cacheDir, "updates")
+        val updatesDir = UpdateCachePolicy.autoUpdateDirectory(ctx.cacheDir)
         if (!updatesDir.isDirectory) return null
         val safeName = "${release.tagName}_${release.apkAssetName.ifBlank { "OpalDesk.apk" }}"
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -467,76 +379,15 @@ object AppUpdateManager {
         return if (file.isFile) file else null
     }
 
-    private fun verifyApkFile(
-        ctx: Context,
-        file: File,
-        release: AppUpdateLogic.ReleaseInfo,
-    ): String? {
-        if (!file.isFile || file.length() < MIN_VALID_APK_BYTES) {
-            return "安装包下载不完整，请重试"
-        }
-        if (release.apkSizeBytes > 0L && file.length() != release.apkSizeBytes) {
-            return "安装包大小校验异常，请重试"
-        }
-        if (!release.apkSha256.isNullOrBlank()) {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            if (!AppUpdateLogic.verifiedDigest(release.apkSha256, digest.digest())) {
-                return "安装包 SHA-256 校验未通过，请重新下载"
-            }
-        }
-        val info = try {
-            val pm = ctx.packageManager
-            if (Build.VERSION.SDK_INT >= 33) {
-                pm.getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageArchiveInfo(file.absolutePath, 0)
-            }
-        } catch (_: Throwable) {
-            null
-        } ?: return "安装包解析失败，文件可能已损坏"
-        if (info.packageName != ctx.packageName) {
-            return "安装包包名不匹配（${info.packageName}），已阻止安装"
-        }
-        return null
-    }
-
     private fun cleanupStaleCachedApks(ctx: Context) {
         try {
-            val updatesDir = File(ctx.cacheDir, "updates")
+            val updatesDir = UpdateCachePolicy.autoUpdateDirectory(ctx.cacheDir)
             if (!updatesDir.isDirectory) return
             val cur = getInstalledVersion(ctx)
             updatesDir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".part")) {
-                    f.delete()
-                } else if (f.name.endsWith(".apk")) {
-                    val m = Regex("v(\\d+\\.\\d+(?:\\.\\d+)?)").find(f.name)
-                    val ver = m?.groupValues?.getOrNull(1)
-                    if (ver != null && !AppUpdateLogic.isNewerVersion(cur, ver)) {
-                        f.delete()
-                    }
-                }
+                if (UpdateCachePolicy.shouldDeleteAutoUpdateFile(f, ctx.cacheDir, cur)) f.delete()
             }
         } catch (_: Throwable) {
-        }
-    }
-
-    private fun friendlyNetworkError(t: Throwable): String {
-        val raw = t.message.orEmpty()
-        return when {
-            t is java.net.UnknownHostException -> "无法解析服务器域名，可切换下方代理线路后重试"
-            t is java.net.SocketTimeoutException -> "连接超时，可切换下载线路或用浏览器下载"
-            t is SecurityException -> "下载链接安全校验未通过"
-            raw.isNotBlank() -> raw.take(80)
-            else -> "网络连接异常"
         }
     }
 }

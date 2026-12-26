@@ -68,6 +68,9 @@ enum BridgeTransactionPolicy {
             case TX_VIRTUAL_GAMEPAD:
             case TX_REMOTE_INPUT_HIT_MAP:
                 return WINDOW;
+            case TX_SET_COMPOSITE_POINTER_SHUNT:
+            case TX_INJECT_COMPOSITE_POINTER_EVENT:
+                return CORE;
             case TX_GET_TRUSTED_PEERS:
             case TX_REVOKE_TRUSTED_PEER:
             case TX_GET_PENDING_PAIRING:

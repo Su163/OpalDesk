@@ -15,6 +15,7 @@ import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.input.DexImeManager;
 import io.github.lengsukq.opaldesk.daemon.input.BetaPeripheralRouter;
+import io.github.lengsukq.opaldesk.daemon.input.CompositePointerEventPolicy;
 import io.github.lengsukq.opaldesk.daemon.input.ExternalMouseRouter;
 import io.github.lengsukq.opaldesk.daemon.input.PerDisplayInputRouter;
 import io.github.lengsukq.opaldesk.daemon.platform.AndroidDisplayDriver;
@@ -70,6 +71,8 @@ public final class BridgeBinderService extends Binder {
         this.compositor = compositor;
         this.inputRouter = inputRouter;
         this.mouseRouter = mouseRouter;
+        if (mouseRouter != null) mouseRouter.setCompositePointerInjectionSupportedSupplier(
+                inputRouter::supportsUnassociatedInputInjection);
         this.taskApi = taskApi;
         this.remoteBridge = remoteBridge;
         this.shutdownTrigger = shutdownTrigger;
@@ -183,6 +186,50 @@ public final class BridgeBinderService extends Binder {
                 } finally {
                     Binder.restoreCallingIdentity(identity);
                 }
+                return true;
+            }
+            case BridgeProtocol.TX_SET_COMPOSITE_POINTER_SHUNT: {
+                if (data == null || data.dataAvail() < 8) return false;
+                int external = data.readInt();
+                boolean ready = data.readInt() != 0;
+                boolean ok = mouseRouter != null && external > 0
+                        && mouseRouter.setCompositePointerShuntReady(external, ready);
+                if (reply != null) reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case BridgeProtocol.TX_INJECT_COMPOSITE_POINTER_EVENT: {
+                if (data == null || data.dataAvail() < 8) return false;
+                int external = data.readInt();
+                int kind = data.readInt();
+                boolean ok = false;
+                if (mouseRouter != null && inputRouter != null && external > 0
+                        && (kind == 1 || kind == 2) && mouseRouter.isCompositeShuntAllowedFor(external)
+                        && data.dataAvail() > 0 && data.dataAvail() <= 262144) {
+                    android.view.InputEvent event = null;
+                    try {
+                        event = kind == 1
+                                ? android.view.MotionEvent.CREATOR.createFromParcel(data)
+                                : KeyEvent.CREATOR.createFromParcel(data);
+                        boolean gamepad = event instanceof android.view.MotionEvent
+                                ? CompositePointerEventPolicy.isPureGamepadMotion(
+                                    ((android.view.MotionEvent) event).getActionMasked(), event.getSource(),
+                                    ((android.view.MotionEvent) event).getPointerCount(),
+                                    ((android.view.MotionEvent) event).getToolType(0),
+                                    ((android.view.MotionEvent) event).getButtonState(),
+                                    ((android.view.MotionEvent) event).getAxisValue(android.view.MotionEvent.AXIS_RELATIVE_X),
+                                    ((android.view.MotionEvent) event).getAxisValue(android.view.MotionEvent.AXIS_RELATIVE_Y))
+                                : CompositePointerEventPolicy.isPureGamepadKey(
+                                    ((KeyEvent) event).getAction(), event.getSource(),
+                                    CompositePointerEventPolicy.isGamepadKeyCode(((KeyEvent) event).getKeyCode()));
+                        if (data.dataAvail() == 0 && gamepad) ok = inputRouter.injectUnassociatedInput(event);
+                    } catch (RuntimeException malformed) {
+                    } finally {
+                        if (event instanceof android.view.MotionEvent) {
+                            ((android.view.MotionEvent) event).recycle();
+                        }
+                    }
+                }
+                if (reply != null) reply.writeInt(ok ? 1 : 0);
                 return true;
             }
             case BridgeProtocol.TX_REMOTE_INPUT_HIT_MAP: {
@@ -316,6 +363,7 @@ public final class BridgeBinderService extends Binder {
                     reply.writeInt(inputRouter.supportsNativeWindowMotion() ? 1 : 0);
                     reply.writeInt(inputRouter.supportsNativeWindowMotion() ? 1 : 0);
                     reply.writeString(blackoutMode); // Optional tail; keep the v4 prefix unchanged.
+                    reply.writeInt(mouseRouter != null ? mouseRouter.getMouseRouteReason() : 0);
                 }
                 return true;
             }

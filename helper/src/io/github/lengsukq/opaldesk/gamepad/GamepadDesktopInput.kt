@@ -6,11 +6,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import io.github.lengsukq.opaldesk.input.GamepadBindingSuspension
+import io.github.lengsukq.opaldesk.input.CompositePointerShunt
 import io.github.lengsukq.opaldesk.input.InputLabPrefs
 import io.github.lengsukq.opaldesk.input.InputLabFeature
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
@@ -27,6 +29,7 @@ internal class GamepadDesktopInput(
     private val frames by lazy { Choreographer.getInstance() }
     private val pointer = GamepadPointer(target)
     private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val hostDisplayId: Int get() = context.display?.displayId ?: Display.DEFAULT_DISPLAY
     private var grantProvider: () -> DesktopRenderGrant? = { null }
     private val remote = RemoteDesktopInput(context, target) { grantProvider() }
     private val lock = GamepadWindowLock(target, { grantProvider() },
@@ -72,6 +75,7 @@ internal class GamepadDesktopInput(
 
     fun motion(event: MotionEvent?): Boolean {
         if (event == null) return false
+        if (CompositePointerShunt.interceptMotion(event, hostDisplayId)) return true
         if (event.isFromSource(InputDevice.SOURCE_MOUSE) && event.deviceId > 0) pointer.hide()
         if (event.actionMasked != MotionEvent.ACTION_MOVE || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val settings = accept(event.device) ?: return false
@@ -102,6 +106,7 @@ internal class GamepadDesktopInput(
     }
 
     fun key(event: KeyEvent): Boolean {
+        if (CompositePointerShunt.interceptKey(event, hostDisplayId)) return true
         if (canRoute() && remote.key(event)) return true
         val button = gamepadButton(event.keyCode) ?: return false
         val device = event.device ?: return false

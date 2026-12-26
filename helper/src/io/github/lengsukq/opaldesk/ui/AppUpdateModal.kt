@@ -68,6 +68,23 @@ private fun UpdateReminderActions(
     }
 }
 
+@Composable
+private fun UpdateModalLink(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        OpalText(
+            text = label,
+            fontSize = 11.5.sp,
+            color = OpalPalette.AccentBlue,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 /** Single foreground host wins the startup reminder, without interrupting pairing or auto-entry. */
 @Composable
 fun StartupUpdatePrompt(canShow: Boolean, manualUpdateVisible: Boolean = false) {
@@ -112,6 +129,7 @@ fun AppUpdateModal(
 ) {
     val ctx = LocalContext.current
     val currentVersion = remember(ctx) { AppUpdateManager.getInstalledVersion(ctx) }
+    var showHistory by remember { mutableStateOf(false) }
     val state by AppUpdateManager.stateFlow.collectAsState()
     val downloadRouteIdx by AppPrefs.updateDownloadRouteFlow.collectAsState()
     val activeRoute = DownloadRoute.fromIndex(downloadRouteIdx)
@@ -401,23 +419,26 @@ fun AppUpdateModal(
                 )
             }
 
-            // Secondary GitHub Releases browser link
-            if (release != null && !isDownloading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { AppUpdateManager.openReleaseInBrowser(ctx, release.htmlUrl) }
-                        .padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
+            // History stays independent of the automatic-update state; keep the browser link too.
+            if (!isDownloading) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OpalText(
-                        text = stringResource(R.string.update_open_releases),
-                        fontSize = 11.5.sp,
-                        color = OpalPalette.AccentBlue,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    UpdateModalLink(stringResource(R.string.update_history_title)) {
+                        showHistory = true
+                    }
+                    if (release != null) {
+                        UpdateModalLink(stringResource(R.string.update_open_releases)) {
+                            AppUpdateManager.openReleaseInBrowser(ctx, release.htmlUrl)
+                        }
+                    }
                 }
             }
+        }
+        if (showHistory) {
+            UpdateHistoryModal(onDismiss = { showHistory = false })
         }
     }
 }

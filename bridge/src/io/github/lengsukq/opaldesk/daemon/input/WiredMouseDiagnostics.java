@@ -63,6 +63,7 @@ final class WiredMouseDiagnostics {
         StringBuilder report = new StringBuilder(PREFIX).append("snapshot external=").append(router.observedExternalDisplayId)
                 .append(" selectedTarget=").append(router.activeExternalDisplayId)
                 .append(" mode=").append(router.getEffectiveMouseTargetMode())
+                .append(" routeReason=").append(router.getMouseRouteReason())
                 .append(" localPinned=").append(router.localDesktopPinned)
                 .append(" remote=").append(router.remoteDesktopActive);
         try {

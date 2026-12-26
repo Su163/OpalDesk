@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ fun ConsoleEngineSettingsTab(
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
     val currentVersion = remember(ctx) { AppUpdateManager.getInstalledVersion(ctx) }
     var updateChannel by remember(ctx) { androidx.compose.runtime.mutableStateOf(AppUpdateManager.getUpdateChannel(ctx)) }
+    var showUpdateHistory by remember { mutableStateOf(false) }
     var permRefreshTick by remember { mutableIntStateOf(0) }
 
     val callPermLauncher = rememberLauncherForActivityResult(
@@ -407,12 +409,12 @@ fun ConsoleEngineSettingsTab(
                         modifier = Modifier.weight(1.2f),
                     )
                     OpalButton(
-                        label = "Releases ↗",
+                        label = stringResource(R.string.update_history_title),
                         compact = true,
                         filled = false,
                         accent = OpalPalette.AccentCyan,
                         onClick = {
-                            AppUpdateManager.openReleaseInBrowser(ctx, updateChannel.releasesUrl)
+                            showUpdateHistory = true
                         },
                         modifier = Modifier.weight(0.9f),
                     )
@@ -498,6 +500,9 @@ fun ConsoleEngineSettingsTab(
                 navController.openSettingsLink(3, Keys.DIAGNOSTICS_LOGS)
             }
             ConsoleSessionMaintenanceCard(status = status, navController = navController, onStopEngine = onStopEngine)
+        }
+        if (showUpdateHistory) {
+            UpdateHistoryModal(onDismiss = { showUpdateHistory = false })
         }
     }
 }
