@@ -328,10 +328,14 @@ object OpalLogStore {
     private val ring = LogRingStore(LogRingStore.DEFAULT_MAX_ENTRIES)
     private val displayDiagnosticRing = LogRingStore(DiagnosticSanitizer.MAX_DISPLAY_DIAGNOSTICS)
     private val hostPowerRing = LogRingStore(DiagnosticSanitizer.MAX_HOST_POWER_DIAGNOSTICS)
+    private val stabilityRing = LogRingStore(DiagnosticSanitizer.MAX_STABILITY_DIAGNOSTICS)
     private val helperLock = LogRestoreEpoch()
     fun displayDiagnosticsSnapshot(): List<OpalLogEntry> = synchronized(helperLock) {
-        displayDiagnosticRing.snapshot() + hostPowerRing.snapshot()
+        displayDiagnosticRing.snapshot() + hostPowerRing.snapshot() + stabilityRing.snapshot()
     }
+    fun stabilityDiagnosticsSnapshot(): List<OpalLogEntry> = synchronized(helperLock) { stabilityRing.snapshot() }
+    @Volatile var startupHelperLogReadFinished: Boolean = false
+        private set
     private val daemonLock = LogRestoreEpoch()
     private val fileExec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "OpalLogDisk").apply { isDaemon = true }
@@ -359,8 +363,8 @@ object OpalLogStore {
     @Volatile
     var entryListener: ((OpalLogEntry) -> Unit)? = null
 
-    fun recentTailLines(maxLines: Int = 45): List<String> =
-        ring.snapshot().takeLast(maxLines.coerceAtLeast(1)).map { it.formatLine() }
+    fun recentTailLines(maxLines: Int = 45, excludeTag: String? = null): List<String> =
+        ring.snapshot().filterNot { it.tag == excludeTag }.takeLast(maxLines.coerceAtLeast(1)).map { it.formatLine() }
 
     fun captureEnvironmentSnapshot(ctx: Context): DiagnosticEnvironmentSnapshot {
         val appCtx = ctx.applicationContext
@@ -437,6 +441,7 @@ object OpalLogStore {
             val daemonEpoch = daemonLock.capture()
             fileExec.execute {
                 loadTailFromDisk(target, helperEpoch)
+                startupHelperLogReadFinished = true
                 loadDaemonTailFromDisk(daemonTarget, daemonEpoch)
             }
         }
@@ -552,6 +557,7 @@ object OpalLogStore {
         ring.clear()
         displayDiagnosticRing.clear()
         hostPowerRing.clear()
+        stabilityRing.clear()
         _entriesFlow.value = emptyList()
         truncateAsync(logFile)
     }
@@ -632,6 +638,7 @@ object OpalLogStore {
             val recorded = ring.append(level, tag, message)
             if (tag == "DisplayDiag") displayDiagnosticRing.append(level, tag, message, recorded.timestampMs)
             if (tag == "ScreenPower") hostPowerRing.append(level, tag, message, recorded.timestampMs)
+            if (tag == DisplayStabilityTrace.TAG) stabilityRing.append(level, tag, message, recorded.timestampMs)
             _entriesFlow.value = ring.snapshot()
             logFile?.let { file ->
                 val line = recorded.formatLine() + "\n"
@@ -662,6 +669,10 @@ object OpalLogStore {
                 hostPowerRing.clear()
                 powerEntries.takeLast(DiagnosticSanitizer.MAX_HOST_POWER_DIAGNOSTICS)
                     .forEach { hostPowerRing.appendRawPersistedLine(it.formatLine()) }
+                val stabilityEntries = (restoredEntries.filter { it.tag == DisplayStabilityTrace.TAG } + stabilityRing.snapshot())
+                    .distinctBy { it.formatLine() }.takeLast(DiagnosticSanitizer.MAX_STABILITY_DIAGNOSTICS)
+                stabilityRing.clear()
+                stabilityEntries.forEach { stabilityRing.appendRawPersistedLine(it.formatLine()) }
                 live.forEach { entry ->
                     ring.append(entry.level, entry.tag, entry.message, entry.timestampMs)
                 }

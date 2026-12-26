@@ -115,10 +115,13 @@ object OpalSentry {
                             event.setTag("window_count", sc.windows.size.toString())
                             event.setTag("external_mode", ext.mode.name)
                             event.setTag("floating_active", (floating != null).toString())
-                            val helperTail = OpalLogStore.recentTailLines(45).joinToString("\n")
+                            val helperTail = OpalLogStore.recentTailLines(45, excludeTag = DisplayStabilityTrace.TAG).joinToString("\n")
                             if (helperTail.isNotBlank()) {
                                 event.setExtra("recent_helper_logs", DiagnosticSanitizer.sanitizeText(helperTail))
                             }
+                            event.setTag("stability_startup_log_read_finished", OpalLogStore.startupHelperLogReadFinished.toString())
+                            val stabilityTail = OpalLogStore.stabilityDiagnosticsSnapshot().joinToString("\n") { it.formatLine() }
+                            if (stabilityTail.isNotBlank()) event.setExtra("display_stability_transitions", DiagnosticSanitizer.sanitizeText(stabilityTail))
                             val daemonTail = OpalLogStore.daemonLogsFlow.value
                                 .lineSequence()
                                 .filter { it.isNotBlank() }
@@ -169,7 +172,9 @@ object OpalSentry {
                         }
                     }
                 }
-                OpalLogStore.entryListener = { entry ->
+                OpalLogStore.entryListener = listener@ { entry ->
+                    // The bounded stability field already transports these records once.
+                    if (entry.tag == DisplayStabilityTrace.TAG) return@listener
                     val crumb = Breadcrumb().apply {
                         category = entry.tag
                         message = DiagnosticSanitizer.sanitizeText(entry.message)

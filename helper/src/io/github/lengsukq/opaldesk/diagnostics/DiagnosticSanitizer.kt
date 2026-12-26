@@ -15,6 +15,7 @@ object DiagnosticSanitizer {
     const val MAX_DISPLAY_DIAGNOSTICS = 100
     private const val MAX_CAST_ENDS = 8
     const val MAX_HOST_POWER_DIAGNOSTICS = 32
+    const val MAX_STABILITY_DIAGNOSTICS = 64
     const val DEFAULT_MAX_GZIP_BYTES = 512 * 1024
 
     private val USER_HOME_PATH_REGEX = Regex("""(/(?:Users|home)/)([^/\s"'`]+)""")
@@ -67,10 +68,11 @@ object DiagnosticSanitizer {
         usageScene: FeedbackUsageScene? = null,
         displayDiagnosticEntries: List<OpalLogEntry> = emptyList(),
     ): String {
-        val recentHelper = if (helperEntries.size > maxHelperEntries) {
-            helperEntries.takeLast(maxHelperEntries)
+        val ordinaryHelper = helperEntries.filterNot { it.tag == DisplayStabilityTrace.TAG }
+        val recentHelper = if (ordinaryHelper.size > maxHelperEntries) {
+            ordinaryHelper.takeLast(maxHelperEntries)
         } else {
-            helperEntries
+            ordinaryHelper
         }
         val daemonLines = daemonLogText.lineSequence()
             .map { it.trimEnd() }
@@ -85,6 +87,8 @@ object DiagnosticSanitizer {
             MAX_HOST_POWER_DIAGNOSTICS,
             OpalLogEntry::formatLine,
         )
+        val stability = preferLatest(helperEntries.filter { it.tag == DisplayStabilityTrace.TAG },
+            displayDiagnosticEntries.filter { it.tag == DisplayStabilityTrace.TAG }, MAX_STABILITY_DIAGNOSTICS, OpalLogEntry::formatLine)
         val displayDaemon = daemonLines.filter { isDisplayDiagnosticLine(it) && !isCastEnd(it) && !isHostPowerDiagnosticLine(it) }
             .map { it.removePrefix("[DISPLAY_DIAG] ") }.distinct().takeLast(MAX_DISPLAY_DIAGNOSTICS)
         val displayHelper = (displayDiagnosticEntries + helperEntries).filter { it.tag == "DisplayDiag" }
@@ -95,7 +99,7 @@ object DiagnosticSanitizer {
             status = status,
             scene = scene,
             remote = remote,
-            helperEntries = recentHelper.filterNot { it.tag == "ScreenPower" },
+            helperEntries = recentHelper.filterNot { it.tag == "ScreenPower" || it.tag == DisplayStabilityTrace.TAG },
             daemonLogText = recentDaemon.filterNot(::isHostPowerDiagnosticLine).joinToString("\n"),
             generatedAtText = generatedAtText,
             env = env,
@@ -114,6 +118,11 @@ object DiagnosticSanitizer {
                 powerHelper.forEach { appendLine(it.formatLine()) }
                 powerDaemon.forEach { appendLine(it) }
             }
+            if (stability.isNotEmpty()) {
+                appendLine()
+                appendLine("=== Display stability transitions (first frame observations, no continuous sampling) ===")
+                stability.forEach { appendLine(it.formatLine()) }
+            }
             if (castEnds.isNotEmpty()) {
                 appendLine()
                 appendLine("=== 投屏断链（Host 观察；首帧指已编码，不代表接收端已显示）===")
@@ -130,10 +139,19 @@ object DiagnosticSanitizer {
     }
 
     /** Match actual UTF-8 disk cost, including the terminating newline of each kept line. */
-    internal fun selectHelperTailPreservingPower(lines: List<String>, maxLines: Int, maxBytes: Int): List<String> =
-        boundedDiskTail(lines, maxLines, maxBytes, listOf(
+    internal fun selectHelperTailPreservingPower(lines: List<String>, maxLines: Int, maxBytes: Int): List<String> {
+        // Stability evidence has its own strict retention cap even when unused ordinary-tail
+        // space remains. Do not let older stability records consume that ordinary log budget.
+        val cutoff = lines.indices.filter { isHelperTag(lines[it], DisplayStabilityTrace.TAG) }
+            .takeLast(MAX_STABILITY_DIAGNOSTICS).firstOrNull() ?: 0
+        val bounded = lines.filterIndexed { index, line ->
+            index >= cutoff || !isHelperTag(line, DisplayStabilityTrace.TAG)
+        }
+        return boundedDiskTail(bounded, maxLines, maxBytes, listOf(
             DiskReservation(MAX_HOST_POWER_DIAGNOSTICS, maxBytes / 4, ::isHelperPowerLine),
+            DiskReservation(MAX_STABILITY_DIAGNOSTICS, maxBytes / 8) { isHelperTag(it, DisplayStabilityTrace.TAG) },
         ))
+    }
 
     internal fun selectDaemonDiskTail(lines: List<String>, maxLines: Int, maxBytes: Int): List<String> =
         boundedDiskTail(lines, maxLines, maxBytes, listOf(
@@ -195,9 +213,11 @@ object DiagnosticSanitizer {
         return preferLatest(fallback, reserved, limit, ::unmarkDisplay)
     }
 
-    private fun isHelperPowerLine(line: String): Boolean =
+    private fun isHelperPowerLine(line: String): Boolean = isHelperTag(line, "ScreenPower")
+
+    private fun isHelperTag(line: String, tag: String): Boolean =
         line.indexOf(" ") == 12 && line.substring(13).let {
-            it.length >= 15 && it[0] in "IWE" && it.startsWith("/ScreenPower: ", 1)
+            it.isNotEmpty() && it[0] in "IWE" && it.startsWith("/$tag: ", 1)
         }
 
     internal fun selectDaemonLinesPreservingStartup(

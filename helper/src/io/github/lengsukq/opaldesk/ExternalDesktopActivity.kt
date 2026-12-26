@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk
 
+import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace
+
 import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import android.content.Context
 import android.content.Intent
@@ -175,6 +177,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
+            if (displayId == targetDisplayId) DisplayStabilityTrace.transition(DisplayStabilityTrace.Source.EXTERNAL_DESKTOP, DisplayStabilityTrace.Phase.DISPLAY_CHANGED, displayId)
             if (runningInPresentationMode
                 && targetDisplayId > Display.DEFAULT_DISPLAY
                 && displayId == targetDisplayId
@@ -213,6 +216,7 @@ class ExternalDesktopActivity : ComponentActivity() {
             }
         }
         override fun onDisplayRemoved(displayId: Int) {
+            if (displayId == targetDisplayId) DisplayStabilityTrace.transition(DisplayStabilityTrace.Source.EXTERNAL_DESKTOP, DisplayStabilityTrace.Phase.DISPLAY_REMOVED, displayId)
             if (targetDisplayId > Display.DEFAULT_DISPLAY && displayId == targetDisplayId) {
                 OpalLogStore.i(TAG, "External display removed: displayId=$displayId, closing workstation")
                 lastAutoNormalizedDisplayId = -1
