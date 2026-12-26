@@ -712,6 +712,7 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_REQUEST_HOST_PHYSICAL_OFF:
             case BridgeProtocol.TX_SET_LOCAL_IME_FOCUS:
             case BridgeProtocol.TX_INJECT_REMOTE_TRACKPAD:
+            case BridgeProtocol.TX_CHECK_REMOTE_WORKSPACE_FOCUS:
             case BridgeProtocol.TX_GET_DAEMON_LOGS:
             case BridgeProtocol.TX_SET_REMOTE_MEDIA_CONFIG:
             case BridgeProtocol.TX_SET_AUDIO_ROUTE_MODE:

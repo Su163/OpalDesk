@@ -286,6 +286,20 @@ public final class CompositorEngine {
                     .mapToInt(w -> w.displayId).distinct().toArray();
         }
     }
+    /** Current renderer's attached child only; caller holds the admitted renderer operation. */
+    public String attachedWindowDisplayUniqueId(int displayId) {
+        if (displayId <= 0) return null;
+        synchronized (lock) {
+            for (WindowSession w : sessionsById.values()) {
+                if (w.displayId == displayId && w.isLive() && !w.isMinimized() && !w.stageParked
+                        && w.taskId > 0 && w.taskConfirmedDisplayId == displayId
+                        && attachedSurfaces.containsKey(w.windowId) && w.vdUniqueId != null
+                        && !w.vdUniqueId.isEmpty()) return w.vdUniqueId;
+            }
+            return null;
+        }
+    }
+
     public WindowSession getFocusedLiveWindow() { synchronized (lock) { return CompositorSceneSerializer.getFocusedLiveWindow(sessionsById.values()); } }
 
     /** Direct input is permitted only for the current, attached, confirmed and geometrically unchanged task. */

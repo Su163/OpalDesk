@@ -21,7 +21,7 @@ public class BridgeTransactionPolicyTest {
             assertTrue(field.getName(), declared.add(code));
             assertNotNull(field.getName(), forCode(code));
         }
-        for (int code = 0; code <= TX_PHONE_OUTPUT_PREVIEW; ++code) {
+        for (int code = 0; code <= TX_CHECK_REMOTE_WORKSPACE_FOCUS; ++code) {
             assertEquals("TX " + code, declared.contains(code), forCode(code) != null);
         }
         for (int code : new int[] { -1, 12, 60, 83, 84, 127, Integer.MAX_VALUE }) {
@@ -40,7 +40,7 @@ public class BridgeTransactionPolicyTest {
                 TX_UPDATE_WINDOW_FRAME, TX_WINDOW_ACTION, TX_CLOSE_ALL_WINDOWS);
         Set<Integer> returnsId = Set.of(TX_OPEN_WINDOW, TX_OPEN_INDEPENDENT_WINDOW,
                 TX_RESTORE_WINDOW_INSTANCE, TX_PREPARE_WIDGET_ACTION, TX_ATTACH_WINDOW_SURFACE, TX_OPEN_STAGE_WINDOW);
-        for (int code = 0; code <= TX_PHONE_OUTPUT_PREVIEW; ++code) {
+        for (int code = 0; code <= TX_CHECK_REMOTE_WORKSPACE_FOCUS; ++code) {
             BridgeTransactionPolicy policy = forCode(code);
             if (policy == null) continue;
             String name = "TX " + code;
@@ -104,5 +104,6 @@ public class BridgeTransactionPolicyTest {
         assertSame(CORE, forCode(TX_GAMESTREAM_COMMAND));
         assertSame(CORE, forCode(TX_INJECT_REMOTE_TRACKPAD));
         assertSame(CORE, forCode(TX_PHONE_OUTPUT_PREVIEW));
+        assertSame(CORE, forCode(TX_CHECK_REMOTE_WORKSPACE_FOCUS));
     }
 }

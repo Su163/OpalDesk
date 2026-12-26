@@ -523,8 +523,13 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
     }
 
     public boolean injectHostTrackpadEvent(int action, float x, float y, float hScroll, float vScroll,
-            int buttons, int displayId, long gesture, long projectionToken) {
-        return DesktopTrackpadOwner.dispatch(this, action, x, y, hScroll, vScroll, buttons, displayId, gesture, projectionToken);
+            int buttons, int displayId, long gesture, long projectionToken, boolean focusAware, boolean sourceFocusLost) {
+        return DesktopTrackpadOwner.dispatch(this, action, x, y, hScroll, vScroll, buttons, displayId, gesture,
+                projectionToken, focusAware, sourceFocusLost);
+    }
+
+    public boolean checkRemoteWorkspaceFocus(int displayId, long owner) {
+        return DesktopTrackpadOwner.workspaceHasFocus(this, displayId, owner);
     }
 
     public InputBindingEngine getInputBindingEngine() {

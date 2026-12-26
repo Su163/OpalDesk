@@ -5,6 +5,18 @@ import java.util.function.BooleanSupplier;
 
 // Isolate bookkeeping from platform event construction so these transitions run on a plain JVM.
 final class PointerState {
+    static void clearMouseState(ActiveRemoteSession s) {
+        s.mouseOwner = 0;
+        s.directMouseHit = null;
+        s.directMouseCancelled = false;
+        s.airMouseOwnerToken = 0L;
+        s.scopedHostMouseOwner = 0L;
+        s.scopedHostMouseFocusAware = false;
+        s.mouseButtons = 0;
+        s.mouseDownTimeMs = 0L;
+        s.mouseTargetDisplayId = -1;
+    }
+
     static boolean matchesMouseTarget(ActiveRemoteSession s,
             io.github.lengsukq.opaldesk.input.DisplayGeometrySnapshot geometry) {
         return geometry != null && s.mouseTargetDisplayId == geometry.displayId

@@ -177,6 +177,7 @@ public final class BridgeProtocol {
     /** Labs opt-in: attempt always-unlocked independent displays for remote desktop / app casting. */
     public static final int TX_SET_KEEP_CAST_UNLOCKED = 129;
     public static final int TX_PHONE_OUTPUT_PREVIEW = 130;
+    public static final int TX_CHECK_REMOTE_WORKSPACE_FOCUS = 131;
     // Transaction 60 retired: old independent-window parcel layout.
     public static final int TX_OPEN_INDEPENDENT_WINDOW = 69;
     public static final int TX_HOLD_RESOURCE_RECLAIM = 61;

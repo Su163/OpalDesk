@@ -18,6 +18,7 @@ final class HostTrackpadInjection {
         ActiveRemoteSession s = (sid > 0) ? self.sessions.get(sid) : null;
         if (s == null) return false;
         synchronized (s.inputStateLock) {
+            if (s.mouseOwner == 3 && s.scopedHostMouseOwner != 0L) return false;
             if (airToken != 0L || expectedDisplayId > 0) {
                 var geometry = s.readInputGeometry();
                 if (airToken <= 0L || expectedDisplayId <= 0 || s.closed || s.isMirror()

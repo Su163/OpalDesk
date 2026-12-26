@@ -52,6 +52,8 @@
 | 剪贴板和文件 | RemoteClipboard、RemoteFileRequests | 交付前复核会话。每次请求单独持有 pull 和 offer，执行结束和入队失败均归还 |
 | 插件 | ProjectionSessions、ProjectionSessionGate | close 可重试。排空超时或异常保留登记，旧回调必须同时匹配 owner 与对象身份 |
 
+手机已认证物理鼠标的焦点交接：Binder 37 保留旧 0/12/20 字节后缀格式。新增 24 字节后缀为 displayId:int、gesture:long、signedSceneOwner:long、sourceFocusLost:int（仅 0/1，sceneOwner 不能为空）；0 表示当前控制面仍有焦点，1 仅用于已成立的鼠标 MOVE/UP/CANCEL，禁止新按压、悬停、滚轮及触控模拟。新的物理路径每次显式发送此字段。Binder 131（CORE）接受 displayId:int、signedSceneOwner:long，返回 int 1 仅表示确切当前 renderer 所属 output 或当前 renderer 附着、已确认 task 且与系统唯一 ID 一致的 live child 屏拥有焦点并且手机已解锁；其他状态返回 0，不改变系统焦点。尾包仍必须逐次验证会话、renderer 代次和接触令牌，旧报文不能借用新接触。手机失焦不等于新输入授权。
+
 准入规则见 [桌面矩阵](DESKTOP_SESSION_MATRIX.md)。本地、外接直通以及编码输出继续使用各自路径。窗口拖动、原生事件和编码回调不查询新协议或增加 Binder 往返。独立清理步骤失败时记录诊断并继续，不能把失败视为已确认排空。
 
 ## 本地检查

@@ -63,6 +63,8 @@ final class ActiveRemoteSession {
     final io.github.lengsukq.opaldesk.daemon.input.RemoteTouchSequence directTouch =
             new io.github.lengsukq.opaldesk.daemon.input.RemoteTouchSequence();
     long airMouseOwnerToken = 0L;
+    long scopedHostMouseOwner = 0L;
+    boolean scopedHostMouseFocusAware;
     volatile float lastMouseX = 0f;
     volatile float lastMouseY = 0f;
     volatile int mouseTargetDisplayId = -1;
