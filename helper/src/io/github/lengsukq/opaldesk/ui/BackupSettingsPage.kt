@@ -1,6 +1,5 @@
 package io.github.lengsukq.opaldesk.ui
 
-import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -103,15 +102,13 @@ internal fun BackupSettingsPage(zh: Boolean, modifier: Modifier = Modifier) {
     }
 
     fun launchPicker(document: BackupDocument?) {
-        try {
-            if (document == null) open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-            else {
-                pendingExport = document
-                create.launch("OpalDesk-" + LocalDate.now() + ".json")
-            }
-        } catch (_: ActivityNotFoundException) {
+        pendingExport = document
+        launchDocumentPicker(onFailure = {
             pendingExport = null
-            report(text("系统文件选择器不可用。", "System file picker is unavailable."))
+            report(it.message(context))
+        }) {
+            if (document == null) open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            else create.launch("OpalDesk-" + LocalDate.now() + ".json")
         }
     }
 

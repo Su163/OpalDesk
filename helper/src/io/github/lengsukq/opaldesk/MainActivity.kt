@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
                     onProjectExternalOrTrackpad = ::launchExternalOrTrackpad,
                     onProjectSpecificDisplay = ::launchSpecificExternalDisplay,
                     onConnectPeerCast = ::launchPeerCastViewer,
-                        onPickCustomWallpaper = { wallpaperPicker.launch(arrayOf("image/*", "video/*")) },
+                    onPickCustomWallpaper = { WallpaperPickerHandler.launch(this@MainActivity, wallpaperPicker) },
                     onStopEngine = {
                         BridgeService.stopAllAndExit(this)
                     },

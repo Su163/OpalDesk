@@ -413,12 +413,10 @@ internal fun OfficialPluginsSection(
                                 enabled = busy == null && importId == null && !inUse && !plugin.updateBlocked(state, remote),
                                 onClick = {
                                     importId = plugin.id
-                                    try {
-                                        importLauncher.launch(arrayOf("*/*"))
-                                    } catch (_: Exception) {
+                                    launchDocumentPicker(onFailure = {
                                         importId = null
-                                        message = if (isZh) "无法打开文件选择器，请重试" else "Unable to open file picker; please try again"
-                                    }
+                                        message = it.message(ctx)
+                                    }) { importLauncher.launch(arrayOf("*/*")) }
                                 },
                             )
                         }

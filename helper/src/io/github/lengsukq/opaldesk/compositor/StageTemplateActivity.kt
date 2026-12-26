@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.ui.launchDocumentPicker
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.SavedStageWorkspace
 import io.github.lengsukq.opaldesk.prefs.StageTemplateCodec
@@ -23,13 +24,15 @@ class StageTemplateActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return
         val export = intent.getStringExtra(EXTRA_LAYOUT) != null
-        try {
-            startActivityForResult(Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = if (export) "application/json" else "*/*"
-                if (export) putExtra(Intent.EXTRA_TITLE, "OpalDesk.opalstage.json")
-            }, if (export) EXPORT else IMPORT)
-        } catch (_: Exception) { fail() }
+        val picker = Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (export) "application/json" else "*/*"
+            if (export) putExtra(Intent.EXTRA_TITLE, "OpalDesk.opalstage.json")
+        }
+        launchDocumentPicker(onFailure = {
+            it.show(this)
+            finish()
+        }) { startActivityForResult(picker, if (export) EXPORT else IMPORT) }
     }
 
     @Deprecated("Activity result callback")

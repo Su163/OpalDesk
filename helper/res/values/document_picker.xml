@@ -1,0 +1,5 @@
+<resources>
+    <string name="document_picker_missing">No file picker available. Check that Files is enabled in system apps.</string>
+    <string name="document_picker_restricted">File picker blocked. Check device or work profile restrictions.</string>
+    <string name="document_picker_launch_failed">File picker could not open. Return to this screen and try again.</string>
+</resources>

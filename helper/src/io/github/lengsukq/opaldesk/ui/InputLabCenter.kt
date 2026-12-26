@@ -225,10 +225,10 @@ private fun InputLabPackageActions(status: InputLabStatus, isZh: Boolean) {
                     onClick = {
                         if (!busy && InputLabPrefs.status(context).betaSelected) {
                             pickerTicket = InputLabPrefs.ticket(context, PluginChannels.current(context))
-                            if (pickerTicket != null) runCatching { launcher.launch(arrayOf("*/*")) }.onFailure {
+                            if (pickerTicket != null) launchDocumentPicker(onFailure = {
                                 pickerTicket = null
-                                feedback = label(isZh, "无法打开文件选择器。", "Unable to open the file picker.")
-                            }
+                                feedback = it.message(context)
+                            }) { launcher.launch(arrayOf("*/*")) }
                         }
                     }, enabled = status.betaSelected && !busy,
                     modifier = Modifier.fillMaxWidth(),
