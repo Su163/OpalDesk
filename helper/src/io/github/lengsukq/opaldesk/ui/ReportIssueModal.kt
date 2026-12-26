@@ -7,34 +7,36 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +62,7 @@ import io.github.lengsukq.opaldesk.protocol.DaemonStatus
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
 import io.github.lengsukq.opaldesk.update.AppUpdateManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.github.lengsukq.opaldesk.l10n.packString
 
 /**
@@ -92,6 +95,11 @@ fun ReportIssueModal(
     var awaitingVersionCheck by remember { mutableStateOf(false) }
     var showOutdatedConfirm by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf("") }
+    var validationAttempt by remember { mutableIntStateOf(0) }
+    val validationNotice = remember { BringIntoViewRequester() }
+    val versionNotice = remember { BringIntoViewRequester() }
+    val outcomeNotice = remember { BringIntoViewRequester() }
+    val noticeScope = rememberCoroutineScope()
     var lastOutcome by remember { mutableStateOf<ManualReportOutcome?>(null) }
     var lastSubmittedDescription by remember { mutableStateOf<String?>(null) }
     var lastSubmittedKind by remember { mutableStateOf<FeedbackKind?>(null) }
@@ -107,6 +115,13 @@ fun ReportIssueModal(
     val isCheckingVersion = updateState is AppUpdateManager.UpdateState.Checking
     val isBusy = submitting || awaitingVersionCheck
     val isFeature = selectedKind == FeedbackKind.FEATURE
+    val versionNoticeState = FeedbackReportNoticePolicy.versionNotice(
+        isFeature = isFeature,
+        hasKnownUpdate = availableRelease != null,
+        confirmationRequested = showOutdatedConfirm,
+        lastUploadSucceeded = lastOutcome?.success == true,
+    )
+    val reviewOutdated = versionNoticeState == FeedbackVersionNotice.CONFIRMATION
 
     // Silently check for latest release when the report modal opens (bypassing ignored-version tag).
     LaunchedEffect(Unit) {
@@ -221,23 +236,26 @@ fun ReportIssueModal(
         }
     }
 
+    fun showValidationError(message: String) {
+        validationError = message
+        validationAttempt++
+    }
+
     fun submitReport(forceOutdated: Boolean = false) {
         if (!submitAllowed) return
         if (reporterName.trim().isEmpty()) {
-            validationError = ctx.packString(R.string.report_err_name)
+            showValidationError(ctx.packString(R.string.report_err_name))
             return
         }
         if (!isFeature && usageScene == null) {
-            validationError = ctx.packString(R.string.report_scene_required)
+            showValidationError(ctx.packString(R.string.report_scene_required))
             return
         }
         val trimmedDesc = problemDescription.trim()
         if (trimmedDesc.isEmpty()) {
-            validationError = if (isFeature) {
-                ctx.packString(R.string.report_err_desc_feature)
-            } else {
-                ctx.packString(R.string.report_err_desc_bug)
-            }
+            showValidationError(ctx.packString(
+                if (isFeature) R.string.report_err_desc_feature else R.string.report_err_desc_bug,
+            ))
             return
         }
         validationError = ""
@@ -264,385 +282,379 @@ fun ReportIssueModal(
         }
     }
 
-    OpalPortalDialog(
+    FeedbackGlassPanel(
         modalKey = "report_issue_modal",
+        paneTitle = stringResource(if (isFeature) R.string.report_title_feature else R.string.report_title_bug),
         dismissible = !isBusy,
         onDismissRequest = onDismiss,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = { if (!isBusy) onDismiss() },
-                )
-                .padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-                    .liquidGlassSurface(
-                        shape = RoundedCornerShape(24.dp),
-                        fill = OpalPalette.LiquidPopoverFill,
-                        rim = OpalPalette.LiquidGlassRim,
-                        elevation = 28.dp,
-                    )
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {},
-                    )
-                    .desktopVerticalScroll(rememberScrollState())
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OpalText(
-                        text = stringResource(if (isFeature) R.string.report_title_feature else R.string.report_title_bug),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    OpalStatusBadge(
-                        label = quota.remainingLabel(),
-                        color = if (quota.isExhausted) OpalPalette.AccentDanger else OpalPalette.AccentCyan,
-                    )
-                }
-
-                OpalSegmentedRow(
-                    options = listOf(stringResource(R.string.report_tab_bug), stringResource(R.string.report_tab_feature)),
-                    selectedIndex = if (isFeature) 1 else 0,
-                    onSelect = { idx ->
-                        val nextKind = if (idx == 1) FeedbackKind.FEATURE else FeedbackKind.BUG
-                        if (nextKind != selectedKind) {
-                            selectedKind = nextKind
-                            includeLogs = (nextKind == FeedbackKind.BUG)
-                            showOutdatedConfirm = false
-                            validationError = ""
-                        }
+                OpalText(
+                    text = stringResource(if (isFeature) R.string.report_title_feature else R.string.report_title_bug),
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                OpalStatusBadge(
+                    label = quota.remainingLabel(),
+                    color = if (quota.isExhausted) OpalPalette.AccentDanger else OpalPalette.AccentCyan,
+                )
+            }
+        },
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OpalButton(
+                    label = stringResource(if (lastOutcome?.success == true) R.string.common_done else R.string.common_cancel),
+                    filled = alreadySubmittedSameReport,
+                    accent = if (alreadySubmittedSameReport) OpalPalette.AccentEmerald else OpalPalette.AccentBlue,
+                    enabled = !isBusy,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                )
+                OpalButton(
+                    label = when {
+                        awaitingVersionCheck -> stringResource(R.string.report_btn_checking)
+                        submitting -> stringResource(R.string.report_btn_submitting)
+                        alreadySubmittedSameReport -> stringResource(R.string.report_btn_submitted)
+                        quota.isExhausted -> stringResource(R.string.diag_btn_quota_reached)
+                        reviewOutdated -> stringResource(R.string.report_review_outdated)
+                        isFeature -> stringResource(R.string.report_btn_submit_feature)
+                        else -> stringResource(R.string.report_btn_submit_bug)
                     },
+                    enabled = submitAllowed,
+                    accent = if (reviewOutdated) {
+                        OpalPalette.AccentAmber
+                    } else if (isFeature) {
+                        OpalPalette.AccentCyan
+                    } else {
+                        OpalPalette.AccentBlue
+                    },
+                    // The explicit force-upload action remains inside the version notice.
+                    // A sticky footer must not approve a warning that may be off-screen.
+                    onClick = {
+                        if (reviewOutdated) noticeScope.launch { versionNotice.bringIntoView() }
+                        else submitReport()
+                    },
+                    modifier = Modifier.weight(1.3f).heightIn(min = 48.dp),
                 )
-
-                if (quota.isExhausted) {
-                    StatusNoticeBox(
-                        text = FeedbackRateLimiter.LIMIT_REACHED_MESSAGE,
-                        accent = OpalPalette.AccentDanger,
-                    )
-                } else if (!sentryConfigured) {
-                    StatusNoticeBox(
-                        text = stringResource(R.string.report_no_sentry),
-                        accent = OpalPalette.AccentAmber,
-                    )
+            }
+        },
+    ) {
+        OpalSegmentedRow(
+            options = listOf(stringResource(R.string.report_tab_bug), stringResource(R.string.report_tab_feature)),
+            selectedIndex = if (isFeature) 1 else 0,
+            onSelect = { idx ->
+                val nextKind = if (idx == 1) FeedbackKind.FEATURE else FeedbackKind.BUG
+                if (nextKind != selectedKind) {
+                    selectedKind = nextKind
+                    includeLogs = (nextKind == FeedbackKind.BUG)
+                    showOutdatedConfirm = false
+                    validationError = ""
                 }
+            },
+        )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OpalText(
-                        text = stringResource(R.string.report_name_label),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OpalPalette.TextSecondary,
-                    )
-                    OpalTextInput(
-                        value = reporterName,
-                        onValueChange = {
-                            reporterName = it.take(64)
-                            if (validationError.isNotEmpty()) validationError = ""
-                        },
-                        placeholder = stringResource(R.string.report_name_placeholder),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        if (quota.isExhausted) {
+            StatusNoticeBox(
+                text = FeedbackRateLimiter.LIMIT_REACHED_MESSAGE,
+                accent = OpalPalette.AccentDanger,
+            )
+        } else if (!sentryConfigured) {
+            StatusNoticeBox(
+                text = stringResource(R.string.report_no_sentry),
+                accent = OpalPalette.AccentAmber,
+            )
+        }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OpalText(
-                        text = stringResource(if (isFeature) R.string.report_desc_feature_label else R.string.report_desc_bug_label),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OpalPalette.TextSecondary,
-                    )
-                    OpalTextInput(
-                        value = problemDescription,
-                        onValueChange = {
-                            problemDescription = it.take(2000)
-                            if (validationError.isNotEmpty()) validationError = ""
-                        },
-                        placeholder = stringResource(if (isFeature) R.string.report_desc_feature_placeholder else R.string.report_desc_bug_placeholder),
-                        singleLine = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 96.dp),
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OpalText(
+                text = stringResource(R.string.report_name_label),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OpalPalette.TextSecondary,
+            )
+            OpalTextInput(
+                value = reporterName,
+                onValueChange = {
+                    reporterName = it.take(64)
+                    if (validationError.isNotEmpty()) validationError = ""
+                },
+                placeholder = stringResource(R.string.report_name_placeholder),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
-                if (!isFeature) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OpalText(
-                            text = stringResource(R.string.report_scene_label),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OpalPalette.TextSecondary,
-                        )
-                        val groups = listOf(
-                            listOf(
-                                FeedbackUsageScene.LOCAL to R.string.report_scene_local,
-                                FeedbackUsageScene.WIRED_DISPLAY to R.string.report_scene_wired,
-                                FeedbackUsageScene.WIRELESS_DISPLAY to R.string.report_scene_wireless,
-                            ),
-                            listOf(
-                                FeedbackUsageScene.CAST_WINDOWS to R.string.report_scene_windows,
-                                FeedbackUsageScene.CAST_MACOS to R.string.report_scene_macos,
-                                FeedbackUsageScene.CAST_WEB to R.string.report_scene_web,
-                            ),
-                            listOf(
-                                FeedbackUsageScene.CAST_ANDROID to R.string.report_scene_android,
-                                FeedbackUsageScene.MOONLIGHT to R.string.report_scene_moonlight,
-                                FeedbackUsageScene.OTHER to R.string.report_scene_other,
-                            ),
-                        )
-                        groups.forEach { group ->
-                            OpalSegmentedRow(
-                                options = group.map { stringResource(it.second) },
-                                selectedIndex = group.indexOfFirst { it.first == usageScene },
-                                onSelect = { index ->
-                                    usageScene = group[index].first
-                                    validationError = ""
-                                },
-                                disabledIndices = if (isBusy) group.indices.toSet() else emptySet(),
-                            )
-                        }
-                        if (usageScene?.supportsCastReport == true) {
-                            StatusNoticeBox(
-                                text = stringResource(R.string.report_scene_cast_hint),
-                                accent = OpalPalette.AccentBlue,
-                            )
-                        }
-                    }
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OpalText(
+                text = stringResource(if (isFeature) R.string.report_desc_feature_label else R.string.report_desc_bug_label),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OpalPalette.TextSecondary,
+            )
+            OpalTextInput(
+                value = problemDescription,
+                onValueChange = {
+                    problemDescription = it.take(2000)
+                    if (validationError.isNotEmpty()) validationError = ""
+                },
+                placeholder = stringResource(if (isFeature) R.string.report_desc_feature_placeholder else R.string.report_desc_bug_placeholder),
+                singleLine = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp),
+            )
+        }
 
-                OpalSwitchRow(
-                    title = stringResource(R.string.report_include_logs_title),
-                    subtitle = stringResource(if (includeLogs) R.string.report_include_logs_on else R.string.report_include_logs_off),
-                    checked = includeLogs,
-                    onCheckedChange = { includeLogs = it },
+        if (!isFeature) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OpalText(
+                    text = stringResource(R.string.report_scene_label),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = OpalPalette.TextSecondary,
                 )
-
-                // Attached diagnostic metadata summary (explicitly no screenshots)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(OpalPalette.ChipFill)
-                        .border(0.8.dp, OpalPalette.BorderHairline, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    OpalText(
-                        text = stringResource(if (includeLogs) R.string.report_meta_with_logs else R.string.report_meta_no_logs),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OpalPalette.TextPrimary,
-                    )
-                    OpalText(
-                        text = stringResource(R.string.report_meta_device, Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT),
-                        fontSize = 11.5.sp,
-                        color = OpalPalette.TextSecondary,
-                    )
-                    OpalText(
-                        text = if (includeLogs) {
-                            stringResource(R.string.report_meta_logs_summary, appVersion, helperCount, daemonCount)
-                        } else {
-                            stringResource(R.string.report_meta_feature_summary, appVersion)
+                val groups = listOf(
+                    listOf(
+                        FeedbackUsageScene.LOCAL to R.string.report_scene_local,
+                        FeedbackUsageScene.WIRED_DISPLAY to R.string.report_scene_wired,
+                        FeedbackUsageScene.WIRELESS_DISPLAY to R.string.report_scene_wireless,
+                    ),
+                    listOf(
+                        FeedbackUsageScene.CAST_WINDOWS to R.string.report_scene_windows,
+                        FeedbackUsageScene.CAST_MACOS to R.string.report_scene_macos,
+                        FeedbackUsageScene.CAST_WEB to R.string.report_scene_web,
+                    ),
+                    listOf(
+                        FeedbackUsageScene.CAST_ANDROID to R.string.report_scene_android,
+                        FeedbackUsageScene.MOONLIGHT to R.string.report_scene_moonlight,
+                        FeedbackUsageScene.OTHER to R.string.report_scene_other,
+                    ),
+                )
+                groups.forEach { group ->
+                    OpalSegmentedRow(
+                        options = group.map { stringResource(it.second) },
+                        selectedIndex = group.indexOfFirst { it.first == usageScene },
+                        onSelect = { index ->
+                            usageScene = group[index].first
+                            validationError = ""
                         },
-                        fontSize = 11.5.sp,
-                        color = OpalPalette.TextSecondary,
-                        lineHeight = 16.sp,
+                        disabledIndices = if (isBusy) group.indices.toSet() else emptySet(),
                     )
                 }
-
-                if (!isFeature && availableRelease != null && lastOutcome?.success != true) {
-                    val isDark = OpalPalette.isDark
-                    val isReady = updateState is AppUpdateManager.UpdateState.ReadyToInstall
-                    val isDownloading = updateState is AppUpdateManager.UpdateState.Downloading
-                    val accent = if (showOutdatedConfirm) OpalPalette.AccentAmber else OpalPalette.AccentBlue
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(accent.copy(alpha = if (isDark) 0.16f else 0.10f))
-                            .border(
-                                width = if (showOutdatedConfirm) 1.1.dp else 0.85.dp,
-                                color = accent.copy(alpha = if (showOutdatedConfirm) 0.65f else 0.42f),
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OpalText(
-                            text = stringResource(R.string.report_outdated_title, availableRelease.tagName, appVersion),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                        )
-                        OpalText(
-                            text = stringResource(R.string.report_outdated_body),
-                            fontSize = 11.5.sp,
-                            color = OpalPalette.TextPrimary,
-                            lineHeight = 16.5.sp,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OpalButton(
-                                label = when {
-                                    isReady -> stringResource(R.string.settings_btn_install_ver, availableRelease.tagName)
-                                    isDownloading -> stringResource(R.string.settings_btn_view_download)
-                                    else -> stringResource(R.string.settings_btn_update_to, availableRelease.tagName)
-                                },
-                                compact = true,
-                                filled = true,
-                                accent = if (isReady) OpalPalette.AccentEmerald else OpalPalette.AccentBlue,
-                                enabled = !isBusy,
-                                onClick = onOpenUpdateModal,
-                                modifier = Modifier.weight(1.2f),
-                            )
-                            if (showOutdatedConfirm) {
-                                OpalButton(
-                                    label = stringResource(R.string.report_upload_anyway),
-                                    compact = true,
-                                    filled = false,
-                                    accent = OpalPalette.AccentAmber,
-                                    enabled = submitAllowed,
-                                    onClick = { submitReport(forceOutdated = true) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                } else if (!isFeature && isCheckingVersion && lastOutcome?.success != true) {
-                    OpalText(
-                        text = stringResource(R.string.report_checking_ver),
-                        fontSize = 11.sp,
-                        color = OpalPalette.TextSecondary,
-                    )
-                }
-
-                if (validationError.isNotEmpty()) {
+                if (usageScene?.supportsCastReport == true) {
                     StatusNoticeBox(
-                        text = validationError,
-                        accent = OpalPalette.AccentAmber,
-                    )
-                }
-
-                val outcome = lastOutcome
-                if (outcome != null) {
-                    if (outcome.success) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(OpalPalette.AccentEmerald.copy(alpha = if (OpalPalette.isDark) 0.16f else 0.11f))
-                                .border(0.9.dp, OpalPalette.AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OpalText(
-                                text = stringResource(if (lastSubmittedKind == FeedbackKind.FEATURE) R.string.report_success_feature else R.string.report_success_bug),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OpalPalette.AccentEmerald,
-                                lineHeight = 17.sp,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    OpalText(
-                                        text = stringResource(R.string.report_code_label, outcome.shortCode),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = OpalPalette.TextPrimary,
-                                    )
-                                    OpalText(
-                                        text = "Event ID: ${outcome.eventId}",
-                                        fontSize = 10.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = OpalPalette.TextSecondary,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                OpalButton(
-                                    label = stringResource(R.string.report_copy_code),
-                                    compact = true,
-                                    filled = false,
-                                    accent = OpalPalette.AccentEmerald,
-                                    onClick = { copyEventIdToClipboard(ctx, outcome.eventId, outcome.shortCode) },
-                                )
-                            }
-                            if (lastSubmittedScene?.supportsCastReport == true) {
-                                OpalText(
-                                    text = stringResource(R.string.report_scene_cast_success_hint, outcome.shortCode),
-                                    fontSize = 12.sp,
-                                    color = OpalPalette.TextSecondary,
-                                    lineHeight = 17.sp,
-                                )
-                            }
-                        }
-                    } else if (outcome.errorMessage.isNotEmpty()) {
-                        StatusNoticeBox(
-                            text = outcome.errorMessage,
-                            accent = OpalPalette.AccentDanger,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OpalButton(
-                        label = stringResource(if (lastOutcome?.success == true) R.string.common_done else R.string.common_cancel),
-                        filled = alreadySubmittedSameReport,
-                        accent = if (alreadySubmittedSameReport) OpalPalette.AccentEmerald else OpalPalette.AccentBlue,
-                        enabled = !isBusy,
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OpalButton(
-                        label = when {
-                            awaitingVersionCheck -> stringResource(R.string.report_btn_checking)
-                            submitting -> stringResource(R.string.report_btn_submitting)
-                            alreadySubmittedSameReport -> stringResource(R.string.report_btn_submitted)
-                            quota.isExhausted -> stringResource(R.string.diag_btn_quota_reached)
-                            !isFeature && showOutdatedConfirm && availableRelease != null -> stringResource(R.string.report_upload_anyway)
-                            isFeature -> stringResource(R.string.report_btn_submit_feature)
-                            else -> stringResource(R.string.report_btn_submit_bug)
-                        },
-                        enabled = submitAllowed,
-                        accent = if (!isFeature && showOutdatedConfirm && availableRelease != null) {
-                            OpalPalette.AccentAmber
-                        } else if (isFeature) {
-                            OpalPalette.AccentCyan
-                        } else {
-                            OpalPalette.AccentBlue
-                        },
-                        onClick = { submitReport(forceOutdated = !isFeature && showOutdatedConfirm) },
-                        modifier = Modifier.weight(1.3f),
+                        text = stringResource(R.string.report_scene_cast_hint),
+                        accent = OpalPalette.AccentBlue,
                     )
                 }
             }
         }
+
+        OpalSwitchRow(
+            title = stringResource(R.string.report_include_logs_title),
+            subtitle = stringResource(if (includeLogs) R.string.report_include_logs_on else R.string.report_include_logs_off),
+            checked = includeLogs,
+            onCheckedChange = { includeLogs = it },
+        )
+
+        // Attached diagnostic metadata summary (explicitly no screenshots)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(OpalPalette.ChipFill)
+                .border(0.8.dp, OpalPalette.BorderHairline, RoundedCornerShape(14.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OpalText(
+                text = stringResource(if (includeLogs) R.string.report_meta_with_logs else R.string.report_meta_no_logs),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OpalPalette.TextPrimary,
+            )
+            OpalText(
+                text = stringResource(R.string.report_meta_device, Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT),
+                fontSize = 11.5.sp,
+                color = OpalPalette.TextSecondary,
+            )
+            OpalText(
+                text = if (includeLogs) {
+                    stringResource(R.string.report_meta_logs_summary, appVersion, helperCount, daemonCount)
+                } else {
+                    stringResource(R.string.report_meta_feature_summary, appVersion)
+                },
+                fontSize = 11.5.sp,
+                color = OpalPalette.TextSecondary,
+                lineHeight = 16.sp,
+            )
+        }
+
+        if (availableRelease != null && versionNoticeState != FeedbackVersionNotice.HIDDEN) {
+            val isDark = OpalPalette.isDark
+            val isReady = updateState is AppUpdateManager.UpdateState.ReadyToInstall
+            val isDownloading = updateState is AppUpdateManager.UpdateState.Downloading
+            val accent = if (showOutdatedConfirm) OpalPalette.AccentAmber else OpalPalette.AccentBlue
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(versionNotice)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = if (isDark) 0.16f else 0.10f))
+                    .border(
+                        width = if (showOutdatedConfirm) 1.1.dp else 0.85.dp,
+                        color = accent.copy(alpha = if (showOutdatedConfirm) 0.65f else 0.42f),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OpalText(
+                    text = stringResource(R.string.report_outdated_title, availableRelease.tagName, appVersion),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+                OpalText(
+                    text = stringResource(R.string.report_outdated_body),
+                    fontSize = 11.5.sp,
+                    color = OpalPalette.TextPrimary,
+                    lineHeight = 16.5.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OpalButton(
+                        label = when {
+                            isReady -> stringResource(R.string.settings_btn_install_ver, availableRelease.tagName)
+                            isDownloading -> stringResource(R.string.settings_btn_view_download)
+                            else -> stringResource(R.string.settings_btn_update_to, availableRelease.tagName)
+                        },
+                        compact = true,
+                        filled = true,
+                        accent = if (isReady) OpalPalette.AccentEmerald else OpalPalette.AccentBlue,
+                        enabled = !isBusy,
+                        onClick = onOpenUpdateModal,
+                        modifier = Modifier.weight(1.2f),
+                    )
+                    if (showOutdatedConfirm) {
+                        RevealFeedbackNotice(versionNotice, availableRelease.tagName)
+                        OpalButton(
+                            label = stringResource(R.string.report_upload_anyway),
+                            compact = true,
+                            filled = false,
+                            accent = OpalPalette.AccentAmber,
+                            enabled = submitAllowed,
+                            onClick = { submitReport(forceOutdated = true) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        } else if (!isFeature && isCheckingVersion && lastOutcome?.success != true) {
+            OpalText(
+                text = stringResource(R.string.report_checking_ver),
+                fontSize = 11.sp,
+                color = OpalPalette.TextSecondary,
+            )
+        }
+
+        if (validationError.isNotEmpty()) {
+            StatusNoticeBox(
+                text = validationError,
+                accent = OpalPalette.AccentAmber,
+                modifier = Modifier.bringIntoViewRequester(validationNotice),
+            )
+            RevealFeedbackNotice(validationNotice, validationAttempt)
+        }
+
+        val outcome = lastOutcome
+        if (outcome != null) {
+            if (outcome.success) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewRequester(outcomeNotice)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(OpalPalette.AccentEmerald.copy(alpha = if (OpalPalette.isDark) 0.16f else 0.11f))
+                        .border(0.9.dp, OpalPalette.AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OpalText(
+                        text = stringResource(if (lastSubmittedKind == FeedbackKind.FEATURE) R.string.report_success_feature else R.string.report_success_bug),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OpalPalette.AccentEmerald,
+                        lineHeight = 17.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            OpalText(
+                                text = stringResource(R.string.report_code_label, outcome.shortCode),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = OpalPalette.TextPrimary,
+                            )
+                            OpalText(
+                                text = "Event ID: ${outcome.eventId}",
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = OpalPalette.TextSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OpalButton(
+                            label = stringResource(R.string.report_copy_code),
+                            compact = true,
+                            filled = false,
+                            accent = OpalPalette.AccentEmerald,
+                            onClick = { copyEventIdToClipboard(ctx, outcome.eventId, outcome.shortCode) },
+                        )
+                    }
+                    if (lastSubmittedScene?.supportsCastReport == true) {
+                        OpalText(
+                            text = stringResource(R.string.report_scene_cast_success_hint, outcome.shortCode),
+                            fontSize = 12.sp,
+                            color = OpalPalette.TextSecondary,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            } else if (outcome.errorMessage.isNotEmpty()) {
+                StatusNoticeBox(
+                    text = outcome.errorMessage,
+                    accent = OpalPalette.AccentDanger,
+                    modifier = Modifier.bringIntoViewRequester(outcomeNotice),
+                )
+            }
+            if (outcome.success || outcome.errorMessage.isNotEmpty()) {
+                RevealFeedbackNotice(outcomeNotice, outcome)
+            }
+        }
+    }
+}
+
+/** Reveal new feedback once after its actual portal content has been laid out. */
+@Composable
+private fun RevealFeedbackNotice(requester: BringIntoViewRequester, key: Any) {
+    LaunchedEffect(requester, key) {
+        withFrameNanos { }
+        requester.bringIntoView()
     }
 }
 
@@ -650,9 +662,10 @@ fun ReportIssueModal(
 private fun StatusNoticeBox(
     text: String,
     accent: Color,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(accent.copy(alpha = if (OpalPalette.isDark) 0.16f else 0.10f))

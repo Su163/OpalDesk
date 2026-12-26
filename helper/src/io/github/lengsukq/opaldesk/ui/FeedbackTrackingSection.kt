@@ -425,9 +425,9 @@ private fun FeedbackRecordCard(
         )
 
         if (record.replyNote.isNotBlank()) {
-            if (record.owned && record.replyUnread) {
+            if (record.owned) {
                 OpalButton(
-                    label = stringResource(R.string.feedback_unread_open),
+                    label = stringResource(if (record.replyUnread) R.string.feedback_unread_open else R.string.feedback_detail_open),
                     onClick = { ctx.startActivity(FeedbackReplyDetailActivity.intent(ctx, record)) },
                     compact = true,
                 )

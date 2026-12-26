@@ -1,0 +1,9 @@
+<resources>
+    <string name="feedback_detail_title">Feedback details</string>
+    <string name="feedback_detail_loading">Loading feedback details…</string>
+    <string name="feedback_detail_original">Your feedback</string>
+    <string name="feedback_detail_reply">Maintainer reply</string>
+    <string name="feedback_detail_fixed">Fixed in v%1$s</string>
+    <string name="feedback_detail_open">View details</string>
+    <string name="report_review_outdated">View version notice</string>
+</resources>

@@ -35,9 +35,9 @@ import io.github.lengsukq.opaldesk.diagnostics.localized
 import io.github.lengsukq.opaldesk.diagnostics.open
 
 @Composable
-internal fun DeveloperReplyText(reply: String) {
+internal fun DeveloperReplyText(reply: String, includeLabel: Boolean = true) {
     val context = LocalContext.current
-    val text = stringResource(R.string.feedback_dev_reply, reply)
+    val text = if (includeLabel) stringResource(R.string.feedback_dev_reply, reply) else reply
     val accent = OpalPalette.AccentBlue
     val foreground = OpalPalette.TextPrimary
     val annotated = remember(text, reply, accent, foreground, context) {
