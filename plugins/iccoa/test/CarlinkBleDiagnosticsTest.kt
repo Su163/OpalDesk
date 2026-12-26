@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CarlinkBleDiagnosticsTest {
+    @Test fun missingServiceReportsBoundedCountsAndObservedAdvertisementOnly() {
+        assertEquals("ble_service_missing_au_gnone", missingCarlinkService(null, 0))
+        assertEquals("ble_service_missing_a0_gone", missingCarlinkService(false, 1))
+        assertEquals("ble_service_missing_a1_gfew", missingCarlinkService(true, 2))
+        assertEquals("ble_service_missing_a1_gfew", missingCarlinkService(true, 7))
+        assertEquals("ble_service_missing_a1_gmany", missingCarlinkService(true, Int.MAX_VALUE))
+    }
+
     @Test fun offerTimeoutShowsSubscriptionWriteCallbackAndPartialOffer() {
         val diagnostic = CarlinkBleDiagnostics()
         diagnostic.subscription(remoteRequested = false, descriptorPresent = true)

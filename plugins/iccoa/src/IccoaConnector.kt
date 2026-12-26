@@ -172,12 +172,7 @@ class IccoaConnector : ProjectionConnector {
             if (status != BluetoothGatt.GATT_SUCCESS) return@guarded fail("ble_service_status_${diagnosticGattStatus(status)}")
             val svc = g.getService(CARLINK_SERVICE)
             if (svc == null) {
-                android.util.Log.i("Carlink", "GATT services=" + g.services.take(32).joinToString(",") { service ->
-                    service.uuid.toString() + ":" + service.characteristics.take(16).joinToString("/") { c ->
-                        "${c.uuid}:${c.properties}"
-                    }
-                })
-                return@guarded fail("ble_service_missing")
+                return@guarded fail(missingCarlinkService(candidates.advertised(selected), g.services.size))
             }
             if (svc.getCharacteristic(client) == null) return@guarded fail("ble_client_missing")
             val reply = svc.getCharacteristic(server) ?: return@guarded fail("ble_reply_missing")

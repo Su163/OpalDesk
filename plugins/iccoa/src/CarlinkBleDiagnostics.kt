@@ -3,6 +3,13 @@ package io.github.lengsukq.opaldesk.extensions.iccoa
 internal fun diagnosticGattStatus(status: Int?): String =
     status?.takeIf { it in 0..999 }?.toString() ?: "u"
 
+/** Report only evidence about the selected candidate, never GATT UUIDs or device identity. */
+internal fun missingCarlinkService(advertised: Boolean?, serviceCount: Int): String {
+    val hint = when (advertised) { true -> "1"; false -> "0"; null -> "u" }
+    val count = when (serviceCount) { 0 -> "none"; 1 -> "one"; in 2..7 -> "few"; else -> "many" }
+    return "ble_service_missing_a${hint}_g$count"
+}
+
 private enum class CccdState(val code: Char) {
     UNKNOWN('u'), LOCAL('l'), LOCAL_WITHOUT_DESCRIPTOR('n'), REQUESTED_WITHOUT_DESCRIPTOR('m'),
     PENDING('p'), CONFIRMED('a')
