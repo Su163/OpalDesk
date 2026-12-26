@@ -74,13 +74,13 @@ internal fun DexWindowsSettingsSection(
     ) {
         OpalText(SettingId.WINDOW_SIZE.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_SIZE), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         OpalSegmentedRow(
-            options = listOf(packText("ui.dex_windows_settings.portrait.409bda27", "Portrait", "竖屏", isZh), packText("ui.dex_windows_settings.tablet.0c82ddef", "Tablet", "平板", isZh), packText("ui.dex_windows_settings.desktop.a281371f", "Desktop", "桌面", isZh)),
+            options = listOf(packText("ui.dex_windows_settings.portrait.409bda27", "Phone", "手机", isZh), packText("ui.dex_windows_settings.tablet.0c82ddef", "Tablet", "平板", isZh), packText("ui.dex_windows_settings.desktop.a281371f", "Desktop", "桌面", isZh)),
             selectedIndex = status.defaultWindowPreset,
             disabledIndices = if (status.connected && !status.restartRequired) emptySet() else setOf(0, 1, 2),
             onSelect = { bridge.updateDefaultWindowPresetAsync(it) },
         )
         OpalText(
-            packText("ui.dex_windows_settings.portrait_9_16_tablet_4.38c2ca05", "Portrait 9:16 · Tablet 4:3 · Desktop 16:10. Applies to apps without saved bounds; remembered size and position take priority.", "竖屏 9:16 · 平板 4:3 · 桌面 16:10。仅用于没有窗口记忆的新应用，已记住的位置和大小优先。", isZh),
+            packText("ui.dex_windows_settings.portrait_9_16_tablet_4.38c2ca05", "Phone 9:16 · Tablet 4:3 · Desktop 16:10. Applies to apps without saved bounds; remembered size and position take priority.", "手机 9:16 · 平板 4:3 · 桌面 16:10。仅用于没有窗口记忆的新应用，已记住的位置和大小优先。", isZh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary,
         )
         OpalSwitchRow(
