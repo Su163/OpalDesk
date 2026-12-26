@@ -355,7 +355,7 @@ class DesktopActivity : ComponentActivity() {
                         imeActive = imeVisible,
                         onToggleSoftKeyboard = { imeController.toggleKeyboard(imeVisible) },
                         onLocalOverlayNeedsFocusChanged = { localOverlayNeedsFocus = it },
-                        onPickCustomWallpaper = { wallpaperPicker.launch(arrayOf("image/*", "video/*")) },
+                        onPickCustomWallpaper = { WallpaperPickerHandler.launch(this@DesktopActivity, wallpaperPicker) },
                         onOpenConsole = ::openConsole,
                         onOpenConsoleSection = { tab, sectionKey -> openConsoleSection(tab, sectionKey) },
                         onExitDesktop = { finish() },

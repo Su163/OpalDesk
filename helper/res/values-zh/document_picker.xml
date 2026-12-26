@@ -1,0 +1,5 @@
+<resources>
+    <string name="document_picker_missing">未找到文件选择器。请检查系统应用“文件”是否已启用。</string>
+    <string name="document_picker_restricted">系统限制打开文件选择器。请检查设备或工作资料的限制。</string>
+    <string name="document_picker_launch_failed">未能打开文件选择器。请返回当前页面再试一次。</string>
+</resources>

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.ui.launchDocumentPicker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,17 +50,16 @@ class FileShelfImportActivity : Activity() {
             }
         } else {
             if (savedInstanceState != null) return
-            try {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "*/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                }, PICK)
-            } catch (_: Exception) {
-                Toast.makeText(this, R.string.file_shelf_failed, Toast.LENGTH_SHORT).show()
-                finish()
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
+            launchDocumentPicker(onFailure = {
+                it.show(this)
+                finish()
+            }) { startActivityForResult(picker, PICK) }
         }
     }
 

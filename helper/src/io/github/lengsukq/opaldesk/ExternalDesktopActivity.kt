@@ -158,12 +158,7 @@ class ExternalDesktopActivity : ComponentActivity() {
 
     internal fun launchExternalWallpaperPicker() {
         OpalLogStore.i(TAG, "External wallpaper picker launch targetDisplay=$targetDisplayId presentation=$runningInPresentationMode focused=${hasWindowFocus()}")
-        try {
-            wallpaperPicker.launch(arrayOf("image/*", "video/*"))
-        } catch (e: RuntimeException) {
-            OpalLogStore.w(TAG, "External wallpaper picker launch failed: ${e.javaClass.simpleName}")
-            Toast.makeText(this, R.string.toast_wallpaper_read_failed, Toast.LENGTH_SHORT).show()
-        }
+        WallpaperPickerHandler.launch(this, wallpaperPicker)
     }
     internal val presentationTrackpadState = PresentationTrackpadHostState()
 

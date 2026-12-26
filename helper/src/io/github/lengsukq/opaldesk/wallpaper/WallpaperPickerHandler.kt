@@ -7,10 +7,19 @@ import android.provider.OpenableColumns
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.ui.launchDocumentPicker
 import io.github.lengsukq.opaldesk.prefs.WallpaperStorage
 
 object WallpaperPickerHandler {
+    internal fun launch(activity: Activity, picker: ActivityResultLauncher<Array<String>>) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        launchDocumentPicker(onFailure = { it.show(activity) }) {
+            picker.launch(arrayOf("image/*", "video/*"))
+        }
+    }
+
     fun handle(activity: Activity, uri: Uri) {
         Thread({
             val ctx = activity.applicationContext
