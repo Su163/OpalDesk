@@ -1,0 +1,5 @@
+<resources>
+    <string name="ime_untrusted_cast_help">至少一路活动投屏使用了系统不信任的虚拟屏，键盘可能只能显示在手机上。请在 OpalCast 中先点输入框，再点接收端工具栏的「键盘」。要使用直输，请在手机系统键盘设置启用 OpalDesk 输入法，并在 OpalDesk 输入法设置中选择直输。</string>
+    <string name="ime_cast_limited_badge">系统限制</string>
+    <string name="ime_cast_location_system_selected">所选输入法已生效，实际显示在哪个屏幕由 Android 决定。</string>
+</resources>

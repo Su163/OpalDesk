@@ -143,6 +143,7 @@ internal class NativeImeBridgeView(
 ) : View(ctx) {
 
     companion object {
+        private const val IME_EVIDENCE_INTERVAL_MS = 3_000L
         private const val DEFAULT_INPUT_TYPE =
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
 
@@ -178,6 +179,7 @@ internal class NativeImeBridgeView(
     private var lastRestartGeneration = -1L
     private var inputConnectionGeneration = 0L
     private var activeInputType = DEFAULT_INPUT_TYPE
+    private var nextImeEvidenceAt = 0L
 
     val isHardwareImeFocused: Boolean
         get() = keepHardwareImeFocus && hasFocus()
@@ -377,6 +379,12 @@ internal class NativeImeBridgeView(
 
     // Transition-only metadata: never log typed text, composing text, key codes or editor contents.
     private fun logImeState(stage: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if ((stage == "visibility" || stage == "show_timeout") && now >= nextImeEvidenceAt) {
+            nextImeEvidenceAt = now + IME_EVIDENCE_INTERVAL_MS
+            OpalLogStore.i("DisplayDiag", "ime_view stage=$stage display=${resolveHostDisplayId()} " +
+                "insetsVisible=$lastImeVisible viewFocused=${hasFocus()} windowFocused=${hasWindowFocus()}")
+        }
         OpalLogStore.i("NativeImeDiag", "stage=$stage display=${resolveHostDisplayId()} " +
             "showGen=$showAttemptGen connectionGen=$inputConnectionGeneration " +
             "attached=$isAttachedToWindow focused=${hasFocus()} windowFocused=${hasWindowFocus()} " +

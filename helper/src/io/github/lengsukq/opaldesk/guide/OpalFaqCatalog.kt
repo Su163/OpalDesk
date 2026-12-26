@@ -176,6 +176,7 @@ object OpalFaqCatalog {
             summary = "检查 DeX 锁定输入法、投屏直通与实体键盘策略，并避免自定义键鼠映射与常用打字快捷键冲突。",
             steps = listOf(
                 "进入控制台「显示 → DeX 输入法」，确认目标锁定输入法及实体键盘软键盘显示策略设置正确。",
+                "若键盘只在手机出现，Android 可能不允许在该虚拟屏显示系统键盘。先点投屏中的输入框，再点 OpalCast 接收端工具栏的「键盘」；要用直输，可在手机系统键盘设置里启用 OpalDesk 输入法。切换强制显示位置不能解除系统限制。",
                 "连接蓝牙或 USB 实体键盘后，可使用 Shift+Space、Ctrl+Space 或地球键在当前窗口内切换中英文。",
                 "若出现按键被吞或无法上屏，前往「显示 → 键盘快捷键」检查是否启用了冲突的自定义键鼠劫持映射或全局热键。",
                 "部分应用首次切窗时需点击一次输入框重新获取焦点。",
@@ -429,6 +430,7 @@ object OpalFaqCatalog {
                 "With a Bluetooth or USB keyboard attached, press Shift+Space, Ctrl+Space, or the Globe key to toggle input languages.",
                 "If keys are swallowed or do not commit text, check Display → Keyboard Shortcuts for conflicting custom hijack mappings or global hotkeys.",
                 "Tap the target text field once after switching windows to ensure input focus.",
+                "If the keyboard appears only on the phone, Android may restrict its placement on this virtual display. Focus the field, then use Keyboard on the OpalCast receiver toolbar. For direct text input, enable OpalDesk in the phone’s system keyboard settings; a placement preference cannot override Android’s restriction.",
             ),
             keywords = listOf(
                 "ime", "keyboard", "physical keyboard", "typing", "chinese", "english", "language", "candidate", "dex",

@@ -82,10 +82,13 @@ final class DeviceTransactions {
                         ? self.inputRouter.onInputBackendConfigChanged(nextInputMode)
                         : self.inputRouter.getLastInjectStatus();
                 if (nextInputMode != prevInputMode || nextMaxVd != prevMaxVd) {
-                    System.out.println("OPALDESK_CFG_UPDATE inputMode=" + prevInputMode + "->" + nextInputMode
+                    System.out.println("OPALDESK_DISPLAY_DIAG input_config previous=" + prevInputMode + " request=" + inputMode + " configured=" + nextInputMode
                             + " injectStatus=" + status + " maxVd=" + prevMaxVd + "->" + nextMaxVd);
                 }
-                if (reply != null) reply.writeInt(status);
+                if (reply != null) {
+                    reply.writeInt(status);
+                    reply.writeInt(nextInputMode); // Optional result for newer clients; no extra Binder round trip.
+                }
                 return true;
                 } finally {
                     if (geometryOwned) DesktopOwnership.INSTANCE.endSurface();
@@ -551,7 +554,8 @@ final class DeviceTransactions {
                         bridgeImeActive,
                         self.config.getShowImeWithHardKeyboard(),
                         lockedSystemIme);
-                String json = (mgr != null) ? mgr.toStateJson(effPolicy, physKbd) : "{}";
+                String json = (mgr != null) ? mgr.toStateJson(effPolicy, physKbd,
+                        self.remoteBridge != null && self.remoteBridge.hasUntrustedCastImeDisplay()) : "{}";
                 if (reply != null) reply.writeString(json);
                 return true;
             }

@@ -504,13 +504,17 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
     geometryGrant: DesktopRenderGrant? = null,
     compactHeaderPx: Int = -1,
 ) {
+    val slotId = if (inputBackendMode >= 0) io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.workingConfig.id else -1
     val executor = if (geometryGrant != null) desktopControlExec else ioExec
     executor.execute {
         val svc = if (geometryGrant != null) {
             if (!DesktopSessionCoordinator.isCurrent(geometryGrant)) return@execute
             geometryGrant.daemon
-        } else getService() ?: return@execute
-        transact(
+        } else getService() ?: run {
+            if (inputBackendMode >= 0) logInputModeRequest("settings", slotId, inputBackendMode, null)
+            return@execute
+        }
+        val ack = transact(
             svc,
             BridgeProtocol.Tx.UPDATE_COMPOSITOR_CONFIG,
             oneway = false,
@@ -532,8 +536,10 @@ internal fun BridgeClient.updateCompositorConfigAsyncImpl(
                     if (compactHeaderPx >= 0) d.writeInt(compactHeaderPx)
                 }
             },
-        ) { it.readInt() }
-        refreshStatus()
+        ) { it.readInputConfigAck() }
+        val readback = refreshStatus()
+        if (inputBackendMode >= 0) logInputModeRequest("settings", slotId, inputBackendMode, ack,
+            readback.inputBackendMode.takeIf { readback.connected && !readback.restartRequired && currentBinderFast() === svc })
         refreshSceneSnapshot()
     }
 }

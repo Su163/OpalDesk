@@ -19,6 +19,7 @@ final class AndroidImePolicyHelper {
     private static volatile int sRemoveContentModeDestroy = -1;
 
     private final AndroidServices services;
+    private final ImePolicyDenials denialSamples = new ImePolicyDenials();
     private volatile boolean tryPointerSpeedDenied = false;
 
     AndroidImePolicyHelper(AndroidServices services) {
@@ -71,6 +72,15 @@ final class AndroidImePolicyHelper {
                 services.setDisplayImePolicyMethod.invoke(services.iWindowManager, displayId, imePolicy);
                 return true;
             } catch (ReflectiveOperationException | RuntimeException e) {
+                if (policyAccessDenied(e)) {
+                    if (denialSamples.take(displayId, imePolicy, android.os.SystemClock.uptimeMillis())) {
+                        int observed = getDisplayImePolicy(displayId);
+                        System.err.println("OPALDESK_DISPLAY_DIAG ime_policy_rejected display=" + displayId
+                                + " requested=" + imePolicy + " readback=" + (observed < 0 ? "unknown" : observed)
+                                + " reason=permission_denied");
+                    }
+                    return false;
+                }
                 System.err.println("OPALDESK_IME_POLICY_WARN displayId=" + displayId
                         + " policy=" + imePolicy + ": " + AndroidServices.unwrapMessage(e));
             }
@@ -86,6 +96,11 @@ final class AndroidImePolicyHelper {
             }
         }
         return false;
+    }
+
+    static boolean policyAccessDenied(Throwable failure) {
+        Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException ? failure.getCause() : failure;
+        return cause instanceof SecurityException;
     }
 
     void configureVirtualDisplayWindowing(int displayId, int imePolicy) {

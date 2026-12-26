@@ -41,6 +41,16 @@ final class WindowKeyInjection {
         }
     }
 
+    static void prepareWindowKeyDown(PerDisplayInputRouter self, int displayId) {
+        self.notifyDexInteraction(displayId, false);
+        int previous = self.lastKeyTargetDisplayId;
+        if (previous > 0 && previous != displayId) self.releaseHeldKeysOnDisplay(previous);
+        self.lastKeyTargetDisplayId = displayId;
+        if (MouseRoutingPolicy.shouldFocusWindowDisplayOnKeyInjection(self.localImeActive)) {
+            self.services.focusDisplay(displayId);
+        }
+    }
+
     static boolean injectWindowKeyInternal(PerDisplayInputRouter self, WindowSession ws, int action, int keyCode, int metaState,
             int deviceId, int scanCode, int repeatCount, KeyEvent nativeEvent) {
         if (ws == null || !ws.isLive() || ws.displayId <= 0) return false;
@@ -54,15 +64,7 @@ final class WindowKeyInjection {
         ws.lastActiveAtMs = System.currentTimeMillis();
         boolean initialDown = action == KeyEvent.ACTION_DOWN && repeatCount == 0;
         if (initialDown) {
-            self.notifyDexInteraction(ws.displayId, false);
-            int prevDisplay = self.lastKeyTargetDisplayId;
-            if (prevDisplay > 0 && prevDisplay != ws.displayId) {
-                self.releaseHeldKeysOnDisplay(prevDisplay);
-            }
-            self.lastKeyTargetDisplayId = ws.displayId;
-            if (MouseRoutingPolicy.shouldFocusWindowDisplayOnKeyInjection(self.localImeActive)) {
-                self.services.focusDisplay(ws.displayId);
-            }
+            prepareWindowKeyDown(self, ws.displayId);
         }
         long now = SystemClock.uptimeMillis();
         if (nativeEvent != null) {

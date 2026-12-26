@@ -72,6 +72,7 @@ public final class UhidProtocol {
     public static final int REPORT_ID_KEYBOARD = 2;
     public static final int REPORT_ID_TOUCH = 1;
     public static final int REPORT_ID_TOUCH_FEATURE = 3;
+    public static final int REPORT_ID_CONSUMER_BACK = 4;
     public static final int KEYBOARD_REPORT_SIZE = 9;
     public static final int MAX_TOUCH_CONTACTS = 10;
     public static final int TOUCH_CONTACT_BYTES = 6;
@@ -96,7 +97,6 @@ public final class UhidProtocol {
     public static final int MOD_RIGHT_GUI = 0x80;
 
     // Android KeyEvent numeric constants (matches android.view.KeyEvent 1:1 without runtime stub dependency)
-    private static final int KC_BACK = 4;
     private static final int KC_0 = 7;
     private static final int KC_1 = 8;
     private static final int KC_DPAD_UP = 19;
@@ -262,6 +262,16 @@ public final class UhidProtocol {
             0x19, 0x00,               //   Usage Minimum (0)
             0x2A, (byte) 0xFF, 0x00,  //   Usage Maximum (255)
             (byte) 0x81, 0x00,        //   Input (Data, Array)
+            // Keep AC Back in the same keyboard application/physical port, not a second
+            // input device. Its independent report cannot release held keys or modifiers.
+            (byte) 0x85, REPORT_ID_CONSUMER_BACK,
+            0x05, 0x0C,               //   Usage Page (Consumer)
+            0x0A, 0x24, 0x02,         //   Usage (AC Back, 0x0224)
+            0x15, 0x00, 0x25, 0x01,   //   Logical Minimum (0), Maximum (1)
+            0x75, 0x01, (byte) 0x95, 0x01,
+            (byte) 0x81, 0x02,        //   Input (Data, Variable, Absolute)
+            (byte) 0x95, 0x07,
+            (byte) 0x81, 0x03,        //   Seven bits of padding
             (byte) 0xC0               // End Collection (Application)
     };
 
@@ -276,7 +286,6 @@ public final class UhidProtocol {
         m.put(KC_0, 0x27);
         m.put(KC_ENTER, 0x28);
         m.put(KC_ESCAPE, 0x29);
-        m.put(KC_BACK, 0x29);
         m.put(KC_DEL, 0x2A);
         m.put(KC_TAB, 0x2B);
         m.put(KC_SPACE, 0x2C);

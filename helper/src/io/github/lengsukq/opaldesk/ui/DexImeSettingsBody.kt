@@ -144,13 +144,19 @@ private fun LiveDaemonImeStatusCard(
             )
             Spacer(Modifier.width(6.dp))
             OpalStatusBadge(
-                label = DexImeCatalog.effectivePolicyBadge(imeState.effectiveWindowImePolicy),
-                color = when (imeState.effectiveWindowImePolicy) {
+                label = if (imeState.hasUntrustedCastImeDisplay)
+                    packStringResource(io.github.lengsukq.opaldesk.R.string.ime_cast_limited_badge)
+                    else DexImeCatalog.effectivePolicyBadge(imeState.effectiveWindowImePolicy),
+                color = if (imeState.hasUntrustedCastImeDisplay) OpalPalette.AccentAmber else when (imeState.effectiveWindowImePolicy) {
                     BridgeProtocol.DisplayImePolicy.LOCAL -> OpalPalette.AccentEmerald
                     BridgeProtocol.DisplayImePolicy.HIDE -> OpalPalette.AccentAmber
                     else -> OpalPalette.TextSecondary
                 },
             )
+        }
+        if (imeState.hasUntrustedCastImeDisplay) {
+            OpalText(packStringResource(io.github.lengsukq.opaldesk.R.string.ime_untrusted_cast_help),
+                fontSize = if (compact) 10.sp else 11.sp, color = OpalPalette.TextSecondary)
         }
         val lockSummary = when {
             imeState.yieldedToDisplay0 ->
@@ -159,6 +165,8 @@ private fun LiveDaemonImeStatusCard(
                 "内置投屏直输通道运行中 · 已绑定输入框 (${bridgeEditor.packageName.ifEmpty { "窗口" }})"
             imeState.bridgeImeActive ->
                 "内置投屏直输通道已生效 · 本机零弹窗，直输不污染剪贴板（退出自动恢复）"
+            imeState.imeLockApplied && imeState.hasUntrustedCastImeDisplay ->
+                packStringResource(io.github.lengsukq.opaldesk.R.string.ime_cast_location_system_selected)
             imeState.imeLockApplied &&
                 imeState.effectiveWindowImePolicy == BridgeProtocol.DisplayImePolicy.LOCAL ->
                 "已锁定 $activeLabel · 将在当前桌面 / 投屏画面内弹出（退出自动恢复）"

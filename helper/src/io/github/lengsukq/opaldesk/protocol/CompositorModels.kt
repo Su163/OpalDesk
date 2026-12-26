@@ -179,6 +179,7 @@ data class DexImeRuntimeState(
     val muteHostImeOnCast: Boolean = false,
     val showImeWithHardKeyboard: Int = BridgeProtocol.HardKbdSoftIme.SYSTEM,
     val effectiveWindowImePolicy: Int = BridgeProtocol.DisplayImePolicy.FALLBACK_DISPLAY,
+    val hasUntrustedCastImeDisplay: Boolean = false,
     val physicalKeyboardDetected: Boolean = false,
     val enabledImeIds: List<String> = emptyList(),
 )
@@ -230,6 +231,7 @@ object DexImeStateParser {
             muteHostImeOnCast = boolMap["muteHostImeOnCast"] == true,
             showImeWithHardKeyboard = numMap["showImeWithHardKeyboard"] ?: BridgeProtocol.HardKbdSoftIme.SYSTEM,
             effectiveWindowImePolicy = numMap["effectiveWindowImePolicy"] ?: BridgeProtocol.DisplayImePolicy.FALLBACK_DISPLAY,
+            hasUntrustedCastImeDisplay = boolMap["hasUntrustedCastImeDisplay"] == true,
             physicalKeyboardDetected = boolMap["physicalKeyboardDetected"] == true,
             enabledImeIds = enabled,
         )

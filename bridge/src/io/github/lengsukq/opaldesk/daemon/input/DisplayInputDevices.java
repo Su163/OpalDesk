@@ -84,7 +84,7 @@ final class DisplayInputDevices {
                 return null;
             }
             try {
-                dev = UhidInputDevice.openKeyboardOnly(displayId, vdUniqueId, self.services.inputManager, self.services.iInputManager);
+                dev = UhidInputDevice.openKeyboardOnly(displayId, vdUniqueId, self.services.inputManager, self.services.iInputManager, self.services::readFocusedRootDisplayId);
                 self.uhidKeyboardByDisplay.put(displayId, dev);
                 self.uhidKbdBlockedUntilMs.remove(displayId);
                 newlyOpened = true;
@@ -124,7 +124,7 @@ final class DisplayInputDevices {
                 return null;
             }
             try {
-                dev = UhidInputDevice.open(displayId, vdUniqueId, self.services.inputManager, self.services.iInputManager);
+                dev = UhidInputDevice.open(displayId, vdUniqueId, self.services.inputManager, self.services.iInputManager, self.services::readFocusedRootDisplayId);
                 self.uhidByDisplay.put(displayId, dev);
                 self.uhidBlockedUntilMs.remove(displayId);
                 newlyOpened = true;
