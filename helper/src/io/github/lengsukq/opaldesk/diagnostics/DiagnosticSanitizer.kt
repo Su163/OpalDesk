@@ -139,9 +139,10 @@ object DiagnosticSanitizer {
         boundedDiskTail(lines, maxLines, maxBytes, listOf(
             DiskReservation(MAX_HOST_POWER_DIAGNOSTICS, maxBytes / 6, ::isHostPowerDiagnosticLine),
             DiskReservation(MAX_CAST_ENDS, maxBytes / 6, ::isCastEnd),
+            DiskReservation(4, maxBytes / 12, ::isStickyStartupLine),
+            DiskReservation(12, maxBytes / 12, ::isStickyPrevCrashLine),
             DiskReservation(MAX_DISPLAY_DIAGNOSTICS, maxBytes / 6) {
-                (isDisplayDiagnosticLine(it) && !isHostPowerDiagnosticLine(it) && !isCastEnd(it)) ||
-                    isStickyStartupLine(it) || isStickyPrevCrashLine(it)
+                isDisplayDiagnosticLine(it) && !isHostPowerDiagnosticLine(it) && !isCastEnd(it)
             },
         ))
 

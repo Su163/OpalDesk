@@ -215,6 +215,22 @@ class SentryFeedbackTest {
     }
 
     @Test
+    fun startupAndCrashEvidenceSurviveHeavyMarkedDisplayAndOrdinaryLogFlood() {
+        val startup = "09:00:00.000 I/Daemon: [STARTUP] OPALDESK_UNIVERSAL_COMPOSITOR_DAEMON_STARTED"
+        val crash = "[PREV_CRASH] FATAL previous daemon exception"
+        val power = "[DISPLAY_DIAG] 09:00:01.000 I/Daemon: OPALDESK_HOST_DISPLAY_STATE state=1"
+        val cast = "[DISPLAY_DIAG] 09:00:02.000 I/Daemon: OPALDESK_CAST_END sid=1"
+        val display = List(100) { "[DISPLAY_DIAG] 09:00:03.000 I/Daemon: OPALDESK_DISPLAY_DIAG layout=$it" }
+        val ordinary = List(400) { "09:01:00.000 I/Daemon: normal=$it " + "界".repeat(100) }
+        val kept = DiagnosticSanitizer.selectDaemonDiskTail(
+            listOf(startup, crash, power, cast) + display + ordinary, 350, 128 * 1024,
+        )
+        for (line in listOf(startup, crash, power, cast, display.last(), ordinary.last())) assertTrue(line in kept)
+        assertTrue(kept.size <= 350)
+        assertTrue(kept.sumOf { it.toByteArray(Charsets.UTF_8).size + 1 } <= 128 * 1024)
+    }
+
+    @Test
     fun powerDiagnosticsPreferLatestReservedEntriesOverOlderOverlappingTail() {
         val ordinary = (1..64).map { n ->
             OpalLogEntry(n.toLong(), n.toLong(), "09:00:00.000", OpalLogLevel.INFO, "ScreenPower", "helper-sample=$n end=true")
