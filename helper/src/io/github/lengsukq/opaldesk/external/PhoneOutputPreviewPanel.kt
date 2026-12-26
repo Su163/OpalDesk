@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,7 +34,7 @@ internal fun PhoneOutputPreviewPanel(
 ) {
     val secured = protectedPreviewWindow()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
+    val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val primary = LocalView.current.display?.displayId == Display.DEFAULT_DISPLAY
     var attempt by remember(target) { mutableIntStateOf(0) }
     val eligible = secured && foreground && primary && target != null && target.displayId > 0
