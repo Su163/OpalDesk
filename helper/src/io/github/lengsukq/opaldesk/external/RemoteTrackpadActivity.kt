@@ -74,7 +74,8 @@ class RemoteTrackpadActivity : ComponentActivity() {
     private var hostResumed = false
 
     private fun syncWorkspaceInput() {
-        workspaceInput?.setVisible(hostResumed && hasWindowFocus() && controlSurfaceVisible)
+        workspaceInput?.setVisible(hostResumed && hasWindowFocus() && controlSurfaceVisible &&
+            window.decorView.display?.displayId == Display.DEFAULT_DISPLAY)
     }
 
     override fun onWindowFocusChanged(focused: Boolean) {
@@ -427,7 +428,8 @@ class RemoteTrackpadActivity : ComponentActivity() {
         if ((remoteDesktop || workspaceInput != null || !directWired) && externalKeyboardSource) {
             // A physical key sequence (including its shortcut release) must remain with this
             // visible authenticated scene. A removed/unknown device never falls through.
-            if (physical && hasWindowFocus() && !OpalImeFocusTracker.localComposeTextFieldFocused) {
+            if (physical && hasWindowFocus() && window.decorView.display?.displayId == Display.DEFAULT_DISPLAY &&
+                !OpalImeFocusTracker.localComposeTextFieldFocused) {
                 if (workspaceInput?.canForwardKey() == true &&
                     WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
                 if (workspaceInput?.forwardKey(event, forwardImeSwitch) == true) return true
