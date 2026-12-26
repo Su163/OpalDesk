@@ -469,6 +469,18 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_WINDOW_ACTION: {
                 int winId = data.readInt();
                 int action = data.readInt();
+                if (action == BridgeProtocol.WIN_ACTION_REFRESH_MULTITASK_SURFACE) {
+                    if (windowGrantGeneration == 0L || data.dataAvail() < 36) return false;
+                    int display = data.readInt(), task = data.readInt();
+                    String unique = data.readString();
+                    long surfaceGeneration = data.readLong();
+                    int width = data.readInt(), height = data.readInt(), dpi = data.readInt();
+                    if (data.dataAvail() != 0) return false;
+                    boolean refreshed = compositor.refreshMultitaskSurface(winId, display, task, unique,
+                            surfaceGeneration, width, height, dpi);
+                    if (reply != null) reply.writeInt(refreshed ? 1 : 0);
+                    return true;
+                }
                 if (action == BridgeProtocol.WIN_ACTION_CLOSE_VERIFIED) {
                     if (windowGrantGeneration == 0L || data.dataAvail() < 12) return false;
                     int expectedDisplay = data.readInt();

@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.refreshMultitaskSurfaceSync
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
@@ -245,7 +246,8 @@ internal fun WindowSurfaceHost(
                         }
                     }
                 }
-                holderState.updateBufferSize(cw, ch)
+                // A surface can have been destroyed while the committed scene was queued.
+                runCatching { surfaceContainer?.textureView?.forceSyncBufferSize(cw, ch) }
                 if (prevW != window.contentWidth || prevH != window.contentHeight) {
                     val tv = surfaceContainer?.textureView
                     OpalLogStore.i("DisplayDiag", "scene_resize wid=${window.windowId} tid=${window.taskId} display=${window.displayId} " +
@@ -269,7 +271,6 @@ internal fun WindowSurfaceHost(
                 val cw = currentWin.contentWidth.coerceAtLeast(240)
                 val ch = currentWin.contentHeight.coerceAtLeast(200)
                 container.textureView.forceSyncBufferSize(cw, ch)
-                holderState.updateBufferSize(cw, ch)
                 applyTopCropTransform(container.textureView, currentCropTopPx, ch)
                 val framesAtSettle = liveFrameCounter.get()
                 val deadlineMs = SystemClock.uptimeMillis() + ResizeBridgePolicy.POST_SETTLE_FRAME_WAIT_MS
@@ -351,7 +352,6 @@ internal fun WindowSurfaceHost(
                                             applyTopCropTransform(tv, currentCropTopPx, latestH)
                                         }
                                     }
-                                    holderState.updateBufferSize(cw, ch)
                                     val elapsed = SystemClock.uptimeMillis() - resizeStart
                                     if (elapsed >= 80L) holderState.traceTexture(Phase.BUFFER_RESIZE_SLOW, DisplayStabilityTrace.viewDisplay(tv), elapsed)
                                 }
@@ -377,7 +377,8 @@ internal fun WindowSurfaceHost(
                                     val generation = renderGrant?.generation ?: 0L
                                     if (!hasRenderedLiveFrame) {
                                         holderState.traceFirstFrame(st, DisplayStabilityTrace.viewDisplay(tv))
-                                        LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, generation, liveFrameCounter)
+                                        LiveWindowPreviewRegistry.markRendered(currentWin.windowId, tv, generation, liveFrameCounter,
+                                            holderState::refreshMultitaskSurface)
                                         val cw = currentWin.contentWidth.coerceAtLeast(240)
                                         val ch = currentWin.contentHeight.coerceAtLeast(200)
                                         tv.forceSyncBufferSize(cw, ch)
@@ -522,6 +523,10 @@ internal class WindowSurfaceGenerationGate {
         gen
     }
 
+    fun isAttachedOwner(windowId: Int, holderToken: Long): Boolean = synchronized(lock) {
+        activeHolderByWindow[windowId] == holderToken && pendingDaemonDetachByWindow[windowId] == true
+    }
+
     fun isAttachStillValid(windowId: Int, holderToken: Long, opGen: Long): Boolean = synchronized(lock) {
         activeHolderByWindow[windowId] == holderToken && latestOpGenByWindow[windowId] == opGen
     }
@@ -632,6 +637,23 @@ private object WindowSurfaceCoordinator {
         }
     }
 
+    suspend fun refreshMultitaskSurface(grant: DesktopRenderGrant?, holderToken: Long, window: CompositorWindow,
+        dispatchAllowed: () -> Boolean): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { result ->
+            bindExec.execute {
+                val current = BridgeClient.sceneFlow.value.windows.firstOrNull { it.windowId == window.windowId }
+                val valid = result.isActive && dispatchAllowed() && grant != null && DesktopSessionCoordinator.isCurrent(grant) &&
+                    gate.isAttachedOwner(window.windowId, holderToken) && boundSurfaceByHolder[holderToken]?.isValid == true &&
+                    current != null && MultitaskSurfaceRefreshPolicy.sameCommittedFit(window, current)
+                val ok = try {
+                    valid && BridgeClient.refreshMultitaskSurfaceSync(requireNotNull(grant), window)
+                } catch (_: RuntimeException) {
+                    false
+                }
+                if (result.isActive) result.resumeWith(kotlin.Result.success(ok))
+            }
+        }
+
     fun releaseDestroyedTexture(grant: DesktopRenderGrant?, windowId: Int, holderToken: Long, st: SurfaceTexture) {
         val shouldDetachFirst = gate.onTextureDestroyed(windowId, holderToken)
         val queuedAt = SystemClock.uptimeMillis()
@@ -736,12 +758,8 @@ private class SurfaceBindHolder(private val windowId: Int, private val grant: De
         DisplayStabilityTrace.probeMainAfterTransition()
     }
 
-    fun updateBufferSize(w: Int, h: Int) {
-        try {
-            surfaceTexture?.setDefaultBufferSize(w, h)
-        } catch (_: Throwable) {
-        }
-    }
+    suspend fun refreshMultitaskSurface(window: CompositorWindow, dispatchAllowed: () -> Boolean): Boolean =
+        WindowSurfaceCoordinator.refreshMultitaskSurface(grant, holderToken, window, dispatchAllowed)
 
     fun onTextureDestroyed(st: SurfaceTexture) {
         if (surfaceTexture !== st) {

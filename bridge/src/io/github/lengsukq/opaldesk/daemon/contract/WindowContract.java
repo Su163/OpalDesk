@@ -37,4 +37,5 @@ public final class WindowContract {
     public static final int WIN_ACTION_TOGGLE_ORIENTATION = 12;
     public static final int WIN_ACTION_STAGE_PARK = 13;
     public static final int WIN_ACTION_CLOSE_VERIFIED = 14;
+    public static final int WIN_ACTION_REFRESH_MULTITASK_SURFACE = 15;
 }

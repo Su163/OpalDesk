@@ -264,6 +264,26 @@ internal fun BridgeClient.performWindowActionSync(windowId: Int, action: Int,
     ) { it.readInt() != 0 } ?: false
 }
 
+/** Refresh only the committed, authenticated renderer surface; never launch an app or alter geometry. */
+internal fun BridgeClient.refreshMultitaskSurfaceSync(grant: DesktopRenderGrant, window: io.github.lengsukq.opaldesk.protocol.CompositorWindow): Boolean {
+    val svc = grant.takeIf { DesktopSessionCoordinator.isCurrent(it) }?.daemon ?: return false
+    return transact(
+        svc, BridgeProtocol.Tx.WINDOW_ACTION, oneway = false,
+        writeArgs = { d ->
+            d.writeDesktopGrant(grant)
+            d.writeInt(window.windowId)
+            d.writeInt(BridgeProtocol.WinAction.REFRESH_MULTITASK_SURFACE)
+            d.writeInt(window.displayId)
+            d.writeInt(window.taskId)
+            d.writeString(window.displayUniqueId)
+            d.writeLong(window.surfaceGeneration)
+            d.writeInt(window.contentWidth)
+            d.writeInt(window.contentHeight)
+            d.writeInt(window.contentDpi)
+        },
+    ) { it.readInt() != 0 } ?: false
+}
+
 /** Transport the actual Android event, including historical samples and arbitrary axes.
  * The event supplied by View/Compose is borrowed; only the owned copy crosses the executor. */
 internal fun BridgeClient.injectNativeWindowMotionOneway(

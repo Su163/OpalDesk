@@ -152,6 +152,33 @@ public class VirtualDisplayResizeCoordinatorTest {
     }
 
     @Test
+    public void refreshReprojectsExistingCommittedDisplayWithoutAnotherResize() {
+        FakeResizeAdapter adapter = new FakeResizeAdapter();
+        assertTrue(VirtualDisplayResizeCoordinator.refreshSurface(36, 1156, 1346, 560, adapter));
+        assertEquals(Arrays.asList("detach", "reattach"), adapter.ops);
+        assertFalse(adapter.stateOff);
+    }
+
+    @Test
+    public void refreshRejectsWrongSpecOrMissingSurfaceAndAlwaysReattachesOnTimeout() {
+        FakeResizeAdapter adapter = new FakeResizeAdapter();
+        assertFalse(VirtualDisplayResizeCoordinator.refreshSurface(36, 1024, 842, 560, adapter));
+        assertFalse(VirtualDisplayResizeCoordinator.refreshSurface(33, 1156, 1346, 560, adapter));
+        adapter.hasSurface = false;
+        assertFalse(VirtualDisplayResizeCoordinator.refreshSurface(36, 1156, 1346, 560, adapter));
+        assertTrue(adapter.ops.isEmpty());
+
+        adapter.hasSurface = true;
+        adapter.offDelayMs = 9999L;
+        long start = adapter.nowMs;
+        assertFalse(VirtualDisplayResizeCoordinator.refreshSurface(36, 1156, 1346, 560, adapter));
+        assertEquals(Arrays.asList("detach", "reattach"), adapter.ops);
+        assertEquals(VirtualDisplayResizeCoordinator.WAIT_STATE_OFF_TIMEOUT_MS
+                + VirtualDisplayResizeCoordinator.POST_STATE_OFF_SETTLE_MS, adapter.nowMs - start);
+        assertFalse(adapter.stateOff);
+    }
+
+    @Test
     public void boundsWaitWhenDisplayNeverReportsStateOff() {
         FakeResizeAdapter adapter = new FakeResizeAdapter();
         adapter.offDelayMs = 9999L;

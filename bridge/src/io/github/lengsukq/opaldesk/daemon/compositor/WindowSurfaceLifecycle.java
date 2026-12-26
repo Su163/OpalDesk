@@ -365,6 +365,26 @@ final class WindowSurfaceLifecycle {
         return self.taskReconciler.migrateLiveWindowsToCurrentDisplayDriver();
     }
 
+    /** Reproject the existing, verified producer after its consumer accepted the committed fit. */
+    static boolean refreshMultitaskSurface(CompositorEngine self, int id, int display, int task, String unique,
+            long generation, int width, int height, int dpi) {
+        VirtualDisplayPool.SurfaceRefreshRequest request;
+        synchronized (self.lock) {
+            WindowSession ws = self.sessionsById.get(id);
+            if (ws == null || !ws.multitaskFrame || !ws.isLive() || ws.isMinimized()
+                    || ws.renderResolutionPinned || ws.pendingActivitySwitch
+                    || WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
+                    || display <= 0 || task <= 0 || generation <= 0
+                    || unique == null || unique.isEmpty() || !unique.equals(ws.vdUniqueId)
+                    || display != ws.displayId || task != ws.taskId || display != ws.taskConfirmedDisplayId
+                    || generation != ws.surfaceGeneration || width != ws.contentWidth
+                    || height != ws.contentHeight || dpi != ws.contentDpi) return false;
+            request = self.vdPool.reserveSurfaceRefresh(id, self.attachedSurfaces.get(id), display, unique,
+                    width, height, dpi);
+        }
+        return self.vdPool.applySurfaceRefresh(request);
+    }
+
     static boolean detachWindowSurface(CompositorEngine self, int windowId, boolean releaseDisplay) {
         int releasedDisplayId = -1;
         boolean becameZeroAttachedSurfaces;

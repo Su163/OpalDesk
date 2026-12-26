@@ -34,51 +34,7 @@ final class DisplayResize {
                             width,
                             height,
                             dpi,
-                            new VirtualDisplayResizeCoordinator.ResizeAdapter() {
-                                @Override
-                                public boolean hasValidAttachedSurface() {
-                                    return savedSurface != null && savedSurface.isValid();
-                                }
-
-                                @Override
-                                public boolean matchesTargetSpec(int targetW, int targetH, int targetDpi) {
-                                    return displayMatchesSpec(disp, targetW, targetH, targetDpi);
-                                }
-
-                                @Override
-                                public void detachSurface() {
-                                    vd.setSurface(null);
-                                }
-
-                                @Override
-                                public boolean isDisplayStateOff() {
-                                    return disp != null && disp.getState() == Display.STATE_OFF;
-                                }
-
-                                @Override
-                                public void applyResize(int targetW, int targetH, int targetDpi) {
-                                    vd.resize(targetW, targetH, targetDpi);
-                                }
-
-                                @Override
-                                public void reattachSurface() {
-                                    if (savedSurface != null && savedSurface.isValid()) {
-                                        vd.setSurface(savedSurface);
-                                    }
-                                }
-
-                                @Override
-                                public void sleepMs(long ms) {
-                                    if (ms > 0L) {
-                                        SystemClock.sleep(ms);
-                                    }
-                                }
-
-                                @Override
-                                public long uptimeMs() {
-                                    return SystemClock.uptimeMillis();
-                                }
-                            });
+                            resizeAdapter(vd, disp, savedSurface));
             if (outcome.usedOffSurfacePath) {
                 System.out.println("OPALDESK_VD_RESIZE_OFF_SURFACE displayId=" + displayId
                         + " size=" + width + "x" + height + "@" + dpi + "dpi"
@@ -105,6 +61,80 @@ final class DisplayResize {
             System.err.println("OPALDESK_VD_RESIZE_WARN: " + e.getMessage());
             return false;
         }
+    }
+
+    static boolean refreshSurface(AndroidDisplayDriver self, Object handle, Object expectedSurface,
+            int width, int height, int dpi) {
+        if (!(handle instanceof VirtualDisplay)) return false;
+        VirtualDisplay vd = (VirtualDisplay) handle;
+        Display disp = vd.getDisplay();
+        Surface surface = vd.getSurface();
+        // The pool serializes this operation with leases and surface replacement.
+        if (disp == null || surface == null || surface != expectedSurface || !surface.isValid()
+                || !VirtualDisplayResizeCoordinator.shouldUseOffSurfaceResize(Build.VERSION.SDK_INT, true)
+                || !displayMatchesSpec(disp, width, height, dpi)) return false;
+        try {
+            DisplayInputLifecycle router = self.inputLifecycle;
+            if (router != null) router.cancelMotionsForDisplay(disp.getDisplayId());
+            boolean off = VirtualDisplayResizeCoordinator.refreshSurface(Build.VERSION.SDK_INT, width, height, dpi,
+                    resizeAdapter(vd, disp, surface));
+            boolean refreshed = off && vd.getSurface() == surface && displayMatchesSpec(disp, width, height, dpi);
+            System.out.println("OPALDESK_DISPLAY_DIAG stage=surface_refresh display=" + disp.getDisplayId()
+                    + " committed=" + width + "x" + height + "@" + dpi + "dpi reattachAccepted=" + refreshed);
+            return refreshed;
+        } catch (RuntimeException failure) {
+            System.err.println("OPALDESK_SURFACE_REFRESH_WARN: " + failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static VirtualDisplayResizeCoordinator.ResizeAdapter resizeAdapter(
+            VirtualDisplay vd, Display disp, Surface savedSurface) {
+        return new VirtualDisplayResizeCoordinator.ResizeAdapter() {
+            @Override
+            public boolean hasValidAttachedSurface() {
+                return savedSurface != null && savedSurface.isValid();
+            }
+
+            @Override
+            public boolean matchesTargetSpec(int targetW, int targetH, int targetDpi) {
+                return displayMatchesSpec(disp, targetW, targetH, targetDpi);
+            }
+
+            @Override
+            public void detachSurface() {
+                vd.setSurface(null);
+            }
+
+            @Override
+            public boolean isDisplayStateOff() {
+                return disp != null && disp.getState() == Display.STATE_OFF;
+            }
+
+            @Override
+            public void applyResize(int targetW, int targetH, int targetDpi) {
+                vd.resize(targetW, targetH, targetDpi);
+            }
+
+            @Override
+            public void reattachSurface() {
+                if (savedSurface != null && savedSurface.isValid()) {
+                    vd.setSurface(savedSurface);
+                }
+            }
+
+            @Override
+            public void sleepMs(long ms) {
+                if (ms > 0L) {
+                    SystemClock.sleep(ms);
+                }
+            }
+
+            @Override
+            public long uptimeMs() {
+                return SystemClock.uptimeMillis();
+            }
+        };
     }
 
     static String describeDisplay(Display display) {

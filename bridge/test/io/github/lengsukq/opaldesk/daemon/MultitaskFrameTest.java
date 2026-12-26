@@ -5,6 +5,7 @@ import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
+import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol;
 import org.junit.Before;
 import org.junit.Rule;
@@ -17,21 +18,75 @@ public class MultitaskFrameTest {
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
     private CompositorEngine engine;
     private int window;
-    private CompositorEngineTest.RecordingDriver driver;
+    private RefreshingDriver driver;
+    private final Object originalSurface = new Object();
+
+    private static class RefreshingDriver extends CompositorEngineTest.RecordingDriver {
+        int refreshes;
+        Object refreshedSurface;
+
+        @Override public boolean refreshSurface(Object handle, Object surface, int w, int h, int dpi) {
+            refreshes++;
+            refreshedSurface = surface;
+            return true;
+        }
+    }
     private IntRect ordinary;
 
     @Before public void setUp() {
         DaemonConfig config = new DaemonConfig(new File(tmp.getRoot(), "multitask.conf"));
         config.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 1920, 1200, 240);
         config.updateDisplayPrefs(-1, -1, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
-        driver = new CompositorEngineTest.RecordingDriver();
+        driver = new RefreshingDriver();
         engine = new CompositorEngine(config,
                 new VirtualDisplayPool(driver, 4, false),
                 new CompositorEngineTest.FakeRuntime(), null);
         window = engine.openOrFocusWindow("com.example.notes", "", 0, 0, 0, 0);
         engine.updateWindowFrame(window, 200, 160, 1000, 760, BridgeProtocol.PRES_FLOATING);
         ordinary = engine.getWindowSnapshot(window).frame;
-        engine.attachWindowSurface(window, new Object(), 0, 0, 0, 60f);
+        engine.attachWindowSurface(window, originalSurface, 0, 0, 0, 60f);
+    }
+
+    private boolean refresh(WindowSession ws) {
+        return engine.refreshMultitaskSurface(window, ws.displayId, ws.taskId, ws.vdUniqueId,
+                ws.surfaceGeneration, ws.contentWidth, ws.contentHeight, ws.contentDpi);
+    }
+
+    @Test public void refreshOnlySameVerifiedSurfaceOncePerCommittedFit() {
+        WindowSession desktop = engine.getWindowSnapshot(window);
+        assertFalse(refresh(desktop));
+        assertTrue(engine.updateWindowFrame(window, 0, 100, 416, 360, BridgeProtocol.PRES_MULTITASK_AREA));
+        WindowSession first = engine.getWindowSnapshot(window);
+        assertFalse(refresh(first)); // fake launch has not yet confirmed Android's task display
+        assertTrue(first.taskId > 0);
+        first.taskConfirmedDisplayId = first.displayId;
+        int firstWidth = first.contentWidth, firstHeight = first.contentHeight;
+        int firstDisplay = first.displayId, firstTask = first.taskId;
+        long firstGeneration = first.surfaceGeneration;
+        assertTrue(refresh(first));
+        assertSame(originalSurface, driver.refreshedSurface);
+        assertFalse(refresh(first));
+        assertEquals(1, driver.refreshes);
+        assertTrue(engine.updateWindowFrame(window, 0, 100, 360, 740, BridgeProtocol.PRES_MULTITASK_AREA));
+        WindowSession second = engine.getWindowSnapshot(window);
+        assertFalse(engine.refreshMultitaskSurface(window, firstDisplay, firstTask, second.vdUniqueId,
+                firstGeneration, firstWidth, firstHeight, second.contentDpi)); // stale native dimensions
+        assertFalse(engine.refreshMultitaskSurface(window, second.displayId, second.taskId, second.vdUniqueId,
+                second.surfaceGeneration + 1, second.contentWidth, second.contentHeight, second.contentDpi));
+        assertFalse(engine.refreshMultitaskSurface(window, second.displayId, second.taskId + 1, second.vdUniqueId,
+                second.surfaceGeneration, second.contentWidth, second.contentHeight, second.contentDpi));
+        assertFalse(engine.refreshMultitaskSurface(window, second.displayId, second.taskId, "stale",
+                second.surfaceGeneration, second.contentWidth, second.contentHeight, second.contentDpi));
+        int resizeCount = driver.resizeCount;
+        assertTrue(refresh(second));
+        assertEquals(resizeCount, driver.resizeCount); // no new logical resize
+        assertEquals(2, driver.refreshes);
+        assertEquals(firstDisplay, second.displayId);
+        assertEquals(firstTask, second.taskId);
+        assertEquals(firstGeneration, second.surfaceGeneration);
+        assertEquals(0, driver.releaseDisplayCount);
+        assertTrue(engine.detachWindowSurface(window, false));
+        assertFalse(refresh(second));
     }
 
     private boolean command(String mode) {
