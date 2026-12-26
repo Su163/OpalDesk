@@ -6,4 +6,7 @@
     <string name="feedback_detail_fixed">Fixed in v%1$s</string>
     <string name="feedback_detail_open">View details</string>
     <string name="report_review_outdated">View version notice</string>
+    <string name="feedback_quota_remaining">Today: %1$d/%2$d left</string>
+    <string name="feedback_quota_value">%1$d/%2$d</string>
+    <string name="feedback_quota_limit">Daily feedback and log upload limit reached (%1$d/%2$d). Try again tomorrow.</string>
 </resources>
