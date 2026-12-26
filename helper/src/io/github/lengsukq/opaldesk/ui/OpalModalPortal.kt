@@ -84,6 +84,7 @@ val LocalOpalModalPortal = staticCompositionLocalOf<OpalModalPortalController?> 
 @Composable
 fun ProvideOpalModalPortal(
     modifier: Modifier = Modifier,
+    foreground: (@Composable () -> Unit)? = null,
     content: @Composable (OpalModalPortalController) -> Unit,
 ) {
     val controller = remember { OpalModalPortalController() }
@@ -105,12 +106,16 @@ fun ProvideOpalModalPortal(
     CompositionLocalProvider(LocalOpalModalPortal provides controller) {
         Box(modifier = modifier) {
             content(controller)
-            controller.entries.forEachIndexed { idx, entry ->
-                key(entry.modalKey) {
-                    Box(modifier = Modifier.matchParentSize().zIndex(20_000f + idx)) {
-                        entry.content()
+            if (hasModal) Box(Modifier.matchParentSize().zIndex(20_000f)) {
+                controller.entries.forEachIndexed { idx, entry ->
+                    key(entry.modalKey) {
+                        Box(modifier = Modifier.matchParentSize().zIndex(idx.toFloat())) { entry.content() }
                     }
                 }
+            }
+            foreground?.let { draw ->
+                // Draw-only foreground: no focus, semantics or pointer-input modifiers.
+                Box(Modifier.matchParentSize().zIndex(30_000f)) { draw() }
             }
         }
     }

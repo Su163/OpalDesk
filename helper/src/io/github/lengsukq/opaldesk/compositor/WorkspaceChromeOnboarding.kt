@@ -42,6 +42,7 @@ internal fun WorkspaceChromeOnboarding(
                     ui.canOfferSlotAppearance(owner) && BridgeClient.sceneFlow.value.visibleWindows.none { it.isFullscreen }
                 }) { current -> appearance.copy(bars = current.bars, chromeSizes = current.chromeSizes) }
             }
+            io.github.lengsukq.opaldesk.diagnostics.OpalLogStore.i("WorkspaceSetup", "appearance_saved=$result")
             if (!result && ui.canOfferSlotAppearance(owner)) Toast.makeText(ctx, failure, Toast.LENGTH_SHORT).show()
             saving = false
         }

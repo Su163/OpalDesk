@@ -131,7 +131,7 @@ class ExternalDesktopActivity : ComponentActivity() {
         if (!physicalReady && token > 0 && token == physicalLaunchToken && !isFinishing) finish()
     }
     private var directRootContainer: HardwareMouseDetectingFrameLayout? = null
-    private val directNavigationController = io.github.lengsukq.opaldesk.external.ExternalNavigationController()
+    internal val directNavigationController = io.github.lengsukq.opaldesk.external.ExternalNavigationController()
     private var directComposeView: ComposeView? = null
     private val gamepadInput by lazy {
         GamepadDesktopInput(this, { directComposeView }) {
@@ -366,7 +366,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                 )
             ) {
                 handler.post {
-                    ExternalTrackpadLauncher.openPhoneTrackpad(this)
+                    ExternalTrackpadLauncher.openPhoneTrackpad(this).also { launched -> OpalLogStore.i(TAG, "AUTO_TRACKPAD launched=$launched") }
                 }
             }
             bindDirectExtendedWorkspaceUi(currentDisplayId)

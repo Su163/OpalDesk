@@ -230,7 +230,7 @@ internal fun buildAndPublishDirectSession(
 }
 
 internal fun createDirectTrackpadSink(
-    activity: ComponentActivity,
+    activity: ExternalDesktopActivity,
     extDisplayId: Int,
     dispatcher: ExternalPointerDispatcher,
 ): DirectExternalTrackpadSink = object : DirectExternalTrackpadSink {
@@ -248,6 +248,16 @@ internal fun createDirectTrackpadSink(
     override fun setPrimaryButton(pressed: Boolean) = dispatchIfCurrent { dispatcher.setPrimaryButton(pressed) }
     override fun tapPrimary() = dispatchIfCurrent { dispatcher.tapPrimary() }
     override fun tapAirSecondary() = dispatchIfCurrent { dispatcher.tapAirSecondary() }
+    override fun sendBack() = dispatchIfCurrent {
+        if (!DesktopSessionCoordinator.ownsCurrentDaemon(activity)) return@dispatchIfCurrent
+        val modalHandled = activity.directNavigationController.dispatchTrackpadBack {
+            val focused = BridgeClient.sceneFlow.value.focusedWindow
+            if (focused != null && !focused.isMinimized) {
+                BridgeClient.sendWindowActionAsync(focused.windowId, io.github.lengsukq.opaldesk.protocol.BridgeProtocol.WinAction.SEND_BACK)
+            }
+        }
+        OpalLogStore.i("PhoneTrackpad", "back host_modal=$modalHandled")
+    }
     override fun scrollAtCursor(hScroll: Float, vScroll: Float) = dispatchIfCurrent { dispatcher.scrollAtCursor(hScroll, vScroll) }
     override fun hideCursor() = dispatchIfCurrent { dispatcher.hideCursor() }
     override fun closeExternalDesktop() = dispatchIfCurrent {

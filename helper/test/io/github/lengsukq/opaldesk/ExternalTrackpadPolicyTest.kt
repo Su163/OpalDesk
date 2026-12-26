@@ -200,6 +200,7 @@ class ExternalTrackpadPolicyTest {
             override fun moveCursorBy(dxPx: Float, dyPx: Float) = Unit
             override fun setPrimaryButton(pressed: Boolean) = Unit
             override fun tapPrimary() = Unit
+            override fun sendBack() = Unit
             override fun scrollAtCursor(hScroll: Float, vScroll: Float) = Unit
             override fun hideCursor() = Unit
             override fun closeExternalDesktop() = Unit

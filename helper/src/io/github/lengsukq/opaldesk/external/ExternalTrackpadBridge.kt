@@ -169,6 +169,7 @@ interface DirectExternalTrackpadSink {
     fun setPrimaryButton(pressed: Boolean)
     fun tapPrimary()
     fun tapAirSecondary() = Unit
+    fun sendBack()
     fun scrollAtCursor(hScroll: Float, vScroll: Float)
     fun hideCursor()
     fun closeExternalDesktop()
