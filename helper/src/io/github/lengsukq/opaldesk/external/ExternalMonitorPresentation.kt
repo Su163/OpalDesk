@@ -390,6 +390,9 @@ class ExternalMonitorPresentation(
 
     fun moveCursorBy(dxPx: Float, dyPx: Float) = pointerDispatcher.moveCursorBy(dxPx, dyPx)
 
+    internal fun trackpadSurfaceSize() = PhoneOutputSize(pointerDispatcher.currentSurfaceWidthPx(),
+        pointerDispatcher.currentSurfaceHeightPx())
+
     fun setPrimaryButton(pressed: Boolean) = pointerDispatcher.setPrimaryButton(pressed)
 
     fun tapPrimary() = pointerDispatcher.tapPrimary()

@@ -364,6 +364,8 @@ internal fun TrackpadTouchSurface(
     onMousePrimaryChanged: (Boolean) -> Unit = onSetPrimaryButton,
     onCancelSurfacePrimary: () -> Unit = { onSetPrimaryButton(false) },
     onCancelMousePrimary: () -> Unit = { onMousePrimaryChanged(false) },
+    sceneMouseOnly: Boolean = false,
+    sceneMouse: WorkspaceSurfaceMouse? = null,
 ) {
     val curSens by rememberUpdatedState(sensitivity)
     val curMove by rememberUpdatedState(onMoveCursor)
@@ -403,6 +405,7 @@ internal fun TrackpadTouchSurface(
                 onCancelMousePrimary = { curCancelMouse() },
             )
         },
+        update = { it.setWorkspaceMouse(sceneMouseOnly, sceneMouse) },
     )
 }
 
@@ -425,6 +428,36 @@ private class PrecisionTrackpadView(
     private val onCancelSurfacePrimary: () -> Unit,
     private val onCancelMousePrimary: () -> Unit,
 ) : View(ctx) {
+
+    private var sceneMouseOnly = false
+    private var sceneMouse: WorkspaceSurfaceMouse? = null
+
+    fun setWorkspaceMouse(scoped: Boolean, next: WorkspaceSurfaceMouse?) {
+        if (sceneMouse !== next || sceneMouseOnly != scoped) {
+            sceneMouse?.cancel()
+            releaseMouse()
+            sceneMouse = next
+            sceneMouseOnly = scoped
+        }
+    }
+
+    // A desktop-specific route is never allowed to fall through to unscoped pointer injection.
+    private fun dispatchSceneMouse(event: MotionEvent): Boolean? {
+        if (!sceneMouseOnly || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return null
+        if (!hasWindowFocus() || !isShown) {
+            sceneMouse?.cancel()
+            return false
+        }
+        if (!WorkspacePeripheralAccess.isExternalMouse(event)) {
+            sceneMouse?.cancelDevice(event.deviceId)
+            return false
+        }
+        if (gestureActive) return false
+        return sceneMouse?.handle(event, width, height) == true
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean =
+        dispatchSceneMouse(event) ?: super.onHoverEvent(event)
 
     private var downTimeMs = 0L
     private var lastTapUpMs = 0L
@@ -494,6 +527,7 @@ private class PrecisionTrackpadView(
     }
 
     private fun releaseMouse() {
+        sceneMouse?.cancel()
         if (mousePrimaryHeld) {
             mousePrimaryHeld = false
             onCancelMousePrimary()
@@ -503,11 +537,13 @@ private class PrecisionTrackpadView(
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        dispatchSceneMouse(ev)?.let { return it }
         val isMouse = (ev.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
         if (isMouse) return handleMouseTouch(ev)
 
         val masked = ev.actionMasked
         val count = ev.pointerCount
+        if (masked == MotionEvent.ACTION_DOWN) sceneMouse?.cancel()
         when (masked) {
             MotionEvent.ACTION_DOWN -> {
                 if (gestureActive) finishGesture(true)
@@ -619,6 +655,7 @@ private class PrecisionTrackpadView(
     }
 
     override fun onGenericMotionEvent(ev: MotionEvent): Boolean {
+        dispatchSceneMouse(ev)?.let { return it }
         when (ev.actionMasked) {
             MotionEvent.ACTION_HOVER_MOVE -> {
                 if (!lastHoverX.isNaN() && !lastHoverY.isNaN()) {

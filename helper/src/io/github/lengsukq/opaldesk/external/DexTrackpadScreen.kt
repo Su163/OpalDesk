@@ -115,12 +115,19 @@ internal fun DexTrackpadScreen(
     onTouchSwipeEnd: (Boolean) -> Unit = {},
     sessionReady: Boolean = true,
     touchSwipeCapable: Boolean = true,
+    sceneMouseOnly: Boolean = false,
+    sceneMouse: WorkspaceSurfaceMouse? = null,
+    wiredMouseFallback: Boolean = false,
+    onKeyboardSurface: (Boolean) -> Unit = {},
     previewTarget: PhonePreviewTarget? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val status by BridgeClient.statusFlow.collectAsState()
+    val follows by io.github.lengsukq.opaldesk.prefs.SessionPeripheralPrefs.enabled.collectAsState()
+    val binding by io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.state.collectAsState()
+    val crossing by MouseCrossingController.state.collectAsState()
     val uiScale by AppPrefs.externalUiScaleFlow.collectAsState()
     val overscanPct by AppPrefs.externalOverscanPctFlow.collectAsState()
     val sensitivity by AppPrefs.trackpadSensitivityFlow.collectAsState()
@@ -157,6 +164,17 @@ internal fun DexTrackpadScreen(
     var surfaceEpoch by remember(sessionKey) { mutableIntStateOf(0) }
     val ready = status.connected && externalDisplayId > 0 && sessionReady
     val canSwipe = onTouchSwipeStart != null && touchSwipeCapable
+    val sceneAllowed = (!wiredMouseFallback || PhysicalWorkspaceMousePolicy.needsFallback(status)) &&
+        WorkspacePeripheralAccess.canFollow(follows, mouseTarget,
+        status.versionState == io.github.lengsukq.opaldesk.protocol.DaemonVersionState.MATCH,
+        rescueSession != null, crossing.selectedId != null, binding.enabled || binding.pending || binding.recovery != 0)
+    val controlSurface = ready && (!sceneMouseOnly || sceneAllowed) && mode == TrackpadMode.TOUCHPAD &&
+        !imeVisible && !dimmed && !settingsOpen && quickOpen == null
+    val publishKeyboard by rememberUpdatedState(onKeyboardSurface)
+    DisposableEffect(sessionKey, controlSurface) {
+        publishKeyboard(controlSurface)
+        onDispose { publishKeyboard(false) }
+    }
     val haptic = { if (prefs.haptic) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); Unit }
     fun setOwner(owner: PrimaryOwner, down: Boolean) {
         if (down && (swipeActive || !ready)) return
@@ -260,6 +278,8 @@ internal fun DexTrackpadScreen(
                     onMoveCursor = { dx, dy -> if (ready && !swipeActive) onMoveCursor(dx, dy) },
                     onSetPrimaryButton = { setOwner(PrimaryOwner.SURFACE, it) },
                     onMousePrimaryChanged = { setOwner(PrimaryOwner.PHYSICAL_MOUSE, it) },
+                    sceneMouseOnly = sceneMouseOnly,
+                    sceneMouse = sceneMouse.takeIf { controlSurface && !black && !swipeActive && !held },
                     onCancelSurfacePrimary = { cancelOwner(PrimaryOwner.SURFACE) },
                     onCancelMousePrimary = { cancelOwner(PrimaryOwner.PHYSICAL_MOUSE) },
                     onTapPrimary = {
@@ -310,6 +330,11 @@ internal fun DexTrackpadScreen(
                             }), fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
                                 color = if (held || swipeActive) OpalPalette.AccentBlue else OpalPalette.TextSecondary)
                             if (padHeight >= 80.dp && !held && !swipeActive) {
+                                if (wiredMouseFallback && status.boundMouseCount == 0) {
+                                    OpalText(stringResource(if (controlSurface && sceneMouse != null)
+                                        R.string.wired_mouse_phone_pad else R.string.wired_mouse_finger_pad),
+                                        fontSize = 11.sp, color = OpalPalette.TextSecondary, textAlign = TextAlign.Center)
+                                }
                                 OpalText(stringResource(if (prefs.touchSwipe && canSwipe) R.string.trackpad_hint_touch_swipe else R.string.trackpad_hint_wheel),
                                     fontSize = 11.sp, color = OpalPalette.TextMuted, textAlign = TextAlign.Center)
                                 OpalText(stringResource(if (prefs.holdDrag) R.string.trackpad_hint_hold else R.string.trackpad_hint_double_hold),

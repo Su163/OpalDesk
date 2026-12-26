@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="wired_mouse_phone_pad">Mouse still on the phone? Move and click within this pad to control the monitor. Touch works too.</string>
+    <string name="wired_mouse_finger_pad">External mouse forwarding is unavailable. Use your finger on the pad.</string>
     <string name="session_peripherals_hint">Use the connected keyboard and mouse in the active workspace. For a cast desktop, open its phone trackpad. Leaving the session stops forwarding.</string>
     <string name="session_peripherals_host_override">Host Screen is selected. Choose External DeX under Default Mouse Target to let your devices follow the workspace.</string>
     <string name="session_peripherals_off">Off. Your existing mouse target, keyboard focus and wired settings are unchanged.</string>
