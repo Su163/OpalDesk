@@ -243,6 +243,10 @@ public final class TaskApiAdapter {
         return null;
     }
 
+    boolean canRemoveTaskOnDisplay(int taskId, int displayId) {
+        return TaskOnDisplaySelector.canRemoveTask(getTasks(), taskId, displayId);
+    }
+
     /** Strict lookup: no fallback to another package or user on this display. */
     public boolean matchesTaskIdentity(int taskId, String pkg, int userId) {
         if (taskId <= 0 || pkg == null) return false;
@@ -250,7 +254,7 @@ public final class TaskApiAdapter {
         if (running == null) return false;
         for (Object t : running) {
             if (t != null && extractTaskId(t) == taskId && pkg.equals(extractTaskPkg(t))
-                    && extractTaskUserId(t) == userId) return true;
+                    && readIntField(t, "userId", -1) == userId) return true;
         }
         return false;
     }
@@ -292,20 +296,8 @@ public final class TaskApiAdapter {
     }
 
     public int findTopTaskIdOnDisplay(int displayId, String expectedPkg, int expectedUserId) {
-        if (displayId <= 0) return -1;
-        List<?> running = getTasks();
-        if (running == null) return -1;
-        int fallbackTid = -1;
-        for (Object t : running) {
-            if (t == null || readIntField(t, "displayId", -1) != displayId) continue;
-            int tid = extractTaskId(t);
-            if (tid <= 0) continue;
-            String p = extractTaskPkg(t);
-            boolean userOk = (expectedUserId < 0) || (extractTaskUserId(t) == expectedUserId);
-            if (expectedPkg != null && expectedPkg.equals(p) && userOk) return tid;
-            if (fallbackTid <= 0 && userOk) fallbackTid = tid;
-        }
-        return fallbackTid;
+        return TaskOnDisplaySelector.find(getTasks(), displayId, expectedPkg, expectedUserId,
+                false, TaskApiAdapter::extractTaskPkg);
     }
 
     /** Returns every currently running taskId hosted on {@code displayId} (deduplicated). */
@@ -332,21 +324,14 @@ public final class TaskApiAdapter {
     }
 
     public int findTopVisibleTaskIdOnDisplay(int displayId, String expectedPkg, int expectedUserId) {
-        if (displayId <= 0) return -1;
-        List<?> running = getTasks();
-        if (running == null) return -1;
-        int fallbackTid = -1;
-        for (Object t : running) {
-            if (t == null || readIntField(t, "displayId", -1) != displayId) continue;
-            if (!isTaskVisibleAndActive(t)) continue;
-            int tid = extractTaskId(t);
-            if (tid <= 0) continue;
-            String p = extractTaskPkg(t);
-            boolean userOk = (expectedUserId < 0) || (extractTaskUserId(t) == expectedUserId);
-            if (expectedPkg != null && expectedPkg.equals(p) && userOk) return tid;
-            if (fallbackTid <= 0 && userOk) fallbackTid = tid;
-        }
-        return fallbackTid;
+        return TaskOnDisplaySelector.find(getTasks(), displayId, expectedPkg, expectedUserId,
+                true, TaskApiAdapter::extractTaskPkg);
+    }
+
+    /** A nested activity can be on its own task; keep the verified root identity, never adopt it. */
+    int findLifecycleVisibleTaskOnDisplay(int displayId, String expectedPkg, int expectedUserId, int ownedTaskId) {
+        return TaskOnDisplaySelector.findLifecycleVisible(getTasks(), displayId, expectedPkg, expectedUserId,
+                ownedTaskId, TaskApiAdapter::extractTaskPkg);
     }
 
     /**

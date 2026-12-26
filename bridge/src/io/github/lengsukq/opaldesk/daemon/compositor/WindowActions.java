@@ -228,7 +228,10 @@ final class WindowActions {
         }
         if (allSurfacesNowDetached) self.runtimeBridge.onAllClientSurfacesDetached();
         if (pkgToReload != null && !pkgToReload.isEmpty()) {
-            if (reloadOldTaskId > 0) self.runtimeBridge.removeTask(reloadOldTaskId);
+            if (reloadOldTaskId > 0 && reloadDisplayId > 0
+                    && self.runtimeBridge.taskIdentityMatches(reloadOldTaskId, pkgToReload, reloadUserId)) {
+                self.runtimeBridge.removeTaskOnOwnedDisplay(reloadOldTaskId, reloadDisplayId);
+            }
             if (!independentReload) self.runtimeBridge.forceStopPackage(pkgToReload, reloadUserId);
             if (reloadDisplayId > 0) {
                 int newTid = independentReload

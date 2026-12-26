@@ -372,122 +372,7 @@ public final class AndroidDisplayDriver
         if (displayId <= 0 || PackagePolicy.isBlockedWindowPkg(pkg)) return -1;
         int safeUserId = Math.max(0, userId);
         orientationCompat.ensureApplied(Build.VERSION.SDK_INT, pkg);
-        Bundle launchOpts = TaskApiAdapter.makeFullscreenLaunchOptions(displayId).toBundle();
-
-        // Fast path: task is already alive on this VirtualDisplay (e.g. waking from minimize).
-        // NEVER call startActivityFromRecents() here: on ColorOS / OEM ROMs it invokes
-        // moveTaskToFront on Display 0 and hijacks the host phone screen over DesktopActivity!
-        int existingOnTarget = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
-        if (existingOnTarget > 0) {
-            if (taskApi.findTopVisibleTaskIdOnDisplay(displayId, pkg, safeUserId) == existingOnTarget) {
-                services.focusDisplay(displayId);
-                System.out.println("OPALDESK_LAUNCH_FOCUS_OK pkg=" + pkg + " user=" + safeUserId
-                        + " displayId=" + displayId + " tid=" + existingOnTarget);
-                System.out.println("OPALDESK_DISPLAY_DIAG stage=launch_route route=focus_existing"
-                        + " display=" + displayId + " currentTid=" + existingOnTarget);
-                reconcileTaskLocalInset(displayId, existingOnTarget);
-                return existingOnTarget;
-            }
-        }
-
-        DisplayAppLaunch.ResolvedLaunchIntent resolvedLaunch = DisplayAppLaunch.resolveLaunchIntentInfo(services, pkg, cls, safeUserId);
-        if (resolvedLaunch == null) {
-            System.err.println("OPALDESK_LAUNCH_NO_INTENT pkg=" + pkg + " user=" + safeUserId
-                    + " cls=" + cls + " displayId=" + displayId);
-            return existingOnTarget > 0 ? existingOnTarget : CompositorEngine.LAUNCH_REJECTED;
-        }
-        Intent launchIntent = resolvedLaunch.intent;
-
-        // When launching an explicit non-launcher sub-activity (e.g. Wi-Fi / Bluetooth settings),
-        // avoid pulling an unrelated background task for the same package (which often has a
-        // different taskAffinity, e.g. com.android.settings.root) onto this VirtualDisplay.
-        TaskApiAdapter.TaskCandidate candidate = (existingTaskId > 0 || resolvedLaunch.isExplicitSubActivity)
-                ? null
-                : taskApi.findTaskCandidateForPackage(pkg, safeUserId);
-        int candidateTid = (existingTaskId > 0)
-                ? existingTaskId
-                : (candidate != null ? candidate.taskId : -1);
-        int candidateDisplayId = (candidate != null) ? candidate.displayId : -1;
-        taskApi.logTaskBeforeLaunch(candidateTid, pkg, safeUserId);
-        String preCleanReason = (candidate != null) ? candidate.cleanLaunchReason : null;
-        boolean cleanedBeforeLaunch = false;
-        String launchRoute = "start";
-        boolean reparentSubmitted = false;
-        if (TaskLaunchPolicy.shouldCleanLaunchBeforeReparent(
-                existingTaskId,
-                resolvedLaunch.isExplicitSubActivity,
-                candidateTid,
-                existingOnTarget,
-                candidateDisplayId,
-                preCleanReason)) {
-            // Tasks running in ActivityEmbedding or letterbox/size-compat mode on Display 0 can
-            // retain Display-0 input-region / letterbox detector state if reparented directly onto
-            // a VirtualDisplay, causing single taps outside the stale Display-0 strip to be
-            // rewritten to ACTION_CANCEL. Remove the stale Display-0 task and cold-launch cleanly.
-            System.out.println("OPALDESK_LAUNCH_CLEAN_EMBEDDED_TASK pkg=" + pkg + " user=" + safeUserId
-                    + " oldTid=" + candidateTid + " srcDisplay=" + candidateDisplayId
-                    + " dstDisplay=" + displayId + " reason=" + preCleanReason);
-            taskApi.removeTask(candidateTid);
-            SystemClock.sleep(80L);
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            cleanedBeforeLaunch = true;
-            launchRoute = "clean_before_reparent";
-        } else if (candidateTid > 0 && candidateTid != existingOnTarget) {
-            launchRoute = "reparent_attempt";
-            reparentSubmitted = taskApi.moveRootTaskToDisplay(candidateTid, displayId);
-        }
-
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        if (!startActivityWithAmFallback(launchIntent, launchOpts, displayId, cleanedBeforeLaunch, safeUserId)) {
-            System.err.println("OPALDESK_LAUNCH_START_FAIL pkg=" + pkg + " user=" + safeUserId
-                    + " displayId=" + displayId);
-            if (candidateTid <= 0 && existingOnTarget <= 0) {
-                int landed = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
-                return landed > 0 ? landed : CompositorEngine.LAUNCH_REJECTED;
-            }
-            return existingOnTarget;
-        }
-        services.focusDisplayTaskOnly(displayId);
-        SystemClock.sleep(60L);
-        int topTid = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
-        // On ColorOS / OEM ROMs where a background Display-0 task refuses to reparent via moveRootTaskToDisplay,
-        // remove the stale Display-0 task and cold-launch directly into the target VirtualDisplay.
-        if (topTid <= 0 && candidateTid > 0 && candidateTid != existingOnTarget && !cleanedBeforeLaunch) {
-            launchRoute = "clean_after_missed_move";
-            taskApi.removeTask(candidateTid);
-            SystemClock.sleep(80L);
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivityWithAmFallback(launchIntent, launchOpts, displayId, true, safeUserId);
-            services.focusDisplayTaskOnly(displayId);
-            SystemClock.sleep(80L);
-            topTid = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
-        } else if (topTid > 0 && !cleanedBeforeLaunch && existingTaskId <= 0 && candidateTid > 0 && candidateDisplayId <= 0) {
-            TaskApiAdapter.TaskCandidate landed = taskApi.inspectTaskById(topTid);
-            String landedReason = (landed != null) ? landed.cleanLaunchReason : null;
-            if (TaskLaunchPolicy.shouldCleanLaunchAfterRecycle(
-                    cleanedBeforeLaunch, existingTaskId, candidateTid, candidateDisplayId, topTid, landedReason)) {
-                launchRoute = "clean_recycled_task";
-                System.out.println("OPALDESK_LAUNCH_CLEAN_RECYCLED_TASK pkg=" + pkg + " user=" + safeUserId
-                        + " oldTid=" + topTid + " dstDisplay=" + displayId + " reason=" + landedReason);
-                taskApi.removeTask(topTid);
-                SystemClock.sleep(80L);
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                startActivityWithAmFallback(launchIntent, launchOpts, displayId, true, safeUserId);
-                services.focusDisplayTaskOnly(displayId);
-                SystemClock.sleep(80L);
-                topTid = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
-            }
-        }
-        int resolvedTid = (topTid > 0) ? topTid
-                : (existingOnTarget > 0 ? existingOnTarget : taskApi.findRunningOrRecentTaskForPackage(pkg, safeUserId));
-        focusConfirmedLaunchTarget(displayId, pkg, safeUserId, topTid);
-        System.out.println("OPALDESK_LAUNCH_START_OK pkg=" + pkg + " user=" + safeUserId
-                + " displayId=" + displayId + " tid=" + resolvedTid);
-        System.out.println("OPALDESK_DISPLAY_DIAG stage=launch_route route=" + launchRoute
-                + " display=" + displayId + " candidateTid=" + candidateTid + " candidateDisplay=" + candidateDisplayId
-                + " reparentSubmitted=" + reparentSubmitted + " currentTid=" + topTid + " resolvedTid=" + resolvedTid);
-        reconcileTaskLocalInset(displayId, resolvedTid);
-        return resolvedTid;
+        return DisplayAppLaunch.launchOrMoveFullscreenApp(this, pkg, cls, safeUserId, displayId, existingTaskId);
     }
 
     @Override
@@ -520,7 +405,7 @@ public final class AndroidDisplayDriver
         SystemClock.sleep(100L);
         int topTid = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
         focusConfirmedLaunchTarget(displayId, pkg, safeUserId, topTid);
-        int resolvedTid = (topTid > 0) ? topTid : taskApi.findRunningOrRecentTaskForPackage(pkg, safeUserId);
+        int resolvedTid = topTid;
         System.out.println("OPALDESK_RELOAD_FRESH_OK pkg=" + pkg + " user=" + safeUserId
                 + " displayId=" + displayId + " tid=" + resolvedTid);
         reconcileTaskLocalInset(displayId, resolvedTid);
@@ -557,7 +442,7 @@ public final class AndroidDisplayDriver
         SystemClock.sleep(60L);
         int topTid = taskApi.findTopTaskIdOnDisplay(displayId, pkg, safeUserId);
         focusConfirmedLaunchTarget(displayId, pkg, safeUserId, topTid);
-        int resolvedTid = (topTid > 0) ? topTid : taskApi.findRunningOrRecentTaskForPackage(pkg, safeUserId);
+        int resolvedTid = topTid;
         System.out.println("OPALDESK_LAUNCH_EXPLICIT_OK pkg=" + pkg + " user=" + safeUserId
                 + " cls=" + cls + " displayId=" + displayId + " tid=" + resolvedTid);
         reconcileTaskLocalInset(displayId, resolvedTid);
@@ -623,6 +508,11 @@ public final class AndroidDisplayDriver
         return candidate == null ? -1 : candidate.displayId;
     }
 
+    public int inspectRunningAppDisplay(String pkg, int userId, int targetDisplay) {
+        return TaskOnDisplaySelector.inspectRunningAppDisplay(taskApi.getTasks(), pkg, userId,
+                targetDisplay, TaskApiAdapter::extractTaskPkg);
+    }
+
     @Override
     public List<Integer> findAllTaskIdsOnDisplay(int displayId) {
         return taskApi.findAllTaskIdsOnDisplay(displayId);
@@ -655,6 +545,11 @@ public final class AndroidDisplayDriver
     @Override
     public int findTopVisibleTaskIdOnDisplay(int displayId, String expectedPkg, int userId) {
         return taskApi.findTopVisibleTaskIdOnDisplay(displayId, expectedPkg, Math.max(0, userId));
+    }
+
+    @Override
+    public int findLifecycleVisibleTaskOnDisplay(int displayId, String pkg, int userId, int ownedTaskId) {
+        return taskApi.findLifecycleVisibleTaskOnDisplay(displayId, pkg, Math.max(0, userId), ownedTaskId);
     }
 
     /**
@@ -704,7 +599,7 @@ public final class AndroidDisplayDriver
 
     @Override
     public boolean removeTaskOnOwnedDisplay(int taskId, int expectedDisplayId) {
-        if (expectedDisplayId <= 0 || inspectTaskDisplayId(taskId) != expectedDisplayId) {
+        if (!taskApi.canRemoveTaskOnDisplay(taskId, expectedDisplayId)) {
             System.out.println("OPALDESK_TASK_CLOSE_SKIP_UNOWNED tid=" + taskId + " expected=" + expectedDisplayId);
             return false;
         }
