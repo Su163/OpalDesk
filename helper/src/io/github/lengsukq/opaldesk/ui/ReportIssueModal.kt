@@ -48,7 +48,6 @@ import io.github.lengsukq.opaldesk.diagnostics.DiagnosticSanitizer
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackUsageScene
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackQuotaSnapshot
-import io.github.lengsukq.opaldesk.diagnostics.FeedbackRateLimiter
 import io.github.lengsukq.opaldesk.diagnostics.ManualReportOutcome
 import io.github.lengsukq.opaldesk.diagnostics.ManualReportSubmitGuard
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogEntry
@@ -300,7 +299,7 @@ fun ReportIssueModal(
                     fontWeight = FontWeight.Bold,
                 )
                 OpalStatusBadge(
-                    label = quota.remainingLabel(),
+                    label = stringResource(R.string.feedback_quota_remaining, quota.remaining, quota.maxDaily),
                     color = if (quota.isExhausted) OpalPalette.AccentDanger else OpalPalette.AccentCyan,
                 )
             }
@@ -363,7 +362,7 @@ fun ReportIssueModal(
 
         if (quota.isExhausted) {
             StatusNoticeBox(
-                text = FeedbackRateLimiter.LIMIT_REACHED_MESSAGE,
+                text = feedbackQuotaLimitMessage(quota),
                 accent = OpalPalette.AccentDanger,
             )
         } else if (!sentryConfigured) {
@@ -637,7 +636,11 @@ fun ReportIssueModal(
                 }
             } else if (outcome.errorMessage.isNotEmpty()) {
                 StatusNoticeBox(
-                    text = outcome.errorMessage,
+                    text = if (isFeedbackQuotaLimitError(outcome.errorMessage, outcome.quota)) {
+                        feedbackQuotaLimitMessage(outcome.quota)
+                    } else {
+                        outcome.errorMessage
+                    },
                     accent = OpalPalette.AccentDanger,
                     modifier = Modifier.bringIntoViewRequester(outcomeNotice),
                 )

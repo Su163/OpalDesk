@@ -43,7 +43,6 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.diagnostics.DaemonPostmortemCollector
 import io.github.lengsukq.opaldesk.diagnostics.FeedbackKind
-import io.github.lengsukq.opaldesk.diagnostics.FeedbackRateLimiter
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogFilter
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogLevel
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
@@ -214,7 +213,7 @@ fun ConsoleLogsTab(
                 listOf(
                     stringResource(R.string.diag_metric_vd) to if (status.connected) "${status.activeVdCount}/${status.maxVdCount}" else "--",
                     stringResource(R.string.diag_metric_windows) to if (status.connected) "${scene.windows.size}" else "0",
-                    stringResource(R.string.diag_metric_quota) to feedbackQuota.remainingLabel().removePrefix("今日剩余 ").trim(),
+                    stringResource(R.string.diag_metric_quota) to packStringResource(R.string.feedback_quota_value, feedbackQuota.remaining, feedbackQuota.maxDaily),
                 ).forEach { (k, v) ->
                     Column(
                         modifier = Modifier
@@ -267,7 +266,7 @@ fun ConsoleLogsTab(
             if (feedbackQuota.isExhausted) {
                 Spacer(Modifier.height(6.dp))
                 OpalText(
-                    text = FeedbackRateLimiter.LIMIT_REACHED_MESSAGE,
+                    text = feedbackQuotaLimitMessage(feedbackQuota),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = OpalPalette.AccentDanger,
