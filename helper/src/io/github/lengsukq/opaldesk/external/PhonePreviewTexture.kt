@@ -102,7 +102,7 @@ internal class PhonePreviewTexture(
                         execute = { BridgeClient.inputExec.execute(it) },
                         send = { op.touch(opened,it) },
                         recycle = MotionEvent::recycle,
-                        onFailure = { main.post { if (epoch == generation) failed() } },
+                        onFailure = { main.post { if (epoch == generation) failAt("input_rejected") } },
                     ))
                     main.post(heartbeat)
                 }
@@ -195,7 +195,7 @@ internal class PhonePreviewTexture(
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && !disposed && started != 0L) failed()
+        if (!hasFocus && !disposed && started != 0L) failAt("window_focus_lost")
     }
 
     override fun onAttachedToWindow() {

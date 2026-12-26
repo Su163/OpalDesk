@@ -43,6 +43,7 @@ final class PhonePreviewTransactions {
         final long began = SystemClock.uptimeMillis();
         long heartbeat = began;
         boolean wasPresented;
+        boolean loggedAcceptedContact, loggedRejectedContact;
         ScheduledFuture<?> watchdog;
         Lease(long token, PhoneOutputTarget target, IBinder owner, Surface surface, PhoneOutputTarget.Preview preview) {
             this.token = token; this.target = target; this.owner = owner;
@@ -58,7 +59,17 @@ final class PhonePreviewTransactions {
                     && owner.isBinderAlive() && surface.isValid() && preview.isAlive() && target.isCurrent();
         }
         boolean inject(MotionEvent event) {
-            return contacts.send(event, target.width, target.height, e -> target.touch(token, e));
+            boolean accepted = contacts.send(event, target.width, target.height, e -> target.touch(token, e));
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (accepted && !loggedAcceptedContact) {
+                    loggedAcceptedContact = true;
+                    System.out.println("OPALDESK_PHONE_PREVIEW_CONTACT accepted=true");
+                } else if (!accepted && !loggedRejectedContact) {
+                    loggedRejectedContact = true;
+                    System.err.println("OPALDESK_PHONE_PREVIEW_CONTACT accepted=false");
+                }
+            }
+            return accepted;
         }
         void close() {
             if (watchdog != null) watchdog.cancel(false);
