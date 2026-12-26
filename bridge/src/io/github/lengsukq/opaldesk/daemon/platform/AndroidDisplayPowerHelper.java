@@ -389,9 +389,11 @@ final class AndroidDisplayPowerHelper {
     private final class DefaultDisplayPowerBackend implements DisplayPowerBackend {
         // A DisplayManager reset already restores its own brightness; isolated wake can fail early.
         private boolean skipSurfaceBrightnessRestore;
+        private final HostDisplayPowerObservation observation = new HostDisplayPowerObservation();
 
         @Override
         public boolean requestDisplayPower(boolean screenOn, boolean resetLogical, Consumer<Boolean> recordOff) {
+            observation.cancel();
             skipSurfaceBrightnessRestore = false;
             if (isKnownNonInternalDefaultDisplay()) {
                 System.err.println("OPALDESK_HOST_SCREEN_POWER_UNAVAILABLE reason=non_internal_default");
@@ -404,6 +406,8 @@ final class AndroidDisplayPowerHelper {
                     () -> requestIsolatedPower(mode, screenOn, recordOff));
             System.out.println("OPALDESK_HOST_SCREEN_BACKEND on=" + screenOn + " route=" + result.route
                     + " logicalOutcome=" + result.logicalOutcome + " accepted=" + result.accepted);
+            if (result.accepted) observation.start(screenOn, result.route,
+                    () -> LogicalHostDisplayPower.observe(services.iDisplayManager));
             return result.accepted;
         }
 
