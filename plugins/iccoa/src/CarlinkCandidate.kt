@@ -29,7 +29,9 @@ internal class CarlinkScanBook {
     private data class Candidate(val name: String?, val service: Boolean)
     private val devices = mutableMapOf<String, Candidate>()
 
-    fun update(id: String, name: String?, service: Boolean): String? {
+    @Synchronized fun advertised(id: String): Boolean? = devices[id]?.service
+
+    @Synchronized fun update(id: String, name: String?, service: Boolean): String? {
         val old = devices[id]
         if (old == null && devices.size >= MAX_CANDIDATES) return null
         val next = Candidate(name?.takeUnless { it.isBlank() } ?: old?.name, service || old?.service == true)
