@@ -182,6 +182,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         monitorSummary = summary,
                         externalDisplayId = extSession.displayId,
                         sessionReady = directSink != null,
+                        previewTarget = PhonePreviewTarget(extSession.displayId,geometryHint = PhoneOutputSize(extSession.widthPx,extSession.heightPx)),
                         badgePrefix = if (extSession.isWirelessDisplay) "无线电视" else "外接扩展屏",
                         allowSwitchToLocalDesktop = false,
                         exitButtonLabel = "退出投射",
@@ -242,6 +243,9 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         monitorSummary = summary,
                         externalDisplayId = remote.desktopDisplayId,
                         sessionReady = remote.hasActiveDesktopCast && projectionTargetMatches,
+                        previewTarget = if (projectionTargetMatches && remote.hasActiveDesktopCast)
+                            PhonePreviewTarget(remote.desktopDisplayId,remote.projectionTrackpadToken,PhoneOutputSize(remote.width,remote.height))
+                        else null,
                         touchSwipeCapable = daemonStatus.versionState == io.github.lengsukq.opaldesk.protocol.DaemonVersionState.MATCH,
                         badgePrefix = remote.channelLabel,
                         allowSwitchToLocalDesktop = false,

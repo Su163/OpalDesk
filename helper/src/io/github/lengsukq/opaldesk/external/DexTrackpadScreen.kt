@@ -115,6 +115,7 @@ internal fun DexTrackpadScreen(
     onTouchSwipeEnd: (Boolean) -> Unit = {},
     sessionReady: Boolean = true,
     touchSwipeCapable: Boolean = true,
+    previewTarget: PhonePreviewTarget? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -144,6 +145,7 @@ internal fun DexTrackpadScreen(
     var rightHeld by remember(sessionKey) { mutableStateOf(false) }
     var swipeActive by remember(sessionKey) { mutableStateOf(false) }
     var mode by remember(sessionKey) { mutableStateOf(TrackpadMode.TOUCHPAD) }
+    var previewExpanded by remember(sessionKey,mode) { mutableStateOf(false) }
     var settingsOpen by remember(sessionKey) { mutableStateOf(false) }
     var dimmed by remember(sessionKey) { mutableStateOf(false) }
     var imeVisible by remember(sessionKey) { mutableStateOf(false) }
@@ -222,6 +224,9 @@ internal fun DexTrackpadScreen(
     fun openSettings() { cleanup(); imeVisible = false; settingsOpen = true }
     fun openDim() { cleanup(); imeVisible = false; dimmed = true }
     fun leaveDim() { cleanup(); dimmed = false }
+    BackHandler(enabled = mode == TrackpadMode.OUTPUT && !settingsOpen) {
+        if (previewExpanded) previewExpanded = false else changeMode(TrackpadMode.TOUCHPAD)
+    }
     BackHandler(enabled = settingsOpen || dimmed) {
         if (settingsOpen) settingsOpen = false else if (dimmed) leaveDim()
     }
@@ -390,10 +395,18 @@ internal fun DexTrackpadScreen(
                         modifier = Modifier.weight(1f),
                     )
                 } else {
-                    TrackpadTopBar(label, monitorSummary, ready, mode, createAirMouseTarget != null,
-                        short = short && landscape, onMode = ::changeMode, onSettings = ::openSettings,
+                    if (!previewExpanded) TrackpadTopBar(label, monitorSummary, ready, mode, createAirMouseTarget != null,
+                        previewAvailable = previewTarget != null, short = short && landscape,
+                        onMode = ::changeMode, onSettings = ::openSettings,
                         onConsole = { cleanup(); onOpenConsole() }, onGamepad = openTouchGamepad)
-                    if (mode == TrackpadMode.AIR && airTarget != null) {
+                    if (mode == TrackpadMode.OUTPUT) {
+                        key(sessionKey) {
+                            PhoneOutputPreviewPanel(previewTarget.takeIf { ready }, Modifier.weight(1f),
+                                onLeave = { changeMode(TrackpadMode.TOUCHPAD) },
+                                leaveLabel = stringResource(R.string.air_mouse_back_trackpad),
+                                expanded = previewExpanded, onToggleExpanded = { previewExpanded = !previewExpanded })
+                        }
+                    } else if (mode == TrackpadMode.AIR && airTarget != null) {
                         Box(Modifier.weight(1f)) {
                             AirMousePanel(airTarget, monitorSummary, onTrackpad = { changeMode(TrackpadMode.TOUCHPAD) },
                                 onExit = { cleanup(); onExitExternal() }, embedded = true,

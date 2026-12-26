@@ -178,6 +178,14 @@ internal fun HostSessionHero(
             OpalText(desktopStartupModeLockHint(modeLock),
                 modifier = Modifier.padding(top = 5.dp), color = OpalPalette.TextSecondary, fontSize = 11.5.sp)
         }
+        if (stage == HostSessionStage.REMOTE_APP && status.engineReady) {
+            remote.activeStandalonePackages.singleOrNull()?.let { app ->
+                Spacer(Modifier.height(8.dp))
+                HostSessionAction(stringResource(R.string.phone_preview_tab),
+                    { io.github.lengsukq.opaldesk.external.StandalonePhonePreviewActivity.open(ctx,app) },
+                    Modifier.fillMaxWidth())
+            }
+        }
         if (casting || external) {
             Spacer(Modifier.height(8.dp))
             val powerIsPrimary = stage == HostSessionStage.REMOTE_APP && (nav == null || status.hostScreenOff)

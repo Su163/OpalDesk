@@ -1,0 +1,11 @@
+<resources>
+    <string name="phone_preview_tab">Touch view</string>
+    <string name="phone_preview_hint">Touch the picture to control the projected screen.</string>
+    <string name="phone_preview_connecting">Waiting for the projected picture…</string>
+    <string name="phone_preview_unavailable">This output can’t be shown safely right now.</string>
+    <string name="phone_preview_retry">Try again</string>
+    <string name="phone_preview_expand">Expand</string>
+    <string name="phone_preview_collapse">Collapse</string>
+    <string name="phone_preview_back">Back</string>
+    <string name="phone_preview_unavailable_notice">Touch view is unavailable. Your projection is unchanged.</string>
+</resources>

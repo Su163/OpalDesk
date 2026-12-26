@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import io.github.lengsukq.opaldesk.external.DexTrackpadScreen
+import io.github.lengsukq.opaldesk.external.PhonePreviewTarget
+import io.github.lengsukq.opaldesk.external.PhoneOutputSize
 import io.github.lengsukq.opaldesk.external.ExternalDesktopSession
 import io.github.lengsukq.opaldesk.external.ExternalDisplayPolicy
 import io.github.lengsukq.opaldesk.external.ExternalMonitorPresentation
@@ -321,6 +323,8 @@ internal fun bindPresentationTrackpadContent(
                     monitorSummary = getPresentationSummary(),
                     externalDisplayId = getTargetDisplayId(),
                     sessionReady = pres.isShowing,
+                    previewTarget = PhonePreviewTarget(getTargetDisplayId(),
+                        geometryHint = PhoneOutputSize(pres.display?.mode?.physicalWidth ?: 0,pres.display?.mode?.physicalHeight ?: 0)),
                     allowSwitchToLocalDesktop = false,
                     badgePrefix = if (isWireless) "无线电视" else "独立满屏",
                     showOverscanControl = true,
