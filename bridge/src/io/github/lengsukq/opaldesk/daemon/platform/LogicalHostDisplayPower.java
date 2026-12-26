@@ -36,18 +36,23 @@ final class LogicalHostDisplayPower {
 
         // STATE_UNKNOWN resets the forced-off state to the power policy's current state.
         int state = restore ? Display.STATE_UNKNOWN : Display.STATE_OFF;
+        String preState = describe(info);
         beforeRequest.run();
         try {
             Object result = request.invoke(displayManager, displayId, state);
             boolean accepted = Boolean.TRUE.equals(result);
             System.out.println("OPALDESK_HOST_DISPLAY_POWER_DISPATCH backend=display_manager"
-                    + " restore=" + restore + " requestAccepted=" + accepted);
+                    + " restore=" + restore + " requestAccepted=" + accepted + " pre=" + preState);
             if (accepted) return Outcome.REQUESTED;
             // AOSP returns false for a no-op reset. Only an actually committed On
-            // state can release recovery; never read back the result of an off request.
-            if (restore && Boolean.FALSE.equals(result) && isCommittedOn(getInfo.invoke(displayManager, displayId))) {
-                System.out.println("OPALDESK_HOST_DISPLAY_POWER_ALREADY_ON backend=display_manager");
-                return Outcome.ALREADY_ON;
+            // state can release recovery; diagnostics never determine off acceptance.
+            if (restore && Boolean.FALSE.equals(result)) {
+                Object after = getInfo.invoke(displayManager, displayId);
+                System.out.println("OPALDESK_HOST_DISPLAY_STATE phase=false_reset_post " + describe(after));
+                if (isCommittedOn(after)) {
+                    System.out.println("OPALDESK_HOST_DISPLAY_POWER_ALREADY_ON backend=display_manager");
+                    return Outcome.ALREADY_ON;
+                }
             }
             return Outcome.REJECTED;
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -55,6 +60,25 @@ final class LogicalHostDisplayPower {
                     + AndroidServices.unwrapMessage(failure));
             return Outcome.REJECTED;
         }
+    }
+
+    /** Coarse logical display state only: never reads identifiers or assumes panel power. */
+    static String observe(Object displayManager) {
+        if (displayManager == null) return "unavailable";
+        Method getInfo = AndroidServices.findMethodOrNull(displayManager.getClass(), "getDisplayInfo", int.class);
+        if (getInfo == null) return "unavailable";
+        try {
+            return describe(getInfo.invoke(displayManager, Display.DEFAULT_DISPLAY));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return "unavailable";
+        }
+    }
+
+    private static String describe(Object info) {
+        if (info == null || !isInternalDefault(info, DisplayInfoReader.readIntFieldQuietly(
+                info, "type", ConnectedDisplayEnablerPolicy.TYPE_UNKNOWN))) return "unavailable";
+        return "state=" + DisplayInfoReader.readIntFieldQuietly(info, "state", Display.STATE_UNKNOWN)
+                + " committedState=" + DisplayInfoReader.readIntFieldQuietly(info, "committedState", Display.STATE_UNKNOWN);
     }
 
     private static boolean isInternalDefault(Object info, int displayType) {
