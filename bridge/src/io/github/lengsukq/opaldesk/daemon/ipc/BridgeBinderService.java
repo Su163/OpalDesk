@@ -48,6 +48,7 @@ public final class BridgeBinderService extends Binder {
     volatile Runnable imePolicySyncTrigger;
     volatile BetaPeripheralRouter betaPeripheralRouter;
     private final VirtualGamepadTransactions gamepad;
+    private final PhonePreviewTransactions phonePreview;
 
     public void bindBetaPeripheralRouter(BetaPeripheralRouter router) {
         this.betaPeripheralRouter = router;
@@ -73,6 +74,7 @@ public final class BridgeBinderService extends Binder {
         this.remoteBridge = remoteBridge;
         this.shutdownTrigger = shutdownTrigger;
         this.gamepad = new VirtualGamepadTransactions(services, compositor);
+        this.phonePreview = new PhonePreviewTransactions(remoteBridge);
         peers = new PeerControlTransactions(remoteBridge);
         profiles = new WindowProfileTransactions(config, compositor);
         attachInterface(null, BridgeProtocol.BINDER_DESC);
@@ -133,6 +135,11 @@ public final class BridgeBinderService extends Binder {
         }
         try {
         switch (code) {
+            case BridgeProtocol.TX_PHONE_OUTPUT_PREVIEW: {
+                long identity = Binder.clearCallingIdentity();
+                try { return phonePreview.dispatch(data, reply); }
+                finally { Binder.restoreCallingIdentity(identity); }
+            }
             case BridgeProtocol.TX_VIRTUAL_GAMEPAD: {
                 long identity = Binder.clearCallingIdentity();
                 try { return gamepad.dispatch(data, reply, windowGrantGeneration); }

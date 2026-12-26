@@ -164,6 +164,16 @@ public final class DesktopOwnership {
                 ? rendererDisplayId : -1;
     }
 
+    public synchronized long physicalPreviewRendererGeneration(int displayId) {
+        return activePhysicalRendererDisplayId() == displayId && displayId > 0 ? helperGeneration : 0;
+    }
+
+    public synchronized long projectionPreviewRendererGeneration(long projectionToken, int displayId) {
+        return projectionToken > 0 && isExpected(-1, projectionToken, displayId)
+                && helper != null && remoteRenderer && rendererDisplayId == displayId
+                && readyDisplayId == displayId && replayReady(helperGeneration) ? helperGeneration : 0;
+    }
+
     private boolean owns(Object owner, long token) {
         return helper == owner && token != 0 && token == helperGeneration;
     }

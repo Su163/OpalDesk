@@ -10,6 +10,7 @@ import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -59,41 +60,11 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         void onNewSurfaceReady(Surface newSurface, int alignedW, int alignedH, int dpi);
     }
 
-    private static final class EncoderSession {
-        final MediaCodec codec;
-        final Surface inputSurface;
-        final VideoCodec codecId;
-        final int width;
-        final int height;
-        volatile int dpi;
-        final float fps;
-        final int displayMode;
-        final int rotation;
-        volatile boolean running = true;
-        Thread drainThread;
-        byte[] lastCsd;
-        volatile boolean av1ConfigReplayRequested;
-
-        EncoderSession(
-                MediaCodec codec, Surface inputSurface, VideoCodec codecId,
-                int width, int height, int dpi, float fps, int displayMode, int rotation) {
-            this.codec = codec;
-            this.inputSurface = inputSurface;
-            this.codecId = codecId;
-            this.width = width;
-            this.height = height;
-            this.dpi = dpi;
-            this.fps = fps;
-            this.displayMode = displayMode;
-            this.rotation = rotation;
-        }
-    }
-
     private final Object lock = new Object();
     private final FrameListener listener;
     private final int sinkType;
     private final VideoFrameBufferPool framePool = new VideoFrameBufferPool();
-    private volatile EncoderSession session;
+    private volatile RemoteEncoderSession session;
     private int av1FallbackPref = -1; // Scoped to this sink, not saved user preferences.
     private volatile int currentBitrateKbps = 12_000;
     private volatile int targetBitrateKbps = 12_000;
@@ -108,6 +79,15 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
     public RemoteStreamSink(int sinkType, FrameListener listener) {
         this.sinkType = sinkType;
         this.listener = listener;
+    }
+
+    /** Attach a best-effort local viewer without creating or reconfiguring any outbound resources. */
+    public PhoneOutputPreview startPhonePreview(Surface surface, BooleanSupplier allowed) {
+        RemoteEncoderSession s = session;
+        if (s == null || !s.running || s.displayMode != DisplayGeometryUtil.DISPLAY_MODE_DEX || allowed == null) return null;
+        return EncodedPhonePreview.start(s.phonePreview, s.codecId, s.width, s.height, surface,
+                () -> this.session == s && s.running && allowed.getAsBoolean(),
+                () -> requestPreviewKeyframe(s));
     }
 
     public void setMaxBitrateKbps(int maxKbps) {
@@ -131,7 +111,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
      * used by DPI-only VirtualDisplay resize fast paths.
      */
     public void updateDpiOnly(int newDpi) {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         if (s != null && s.running) {
             s.dpi = DisplayGeometryUtil.clampDpi(newDpi, s.width, s.height);
         }
@@ -167,7 +147,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
             int displayMode,
             int rotation) {
         synchronized (lock) {
-            EncoderSession next = activateSessionLocked(
+            RemoteEncoderSession next = activateSessionLocked(
                     reqWidth, reqHeight, reqDpi, reqFps, reqBitrateKbps,
                     codecPref, displayMode, rotation, null, false,
                     "OPALDESK_ENCODER_START_FAILED", "Failed to start video encoder: ");
@@ -190,7 +170,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
             int rotation,
             SurfaceSwapper swapper) {
         synchronized (lock) {
-            EncoderSession next = activateSessionLocked(
+            RemoteEncoderSession next = activateSessionLocked(
                     reqWidth, reqHeight, reqDpi, reqFps, reqBitrateKbps,
                     codecPref, displayMode, rotation, swapper, true,
                     "OPALDESK_ENCODER_RECONFIG_FAILED", "Encoder reconfigure failed: ");
@@ -198,7 +178,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         }
     }
 
-    private EncoderSession activateSessionLocked(
+    private RemoteEncoderSession activateSessionLocked(
             int reqWidth,
             int reqHeight,
             int reqDpi,
@@ -216,8 +196,8 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         float clampedFps = DisplayGeometryUtil.clampFps(reqFps, 60f);
         int clampedRot = DisplayGeometryUtil.normalizeRotation(rotation);
 
-        EncoderSession oldSession = this.session;
-        EncoderSession nextSession;
+        RemoteEncoderSession oldSession = this.session;
+        RemoteEncoderSession nextSession;
         try {
             nextSession = createAndStartEncoder(
                     reqWidth, reqHeight, reqDpi, clampedFps, clampedTarget, codecPref, displayMode, clampedRot);
@@ -283,31 +263,31 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
 
     @Override
     public boolean isActive() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return s != null && s.running;
     }
 
     @Override
     public int getWidth() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.width : 0;
     }
 
     @Override
     public int getHeight() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.height : 0;
     }
 
     @Override
     public int getDpi() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.dpi : 240;
     }
 
     @Override
     public float getFps() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.fps : 60f;
     }
 
@@ -322,29 +302,36 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
     }
 
     public VideoCodec getVideoCodec() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.codecId : VideoCodec.H264;
     }
 
     public int getRotation() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.rotation : 0;
     }
 
     public int getDisplayMode() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null) ? s.displayMode : 0;
     }
 
     @Override
     public Surface getInputSurface() {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         return (s != null && s.running) ? s.inputSurface : null;
     }
 
     @Override
-    public void requestKeyFrame() {
-        EncoderSession s = this.session;
+    public void requestKeyFrame() { requestKeyFrame(this.session); }
+
+    private boolean requestPreviewKeyframe(RemoteEncoderSession s) {
+        if (session != s || !s.running || !s.previewKeyframes.tryAcquire(SystemClock.uptimeMillis())) return false;
+        requestKeyFrame(s);
+        return true;
+    }
+
+    private static void requestKeyFrame(RemoteEncoderSession s) {
         if (s == null || !s.running) return;
         if (s.codecId == VideoCodec.AV1) s.av1ConfigReplayRequested = true;
         try {
@@ -409,7 +396,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
             lastCongestionIdrMs = now;
         }
         if (nextBitrate > 0 || wantIdr) {
-            EncoderSession s = this.session;
+            RemoteEncoderSession s = this.session;
             if (s != null && s.running) {
                 try {
                     // Combine bitrate step-down and sync-frame request in one atomic setParameters()
@@ -449,7 +436,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
     }
 
     private boolean applyBitrateToCodec(int kbps) {
-        EncoderSession s = this.session;
+        RemoteEncoderSession s = this.session;
         if (s == null || !s.running) return false;
         try {
             Bundle params = new Bundle();
@@ -467,7 +454,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
     @Override
     public void stop() {
         synchronized (lock) {
-            EncoderSession old = this.session;
+            RemoteEncoderSession old = this.session;
             this.session = null;
             this.actualFpsX100 = 0;
             if (old != null) {
@@ -477,7 +464,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         }
     }
 
-    private EncoderSession createAndStartEncoder(
+    private RemoteEncoderSession createAndStartEncoder(
             int reqW, int reqH, int reqDpi, float fps, int bitrateKbps,
             int codecPref, int displayMode, int rotation) throws Exception {
         boolean av1Requested = codecPref == CODEC_PREF_AV1 || codecPref == CODEC_PREF_AV1_HEVC;
@@ -545,7 +532,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
                                         + " repeatUs=" + repeatPreviousFrameAfterUs);
                                 if (av1Requested && !av1) av1FallbackPref = codecId == VideoCodec.HEVC
                                         ? CODEC_PREF_AUTO_HEVC : CODEC_PREF_H264;
-                                return new EncoderSession(codec, surf, codecId, w, h, dpi, candFps, displayMode, rotation);
+                                return new RemoteEncoderSession(codec, surf, codecId, w, h, dpi, candFps, displayMode, rotation);
                             } catch (Throwable t) {
                                 lastErr = t;
                                 if (surf != null) {
@@ -573,14 +560,14 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         throw new RuntimeException("Unable to configure video encoder", lastErr);
     }
 
-    private void startDrainThread(final EncoderSession s) {
+    private void startDrainThread(final RemoteEncoderSession s) {
         Thread t = new Thread(() -> drainLoop(s), "ExtVideoEncoder");
         t.setDaemon(true);
         s.drainThread = t;
         t.start();
     }
 
-    private void drainLoop(EncoderSession s) {
+    private void drainLoop(RemoteEncoderSession s) {
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
         } catch (Throwable ignored) {
@@ -655,6 +642,8 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
                                     continue; // first-frame watchdog handles an encoder that never emits valid CSD
                                 }
                                 if (listener != null && s.running && this.session == s) {
+                                    EncodedPhonePreview preview = s.phonePreview.get();
+                                    if (preview != null) preview.offer(data, frameLen, s.lastCsd, isKey, ptsUs);
                                     listener.onVideoFrame(data, frameLen, isKey, inline, ptsUs, lease);
                                     transferred = true;
                                     if (!emittedFrame) {
@@ -696,9 +685,10 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         }
     }
 
-    private void handleDrainFailure(EncoderSession s, String tag, String reason, Throwable err) {
+    private void handleDrainFailure(RemoteEncoderSession s, String tag, String reason, Throwable err) {
         boolean wasActive = s.running && this.session == s;
         s.running = false;
+        retirePhonePreview(s);
         if (wasActive) {
             System.err.println(tag + ": " + err);
             if (listener != null) {
@@ -707,7 +697,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         }
     }
 
-    private boolean handleKeyFrameConfig(EncoderSession s, byte[] data, int length, long ptsUs) {
+    private boolean handleKeyFrameConfig(RemoteEncoderSession s, byte[] data, int length, long ptsUs) {
         if (s.codecId != VideoCodec.AV1) {
             return RemoteVideoEncoderConfig.hasInlineParameterSets(s.codecId, data, length);
         }
@@ -727,7 +717,7 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
         return false;
     }
 
-    private void emitVideoConfig(EncoderSession s, byte[] csd, long ptsUs) {
+    private void emitVideoConfig(RemoteEncoderSession s, byte[] csd, long ptsUs) {
         if (listener == null || !s.running || this.session != s) return;
         listener.onVideoConfig(
                 s.codecId,
@@ -740,9 +730,15 @@ public final class RemoteStreamSink implements EncodedDisplaySink {
                 csd, ptsUs);
     }
 
-    private static void stopSessionQuietly(EncoderSession s) {
+    private static void retirePhonePreview(RemoteEncoderSession s) {
+        EncodedPhonePreview preview = s.phonePreview.getAndSet(null);
+        if (preview != null) preview.invalidate();
+    }
+
+    private static void stopSessionQuietly(RemoteEncoderSession s) {
         if (s == null) return;
         s.running = false;
+        retirePhonePreview(s);
         try {
             s.codec.signalEndOfInputStream();
         } catch (RuntimeException e) {

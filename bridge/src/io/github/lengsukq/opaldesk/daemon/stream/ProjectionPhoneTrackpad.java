@@ -55,6 +55,8 @@ final class ProjectionPhoneTrackpad {
         finally { clear(); }
     }
 
+    boolean hasContact() { return owner != 0; }
+
     int contactButton() {
         return buttons == InputContract.TRACKPAD_TOUCH_SWIPE ? 0 : buttons;
     }
