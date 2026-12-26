@@ -12,4 +12,11 @@ public final class PhoneOutputFocusTest {
         assertFalse(PhoneOutputFocusPolicy.belongsToOutput(31, 30, false, new int[]{31,32}));
         assertFalse(PhoneOutputFocusPolicy.belongsToOutput(33, 30, true, new int[]{31,32}));
     }
+    @Test public void reusedNumericChildDisplayDoesNotProveIdentity() {
+        assertTrue(PhoneOutputFocusPolicy.matchesChild("owned-31", "owned-31"));
+        assertFalse(PhoneOutputFocusPolicy.matchesChild("owned-31", "new-31"));
+        assertFalse(PhoneOutputFocusPolicy.matchesChild("owned-31", null));
+        assertFalse(PhoneOutputFocusPolicy.matchesChild("", ""));
+        assertFalse(PhoneOutputFocusPolicy.matchesChild(null, null));
+    }
 }

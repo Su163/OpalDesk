@@ -44,7 +44,8 @@ final class ProjectionPhoneTrackpad {
         lastX = px;
         lastY = py;
         boolean accepted = emit(action, px, py, hScroll, vScroll, now, inject);
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+        if (action == MotionEvent.ACTION_UP && !accepted) cancel(now, inject);
+        else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                 || (action == MotionEvent.ACTION_DOWN && !accepted)) clear();
         return accepted;
     }
@@ -56,6 +57,8 @@ final class ProjectionPhoneTrackpad {
     }
 
     boolean hasContact() { return owner != 0; }
+    boolean ownsContact(long gesture) { return gesture > 0 && owner == gesture; }
+    int heldButtons() { return buttons; }
 
     int contactButton() {
         return buttons == InputContract.TRACKPAD_TOUCH_SWIPE ? 0 : buttons;

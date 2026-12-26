@@ -30,6 +30,29 @@ import static org.junit.Assert.assertTrue;
 
 public class CompositorEngineTest {
 
+    @Test public void workspaceFocusRequiresCurrentAttachedConfirmedChild() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "focus-child.conf"));
+        var engine = new CompositorEngine(cfg, new VirtualDisplayPool(new RecordingDriver(), 4, false), new FakeRuntime(), null);
+        int id = engine.openOrFocusWindow("com.example.focus", "", 0, 0, 0, 0);
+        assertTrue(engine.attachWindowSurface(id, new Object(), 0, 0, 0, 60f) > 0);
+        engine.reconcileWithSystemTasks();
+        WindowSession window = engine.getWindowSnapshot(id);
+        int display = window.displayId;
+        assertTrue(window.taskId > 0);
+        window.taskConfirmedDisplayId = display;
+        assertEquals(window.vdUniqueId, engine.attachedWindowDisplayUniqueId(display));
+        assertNull(engine.attachedWindowDisplayUniqueId(0));
+        assertNull(engine.attachedWindowDisplayUniqueId(display + 100));
+        window.taskConfirmedDisplayId = -1;
+        assertNull(engine.attachedWindowDisplayUniqueId(display));
+        window.taskConfirmedDisplayId = display;
+        window.stageParked = true;
+        assertNull(engine.attachedWindowDisplayUniqueId(display));
+        window.stageParked = false;
+        engine.detachAllClientSurfaces();
+        assertNull(engine.attachedWindowDisplayUniqueId(display));
+    }
+
     @Test public void directRemoteTargetRejectsStaleTaskAndFullscreenChanges() {
         DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "direct-input.conf"));
         cfg.updateRuntimeConfig(BridgeProtocol.INPUT_BACKEND_AUTO, 4, 1920, 1080, 220);

@@ -267,13 +267,7 @@ final class OpalCastInputAdapter {
     }
 
     static void clearMouseState(ActiveRemoteSession s) {
-        s.mouseOwner = 0;
-        s.directMouseHit = null;
-        s.directMouseCancelled = false;
-        s.airMouseOwnerToken = 0L;
-        s.mouseButtons = 0;
-        s.mouseDownTimeMs = 0L;
-        s.mouseTargetDisplayId = -1;
+        PointerState.clearMouseState(s);
     }
 
     void handleMouseEvent(ActiveRemoteSession s, OpalCastProtocol.MouseEventMsg msg) {

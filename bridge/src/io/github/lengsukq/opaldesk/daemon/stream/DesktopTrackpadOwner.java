@@ -18,35 +18,68 @@ final class DesktopTrackpadOwner {
     }
 
     static boolean dispatch(OpalCastCompositorBridge bridge, int action, float x, float y,
-            float hScroll, float vScroll, int buttons, int display, long gesture, long owner) {
+            float hScroll, float vScroll, int buttons, int display, long gesture, long owner,
+            boolean focusAware, boolean sourceFocusLost) {
+        if (sourceFocusLost && !focusAware) return false;
         if (owner == 0L) { // Original phone trackpad / air-mouse contract.
-            return bridge.inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, display, gesture);
+            return !focusAware && !sourceFocusLost && bridge.inputAdapter.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, display, gesture);
         }
         if (display <= 0 || gesture <= 0L || owner == Long.MIN_VALUE || !Float.isFinite(x) || !Float.isFinite(y)
                 || !Float.isFinite(hScroll) || !Float.isFinite(vScroll)) return false;
         if (owner > 0L) {
-            if (action != MotionEvent.ACTION_CANCEL && !PhonePreviewLockPolicy.isUnlocked(bridge.services)) return false;
-            return bridge.projectionSessions.injectPhoneTrackpad(owner, display, gesture, action, x, y, hScroll, vScroll, buttons);
+            return bridge.projectionSessions.injectPhoneTrackpad(owner, display, gesture, action, x, y, hScroll, vScroll, buttons, focusAware, sourceFocusLost);
         }
-        var ownership = DesktopOwnership.INSTANCE;
         var session = bridge.sessions.get(bridge.desktopSessionId);
         if (session == null) return false;
         synchronized (session.inputStateLock) {
             long renderer = token(session, bridge.desktopSessionId, display);
-            return withRenderer(ownership, display, renderer, owner, () -> {
+            return withRenderer(DesktopOwnership.INSTANCE, display, renderer, owner, () -> {
+                boolean matching = ownsContact(session, gesture, owner, focusAware);
                 if (action == MotionEvent.ACTION_CANCEL) {
-                    if (session.mouseOwner != 3 || session.airMouseOwnerToken != gesture) return false;
-                    bridge.inputAdapter.cancelProtocolMouseLocked(session); // Original contact identity, never a new target.
+                    if (!matching) return false;
+                    bridge.inputAdapter.cancelProtocolMouseLocked(session);
                     return true;
                 }
-                var geometry = session.readInputGeometry();
-                if (geometry == null || geometry.displayId != display || !session.isInputGeometryCurrent(geometry)
-                        || geometry.uniqueId == null || geometry.uniqueId.isEmpty()
-                        || !geometry.uniqueId.equals(bridge.services.getDisplayUniqueId(display))
-                        || !PhonePreviewLockPolicy.isUnlocked(bridge.services)) return false;
-                return bridge.inputAdapter.injectHostTrackpadLocked(session, action, x, y, hScroll, vScroll, buttons, gesture);
+                if (session.mouseOwner == 3 && !matching) return false;
+                if (!hasCurrentGeometry(bridge, session, display) || !PhonePreviewLockPolicy.isUnlocked(bridge.services)
+                        || (sourceFocusLost && !ScopedMouseContinuation.permits(action, matching, session.mouseButtons,
+                                buttons, true, PhoneOutputFocusPolicy.verifiedWorkspaceFocus(bridge.services, bridge.compositor, display)))) {
+                    if (matching) bridge.inputAdapter.cancelProtocolMouseLocked(session);
+                    return false;
+                }
+                boolean accepted = bridge.inputAdapter.injectHostTrackpadLocked(session, action, x, y, hScroll, vScroll, buttons, gesture);
+                if (accepted && action == MotionEvent.ACTION_DOWN) {
+                    session.scopedHostMouseOwner = owner;
+                    session.scopedHostMouseFocusAware = focusAware;
+                }
+                if (sourceFocusLost && !accepted && ownsContact(session, gesture, owner, focusAware))
+                    bridge.inputAdapter.cancelProtocolMouseLocked(session);
+                return accepted;
             });
         }
+    }
+
+    static boolean workspaceHasFocus(OpalCastCompositorBridge bridge, int display, long owner) {
+        if (display <= 0 || owner == 0L || owner == Long.MIN_VALUE) return false;
+        if (owner > 0L) return bridge.projectionSessions.phoneTrackpadHasFocus(owner, display);
+        var session = bridge.sessions.get(bridge.desktopSessionId);
+        if (session == null) return false;
+        synchronized (session.inputStateLock) {
+            return withRenderer(DesktopOwnership.INSTANCE, display, token(session, bridge.desktopSessionId, display), owner,
+                    () -> hasCurrentGeometry(bridge, session, display) && PhonePreviewLockPolicy.isUnlocked(bridge.services)
+                            && PhoneOutputFocusPolicy.verifiedWorkspaceFocus(bridge.services, bridge.compositor, display));
+        }
+    }
+
+    static boolean ownsContact(ActiveRemoteSession session, long gesture, long owner, boolean focusAware) {
+        return session.mouseOwner == 3 && session.airMouseOwnerToken == gesture && session.scopedHostMouseOwner == owner
+                && session.scopedHostMouseFocusAware == focusAware;
+    }
+
+    private static boolean hasCurrentGeometry(OpalCastCompositorBridge bridge, ActiveRemoteSession session, int display) {
+        var geometry = session.readInputGeometry();
+        return geometry != null && geometry.displayId == display && session.isInputGeometryCurrent(geometry)
+                && PhoneOutputFocusPolicy.matchesChild(geometry.uniqueId, bridge.services.getDisplayUniqueId(display));
     }
 
     static boolean withRenderer(DesktopOwnership gate, int display, long current, long scopedOwner, BooleanSupplier dispatch) {

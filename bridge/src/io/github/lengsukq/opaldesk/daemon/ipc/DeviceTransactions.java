@@ -414,6 +414,18 @@ final class DeviceTransactions {
                 if (reply != null) reply.writeInt(1);
                 return true;
             }
+            case BridgeProtocol.TX_CHECK_REMOTE_WORKSPACE_FOCUS: {
+                boolean focused = false;
+                if (self.remoteBridge != null && data.dataAvail() == Integer.BYTES + Long.BYTES) {
+                    int displayId = data.readInt();
+                    long owner = data.readLong();
+                    long identity = Binder.clearCallingIdentity();
+                    try { focused = self.remoteBridge.checkRemoteWorkspaceFocus(displayId, owner); }
+                    finally { Binder.restoreCallingIdentity(identity); }
+                }
+                if (reply != null) reply.writeInt(focused ? 1 : 0);
+                return true;
+            }
             case BridgeProtocol.TX_INJECT_REMOTE_TRACKPAD: {
                 int action = data.readInt();
                 float x = data.readFloat();
@@ -653,16 +665,16 @@ final class DeviceTransactions {
             int action, float x, float y, float hScroll, float vScroll, int buttons) {
         if (self.remoteBridge == null) return false;
         int remaining = data.dataAvail();
+        if (!TrackpadParcelContract.validSize(remaining)) return false;
         if (remaining == 0) {
-            return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, -1, 0L, 0L);
+            return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons, -1, 0L, 0L, false, false);
         }
-        int nativeTargetSize = Integer.BYTES + Long.BYTES;
-        if (remaining != nativeTargetSize && remaining != nativeTargetSize + Long.BYTES) return false;
         int displayId = data.readInt();
         long gesture = data.readLong();
-        long projectionToken = remaining == nativeTargetSize ? 0L : data.readLong();
-        if (remaining != nativeTargetSize && (projectionToken == 0L || projectionToken == Long.MIN_VALUE)) return false;
+        long projectionToken = remaining >= TrackpadParcelContract.SCOPED_BYTES ? data.readLong() : 0L;
+        int focusLost = remaining == TrackpadParcelContract.FOCUS_BYTES ? data.readInt() : 0;
+        if (!TrackpadParcelContract.validScope(remaining, projectionToken, focusLost)) return false;
         return self.remoteBridge.injectHostTrackpadEvent(action, x, y, hScroll, vScroll, buttons,
-                displayId, gesture, projectionToken);
+                displayId, gesture, projectionToken, remaining == TrackpadParcelContract.FOCUS_BYTES, focusLost == 1);
     }
 }

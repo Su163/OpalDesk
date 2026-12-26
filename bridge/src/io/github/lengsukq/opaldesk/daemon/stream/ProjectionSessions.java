@@ -11,8 +11,9 @@ final class ProjectionSessions {
     interface HostScope { void refreshAudioScope(); }
     interface PhoneTrackpadScope extends HostScope {
         long phoneTrackpadToken(int displayId);
+        boolean phoneTrackpadHasFocus(long token, int displayId);
         boolean injectPhoneTrackpad(long token, int displayId, long gestureToken,
-                int action, float x, float y, float hScroll, float vScroll, int buttons);
+                int action, float x, float y, float hScroll, float vScroll, int buttons, boolean focusAware, boolean sourceFocusLost);
     }
     static final class DesktopSnapshot {
         final ProjectionResources.Geometry geometry;
@@ -86,10 +87,15 @@ final class ProjectionSessions {
         return scope instanceof ProjectionDesktopResources ? (ProjectionDesktopResources) scope : null;
     }
 
-    boolean injectPhoneTrackpad(long token, int displayId, long gesture, int action,
-            float x, float y, float hScroll, float vScroll, int buttons) {
+    boolean phoneTrackpadHasFocus(long token, int displayId) {
         var desktop = phoneTrackpad(token, displayId);
-        return desktop != null && desktop.injectPhoneTrackpad(token, displayId, gesture, action, x, y, hScroll, vScroll, buttons);
+        return desktop != null && desktop.phoneTrackpadHasFocus(token, displayId);
+    }
+
+    boolean injectPhoneTrackpad(long token, int displayId, long gesture, int action,
+            float x, float y, float hScroll, float vScroll, int buttons, boolean focusAware, boolean sourceFocusLost) {
+        var desktop = phoneTrackpad(token, displayId);
+        return desktop != null && desktop.injectPhoneTrackpad(token, displayId, gesture, action, x, y, hScroll, vScroll, buttons, focusAware, sourceFocusLost);
     }
 
     DesktopSnapshot snapshot() {

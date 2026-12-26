@@ -109,6 +109,7 @@ enum BridgeTransactionPolicy {
             case TX_REQUEST_HOST_PHYSICAL_OFF:
             case TX_SET_LOCAL_IME_FOCUS:
             case TX_PHONE_OUTPUT_PREVIEW:
+            case TX_CHECK_REMOTE_WORKSPACE_FOCUS:
             case TX_INJECT_REMOTE_TRACKPAD:
             case TX_GET_DAEMON_LOGS:
             case TX_SET_REMOTE_MEDIA_CONFIG:
