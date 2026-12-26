@@ -106,9 +106,7 @@ internal class MultitaskLauncher(
         val before = BridgeClient.sceneFlow.value
         if (before.visibleWindows.any { it.isFullscreen } || state.order != layout.order ||
             layout.reconcile(before, state.lastMainFocus) != layout.order) return false
-        if (target != null && target !in layout.slots &&
-            !(target == 0 && layout.order.isEmpty()) &&
-            !(target == MultitaskLayout.NEW_RAIL_TARGET && (layout.newAppRail != null || layout.hasRail))) return false
+        if (!layout.allowsLaunchTarget(target)) return false
         val key = window?.appKey ?: app?.appKey ?: return false
         val existing = if (window == null) before.windows.lastOrNull { it.appKey == key }
             else before.windows.firstOrNull { it.windowId == window.windowId && it.appKey == key } ?: return false

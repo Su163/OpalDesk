@@ -656,6 +656,12 @@ public final class TaskApiAdapter {
     }
 
     public static String extractTaskPkg(Object info) {
+        String root = extractTaskRootPkg(info);
+        return root != null && !root.isEmpty() ? root : readComponentPkg(info, "topActivity");
+    }
+
+    /** A top activity alone cannot establish the root owner of a task. */
+    static String extractTaskRootPkg(Object info) {
         String real = readComponentPkg(info, "realActivity");
         if (real != null && !real.isEmpty()) return real;
         Object bi = readObjField(info, "baseIntent");
@@ -669,9 +675,7 @@ public final class TaskApiAdapter {
                 return intent.getPackage();
             }
         }
-        String base = readComponentPkg(info, "baseActivity");
-        if (base != null && !base.isEmpty()) return base;
-        return readComponentPkg(info, "topActivity");
+        return readComponentPkg(info, "baseActivity");
     }
 
     private static String readComponentPkg(Object info, String fieldName) {

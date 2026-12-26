@@ -145,6 +145,17 @@ internal fun MultitaskPresetPicker(
                         if (entry.name.isBlank()) OpalText(label("输入名称后可保存。", "Enter a name to save the layout."),
                             fontSize = 11.sp, color = OpalPalette.TextSecondary)
                     } else {
+                        if (layout.split == null) {
+                            PresetAction(
+                                if (book.toolbarHidden) label("显示工作区工具栏", "Show workspace toolbar")
+                                else label("隐藏工作区工具栏", "Hide workspace toolbar"),
+                                Modifier.fillMaxWidth(),
+                            ) {
+                                if (ProfileConfigStore.updateMultitaskLayouts(ctx, slot.activeSlotId, book,
+                                        book.copy(toolbarHidden = !book.toolbarHidden))) onDismiss()
+                                else error = true
+                            }
+                        }
                         if (previews.isNotEmpty()) {
                             if (!reviewing || !compactPreview) {
                                 OpalText(stringResource(R.string.multitask_preview_recommended), fontSize = 14.sp,
@@ -222,7 +233,7 @@ private fun LayoutGridEditor(
 ) {
     fun label(cn: String, en: String) = if (zh) cn else en
     val grid = draft.grid
-    fun change(next: MultitaskGrid) = onChange(draft.copy(grid = next))
+    fun change(next: MultitaskGrid) = onChange(draft.copy(grid = next.normalizedOrientations()))
     val planned = remember(viewport, grid) {
         viewport.preview("draft", MultitaskPreset.AUTO, grid = grid, sample = true)?.plan
     }
@@ -258,6 +269,12 @@ private fun LayoutGridEditor(
     OpalText(label("预览栏网格", "Preview rail grid"), fontSize = 12.sp, color = OpalPalette.TextSecondary)
     GridAxis(label("预览栏行数", "Preview rows"), grid.railRows, grid.railColumns) { change(grid.copy(railRows = it)) }
     GridAxis(label("预览栏列数", "Preview columns"), grid.railColumns, grid.railRows) { change(grid.copy(railColumns = it)) }
+    OpalText(label("每格方向", "Individual slot orientation"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    OpalText(label("按布局顺序选中某一格，再选择方向。固定横竖比例只影响该格；应用不支持时等比显示、不裁切。",
+        "Choose a slot in layout order, then its orientation. A fixed aspect applies only to that slot. Incompatible apps stay fitted, never cropped."),
+        fontSize = 11.sp, color = OpalPalette.TextSecondary)
+    SlotOrientationEditor(grid, main = true, zh = zh, change = ::change)
+    SlotOrientationEditor(grid, main = false, zh = zh, change = ::change)
     OpalText(label("预览栏位置", "Preview rail position"), fontSize = 12.sp)
     for (pair in MultitaskRailEdge.entries.chunked(2)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -269,6 +286,47 @@ private fun LayoutGridEditor(
                     MultitaskRailEdge.BOTTOM -> label("底部", "Bottom")
                 }
                 PresetAction(name, Modifier.weight(1f), active = edge == grid.edge) { change(grid.copy(edge = edge)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotOrientationEditor(
+    grid: MultitaskGrid, main: Boolean, zh: Boolean, change: (MultitaskGrid) -> Unit,
+) {
+    val count = if (main) grid.mainCount else grid.railCount
+    var chosen by remember(main) { mutableIntStateOf(0) }
+    val selected = chosen.coerceIn(0, count - 1)
+    fun name(value: MultitaskSlotOrientation) = when (value) {
+        MultitaskSlotOrientation.FILL -> if (zh) "填满" else "Fill"
+        MultitaskSlotOrientation.FOLLOW_APP -> if (zh) "跟随应用" else "Follow app"
+        MultitaskSlotOrientation.LANDSCAPE -> if (zh) "横屏" else "Landscape"
+        MultitaskSlotOrientation.PORTRAIT -> if (zh) "竖屏" else "Portrait"
+    }
+    Column(Modifier.fillMaxWidth().workspaceGlass(OpalShapes.card).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OpalText(if (main) { if (zh) "主区" else "Main area" } else { if (zh) "预览区" else "Preview rail" },
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        for (indexes in (0 until count).chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                indexes.forEach { index ->
+                    PresetAction("${index + 1} · ${name(grid.orientation(main, index))}",
+                        Modifier.weight(1f), active = selected == index) { chosen = index }
+                }
+                if (indexes.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        OpalText(if (zh) "第 ${selected + 1} 格的方向" else "Orientation for slot ${selected + 1}",
+            fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        for (pair in MultitaskSlotOrientation.entries.chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                pair.forEach { orientation ->
+                    PresetAction(name(orientation), Modifier.weight(1f),
+                        active = grid.orientation(main, selected) == orientation) {
+                        change(grid.withOrientation(main, selected, orientation))
+                    }
+                }
             }
         }
     }

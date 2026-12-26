@@ -5,33 +5,81 @@ import java.util.UUID
 
 enum class MultitaskRailEdge { LEFT, RIGHT, TOP, BOTTOM }
 
+enum class MultitaskSlotOrientation(val token: Char) {
+    FILL('A'), FOLLOW_APP('F'), LANDSCAPE('L'), PORTRAIT('P');
+
+    companion object {
+        fun fromToken(token: Char?) = entries.firstOrNull { it.token == token } ?: FILL
+    }
+}
+
 data class MultitaskGrid(
     val mainRows: Int = 1,
     val mainColumns: Int = 2,
     val railRows: Int = 4,
     val railColumns: Int = 2,
     val edge: MultitaskRailEdge = MultitaskRailEdge.RIGHT,
+    val mainOrientations: String = "",
+    val railOrientations: String = "",
 ) {
-    internal fun isValid(): Boolean =
-        validArea(mainRows, mainColumns) && validArea(railRows, railColumns)
+    val mainCount get() = mainRows * mainColumns
+    val railCount get() = railRows * railColumns
+    val hasOrientedSlots get() = (mainOrientations + railOrientations).any { it != 'A' }
 
-    fun key(): String {
+    internal fun isValid(): Boolean =
+        validArea(mainRows, mainColumns) && validArea(railRows, railColumns) &&
+            validOrientations(mainOrientations, mainCount) && validOrientations(railOrientations, railCount)
+
+    fun orientation(main: Boolean, index: Int): MultitaskSlotOrientation =
+        MultitaskSlotOrientation.fromToken((if (main) mainOrientations else railOrientations).getOrNull(index))
+
+    fun withOrientation(main: Boolean, index: Int, orientation: MultitaskSlotOrientation): MultitaskGrid {
+        val count = if (main) mainCount else railCount
+        require(index in 0 until count)
+        val previous = if (main) mainOrientations else railOrientations
+        val next = previous.padEnd(count, 'A').toCharArray().apply { this[index] = orientation.token }
+            .concatToString().trimEnd('A')
+        return if (main) copy(mainOrientations = next) else copy(railOrientations = next)
+    }
+
+    fun normalizedOrientations(): MultitaskGrid = copy(
+        mainOrientations = mainOrientations.take(mainCount).trimEnd('A'),
+        railOrientations = railOrientations.take(railCount).trimEnd('A'),
+    )
+
+    fun legacyKey(): String {
         require(isValid()) { "Invalid multitask grid dimensions" }
         return "CUSTOM_${mainRows}_${mainColumns}_${railRows}_${railColumns}_${edge.name}"
     }
 
+    fun key(): String {
+        val base = legacyKey()
+        val main = mainOrientations.trimEnd('A')
+        val rail = railOrientations.trimEnd('A')
+        return if (main.isEmpty() && rail.isEmpty()) base else "${base}_O${main}_$rail"
+    }
+
     companion object {
-        private val keyPattern = Regex("CUSTOM_([1-5])_([1-5])_([1-5])_([1-5])_(LEFT|RIGHT|TOP|BOTTOM)")
+        private val keyPattern = Regex("CUSTOM_([1-5])_([1-5])_([1-5])_([1-5])_(LEFT|RIGHT|TOP|BOTTOM)(?:_O([AFLP]{0,10})_([AFLP]{0,10}))?")
+        private fun validOrientations(value: String, capacity: Int) =
+            value.length <= capacity && value.all { token -> MultitaskSlotOrientation.entries.any { it.token == token } }
 
         private fun validArea(rows: Int, columns: Int) =
             rows in 1..5 && columns in 1..5 && rows * columns <= 10
 
+        /** Extensions must describe exactly the legacy layout that older builds can load. */
+        fun preferredStoredGrid(base: String?, extension: String?): MultitaskGrid? {
+            val original = fromKey(base) ?: return null
+            return fromKey(extension)?.takeIf { it.legacyKey() == original.legacyKey() } ?: original
+        }
+
         fun fromKey(key: String?): MultitaskGrid? {
             val match = key?.let(keyPattern::matchEntire) ?: return null
-            val (mainRows, mainColumns, railRows, railColumns, edge) = match.destructured
+            val (mainRows, mainColumns, railRows, railColumns, edge, main, rail) = match.destructured
             return MultitaskGrid(
                 mainRows.toInt(), mainColumns.toInt(),
                 railRows.toInt(), railColumns.toInt(), MultitaskRailEdge.valueOf(edge),
+                main.trimEnd('A'), rail.trimEnd('A'),
             ).takeIf { it.isValid() }
         }
     }
@@ -44,6 +92,7 @@ data class MultitaskLayoutBook(
     val layouts: List<MultitaskNamedLayout> = emptyList(),
     val stackedPermille: Int = 0,
     val stackedRightPermille: Int = 0,
+    val toolbarHidden: Boolean = false,
 ) {
     internal fun splitFor(preset: MultitaskPreset): Int = when (preset) {
         MultitaskPreset.STACKED -> stackedPermille

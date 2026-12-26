@@ -171,6 +171,7 @@ public final class CompositorEngine {
     public final WorkspaceReplayController workspaceReplay = new WorkspaceReplayController(this);
     private volatile IntConsumer backReconcileScheduler;
     private volatile java.util.function.BooleanSupplier comboKeyboardOuterSupplier;
+    private volatile Runnable multitaskOrientationRefresh;
 
     public CompositorEngine(
             DaemonConfig config,
@@ -387,6 +388,19 @@ public final class CompositorEngine {
         return WindowSurfaceLifecycle.detachWindowSurface(this, windowId, releaseDisplay);
     }
 
+    public void setMultitaskOrientationRefresh(Runnable callback) { multitaskOrientationRefresh = callback; }
+
+    public boolean shouldObserveAppOrientation() { return MultitaskOrientationObservation.shouldObserve(this); }
+
+    public Map<Integer, MultitaskOrientationObservation> captureMultitaskOrientationTargets() {
+        return MultitaskOrientationObservation.capture(this);
+    }
+
+    public boolean onMultitaskAppOrientationObserved(MultitaskOrientationObservation observed,
+            int taskId, int displayId, int userId, String pkg, String activityKey, int request, boolean runtimeRequest) {
+        return MultitaskOrientationObservation.apply(this, observed, taskId, displayId, userId, pkg, activityKey, request, runtimeRequest);
+    }
+
     /** Apply only to a confirmed live task belonging to an OpalDesk window. */
     public boolean onAppOrientationRequested(int taskId, int displayId, String activityKey, int request, boolean runtimeRequest) {
         List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>(1);
@@ -399,7 +413,7 @@ public final class CompositorEngine {
                 if (target != null) return false;
                 target = ws;
             }
-            if (target == null || target.manualOrientationOverride || activityKey == null
+            if (target == null || target.multitaskFrame || target.manualOrientationOverride || activityKey == null
                     || !activityKey.startsWith(target.pkg + "/")) return false;
             if (!layoutManager.canFollowOrientationLocked(target)) {
                 System.out.println("OPALDESK_ORIENTATION_DEFER wid=" + target.windowId + " presentation=" + target.presentation);
@@ -457,6 +471,7 @@ public final class CompositorEngine {
 
     public boolean updateWindowFrame(int windowId, int left, int top, int right, int bottom, String presentation) {
         List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>(1);
+        boolean enteredMultitask = false;
         synchronized (lock) {
             WindowSession ws = sessionsById.get(windowId);
             if (ws == null) return false;
@@ -475,8 +490,9 @@ public final class CompositorEngine {
             if (WindowContract.PRES_STAGE_AREA.equals(presentation)
                     && WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) return false;
             if (fit || release) {
+                enteredMultitask = fit && !ws.multitaskFrame;
                 presentation = fit ? WindowContract.PRES_STAGE_AREA : WindowContract.PRES_STAGE_RESTORE;
-                ws.multitaskFrame = fit;
+                ws.setMultitaskFrame(fit);
                 stage = true;
             }
             if (stage) {
@@ -493,6 +509,15 @@ public final class CompositorEngine {
         }
         flushPendingResizes(pending);
         notifySceneDirty();
+        // Entering a slot may not change display geometry, so no Android stack event is guaranteed.
+        // Request one coalesced observation outside the lock; repeated fits never schedule it.
+        Runnable refresh = multitaskOrientationRefresh;
+        if (enteredMultitask && refresh != null) {
+            try { refresh.run(); }
+            catch (RuntimeException failure) {
+                System.err.println("OPALDESK_MULTITASK_ORIENTATION_REFRESH_FAILED " + failure.getClass().getSimpleName());
+            }
+        }
         return true;
     }
 

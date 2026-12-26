@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.platform;
 
 import android.content.ComponentName;
+import io.github.lengsukq.opaldesk.daemon.compositor.MultitaskOrientationObservation;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,7 @@ final class TaskDisplayDiagnostics {
     /** One bounded task query per debounced stack event, not a per-frame poll. */
     public void dispatchAppOrientations(java.util.Map<Integer, Integer> requests,
             io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine compositor) {
+        java.util.Map<Integer, MultitaskOrientationObservation> managed = compositor.captureMultitaskOrientationTargets();
         List<?> tasks = this.tasks.get();
         if (tasks == null) {
             if (!requests.isEmpty()) System.out.println("OPALDESK_DISPLAY_DIAG orientation taskInfo=unavailable requests=" + requests);
@@ -54,7 +56,18 @@ final class TaskDisplayDiagnostics {
             }
             String key = ((ComponentName) top).flattenToShortString();
             Object info = readObjField(t, "topActivityInfo");
-            if (requested != null) {
+            MultitaskOrientationObservation slot = managed.get(taskId);
+            if (slot != null) {
+                // Unlike legacy geometry, a slot's app direction is separately observed data.
+                // Do not infer a profile, root task, or lifecycle from an incomplete OEM record.
+                if (!isTaskVisibleAndActive(t, true)) continue;
+                boolean runtime = requested != null;
+                if (!runtime && !(info instanceof android.content.pm.ActivityInfo)) continue;
+                int value = runtime ? requested : ((android.content.pm.ActivityInfo) info).screenOrientation;
+                boolean accepted = compositor.onMultitaskAppOrientationObserved(slot, taskId, displayId,
+                        readIntField(t, "userId", -1), extractTaskRootPkg(t), key, value, runtime);
+                if (runtime) logOrientation(t, value, accepted, "multitask_metadata");
+            } else if (requested != null) {
                 boolean applied = compositor.onAppOrientationRequested(taskId, displayId, key, requested, true);
                 logOrientation(t, requested, applied, "compositor");
             } else if (info instanceof android.content.pm.ActivityInfo) {

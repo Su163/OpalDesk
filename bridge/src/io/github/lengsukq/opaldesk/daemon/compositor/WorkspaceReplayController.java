@@ -68,7 +68,7 @@ public final class WorkspaceReplayController {
 
         void applyFrameLocked(CompositorEngine engine, WindowSession window, int l, int t, int r, int b) {
             if (transientFrame()) {
-                window.multitaskFrame = PRES_MULTITASK_AREA.equals(presentation);
+                window.setMultitaskFrame(PRES_MULTITASK_AREA.equals(presentation));
                 engine.layoutManager.applyFrameUpdateLocked(engine.sessionsById.values(), window,
                         l, t, r, b, PRES_STAGE_AREA, new ArrayList<>());
             } else if (!PRES_FLOATING.equals(presentation)) {

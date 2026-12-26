@@ -223,12 +223,17 @@ internal object ProfileConfigCodec {
         book.selected?.let { append("\"selected\":").append(MiniJson.quote(it)).append(',') }
         if (book.stackedPermille != 0) append("\"stackedPermille\":").append(book.stackedPermille).append(',')
         if (book.stackedRightPermille != 0) append("\"stackedRightPermille\":").append(book.stackedRightPermille).append(',')
+        if (book.toolbarHidden) append("\"toolbarHidden\":true,")
         append("\"layouts\":[")
         book.layouts.forEachIndexed { i, entry ->
             if (i > 0) append(',')
             append("{\"id\":").append(MiniJson.quote(entry.id))
             append(",\"name\":").append(MiniJson.quote(entry.name))
-            append(",\"grid\":").append(MiniJson.quote(entry.grid.key())).append('}')
+            append(",\"grid\":").append(MiniJson.quote(entry.grid.legacyKey()))
+            if (entry.grid.key() != entry.grid.legacyKey()) {
+                append(",\"orientedGrid\":").append(MiniJson.quote(entry.grid.key()))
+            }
+            append('}')
         }
         append("]}")
     }
@@ -239,12 +244,14 @@ internal object ProfileConfigCodec {
             val entry = it as? Map<*, *> ?: return@mapNotNull null
             val id = entry["id"] as? String ?: return@mapNotNull null
             val name = (entry["name"] as? String)?.trim() ?: return@mapNotNull null
-            val grid = MultitaskGrid.fromKey(entry["grid"] as? String) ?: return@mapNotNull null
+            val grid = MultitaskGrid.preferredStoredGrid(entry["grid"] as? String, entry["orientedGrid"] as? String)
+                ?: return@mapNotNull null
             MultitaskNamedLayout(id, name, grid)
         }
         return MultitaskLayoutBook.decode(obj["selected"] as? String, entries).copy(
             stackedPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedPermille", 0)),
             stackedRightPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedRightPermille", 0)),
+            toolbarHidden = obj["toolbarHidden"] == true,
         )
     }
 

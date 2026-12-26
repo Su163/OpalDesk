@@ -50,7 +50,9 @@ private fun WorkspaceMemorySession.multiPlan(snapshot: WorkspaceSnapshot, owner:
     density: Float, ids: List<Int>, page: Int, focus: Int? = null) =
     MultitaskLayoutPolicy.plan(owner.width, owner.height, density, ui.windowTopInsetDp, ids, page,
         MultitaskPreset.entries.firstOrNull { it.name == snapshot.preset } ?: MultitaskPreset.AUTO, focus,
-        custom = MultitaskGrid.fromKey(snapshot.preset), splitPermille = snapshot.splitPermille)
+        custom = MultitaskGrid.fromKey(snapshot.preset), splitPermille = snapshot.splitPermille,
+        toolbarHidden = ProfileConfigStore.stateFlow.value.takeIf { it.activeSlotId == owner.slot }
+            ?.workingConfig?.multitaskLayouts?.toolbarHidden == true)
 
 private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, owner: WorkspaceBinding,
     density: Float, scene: CompositorScene, warm: Boolean) {
@@ -166,7 +168,12 @@ internal suspend fun WorkspaceMemorySession.applySnapshot(owner: WorkspaceBindin
             WorkspaceLaunchMode.MULTITASK -> {
                 // Requests are in saved pane order. Do not briefly launch a lower-pane app
                 // at the pinned video's aspect before restoring its actual fit.
-                if (multi?.split != null && entry != entries.firstOrNull()) multi.slots[2] ?: multi.main else multi?.main
+                val index = entries.indexOf(entry) + 1
+                when {
+                    multi?.split != null && index > 1 -> multi.slots[2] ?: multi.main
+                    multi?.custom != null -> multitaskReplayFrame(multi, index)
+                    else -> multi?.main
+                }
             }
             WorkspaceLaunchMode.DESKTOP -> WorkspaceSnapshotPolicy.desktopFrame(entry, initial)
         }

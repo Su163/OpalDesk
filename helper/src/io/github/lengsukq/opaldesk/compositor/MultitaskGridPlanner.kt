@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.MultitaskGrid
 import io.github.lengsukq.opaldesk.prefs.MultitaskRailEdge
+import io.github.lengsukq.opaldesk.prefs.MultitaskSlotOrientation
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import kotlin.math.roundToInt
 
@@ -22,6 +23,7 @@ internal object MultitaskGridPlanner {
     fun plan(
         bar: WindowRect, body: WindowRect, density: Float, order: List<Int>, requestedPage: Int,
         focused: Int?, preset: MultitaskPreset, custom: MultitaskGrid?,
+        appAspects: Map<Int, Pair<Int, Int>> = emptyMap(),
     ): MultitaskLayout {
         val side = if (preset.railOnRight) MultitaskRailEdge.RIGHT else MultitaskRailEdge.LEFT
         val spec = custom ?: MultitaskGrid(
@@ -95,8 +97,28 @@ internal object MultitaskGridPlanner {
             rail.size > 0 -> strip
             else -> null
         }
-        return MultitaskLayout(bar, slots.values.firstOrNull() ?: body, slots, order, page, pages,
-            !sideRail, preset, target, focused, main.size, rail.size, body.bottom, custom, edge)
+        // The visible fitted card is also the only drop target. Native buffer size is
+        // independent and must never turn unused letterbox space into another card.
+        val reference = slots.values.firstOrNull() ?: body
+        val fitted = linkedMapOf<Int, WindowRect>()
+        val native = mutableMapOf<Int, WindowRect>()
+        for ((index, id) in slots.keys.withIndex()) {
+            val inMain = id in mains
+            val slotIndex = if (inMain) index else index - mains.size
+            val orientation = spec.orientation(inMain, slotIndex)
+            val source = appAspects[id]
+            val raw = slots.getValue(id)
+            val display = orientedMultitaskSlot(raw, orientation, source)
+            fitted[id] = display
+            if (orientation != MultitaskSlotOrientation.FILL) {
+                val targetFrame = if (inMain) display else orientedMultitaskSlot(reference, orientation, source)
+                native[id] = nativeOrientedMultitaskSlot(targetFrame, body)
+            }
+        }
+        val dropArea = if (custom?.hasOrientedSlots == true) freeMultitaskDropArea(target, fitted.values, previewMin) else target
+        return MultitaskLayout(bar, fitted.values.firstOrNull() ?: body, fitted, order, page, pages,
+            !sideRail, preset, dropArea, focused, main.size, rail.size, body.bottom, custom, edge,
+            nativeReference = reference, nativeSlotFrames = native)
     }
 
     private val MultitaskRailEdge.side get() = this == MultitaskRailEdge.LEFT || this == MultitaskRailEdge.RIGHT
