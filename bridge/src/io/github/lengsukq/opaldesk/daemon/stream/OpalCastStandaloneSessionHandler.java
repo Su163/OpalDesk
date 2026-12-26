@@ -335,12 +335,10 @@ final class OpalCastStandaloneSessionHandler {
             config.recordAppLaunch(s.appPackage);
             int taskId = displayDriver.launchOrMoveFullscreenApp(
                     s.appPackage, s.appActivity, s.appUserId, s.displayId, -1);
-            if (taskId <= 0) {
+            if (taskId == CompositorEngine.LAUNCH_REJECTED) {
                 server.disconnectSession(sessionId, "app_launch_failed");
                 return;
             }
-            // A positive task ID can come from the legacy recent-task fallback.
-            // Only reject a confirmed wrong-display placement, not an unavailable OEM query.
             int targetTask = displayDriver.findTopTaskIdOnDisplay(s.displayId, s.appPackage, s.appUserId);
             for (int retry = 0; retry < 5 && targetTask <= 0 && !s.closed; retry++) {
                 android.os.SystemClock.sleep(100L);
@@ -348,17 +346,21 @@ final class OpalCastStandaloneSessionHandler {
             }
             if (s.closed) return;
             if (targetTask <= 0) {
-                int actualDisplay = displayDriver.inspectTaskDisplayId(taskId);
-                System.err.println("OPALDESK_REMOTE_APP_TASK_UNVERIFIED sid=" + sessionId
-                        + " taskId=" + taskId + " actualDisplay=" + actualDisplay + " expected=" + s.displayId);
+                int actualDisplay = displayDriver.inspectRunningAppDisplay(s.appPackage, s.appUserId, s.displayId);
                 if (actualDisplay >= 0 && actualDisplay != s.displayId) {
+                    System.err.println("OPALDESK_REMOTE_APP_TASK_WRONG_DISPLAY sid=" + sessionId
+                            + " actualDisplay=" + actualDisplay + " expected=" + s.displayId);
                     server.disconnectSession(sessionId, "app_launched_on_wrong_display");
                     return;
                 }
+                // No positive task evidence yet; preserve legacy slow/OEM-query compatibility
+                // without logging a confirmed app or adopting a task from another display.
+                System.err.println("OPALDESK_REMOTE_APP_TASK_PENDING sid=" + sessionId + " display=" + s.displayId);
+            } else {
+                System.out.println("OPALDESK_STANDALONE_TASK_READY sid=" + s.sessionId
+                        + " display=" + s.displayId + " taskId=" + targetTask
+                        + " liveTaskConfirmed=true actual=" + StandaloneCastGeometry.committed(s));
             }
-            System.out.println("OPALDESK_STANDALONE_TASK_READY sid=" + s.sessionId
-                    + " display=" + s.displayId + " taskId=" + (targetTask > 0 ? targetTask : taskId)
-                    + " liveTaskConfirmed=" + (targetTask > 0) + " actual=" + StandaloneCastGeometry.committed(s));
             if (s.sink != null) s.sink.requestKeyFrame();
             callbacks.onCompositorWindowsChanged();
         } else {

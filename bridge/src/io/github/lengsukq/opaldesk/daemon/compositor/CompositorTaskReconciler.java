@@ -16,7 +16,7 @@ import java.util.Set;
  */
 final class CompositorTaskReconciler {
     static final long MINIMIZED_VD_IDLE_RELEASE_MS = 45_000L;
-    private enum TaskMatch { TOP, OWNED, REPLAY }
+    private enum TaskMatch { TOP, CONFIRMED, OWNED, REPLAY }
 
     interface ActionDispatcher {
         void markDirtyAndNotifyLocked();
@@ -238,7 +238,8 @@ final class CompositorTaskReconciler {
                     checkTaskIds.add(ws.taskId);
                     checkPkgs.add(ws.pkg);
                     checkUserIds.add(ws.userId);
-                    taskMatches.add(ws.replay != null ? TaskMatch.REPLAY : ws.independentTask ? TaskMatch.OWNED : TaskMatch.TOP);
+                    taskMatches.add(ws.replay != null ? TaskMatch.REPLAY : ws.independentTask ? TaskMatch.OWNED
+                            : ws.taskId > 0 && ws.taskConfirmedDisplayId == ws.displayId ? TaskMatch.CONFIRMED : TaskMatch.TOP);
                 }
             }
         }
@@ -271,6 +272,7 @@ final class CompositorTaskReconciler {
             int topVisibleTid = minimized.contains(wid) ? -1
                     : match == TaskMatch.REPLAY ? runtimeBridge.findReplayVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), tid)
                     : match == TaskMatch.OWNED ? runtimeBridge.findOwnedVisibleTask(dId, checkPkgs.get(i), checkUserIds.get(i), tid)
+                    : match == TaskMatch.CONFIRMED ? runtimeBridge.findLifecycleVisibleTaskOnDisplay(dId, checkPkgs.get(i), checkUserIds.get(i), tid)
                     : runtimeBridge.findTopVisibleTaskIdOnDisplay(dId, checkPkgs.get(i), checkUserIds.get(i));
             if (topVisibleTid > 0) {
                 discoveredVisibleTasks.put(wid, topVisibleTid);

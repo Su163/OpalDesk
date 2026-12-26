@@ -113,6 +113,9 @@ public final class CompositorEngine {
         default int findTopVisibleTaskIdOnDisplay(int displayId, String expectedPkg, int userId) {
             return findTopVisibleTaskIdOnDisplay(displayId, expectedPkg);
         }
+        default int findLifecycleVisibleTaskOnDisplay(int displayId, String pkg, int userId, int ownedTaskId) {
+            return findTopVisibleTaskIdOnDisplay(displayId, pkg, userId);
+        }
         default boolean isTaskRunningWithActivities(int taskId, int displayId) {
             Set<Integer> alive = collectAliveTaskIds();
             return alive != null && alive.contains(taskId);
