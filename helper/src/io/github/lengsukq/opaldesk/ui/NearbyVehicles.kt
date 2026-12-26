@@ -24,6 +24,9 @@ import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.plugins.VehicleCandidate
 import io.github.lengsukq.opaldesk.plugins.VehicleDiscovery
+import io.github.lengsukq.opaldesk.plugins.VehicleEvidence
+import io.github.lengsukq.opaldesk.plugins.rememberVehicleCandidate
+import io.github.lengsukq.opaldesk.plugins.rankedVehicleCandidates
 import kotlinx.coroutines.delay
 import io.github.lengsukq.opaldesk.plugins.openVehicleSystemSettings
 
@@ -58,8 +61,7 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
     if (granted && scanning && !dismissed) {
         DisposableEffect(installed, attempt) {
             val discovery = VehicleDiscovery(context, installed) {
-                val key = it.plugin.value + it.address
-                if (key in candidates || candidates.size < 16) candidates[key] = it
+                rememberVehicleCandidate(candidates, it)
             }
             discovery.start()
             onDispose {
@@ -84,12 +86,19 @@ internal fun NearbyVehicles(installed: Set<Id>, zh: Boolean, choose: (VehicleCan
     if (dismissed || !granted || candidates.isEmpty()) return
     OpalPortalDialog(modalKey = "nearby-vehicles", onDismissRequest = { dismissed = true }) {
         Box(Modifier.fillMaxSize().background(OpalPalette.ScrimColor).padding(20.dp), contentAlignment = Alignment.Center) {
-            NearbyReceiverChoices(candidates.values.toList(), zh, { dismissed = true }) { peer ->
+            NearbyReceiverChoices(rankedVehicleCandidates(candidates.values), zh, { dismissed = true }) { peer ->
                 dismissed = true
+                OpalLogStore.i("Projection", "nearby selected protocol=${peer.plugin.value} hint=${peer.hint.evidence.name}")
                 choose(peer)
             }
         }
     }
+}
+
+private fun nearbyHint(evidence: VehicleEvidence, zh: Boolean): String = when (evidence) {
+    VehicleEvidence.SERVICE -> if (zh) "检测到相关蓝牙服务，身份待验证" else "Related Bluetooth service detected; identity not yet verified"
+    VehicleEvidence.NAME -> if (zh) "仅名称匹配，未检测到相关服务" else "Name match only; no related service reported"
+    VehicleEvidence.AUDIO_CLASS -> if (zh) "仅识别为车载音响，不代表支持 CarPlay" else "Car-audio class only; CarPlay support not established"
 }
 
 @Composable
@@ -118,6 +127,7 @@ internal fun NearbyReceiverChoices(
                     Column(Modifier.fillMaxWidth().workspaceGlass().padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         OpalText(title + " · " + peer.address.takeLast(5), color = OpalPalette.TextSecondary, fontSize = 12.sp)
+                        OpalText(nearbyHint(peer.hint.evidence, zh), color = OpalPalette.TextSecondary, fontSize = 12.sp)
                         OpalText(peer.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         WorkspaceAction(action, {
                             if (peer.needsBond) {

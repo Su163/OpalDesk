@@ -4,9 +4,11 @@ private val BLE_STATUS = Regex(
     "(ble_(?:link|service_status|cccd_(?:request|callback)|write_(?:request|callback)))_(0|[1-9][0-9]{0,2}|u)"
 )
 private val BLE_OFFER = Regex("(ble_offer_timeout|wifi_offer)_c([ulnmpa])_w[udn][qa]_f(?:0|[1-9][0-9]{0,2})_([npir])")
-private val IAP2_STATUS = Regex("iap2_(socket|link|identify|verify|handoff)_(permission|timeout|closed|interrupted|crypto|invalid|io|other)")
+private val BLE_MISSING = Regex("ble_service_missing_a([01u])_g(none|one|few|many)")
+private val IAP2_STATUS = Regex("iap2_(socket|link|identify|verify|handoff)_(permission|timeout|closed|interrupted|crypto|invalid|io|other)(?:_t(none|read|write|eof))?")
 
 internal fun vehicleBluetoothFailureMessage(code: String, zh: Boolean): String? {
+    missingServiceMessage(code, zh)?.let { return it }
     iap2FailureMessage(code, zh)?.let { return it }
     iccoaOfferFailureMessage(code, zh)?.let { return it }
     fun text(cn: String, en: String) = if (zh) cn else en
@@ -38,6 +40,17 @@ internal fun vehicleBluetoothFailureMessage(code: String, zh: Boolean): String? 
     }
 }
 
+private fun missingServiceMessage(code: String, zh: Boolean): String? {
+    val match = BLE_MISSING.matchEntire(code) ?: return null
+    val observed = when {
+        match.groupValues[2] == "none" -> if (zh) "蓝牙已连接，但设备未返回任何服务。" else "Bluetooth connected, but the device returned no services."
+        match.groupValues[1] == "1" -> if (zh) "扫描时有 ICCOA 服务提示，但连接后未读到 CarLink 服务。" else "The scan indicated ICCOA, but the connected device did not list the CarLink service."
+        else -> if (zh) "蓝牙已连接，但该设备未列出 CarLink 服务。" else "Bluetooth connected, but this device did not list the CarLink service."
+    }
+    return observed + if (zh) "尚未请求 Wi-Fi。请在车机打开 ICCOA 配对页，核对设备后重新扫描。"
+        else " Wi-Fi was not requested. Open ICCOA pairing on your receiver, check the selected device and scan again."
+}
+
 private fun iccoaOfferFailureMessage(code: String, zh: Boolean): String? {
     fun text(cn: String, en: String) = if (zh) cn else en
     val offer = BLE_OFFER.matchEntire(code)
@@ -61,6 +74,8 @@ private fun iccoaOfferFailureMessage(code: String, zh: Boolean): String? {
 private fun iap2FailureMessage(code: String, zh: Boolean): String? {
     fun text(cn: String, en: String) = if (zh) cn else en
     val match = IAP2_STATUS.matchEntire(code) ?: return null
+    val wire = match.groupValues[3]
+    if (wire.isNotEmpty() && match.groupValues[2] !in setOf("io", "closed")) return null
     if (match.groupValues[2] == "permission") return text(
         "手机系统拒绝了蓝牙操作。请检查 OpalDesk 的「附近设备」权限后重试。",
         "Android refused a Bluetooth operation. Check OpalDesk’s Nearby devices permission and retry.")
@@ -76,6 +91,16 @@ private fun iap2FailureMessage(code: String, zh: Boolean): String? {
         "timeout" -> packText("ui.vehicle_bluetooth_failure.timed_out.b9472401", " timed out", "超时", zh)
         else -> packText("ui.vehicle_bluetooth_failure.did_not_complete.b9eb741c", " did not complete", "未完成", zh)
     }
-    return stage + result + text("。请在车机上重开无线 CarPlay 配对页后重试。",
+    val socketDetail = when (wire) {
+        "read" -> text("，蓝牙通道读取出错", "; a Bluetooth read error was observed")
+        "write" -> text("，蓝牙通道写入出错", "; a Bluetooth write error was observed")
+        "eof" -> text("，蓝牙通道已停止返回数据", "; the Bluetooth stream reached its end")
+        else -> ""
+    }
+    val next = if (match.groupValues[1] == "verify" && match.groupValues[2] in setOf("io", "closed")) {
+        text("。本次未到 Wi-Fi 阶段。请在车机重开无线 CarPlay 配对页，确认手机已与所选车机完成系统蓝牙配对后重试。",
+            ". Wi-Fi handoff had not started. Reopen wireless CarPlay pairing and check that Android is paired with this receiver.")
+    } else text("。请在车机上重开无线 CarPlay 配对页后重试。",
         ". Reopen the receiver’s wireless CarPlay pairing screen and retry.")
+    return stage + result + socketDetail + next
 }

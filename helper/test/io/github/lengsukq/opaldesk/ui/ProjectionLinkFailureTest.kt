@@ -67,6 +67,21 @@ class ProjectionLinkFailureTest {
         }
     }
 
+    @Test fun newBluetoothDiagnosticsDistinguishObservedTransportFactsInBothLanguages() {
+        for (zh in listOf(true, false)) {
+            fun message(code: String) = requireNotNull(projectionLinkFailureMessage(code, zh))
+            assertTrue(message("ble_service_missing_au_gnone").contains(if (zh) "未返回任何服务" else "returned no services"))
+            assertTrue(message("ble_service_missing_a1_gfew").contains(if (zh) "扫描时有" else "scan indicated"))
+            assertTrue(message("ble_service_missing_a0_gmany").contains("Wi-Fi"))
+            assertNotEquals(message("iap2_verify_io_tread"), message("iap2_verify_io_twrite"))
+            assertTrue(message("iap2_verify_closed_teof").contains(if (zh) "停止返回数据" else "reached its end"))
+            assertEquals(message("iap2_verify_io"), message("iap2_verify_io_tnone"))
+            assertNull(projectionLinkFailureMessage("ble_service_missing_a1_gmy_device", zh))
+            assertNull(projectionLinkFailureMessage("iap2_verify_io_tdeviceName", zh))
+            assertNull(projectionLinkFailureMessage("iap2_verify_permission_tread", zh))
+        }
+    }
+
     @Test fun onlyBoundedVehicleResultsAreShown() {
         val chinese = requireNotNull(projectionLinkFailureMessage("iccoa_rejected_4", true))
         assertTrue(chinese.contains("返回值 4"))

@@ -7,23 +7,8 @@ import android.content.*
 import android.os.Build
 import io.github.lengsukq.opaldesk.daemon.plugin.OfficialPluginVerifier.Id
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
-import java.util.UUID
 
-internal data class VehicleCandidate(val plugin: Id, val address: String, val label: String, val needsBond: Boolean)
 
-// Discovery is a hint only. Never infer presence from the system's saved device list.
-private val carlinkName = Regex("iccoa|car[ _-]?link", RegexOption.IGNORE_CASE)
-
-internal fun vehicleHint(ble: Boolean, name: String?, services: Collection<UUID>, carAudio: Boolean): Id? {
-    val advertised = services.map { it.toString() }
-    if (ble && (advertised.any { it == "2abcc850-9935-4f8a-ba84-123456789100" ||
-            it == "0000fcfb-0000-1000-8000-00805f9b34fb" } ||
-            name.orEmpty().contains(carlinkName))) return Id.ICCOA
-    if (!ble && (carAudio || advertised.any { it == "00000000-deca-fade-deca-deafdecacaff" ||
-            it == "2d8d2466-e14d-451c-88bc-7301abea291a" } ||
-            name.orEmpty().contains("carplay", true))) return Id.CARPLAY
-    return null
-}
 
 @SuppressLint("MissingPermission")
 internal class VehicleDiscovery(
@@ -44,14 +29,14 @@ internal class VehicleDiscovery(
             val services = if (record != null)
                 (record.serviceUuids.orEmpty() + record.serviceData.orEmpty().keys).map { it.uuid }
             else device.uuids.orEmpty().map { it.uuid }
-            val plugin = vehicleHint(record != null, name, services,
+            val hint = vehicleHint(record != null, name, services,
                 record == null && device.bluetoothClass?.deviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO)
-            if (plugin != null && plugin in installed) {
+            if (hint != null && hint.plugin in installed) {
                 val label = name.orEmpty().filterNot {
                     it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()
-                }.trim().take(48).ifBlank { plugin.value }
-                found(VehicleCandidate(plugin, device.address, label,
-                    plugin == Id.CARPLAY && device.bondState != BluetoothDevice.BOND_BONDED))
+                }.trim().take(48).ifBlank { hint.plugin.value }
+                found(VehicleCandidate(hint, device.address, label,
+                    hint.plugin == Id.CARPLAY && device.bondState != BluetoothDevice.BOND_BONDED))
             }
         }.onFailure { OpalLogStore.w("Projection", "candidate_read_failed") }
     }
