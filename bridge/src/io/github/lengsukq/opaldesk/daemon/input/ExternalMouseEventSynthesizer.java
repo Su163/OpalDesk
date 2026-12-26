@@ -264,46 +264,74 @@ class ExternalMouseEventSynthesizer {
         return new CandidateScanResult(candidatesByKey, hasDedicatedMouse);
     }
 
-    void sweepClearConnectedDeviceAssociations(java.util.function.Predicate<String> protectedDescriptor) {
-        if (services == null || services.inputManager == null) return;
-        int[] ids;
-        try {
-            ids = services.inputManager.getInputDeviceIds();
-        } catch (RuntimeException ignored) {
-            return;
-        }
-        if (ids == null) return;
-        for (int id : ids) {
-            InputDevice dev;
-            try {
-                dev = services.inputManager.getInputDevice(id);
-            } catch (RuntimeException ignored) {
-                continue;
-            }
-            if (dev == null) continue;
-            if (!MouseRoutingPolicy.shouldRouteDevice(
-                    dev.getName(), dev.getSources(), dev.getKeyboardType(), dev.isVirtual(), dev.isExternal())
-                    && !MouseRoutingPolicy.isPurePhysicalKeyboardForWindowRouting(
-                    dev.getName(), dev.getSources(), dev.getKeyboardType(), dev.isVirtual(), dev.isExternal())) {
-                continue;
-            }
-            String descriptor = dev.getDescriptor();
-            if (protectedDescriptor.test(descriptor)) continue;
-            String location = extractInputLocation(dev);
-            if (descriptor != null && !descriptor.isEmpty()) {
-                invokeInputMethod("removeUniqueIdAssociationByDescriptor",
-                        new Class<?>[]{String.class}, descriptor);
-            }
-            if (location != null && !location.isEmpty()) {
-                invokeInputMethod("removeUniqueIdAssociationByPort",
-                        new Class<?>[]{String.class}, location);
-                invokeInputMethod("removeUniqueIdAssociation",
-                        new Class<?>[]{String.class}, location);
-                invokeInputMethod("removePortAssociation",
-                        new Class<?>[]{String.class}, location);
-            }
-        }
+    /** Native associations are process-independent but never portable across operating-system boots. */
+    String bootSession() {
+        if (services != null && services.context != null) try {
+            int count = android.provider.Settings.Global.getInt(services.context.getContentResolver(), "boot_count", -1);
+            if (count >= 0) return "count:" + count;
+        } catch (RuntimeException | LinkageError unavailable) { /* Fallback below. */ }
+        try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader("/proc/sys/kernel/random/boot_id"))) {
+            String value = in.readLine();
+            return value == null ? null : "kernel:" + java.util.UUID.fromString(value);
+        } catch (java.io.IOException | IllegalArgumentException | SecurityException unavailable) { return null; }
     }
+
+    /** Stable ownership readback of precisely the native descriptor/port method we would change. */
+    Integer associatedOwner(BoundMouse route) {
+        if (!isReady()) return null;
+        Integer result = null;
+        try {
+            for (int id : services.inputManager.getInputDeviceIds()) {
+                InputDevice device = services.inputManager.getInputDevice(id);
+                if (device == null) continue;
+                String location = extractInputLocation(device);
+                boolean matches = route.bindKind == 1 ? route.descriptor.equals(device.getDescriptor())
+                        : route.location.equals(location);
+                if (!matches) continue;
+                // A descriptor/port mutation affects every matching EventHub node, not only a sampled mouse.
+                if (result != null || !unambiguousPointer(isPointer(device), device.isVirtual(), device.getSources())
+                        || (route.descriptor != null && !route.descriptor.isEmpty()
+                            && !route.descriptor.equals(device.getDescriptor()))
+                        || (route.location != null && !route.location.isEmpty() && !route.location.equals(location))) return null;
+                Integer observed = BetaPeripheralRouter.associatedDisplay(device);
+                if (observed == null || result != null && !result.equals(observed)) return null;
+                result = observed;
+            }
+        } catch (RuntimeException | LinkageError unavailable) { return null; }
+        return result;
+    }
+
+    static boolean unambiguousPointer(boolean pointer, boolean virtual, int sources) {
+        return pointer && !virtual && (sources & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+                && (sources & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK;
+    }
+
+    int nextKind(String descriptor, String location, String unique, int port, int after) {
+        if (unique != null && !unique.isEmpty()) {
+            if (after < 1 && descriptor != null && !descriptor.isEmpty() && supportsDescriptorAssociation()) return 1;
+            if (location != null && !location.isEmpty()) {
+                if (after < 2 && supportsPair("addUniqueIdAssociationByPort", "removeUniqueIdAssociationByPort", String.class)) return 2;
+                if (after < 3 && supportsPair("addUniqueIdAssociation", "removeUniqueIdAssociation", String.class)) return 3;
+            }
+        }
+        return after < 4 && location != null && !location.isEmpty() && port >= 0
+                && supportsPair("addPortAssociation", "removePortAssociation", int.class) ? 4 : 0;
+    }
+
+    private boolean supportsPair(String add, String remove, Class<?> value) {
+        if (services == null) return false;
+        for (Object target : new Object[]{services.iInputManager, services.inputManager}) {
+            if (supportsMethod(target, add, String.class, value) && supportsMethod(target, remove, String.class)) return true;
+        }
+        return false;
+    }
+
+    PointerAssociationMethod.Result bindPrepared(BoundMouse route, int port) {
+        if (services == null) return PointerAssociationMethod.Result.REFUSED;
+        return PointerAssociationMethod.apply(services.iInputManager, services.inputManager, route, port);
+    }
+
+    boolean removePrepared(BoundMouse route) { return unbindSingle(route); }
 
     int bindSingle(String descriptor, String location, String displayUniqueId, int displayPort) {
         if (displayUniqueId != null && !displayUniqueId.isEmpty()) {

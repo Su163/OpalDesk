@@ -61,7 +61,7 @@ public class WiredMouseDiagnosticsTest {
         List<String> logs = new ArrayList<>();
         WiredMouseDiagnostics diag = new WiredMouseDiagnostics(logs::add);
         diag.afterExit(new ExternalMouseEventSynthesizer(null), 2, "display_removed", false);
-        diag.afterExit(new ExternalMouseEventSynthesizer(null) {
+        diag.afterExit(new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
             @Override List<android.view.InputDevice> readPhysicalInputDevices() {
                 throw new IllegalStateException("gone");
@@ -73,8 +73,10 @@ public class WiredMouseDiagnosticsTest {
 
     @Test public void physicalDesktopExitFinishesEvenWhenUnbindOrReadbackCannotBeConfirmed() throws Exception {
         int[] operations = {0, 0};
-        ExternalMouseEventSynthesizer synth = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer synth = new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
+            @Override int bindSingle(String desc,String location,String uid,int port) { return 1; }
+            @Override String getDisplayUniqueId(int display) { return display == 7 ? "local:7" : null; }
             @Override boolean unbindSingle(BoundMouse bound) { operations[0]++; return false; }
             @Override List<android.view.InputDevice> readPhysicalInputDevices() {
                 operations[1]++;
@@ -85,8 +87,9 @@ public class WiredMouseDiagnosticsTest {
         ExternalMouseRouter router = new ExternalMouseRouter(null,
                 new io.github.lengsukq.opaldesk.daemon.config.DaemonConfig(config), null, synth);
         router.observedExternalDisplayId = router.activeExternalDisplayId = 7;
-        router.boundByKey.put("test-pointer", new ExternalMouseEventSynthesizer.BoundMouse(
-                "test-pointer", null, 1, 7, "local:7", true));
+        var recorded = router.ownedRoutes.bind("test-pointer",null,7,"local:7",-1,true,null);
+        assertNotNull(recorded);
+        router.boundByKey.put("test-pointer",recorded);
         router.releaseToLocal();
         router.releaseToLocal();
         assertEquals(1, operations[0]);
