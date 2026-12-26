@@ -154,6 +154,89 @@ class SentryFeedbackTest {
     }
 
     @Test
+    fun powerObservationSurvivesIndependentLayoutFloodAndIsExportedOnce() {
+        val request = "09:00:00.000 I/Daemon: OPALDESK_HOST_SCREEN_REQUEST on=false source=PHYSICAL_OFF_REQUEST"
+        val off = "09:00:01.000 I/Daemon: OPALDESK_HOST_DISPLAY_STATE phase=after_off elapsedMs=1000 state=1 committedState=1"
+        val wake = "09:00:46.000 I/Daemon: OPALDESK_HOST_SCREEN_REQUEST on=true source=HELPER_COMMAND"
+        val lines = listOf("[DISPLAY_DIAG] $request", off, wake, request) +
+            List(500) { "09:01:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG layout=$it" }
+        val selected = DiagnosticSanitizer.selectDaemonLinesPreservingStartup(lines, 200)
+        assertEquals(200, selected.size)
+        assertTrue(selected.contains(off))
+        assertTrue(selected.contains(wake))
+        val helperPower = OpalLogEntry(1, 0, "09:00:46.000", OpalLogLevel.INFO, "ScreenPower",
+            "request on=true source=LOCAL_TOUCH_GESTURE")
+        val report = DiagnosticSanitizer.buildSanitizedReportText(
+            appVersion = "1.0.46-r6", deviceSummary = "fixture", reporterName = "", problemDescription = "",
+            status = DaemonStatus(), scene = CompositorScene(), remote = RemoteStreamStatus(),
+            helperEntries = listOf(helperPower), daemonLogText = lines.joinToString("\n"), generatedAtText = "now",
+            displayDiagnosticEntries = listOf(helperPower),
+        )
+        assertTrue(report.contains("logical state, not panel measurement"))
+        for (evidence in listOf(request, off, wake, helperPower.formatLine())) {
+            assertTrue(report.contains(evidence))
+            assertEquals(report.indexOf(evidence), report.lastIndexOf(evidence))
+        }
+        val newPower = "09:00:50.000 I/Daemon: OPALDESK_HOST_DISPLAY_STATE phase=after_restore state=2"
+        val remaining = OpalLogStore.stripUploadedDaemonPrefix(
+            listOf("[DISPLAY_DIAG] $request", "[DISPLAY_DIAG] $newPower").joinToString("\n"),
+            emptyList(), setOf(request),
+        )
+        assertEquals("[DISPLAY_DIAG] $newPower", remaining)
+    }
+
+    @Test
+    fun helperDiskTailKeepsLatestPowerAcrossRestartsWithoutExceedingLimit() {
+        val request = "09:00:00.000 I/ScreenPower: request on=false"
+        val wake = "09:00:46.000 W/ScreenPower: request on=true"
+        val noise = List(450) { "09:01:00.000 I/DisplayDiag: layout=$it" }
+        val kept = DiagnosticSanitizer.selectHelperTailPreservingPower(listOf(request, wake) + noise, 350, 192 * 1024)
+        assertEquals(350, kept.size)
+        assertEquals(listOf(request, wake), kept.take(2))
+        assertEquals(noise.last(), kept.last())
+        assertEquals(1, kept.count { it == wake })
+    }
+
+    @Test
+    fun utf8DiskBudgetRetainsRecentPowerAndCastAndNormalTail() {
+        val power = "09:00:00.000 I/ScreenPower: request on=false"
+        val daemonPower = "09:00:00.000 I/Daemon: OPALDESK_HOST_SCREEN_REQUEST on=false"
+        val cast = "09:00:01.000 I/Daemon: OPALDESK_CAST_END sid=1 reason=peer_closed"
+        val noise = List(350) { "09:01:00.000 I/Daemon: layout=$it " + "界".repeat(900) }
+        fun bytes(lines: List<String>) = lines.sumOf { it.toByteArray(Charsets.UTF_8).size + 1 }
+        val helper = DiagnosticSanitizer.selectHelperTailPreservingPower(listOf(power) + noise, 350, 192 * 1024)
+        val daemon = DiagnosticSanitizer.selectDaemonDiskTail(listOf(daemonPower, cast) + noise, 350, 128 * 1024)
+        assertTrue(bytes(helper) <= 192 * 1024)
+        assertTrue(bytes(daemon) <= 128 * 1024)
+        assertTrue(power in helper && noise.last() in helper)
+        assertTrue(daemonPower in daemon && cast in daemon && noise.last() in daemon)
+        assertTrue(DiagnosticSanitizer.selectDaemonDiskTail(listOf("界".repeat(100)), 350, 20).isEmpty())
+        assertTrue(DiagnosticSanitizer.selectHelperTailPreservingPower(listOf("界".repeat(100)), 350, 20).isEmpty())
+    }
+
+    @Test
+    fun powerDiagnosticsPreferLatestReservedEntriesOverOlderOverlappingTail() {
+        val ordinary = (1..64).map { n ->
+            OpalLogEntry(n.toLong(), n.toLong(), "09:00:00.000", OpalLogLevel.INFO, "ScreenPower", "helper-sample=$n end=true")
+        }
+        fun daemon(n: Int) = "09:00:00.000 I/Daemon: OPALDESK_HOST_DISPLAY_STATE sample=$n end=true"
+        val lines = (33..64).map { "[DISPLAY_DIAG] ${daemon(it)}" } + (1..48).map(::daemon)
+        val report = DiagnosticSanitizer.buildSanitizedReportText(
+            appVersion = "1.0.46-r6", deviceSummary = "fixture", reporterName = "", problemDescription = "",
+            status = DaemonStatus(), scene = CompositorScene(), remote = RemoteStreamStatus(),
+            helperEntries = ordinary, daemonLogText = lines.joinToString("\n"), generatedAtText = "now",
+            displayDiagnosticEntries = ordinary.takeLast(32),
+        )
+        assertTrue(ordinary.last().formatLine() in report)
+        assertTrue(daemon(64) in report)
+        assertTrue(daemon(33) in report)
+        assertFalse(daemon(32) in report)
+        assertFalse(ordinary[31].formatLine() in report)
+        val kept = DiagnosticSanitizer.selectDaemonDiskTail(lines + List(200) { "noise-$it" }, 60, 24 * 1024)
+        assertTrue("[DISPLAY_DIAG] ${daemon(64)}" in kept)
+    }
+
+    @Test
     fun rateLimiterEnforcesFivePerDayAndResetsNextNaturalDay() {
         var currentDay = "2026-11-24"
         val storage = InMemoryQuotaStorage("anon-device-001")

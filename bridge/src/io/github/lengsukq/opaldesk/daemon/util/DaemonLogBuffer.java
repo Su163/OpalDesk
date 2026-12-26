@@ -31,6 +31,7 @@ public final class DaemonLogBuffer {
     public static final int MAX_DISPLAY_DIAGNOSTIC_LINES = 100;
     public static final String CAST_END_MARKER = "OPALDESK_CAST_END ";
     private static final int MAX_CAST_END_LINES = 8;
+    private static final int MAX_HOST_POWER_LINES = 32;
     public static final int MAX_PREV_CRASH_LINES = 48;
     public static final int MAX_LINE_CHARS = 1024;
     public static final int MAX_SNAPSHOT_CHARS = 96 * 1024;
@@ -56,6 +57,7 @@ public final class DaemonLogBuffer {
     private static final ArrayDeque<String> RING = new ArrayDeque<>(DEFAULT_MAX_LINES);
     private static final ArrayDeque<String> DISPLAY_DIAGNOSTICS = new ArrayDeque<>(MAX_DISPLAY_DIAGNOSTIC_LINES);
     private static final ArrayDeque<String> CAST_ENDS = new ArrayDeque<>(MAX_CAST_END_LINES);
+    private static final ArrayDeque<String> HOST_POWER = new ArrayDeque<>(MAX_HOST_POWER_LINES);
     private static final List<StickyEntry> STICKY_HEADERS = new ArrayList<>(MAX_STICKY_LINES);
     private static final List<String> PREV_CRASH_LINES = new ArrayList<>(MAX_PREV_CRASH_LINES);
     private static final AtomicBoolean TEE_INSTALLED = new AtomicBoolean(false);
@@ -104,11 +106,28 @@ public final class DaemonLogBuffer {
             if (clean.startsWith(CAST_END_MARKER)) {
                 while (CAST_ENDS.size() >= MAX_CAST_END_LINES) CAST_ENDS.pollFirst();
                 CAST_ENDS.addLast(entry);
+            } else if (isHostPowerDiagnostic(clean)) {
+                while (HOST_POWER.size() >= MAX_HOST_POWER_LINES) HOST_POWER.pollFirst();
+                HOST_POWER.addLast(entry);
             } else if (isDisplayDiagnostic(clean)) {
                 while (DISPLAY_DIAGNOSTICS.size() >= MAX_DISPLAY_DIAGNOSTIC_LINES) DISPLAY_DIAGNOSTICS.pollFirst();
                 DISPLAY_DIAGNOSTICS.addLast(entry);
             }
         }
+    }
+
+    private static boolean isHostPowerDiagnostic(String line) {
+        return line.startsWith("OPALDESK_HOST_SCREEN_REQUEST ")
+                || line.startsWith("OPALDESK_HOST_SCREEN_BACKEND ")
+                || line.startsWith("OPALDESK_HOST_SCREEN_POWER ")
+                || line.startsWith("OPALDESK_HOST_SCREEN_WAKE_FAILED ")
+                || line.startsWith("OPALDESK_HOST_DISPLAY_POWER_DISPATCH ")
+                || line.startsWith("OPALDESK_HOST_DISPLAY_POWER_ALREADY_ON ")
+                || line.startsWith("OPALDESK_HOST_DISPLAY_STATE ")
+                || line.startsWith("OPALDESK_BLACKOUT_POLICY ")
+                || line.startsWith("OPALDESK_PSEUDO_BLACKOUT active=")
+                || line.startsWith("OPALDESK_WAKE_MONITOR_SKIP reason=")
+                || line.startsWith("OPALDESK_WAKE_MONITOR_SKIP no readable ");
     }
 
     private static boolean isDisplayDiagnostic(String line) {
@@ -260,6 +279,20 @@ public final class DaemonLogBuffer {
             prevCopy = PREV_CRASH_LINES.isEmpty() ? null : new ArrayList<>(PREV_CRASH_LINES);
             displayCopy = new ArrayList<>(DISPLAY_DIAGNOSTICS);
             // The shared diagnostic budget is taken from the end; keep cast failures through layout churn.
+            // Reserve power transitions independently of high-frequency layout and cast logs.
+            int powerBudget = Math.min(MAX_HOST_POWER_LINES, limit / 4);
+            List<String> powerCopy = new ArrayList<>(HOST_POWER);
+            // Cap power evidence within the shared diagnostic character budget, leaving
+            // room for cast failures and layout evidence even with maximum-length lines.
+            int powerStart = powerCopy.size();
+            int powerChars = MAX_SNAPSHOT_CHARS / 9;
+            while (powerStart > 0 && powerCopy.size() - powerStart < powerBudget) {
+                int cost = powerCopy.get(powerStart - 1).length() + "[DISPLAY_DIAG] ".length() + 1;
+                if (cost > powerChars) break;
+                powerChars -= cost;
+                powerStart--;
+            }
+            displayCopy.addAll(powerCopy.subList(powerStart, powerCopy.size()));
             displayCopy.addAll(CAST_ENDS);
             int total = RING.size();
             if (total == 0 && stickyCopy == null && prevCopy == null) return "";
@@ -376,6 +409,7 @@ public final class DaemonLogBuffer {
             RING.clear();
             DISPLAY_DIAGNOSTICS.clear();
             CAST_ENDS.clear();
+            HOST_POWER.clear();
             STICKY_HEADERS.clear();
             PREV_CRASH_LINES.clear();
         }
