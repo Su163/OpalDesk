@@ -81,7 +81,7 @@ class ProjectionConnectionService : Service() {
     }
 
     override fun onDestroy() {
-        if (current?.service === this) stop()
+        current?.takeIf { it.service === this }?.cancel(VehicleAttemptEvidence.LocalStop.SERVICE_DESTROYED)
         super.onDestroy()
     }
 
@@ -100,12 +100,23 @@ class ProjectionConnectionService : Service() {
         private var selected: String? = null
         private var streamed = false
         @Volatile private var cancelled = false
+        private val evidence = if (id == Id.ICCOA || id == Id.CARPLAY) VehicleAttemptEvidence() else null
 
-        fun cancel() { cancelled = true; finish(State.CLOSED,"") }
+        fun cancel(reason: VehicleAttemptEvidence.LocalStop = VehicleAttemptEvidence.LocalStop.REQUEST) {
+            cancelled = true
+            evidence?.stopping(reason)
+            finish(State.CLOSED, "")
+        }
 
         fun choose(device: String) {
             if (closed.get() || selected != null) return
             OpalLogStore.i("Projection", "${id.value} select candidates=${status.value.devices.size}")
+            val source = when {
+                retries > 0 && preferredPeer == device -> VehicleAttemptEvidence.Selection.RETRY
+                preferredPeer == device -> VehicleAttemptEvidence.Selection.NEARBY
+                else -> VehicleAttemptEvidence.Selection.MANUAL
+            }
+            evidence?.selected(status.value.devices.size, source)
             selected = device
             connector?.select(device)
         }
@@ -192,6 +203,7 @@ class ProjectionConnectionService : Service() {
         override fun joinWifi(ssid:String,passphrase:String,bssid:String,lease:ProjectionConnector.NetworkLease) {
             main.post {
                 if (closed.get()) return@post
+                evidence?.requested(VehicleAttemptEvidence.NetworkRequest.WIFI)
                 try {
                     val spec = WifiNetworkSpecifier.Builder().setSsid(ssid).setWpa2Passphrase(passphrase)
                     if (bssid.isNotBlank()) spec.setBssid(MacAddress.fromString(bssid))
@@ -208,6 +220,7 @@ class ProjectionConnectionService : Service() {
         override fun joinDirect(networkName:String,passphrase:String,address:String,frequency:Int,lease:ProjectionConnector.NetworkLease) {
             main.post {
                 if (closed.get()) return@post
+                evidence?.requested(VehicleAttemptEvidence.NetworkRequest.DIRECT)
                 try {
                     check(direct == null)
                     val connection = DirectConnection(service, main, lease)
@@ -220,6 +233,7 @@ class ProjectionConnectionService : Service() {
         override fun wiredNetwork(peer:String, lease:ProjectionConnector.NetworkLease) {
             main.post {
                 if (closed.get()) return@post
+                evidence?.requested(VehicleAttemptEvidence.NetworkRequest.WIRED)
                 try {
                     val cm = getSystemService(ConnectivityManager::class.java)
                     val cb = WiredConnection(cm, peer, lease) { transport = it }
@@ -240,8 +254,10 @@ class ProjectionConnectionService : Service() {
         }
         override fun state(state:State,detail:String) {
             if (state == State.FAILED || state == State.CLOSED) finish(state,detail)
-            else main.post {
-                if (!closed.get()) {
+            else {
+                evidence?.stage(state, detail)
+                main.post {
+                    if (closed.get()) return@post
                     val stage = projectionStageForLog(detail)
                     OpalLogStore.i("Projection", "${id.value} state=$state stage=$stage")
                     if (state == State.STREAMING) streamed = true
@@ -257,11 +273,13 @@ class ProjectionConnectionService : Service() {
         }
         fun finish(state:State,detail:String) {
             if (!closed.compareAndSet(false,true)) return
+            val report = evidence?.finish()
             main.post {
                 val code = detail.takeIf { state == State.FAILED && it.matches(Regex("[a-zA-Z_][a-zA-Z_0-9]{0,47}")) }.orEmpty()
                 val last = status.value.takeIf { current === this && it.id == id }
-                val stage = projectionStageForLog(last?.detail.orEmpty())
-                OpalLogStore.i("Projection", "${id.value} end=$state code=$code last=${last?.state ?: State.CLOSED} stage=$stage devices=${last?.devices?.size ?: 0}")
+                val stage = report?.stage ?: projectionStageForLog(last?.detail.orEmpty())
+                val end = "${id.value} end=$state code=$code last=${report?.last ?: last?.state ?: State.CLOSED} stage=$stage"
+                OpalLogStore.i("Projection", if (report != null) "$end ${report.fields()}" else "$end devices=${last?.devices?.size ?: 0}")
                 scope.cancel()
                 main.removeCallbacksAndMessages(null)
                 direct?.close()
