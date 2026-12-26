@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.core.view.WindowCompat
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.gamepadpanel.TouchGamepadDialog
 import io.github.lengsukq.opaldesk.openConsoleOnPrimaryDisplay
 import io.github.lengsukq.opaldesk.R
@@ -81,6 +82,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
             remote = BridgeClient.remoteStatusFlow.value,
             session = ExternalTrackpadBridge.sessionFlow.value,
         )
+        OpalLogStore.i("PhoneTrackpad", "created target=$initialTarget directSink=${ExternalTrackpadBridge.getDirectSink() != null}")
         when (initialTarget) {
             TrackpadTargetMode.NONE -> {
                 Toast.makeText(this, packString(R.string.toast_not_in_external_or_cast), Toast.LENGTH_SHORT).show()
@@ -130,6 +132,11 @@ class RemoteTrackpadActivity : ComponentActivity() {
                 val localTextFieldFocused by OpalImeFocusTracker.localComposeTextFieldFocusedFlow.collectAsState()
                 var trackpadImeBarVisible by remember { mutableStateOf(false) }
                 val targetMode = ExternalTrackpadPolicy.resolveTrackpadTarget(remote, extSession)
+                LaunchedEffect(targetMode, ownership.sink != null) {
+                    if (targetMode == TrackpadTargetMode.PHYSICAL_DIRECT_EXTENDED) {
+                        OpalLogStore.i("PhoneTrackpad", "direct_ready=${ownership.sink != null}")
+                    }
+                }
 
                 val focusedLiveDisplayId = scene.focusedWindow
                     ?.takeIf { !it.isMinimized && it.isLive }
@@ -294,6 +301,7 @@ class RemoteTrackpadActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ExternalTrackpadBridge.setPhoneTrackpadVisible(true, trackpadCloser)
+        OpalLogStore.i("PhoneTrackpad", "resumed directSink=${ExternalTrackpadBridge.getDirectSink() != null}")
         BridgeClient.requestBinder(this)
         Thread({
             val latestRemote = BridgeClient.refreshRemoteStatus()
@@ -521,6 +529,14 @@ class RemoteTrackpadActivity : ComponentActivity() {
 
     private fun sendBackToFocusedWindow() {
         if (!projectionInputCurrent()) return
+        val target = ExternalTrackpadPolicy.resolveTrackpadTarget(
+            BridgeClient.remoteStatusFlow.value, ExternalTrackpadBridge.sessionFlow.value,
+        )
+        if (target == TrackpadTargetMode.PHYSICAL_DIRECT_EXTENDED) {
+            // The owning renderer handles its modal first, then normal window Back.
+            ExternalTrackpadBridge.getDirectSink()?.sendBack()
+            return
+        }
         val focused = BridgeClient.sceneFlow.value.focusedWindow
         if (focused != null && !focused.isMinimized) {
             BridgeClient.sendWindowActionAsync(focused.windowId, BridgeProtocol.WinAction.SEND_BACK)

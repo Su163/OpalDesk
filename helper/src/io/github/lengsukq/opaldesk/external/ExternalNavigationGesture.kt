@@ -16,6 +16,13 @@ enum class ExternalNavigationAction { BACK, HOME, OVERVIEW, PREVIOUS, NEXT, EXIT
 class ExternalNavigationController {
     internal var actionHandler: ((ExternalNavigationAction) -> Unit)? = null
     internal var fullscreenTarget: (() -> Int?)? = null
+    internal var hostModalBack: (() -> Boolean)? = null
+
+    internal fun dispatchTrackpadBack(forwardWindowBack: () -> Unit): Boolean {
+        if (hostModalBack?.invoke() == true) return true
+        forwardWindowBack()
+        return false
+    }
     internal fun dispatch(action: ExternalNavigationAction) { actionHandler?.invoke(action) }
 }
 

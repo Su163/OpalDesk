@@ -151,7 +151,6 @@ internal fun BoxScope.WorkspaceOverlayHost(
     isExternalMonitor: Boolean,
     hasFullscreenWindow: Boolean,
     canControlPhoneTrackpad: Boolean,
-    virtualCursorPosition: (() -> Offset?)?,
     onPickCustomWallpaper: () -> Unit,
     onOpenConsole: () -> Unit,
     onOpenConsoleSection: ((tabIndex: Int, sectionKey: String) -> Unit)? = null,
@@ -605,10 +604,4 @@ internal fun BoxScope.WorkspaceOverlayHost(
         )
     }
 
-    // Crisp macOS Arrow Cursor Overlay (for External Monitor Presentation Trackpad / Mouse mode)
-    virtualCursorPosition?.let { position ->
-        Box(modifier = Modifier.fillMaxSize().zIndex(10_070f)) {
-            MacVirtualPointerCursor(positionPx = position)
-        }
-    }
 }

@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.HostScreenPowerSource
 import io.github.lengsukq.opaldesk.ExternalDesktopActivity
 import io.github.lengsukq.opaldesk.service.DisplayLaunchHelper
@@ -385,7 +386,7 @@ object ExternalTrackpadLauncher {
             remote = BridgeClient.remoteStatusFlow.value,
             session = ExternalTrackpadBridge.sessionFlow.value,
         )
-        return when (target) {
+        val launched = when (target) {
             TrackpadTargetMode.PHYSICAL_PRESENTATION -> {
                 val intent = Intent(ctx, ExternalDesktopActivity::class.java).apply {
                     addFlags(
@@ -412,5 +413,7 @@ object ExternalTrackpadLauncher {
             }
             TrackpadTargetMode.NONE -> false
         }
+        OpalLogStore.i("PhoneTrackpad", "launch target=$target dispatched=$launched")
+        return launched
     }
 }

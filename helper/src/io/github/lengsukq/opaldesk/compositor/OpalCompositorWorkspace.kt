@@ -188,7 +188,10 @@ internal fun OpalCompositorWorkspace(
         io.github.lengsukq.opaldesk.bar.LocalSlotBarIconStyle provides slotAppearance.barIcons,
         LocalAppCatalogRevision provides catalogRevision,
     ) {
-    ProvideOpalModalPortal(modifier = Modifier.fillMaxSize()) { modalPortal ->
+    val cursorForeground: (@Composable () -> Unit)? = if (virtualCursorPosition != null) {
+        { MacVirtualPointerCursor(positionPx = virtualCursorPosition) }
+    } else null
+    ProvideOpalModalPortal(modifier = Modifier.fillMaxSize(), foreground = cursorForeground) { modalPortal ->
         // Handler belongs to this particular host, not the global shortcut dispatcher.
         val navigationHandler by rememberUpdatedState<(ExternalNavigationAction) -> Unit>({ action ->
             if (BridgeClient.statusFlow.value.connected && !ui.stage.busy) {
@@ -240,9 +243,12 @@ internal fun OpalCompositorWorkspace(
         })
         DisposableEffect(externalNavigationController, ui) {
             val handler: (ExternalNavigationAction) -> Unit = { navigationHandler(it) }
+            val dismissModal: () -> Boolean = { modalPortal.dismissTop() }
             externalNavigationController?.actionHandler = handler
+            externalNavigationController?.hostModalBack = dismissModal
             onDispose {
                 if (externalNavigationController?.actionHandler === handler) externalNavigationController.actionHandler = null
+                if (externalNavigationController?.hostModalBack === dismissModal) externalNavigationController.hostModalBack = null
             }
         }
         val fullscreenGestureTarget by rememberUpdatedState<() -> Int?>({
@@ -398,7 +404,6 @@ internal fun OpalCompositorWorkspace(
                     isExternalMonitor = isExternalMonitor,
                     externalMonitorSummary = externalMonitorSummary,
                     suppressFullscreenExitOverlay = suppressFullscreenExitOverlay,
-                    virtualCursorPosition = virtualCursorPosition,
                     imeActive = imeActive,
                     onToggleSoftKeyboard = onToggleSoftKeyboard,
                     onPickCustomWallpaper = onPickCustomWallpaper,
@@ -424,7 +429,6 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
     isExternalMonitor: Boolean,
     externalMonitorSummary: String,
     suppressFullscreenExitOverlay: Boolean,
-    virtualCursorPosition: (() -> Offset?)?,
     imeActive: Boolean,
     onToggleSoftKeyboard: (() -> Unit)?,
     onPickCustomWallpaper: () -> Unit,
@@ -701,7 +705,6 @@ private fun BoxWithConstraintsScope.WorkspaceCanvasContent(
         isExternalMonitor = isExternalMonitor,
         hasFullscreenWindow = fullscreenWin != null,
         canControlPhoneTrackpad = canControlPhoneTrackpad,
-        virtualCursorPosition = virtualCursorPosition,
         onPickCustomWallpaper = onPickCustomWallpaper,
         onOpenConsole = onOpenConsole,
         onOpenConsoleSection = onOpenConsoleSection,
