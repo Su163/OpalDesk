@@ -70,7 +70,9 @@ internal class WorkspaceFocusProof(
     private val main = BridgeClient.mainHandler
     private val queryTask = Runnable { verify() }
     private val watchdog = Runnable {
-        if (!handoff.phoneFocused && !handoff.canContinue(SystemClock.elapsedRealtime())) invalidate()
+        if (!handoff.phoneFocused && !handoff.canContinue(SystemClock.elapsedRealtime())) {
+            if (stillVisible() && !needsProof()) retireAfterContact() else invalidate()
+        }
     }
 
     fun update(focused: Boolean) {
@@ -84,6 +86,13 @@ internal class WorkspaceFocusProof(
         handoff.revoke()
         stopChecks()
         cancelInput()
+    }
+
+    private fun retireAfterContact() {
+        // A completed transport no longer needs focus proof. Do not erase a subsequent
+        // real, still-local DOWN waiting for Android to return the phone's focus.
+        handoff.revoke()
+        stopChecks()
     }
 
     private fun scheduleQuery(delayMs: Long) {
@@ -102,15 +111,15 @@ internal class WorkspaceFocusProof(
     }
 
     private fun verify() {
-        if (!handoff.awaitingProof(SystemClock.elapsedRealtime()) || !stillVisible() || !needsProof()) {
-            invalidate()
-            return
-        }
+        if (!stillVisible()) { invalidate(); return }
+        if (!needsProof()) { retireAfterContact(); return }
+        if (!handoff.awaitingProof(SystemClock.elapsedRealtime())) { invalidate(); return }
         val version = handoff.version
         BridgeClient.ioExec.execute {
             val valid = runCatching { query() }.getOrDefault(false)
             main.post {
                 if (handoff.version != version) return@post
+                if (stillVisible() && !needsProof()) { retireAfterContact(); return@post }
                 if (stillVisible() && handoff.acceptProof(version, valid, SystemClock.elapsedRealtime())) {
                     scheduleQuery(HEARTBEAT_MS)
                     scheduleWatchdog()

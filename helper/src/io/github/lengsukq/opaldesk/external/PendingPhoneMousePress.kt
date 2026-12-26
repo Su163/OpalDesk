@@ -12,6 +12,7 @@ internal class PendingPhoneMousePress {
         val deviceId: Int,
         val downTime: Long,
         val deadline: Long,
+        val deviceIdentity: String,
         val authority: Any,
         val geometry: Geometry,
         val down: Offset,
@@ -22,9 +23,9 @@ internal class PendingPhoneMousePress {
     val active: Boolean get() = press != null
 
     fun begin(deviceId: Int, downTime: Long, now: Long, authority: Any, geometry: Geometry,
-              position: Offset, eventTime: Long = downTime): Boolean {
+              position: Offset, eventTime: Long = downTime, deviceIdentity: String = ""): Boolean {
         if (downTime <= 0L || eventTime < downTime || eventTime > now || now - downTime > WAIT_FOR_FOCUS_MS) return false
-        press = Press(deviceId, downTime, downTime + WAIT_FOR_FOCUS_MS, authority, geometry, position, position)
+        press = Press(deviceId, downTime, downTime + WAIT_FOR_FOCUS_MS, deviceIdentity, authority, geometry, position, position)
         return true
     }
 
