@@ -261,7 +261,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     minimalChromeRequested = minimalChrome,
                     minimalKeys = minimalKeys,
                     minimalCloseHost = closeHost,
-                    minimalScope = ui.memory.binding?.takeIf { minimalChrome }?.let {
+                    captionScope = ui.memory.binding?.let {
                         MinimalChromeRenderScope(it, ui, ui.workspaceModeRevision, ui.stage.groups?.activeId)
                     },
                     canvasW = canvasW,

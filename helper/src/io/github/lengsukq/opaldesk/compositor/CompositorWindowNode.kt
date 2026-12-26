@@ -111,7 +111,7 @@ internal fun CompositorWindowFrameNode(
     minimalChromeRequested: Boolean = false,
     minimalKeys: MinimalWindowKeys? = null,
     minimalCloseHost: MinimalWindowCloseHost? = null,
-    minimalScope: MinimalChromeRenderScope? = null,
+    captionScope: MinimalChromeRenderScope? = null,
 ) {
     val ctx = LocalContext.current
     val visualGeometry = LocalWindowVisualGeometry.current
@@ -206,6 +206,7 @@ internal fun CompositorWindowFrameNode(
     val isFullscreen = window.isFullscreen
     val minimal = minimalChromeRequested && !managed && !isFullscreen && workspaceMode != WorkspaceMode.MULTITASK &&
         (workspaceMode != WorkspaceMode.STAGE || stageWorkArea != null)
+    val minimalScope = captionScope.takeIf { minimal }
     val winShape = RoundedCornerShape(
         when {
             isFullscreen -> 0.dp
@@ -350,6 +351,10 @@ internal fun CompositorWindowFrameNode(
                     armResizeBridge(shrinking = WindowTrafficLightPolicy.shouldArmShrinkOnFullscreenToggle(currentWin.isFullscreen))
                     BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.TOGGLE_FULLSCREEN)
                 }
+                val presetLayout by rememberUpdatedState<() -> WindowPresetLayout?> {
+                    WindowPresetLayout.forWindow(currentWin, currentStageArea ?: snapFrame(BridgeProtocol.Presentation.MAXIMIZED),
+                        currentHeaderHeightPx, densityVal, workspaceMode, currentStageArea != null)
+                }
                 val controls = WindowHeaderControls(
                     close = { BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.CLOSE) },
                     minimize = onStageMinimize ?: { BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.MINIMIZE) },
@@ -364,6 +369,18 @@ internal fun CompositorWindowFrameNode(
                         armResizeBridge(shrinking = rect.width < currentWin.frame.width || rect.height < currentWin.frame.height)
                         if (currentStageArea != null) currentOnStageSnap(presentation, rect)
                         else BridgeClient.updateWindowFrameAsync(currentWin.windowId, rect.left, rect.top, rect.right, rect.bottom, presentation)
+                    },
+                    sizeShortcuts = {
+                        val guard = captionScope?.windowGuard(window)
+                        if (guard == null) emptyList() else windowSizeShortcutActions(ctx::getString, { presetLayout() }, guard) { frame, presentation ->
+                            if (presentation == BridgeProtocol.Presentation.STAGE_AREA) {
+                                stageRestoreFrame = frame
+                                commitStageFrame(frame)
+                            } else {
+                                armResizeBridge(shrinking = frame.width < currentWin.frame.width || frame.height < currentWin.frame.height)
+                                BridgeClient.updateWindowFrameAsync(currentWin.windowId, frame.left, frame.top, frame.right, frame.bottom, presentation)
+                            }
+                        }
                     },
                     reload = { BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.RELOAD_APP) },
                 )
@@ -381,7 +398,7 @@ internal fun CompositorWindowFrameNode(
                         val at = anchor ?: coordinates.localToRoot(Offset(coordinates.size.width / 2f, coordinates.size.height.toFloat()))
                         val stillHere = scope.windowGuard(currentWin)
                         if (!stillHere()) false else {
-                            val actions = buildWindowHeaderActions(ctx, controls.copy(close = { scope.close(window) }),
+                            val actions = buildWindowHeaderActions(ctx::getString, controls.copy(close = { scope.close(window) }),
                                 null, id in pinnedIds, filled, stageWorkArea != null,
                                 useStandard = {
                                     if (!WindowChromeStyleStore.setCurrentStyle(ctx, WindowChromeStyle.STANDARD))
@@ -650,7 +667,7 @@ internal fun CompositorWindowFrameNode(
                 } else if (plan != null) {
                     ClassicWindowCaption(with(density) { headerHeightPx.toDp() }, barScale, headerBg, titleDrag) {
                         StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
-                            val actions = buildWindowHeaderActions(ctx, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
+                            val actions = buildWindowHeaderActions(ctx::getString, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
                             onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
                         }
                     }

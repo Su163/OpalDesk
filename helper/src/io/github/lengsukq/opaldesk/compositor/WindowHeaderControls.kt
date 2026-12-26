@@ -37,10 +37,11 @@ internal data class WindowHeaderControls(
     val togglePin: () -> Unit,
     val snap: (String) -> Unit,
     val reload: () -> Unit,
+    val sizeShortcuts: () -> List<WindowHeaderAction>,
 )
 
 internal fun buildWindowHeaderActions(
-    ctx: Context, controls: WindowHeaderControls, plan: WindowHeaderLayoutPlan?,
+    label: (Int) -> String, controls: WindowHeaderControls, plan: WindowHeaderLayoutPlan?,
     pinned: Boolean, filled: Boolean, stage: Boolean, useStandard: (() -> Unit)? = null,
 ): List<WindowHeaderAction> = buildList {
     val callbacks = buildMap {
@@ -53,22 +54,23 @@ internal fun buildWindowHeaderActions(
     val commands = plan?.overflowCommands(callbacks.keys) ?: listOf(
         WindowHeaderCommand.BACK, WindowHeaderCommand.MINIMIZE, WindowHeaderCommand.FULLSCREEN, WindowHeaderCommand.DPI,
     ).filter { it in callbacks }
-    commands.forEach { add(WindowHeaderAction(ctx.getString(it.labelRes), icon = it.icon, run = callbacks.getValue(it))) }
-    add(WindowHeaderAction(ctx.getString(R.string.window_header_pin), selected = pinned, icon = WindowMenuIcon.PIN, run = controls.togglePin))
-    add(WindowHeaderAction(ctx.getString(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT) {
+    commands.forEach { add(WindowHeaderAction(label(it.labelRes), icon = it.icon, run = callbacks.getValue(it))) }
+    add(WindowHeaderAction(label(R.string.window_header_pin), selected = pinned, icon = WindowMenuIcon.PIN, run = controls.togglePin))
+    add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT) {
         controls.snap(BridgeProtocol.Presentation.SNAP_LEFT)
     })
-    add(WindowHeaderAction(ctx.getString(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT) {
+    add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT) {
         controls.snap(BridgeProtocol.Presentation.SNAP_RIGHT)
     })
-    add(WindowHeaderAction(ctx.getString(if (filled) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize),
+    add(WindowHeaderAction(label(if (filled) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize),
         icon = if (filled) WindowMenuIcon.RESTORE else WindowMenuIcon.MAXIMIZE, run = controls.toggleFill))
-    if (stage && plan != null) add(WindowHeaderAction(ctx.getString(R.string.stage_true_fullscreen),
+    if (stage && plan != null) add(WindowHeaderAction(label(R.string.stage_true_fullscreen),
         icon = WindowMenuIcon.MAXIMIZE, run = controls.trueFullscreen))
-    add(WindowHeaderAction(ctx.getString(R.string.window_header_reload), dividerBefore = true,
+    addAll(controls.sizeShortcuts())
+    add(WindowHeaderAction(label(R.string.window_header_reload), dividerBefore = true,
         icon = WindowMenuIcon.RELOAD, run = controls.reload))
-    useStandard?.let { add(WindowHeaderAction(ctx.getString(R.string.window_minimal_standard), run = it)) }
-    if (plan == null) add(WindowHeaderAction(ctx.getString(R.string.window_action_close), dividerBefore = true,
+    useStandard?.let { add(WindowHeaderAction(label(R.string.window_minimal_standard), run = it)) }
+    if (plan == null) add(WindowHeaderAction(label(R.string.window_action_close), dividerBefore = true,
         icon = WindowMenuIcon.CLOSE, run = controls.close))
 }
 
