@@ -231,6 +231,15 @@ public final class AndroidServices {
 
     /** Only skip focus mutation when the platform itself confirms the focused root task.
      * Missing/denied APIs retain the established focus recovery behavior. */
+    /** Used to distinguish legitimate remote focus from losing the local preview to another app. */
+    public int readFocusedRootDisplayId() {
+        if (focusedRootTaskInfoMethod == null || iActivityTaskManager == null) return -1;
+        try {
+            Object task = focusedRootTaskInfoMethod.invoke(iActivityTaskManager);
+            return task == null ? -1 : task.getClass().getField("displayId").getInt(task);
+        } catch (ReflectiveOperationException | RuntimeException unavailable) { return -1; }
+    }
+
     public void focusDisplayIfNeeded(int displayId) {
         if (focusedRootTaskInfoMethod != null && iActivityTaskManager != null) {
             try {

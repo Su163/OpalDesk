@@ -122,7 +122,11 @@ final class PhonePreviewTransactions {
             }
             if (op == STATUS && data.dataAvail() == 0) {
                 active.heartbeat = SystemClock.uptimeMillis();
-                return writeInt(reply, active.preview.hasFrame() ? 2 : 1);
+                if (reply != null) {
+                    reply.writeInt(active.preview.hasFrame() ? 2 : 1);
+                    reply.writeInt(active.target.outputHasFocus() ? 1 : 0);
+                }
+                return true;
             }
             if (op == TOUCH && active.preview.hasFrame()) {
                 MotionEvent event = MotionEvent.CREATOR.createFromParcel(data);

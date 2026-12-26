@@ -19,6 +19,8 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import io.github.lengsukq.opaldesk.BridgeClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -44,7 +46,18 @@ internal class PhonePreviewTexture(
     private var frameLatched = false
     private var backendReady = false
     private var live = false
+    private var remoteFocusConfirmed = false
+    @Volatile private var focusVersion = 0L
+    @Volatile private var inputFocusAllowed = false
+    @Volatile private var lastProofMs = 0L
     private val heartbeat = Runnable { poll() }
+    private val proofWatchdog = object : Runnable {
+        override fun run() {
+            if (!live || disposed) return
+            if (!visibleAllowed() || !proofFresh()) failAt("focus_proof_expired")
+            else main.postDelayed(this,HEARTBEAT_MS)
+        }
+    }
     private val firstFrameDeadline = Runnable { if (!live && !disposed) failAt("first_frame_timeout") }
     private var started = 0L
     private var expectedFrame: PhoneOutputFrame? = null
@@ -62,9 +75,15 @@ internal class PhonePreviewTexture(
         surfaceTextureListener = this
     }
 
-    private fun allowedNow(): Boolean = !disposed && isAttachedToWindow && hasWindowFocus() &&
+    private fun proofFresh(): Boolean = lastProofMs > 0L &&
+        SystemClock.elapsedRealtime() - lastProofMs <= PROOF_TIMEOUT_MS
+
+    private fun visibleAllowed(): Boolean = !disposed && isAttachedToWindow && isShown &&
+        findViewTreeLifecycleOwner()?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
         windowVisibility == View.VISIBLE && display?.displayId == Display.DEFAULT_DISPLAY &&
         keyguard?.let { !it.isKeyguardLocked && !it.isDeviceLocked } == true
+
+    private fun allowedNow(): Boolean = visibleAllowed() && (hasWindowFocus() || remoteFocusConfirmed)
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
         val op = port
@@ -100,10 +119,20 @@ internal class PhonePreviewTexture(
                     fitViewport()
                     touch = PhonePreviewTouch(PreviewInputQueue(
                         execute = { BridgeClient.inputExec.execute(it) },
-                        send = { op.touch(opened,it) },
-                        recycle = MotionEvent::recycle,
+                        send = { sample ->
+                            val action = sample.motion.actionMasked
+                            val terminal = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL ||
+                                action == MotionEvent.ACTION_POINTER_UP
+                            when (PreviewFocusInputGate.decide(sample.generation,focusVersion,inputFocusAllowed && proofFresh(),
+                                terminal,action == MotionEvent.ACTION_MOVE)) {
+                                PreviewFocusInputGate.Decision.SEND -> op.touch(opened,sample.motion)
+                                PreviewFocusInputGate.Decision.DROP_MOVE -> true
+                                PreviewFocusInputGate.Decision.REJECT -> false
+                            }
+                        },
+                        recycle = { it.motion.recycle() },
                         onFailure = { main.post { if (epoch == generation) failAt("input_rejected") } },
-                    ))
+                    ), { focusVersion })
                     main.post(heartbeat)
                 }
             }
@@ -118,19 +147,28 @@ internal class PhonePreviewTexture(
     private fun poll() {
         val opened = lease ?: return
         val op = port ?: return
-        if (!allowedNow()) { failed(); return }
+        if (!visibleAllowed()) { failed(); return }
         val generation = epoch
+        val queriedFocus = focusVersion
         outputWorker.execute {
-            val phase = op.status(opened)
+            val status = op.status(opened)
             main.post {
-                if (generation != epoch) return@post
+                if (generation != epoch || queriedFocus != focusVersion) return@post
+                remoteFocusConfirmed = status.outputFocused
+                val phase = status.phase
                 if (!allowedNow() || phase !in PhoneOutputPreviewPort.WAITING..PhoneOutputPreviewPort.READY ||
                     (!live && SystemClock.elapsedRealtime() - started > FIRST_FRAME_TIMEOUT_MS)) {
                     failAt("lease_ended_or_not_ready")
                 } else {
+                    lastProofMs = SystemClock.elapsedRealtime()
                     backendReady = phase == PhoneOutputPreviewPort.READY
+                    inputFocusAllowed = live && backendReady && allowedNow()
                     if (live && !backendReady) failed()
-                    else { publishFirstFrame(); main.postDelayed(heartbeat,HEARTBEAT_MS) }
+                    else {
+                        publishFirstFrame()
+                        main.removeCallbacks(heartbeat)
+                        main.postDelayed(heartbeat,HEARTBEAT_MS)
+                    }
                 }
             }
         }
@@ -149,7 +187,10 @@ internal class PhonePreviewTexture(
     private fun publishFirstFrame() {
         if (!live && backendReady && frameLatched && viewport != null && allowedNow()) {
             live = true
+            inputFocusAllowed = true
             main.removeCallbacks(firstFrameDeadline)
+            main.removeCallbacks(proofWatchdog)
+            main.postDelayed(proofWatchdog,HEARTBEAT_MS)
             Log.i("PhoneOutputPreview", "first_frame_ready")
             state(PhonePreviewState(PhonePreviewPhase.LIVE,lease?.size))
         }
@@ -180,7 +221,8 @@ internal class PhonePreviewTexture(
     }
 
     override fun onFilterTouchEventForSecurity(event: MotionEvent): Boolean {
-        val accepted = super.onFilterTouchEventForSecurity(event)
+        val accepted = super.onFilterTouchEventForSecurity(event) &&
+            (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) == 0
         // Android drops obscured UP before onTouchEvent; don't leave the accepted DOWN held.
         if (!accepted) touch?.cancel()
         return accepted
@@ -190,12 +232,28 @@ internal class PhonePreviewTexture(
         if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) && !event.isFromSource(InputDevice.SOURCE_STYLUS))
             return super.onTouchEvent(event)
         if (live && allowedNow()) touch?.handle(event,viewport)
-        else if (live) failed()
+        else if (live && visibleAllowed()) {
+            // During the short remote-focus proof round trip only allow old contacts to finish.
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL ||
+                event.actionMasked == MotionEvent.ACTION_POINTER_UP) touch?.handle(event,viewport)
+        } else if (live) failed()
         return true
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && !disposed && started != 0L) failAt("window_focus_lost")
+        focusVersion++
+        inputFocusAllowed = false
+        if (!disposed && started != 0L) {
+            remoteFocusConfirmed = false
+            if (!hasFocus && (lease == null || !visibleAllowed())) failAt("window_focus_lost")
+            else if (lease != null) {
+                // Touching the output may move global focus there. Do not evaluate an older
+                // in-flight status from before the focus transition, or permit a new DOWN
+                // while the exact output's focus has not been confirmed.
+                main.removeCallbacks(heartbeat)
+                main.postDelayed(heartbeat,if (hasFocus) 0L else 120L)
+            }
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -217,6 +275,10 @@ internal class PhonePreviewTexture(
 
     private fun closeLease() {
         epoch++
+        focusVersion++
+        inputFocusAllowed = false
+        lastProofMs = 0L
+        main.removeCallbacks(proofWatchdog)
         main.removeCallbacks(heartbeat)
         main.removeCallbacks(firstFrameDeadline)
         touch?.close(); touch = null
@@ -249,6 +311,7 @@ internal class PhonePreviewTexture(
             Thread(r,"OpalPhonePreview").apply { isDaemon = true }
         }
         const val HEARTBEAT_MS = 250L
+        const val PROOF_TIMEOUT_MS = 1500L
         const val FIRST_FRAME_TIMEOUT_MS = 8_000L
     }
 }

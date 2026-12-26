@@ -48,10 +48,15 @@ internal class PhoneOutputPreviewPort(private val service: IBinder) {
                 it.writeInt(TOUCH); it.writeLong(lease.id); motion.writeToParcel(it,0)
             }) { it.dataAvail() >= 4 && it.readInt() == 1 } == true
 
-    fun status(lease: PhonePreviewLease): Int = if (!BridgeClient.isCurrentBinderFast(service)) CLOSED else
+    data class Status(val phase: Int,val outputFocused: Boolean = false)
+
+    fun status(lease: PhonePreviewLease): Status = if (!BridgeClient.isCurrentBinderFast(service)) Status(CLOSED) else
         BridgeClient.transact(service,BridgeProtocol.Tx.PHONE_OUTPUT_PREVIEW,oneway = false,writeArgs = {
             it.writeInt(STATUS); it.writeLong(lease.id)
-        }) { if (it.dataAvail() >= 4) it.readInt() else CLOSED } ?: CLOSED
+        }) {
+            val phase = if (it.dataAvail() >= 4) it.readInt() else CLOSED
+            Status(phase,it.dataAvail() >= 4 && it.readInt() == 1)
+        } ?: Status(CLOSED)
 
     fun stop(lease: PhonePreviewLease) {
         BridgeClient.transact(service,BridgeProtocol.Tx.PHONE_OUTPUT_PREVIEW,oneway = false,writeArgs = {

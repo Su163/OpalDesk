@@ -24,24 +24,27 @@ public final class PhoneOutputTarget {
     }
 
     public final int width, height, rotation;
-    private final BooleanSupplier valid;
+    private final BooleanSupplier valid, outputFocused;
     private final Function<Surface, PhoneOutputPreview> open;
     private final Touch touch;
 
     private PhoneOutputTarget(int width, int height, int rotation, BooleanSupplier valid,
-            Function<Surface, PhoneOutputPreview> open, Touch touch) {
+            Function<Surface, PhoneOutputPreview> open, Touch touch, BooleanSupplier outputFocused) {
         this.width = width;
         this.height = height;
         this.rotation = rotation;
         this.valid = valid;
         this.open = open;
         this.touch = touch;
+        this.outputFocused = outputFocused;
     }
 
     public boolean isCurrent() {
         try { return valid.getAsBoolean(); }
         catch (RuntimeException | LinkageError unavailable) { return false; }
     }
+
+    public boolean outputHasFocus() { return isCurrent() && outputFocused.getAsBoolean(); }
 
     public static final class Preview implements AutoCloseable {
         private final PhoneOutputPreview backend;
@@ -182,7 +185,7 @@ public final class PhoneOutputTarget {
                         return true;
                     }
                     return bridge.inputAdapter.injectPhonePreviewTouch(s, owner, geometry, event);
-                });
+                }, () -> isOutputFocused(bridge, geometry.displayId, !s.standalone));
     }
 
     private static PhoneOutputTarget projection(OpalCastCompositorBridge bridge, int id, long token) {
@@ -208,7 +211,8 @@ public final class PhoneOutputTarget {
         return new PhoneOutputTarget(width, height, rotation, valid,
                 surface -> PhonePreviewFallback.open(surface, id, width, height, valid,
                         () -> sink.startPhonePreview(surface, valid)),
-                (owner, event) -> resource.injectPhonePreview(token, id, owner, event));
+                (owner, event) -> resource.injectPhonePreview(token, id, owner, event),
+                () -> isOutputFocused(bridge, id, true));
     }
 
     private static boolean displayGeometryMatches(OpalCastCompositorBridge bridge, int id, int width, int height, int rotation) {
@@ -217,6 +221,11 @@ public final class PhoneOutputTarget {
         Point size = new Point();
         display.getRealSize(size);
         return size.x == width && size.y == height;
+    }
+
+    private static boolean isOutputFocused(OpalCastCompositorBridge bridge, int id, boolean workspace) {
+        return PhoneOutputFocusPolicy.belongsToOutput(bridge.services.readFocusedRootDisplayId(), id, workspace,
+                workspace ? bridge.compositor.liveWindowDisplayIds() : new int[0]);
     }
 
     private static PhoneOutputTarget physical(OpalCastCompositorBridge bridge, int id) {
@@ -250,6 +259,6 @@ public final class PhoneOutputTarget {
                     Boolean accepted = route.route(bridge.inputRouter, event, id, size.x, size.y, true);
                     if (accepted != null) return accepted;
                     return bridge.inputRouter.injectRawEventToDisplay(event, id, unique, size.x, size.y);
-                });
+                }, () -> isOutputFocused(bridge, id, true));
     }
 }
