@@ -149,6 +149,8 @@ internal fun BridgeClient.refreshStatusImpl(): DaemonStatus {
             nativeKeyPassthrough = reply.readInt() != 0,
             hostBlackoutMode = if (reply.dataAvail() >= 4) HostBlackoutMode.fromWire(reply.readString())
                 else HostBlackoutMode.UNKNOWN,
+            mouseRouteReason = io.github.lengsukq.opaldesk.protocol.readMouseRouteReasonTail(
+                reply.dataAvail()) { reply.readInt() },
         )
     }?.let { st ->
         st.copy(versionState = io.github.lengsukq.opaldesk.protocol.DaemonVersionPolicy.evaluate(
@@ -175,6 +177,7 @@ internal fun BridgeClient.shutdownDaemonSyncImpl(
     val svc = getService()
     var sentShutdownViaBinder = false
     if (svc != null) {
+        io.github.lengsukq.opaldesk.input.CompositePointerShunt.withdraw()
         transact(
             svc,
             BridgeProtocol.Tx.SET_MOUSE_TARGET,

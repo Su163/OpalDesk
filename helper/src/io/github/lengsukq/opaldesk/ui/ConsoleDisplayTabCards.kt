@@ -45,6 +45,7 @@ import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WallpaperStorage
 import io.github.lengsukq.opaldesk.prefs.ProfileStoreState
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import java.util.Locale
 import kotlin.math.abs
 import io.github.lengsukq.opaldesk.l10n.packString
@@ -395,6 +396,8 @@ internal fun ConsolePeripheralsWallpaperCard(
     } else {
         "$mouseShort · ${String.format(Locale.US, "%.2f×", trackpadSens)}"
     }
+    val reasonRes = mouseRouteReasonRes(status.mouseRouteReason)
+    val compositeActive = status.mouseRouteReason == BridgeProtocol.MouseRouteReason.COMPOSITE_SHUNT_ACTIVE
     OpalCollapsibleSectionCard(
         title = stringResource(R.string.display_peri_section_title),
         subtitle = stringResource(R.string.display_peri_section_sub),
@@ -412,6 +415,8 @@ internal fun ConsolePeripheralsWallpaperCard(
         Spacer(Modifier.height(3.dp))
         OpalText(
             text = when {
+                mouseTarget == AppPrefs.MOUSE_TARGET_EXTERNAL && reasonRes != null ->
+                    stringResource(reasonRes)
                 status.boundMouseCount > 0 ->
                     stringResource(R.string.display_mouse_bound_hint, status.boundMouseCount)
                 status.connectedMouseCount > 0 && mouseTarget == AppPrefs.MOUSE_TARGET_EXTERNAL ->
@@ -422,7 +427,7 @@ internal fun ConsolePeripheralsWallpaperCard(
                     stringResource(R.string.display_mouse_idle_hint)
             },
             fontSize = 11.sp,
-            color = if (status.boundMouseCount > 0) OpalPalette.AccentEmerald else OpalPalette.TextMuted,
+            color = if (status.boundMouseCount > 0 || compositeActive) OpalPalette.AccentEmerald else OpalPalette.TextMuted,
         )
         Spacer(Modifier.height(6.dp))
         OpalSegmentedRow(
@@ -432,8 +437,11 @@ internal fun ConsolePeripheralsWallpaperCard(
                 AppPrefs.setMouseTarget(ctx, nextMode)
                 val activeExtId = resolveActiveExternalDisplayId(extDisplay)
                 BridgeClient.setMouseTargetAsync(nextMode, activeExtId) { bound ->
+                    val current = BridgeClient.statusFlow.value
+                    val currentReason = mouseRouteReasonRes(current.mouseRouteReason)
                     val msg = when {
                         nextMode == AppPrefs.MOUSE_TARGET_LOCAL -> ctx.packString(R.string.display_mouse_toast_local)
+                        currentReason != null -> ctx.packString(currentReason)
                         bound > 0 -> ctx.packString(R.string.display_mouse_toast_ext_bound)
                         else -> ctx.packString(R.string.display_mouse_toast_ext_pending)
                     }

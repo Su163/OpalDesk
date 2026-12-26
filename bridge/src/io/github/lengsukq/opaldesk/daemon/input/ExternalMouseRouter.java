@@ -108,16 +108,16 @@ public final class ExternalMouseRouter {
     private long mouseTargetGeneration;
 
     private PlatformListeners platformListeners;
+    final PointerRouteStatusTracker routeStatus = new PointerRouteStatusTracker();
+    final CompositePointerShunt compositeShunt = new CompositePointerShunt(this);
     final OwnedPointerRoutes ownedRoutes;
     final MouseCrossingLease crossing = new MouseCrossingLease(this);
     private final WiredMouseDiagnostics diagnostics = new WiredMouseDiagnostics(line -> System.out.println(line));
-
     public void captureWiredMouseDiagnostics() {
         synchronized (lock) {
             if (hasPhysicalExternalDisplay()) diagnostics.snapshot(this);
         }
     }
-
     public void recordMouseTargetDiagnostics(int externalDisplayId, int mode, int count) {
         if (externalDisplayId <= 0) return;
         synchronized (lock) {
@@ -146,7 +146,6 @@ public final class ExternalMouseRouter {
     int crossMouse(int external, int id, String key, int source, boolean castActive) {
         return crossMouse(external, id, key, source, castActive, null);
     }
-
     public synchronized int crossMouse(int external, int id, String key, int source, boolean castActive,
             CrossingRestoreGrant restoreGrant) {
         synchronized (lock) {
@@ -155,11 +154,9 @@ public final class ExternalMouseRouter {
             return result;
         }
     }
-
     public void clearMouseCrossing() {
         synchronized (lock) { crossing.restore(); }
     }
-
     public ExternalMouseRouter(AndroidServices services, DaemonConfig config, Handler mainHandler) {
         this(services, config, mainHandler, new ExternalMouseEventSynthesizer(services));
     }
@@ -191,8 +188,8 @@ public final class ExternalMouseRouter {
         File settings = config == null ? null : config.getExtImePolicyBackupFile();
         ownedRoutes = new OwnedPointerRoutes(settings == null ? null
                 : new File(settings.getParentFile(), "pointer-associations-v1.bin"), synthesizer);
+        ownedRoutes.setReasonListener(routeStatus::report);
     }
-
     public void setPhysicalKeyboardListener(PhysicalKeyboardListener listener) { this.physicalKeyboardListener = listener; }
     public void setExternalImeContextListener(Runnable listener) { this.externalImeContextListener = listener; }
     public void setExternalDisplayAddedListener(Runnable listener) { this.externalDisplayAddedListener = listener; }
@@ -207,25 +204,28 @@ public final class ExternalMouseRouter {
         this.skipLegacySweep = skipLegacySweep;
         this.protectedDescriptor = protectedDescriptor;
     }
-
+    public void setCompositePointerInjectionSupportedSupplier(java.util.function.BooleanSupplier supported) {
+        compositeShunt.setInjectionSupported(supported);
+    }
+    public boolean setCompositePointerShuntReady(int displayId, boolean ready) {
+        return compositeShunt.setReady(displayId, ready);
+    }
+    public int getMouseRouteReason() { return routeStatus.current(); }
+    public boolean isCompositeShuntAllowedFor(int displayId) { return compositeShunt.isShuntAllowed(displayId); }
     public void refreshPeripheralOwnership() { resyncBindings(false); }
     public boolean isNativeRoutingSuspended() {
         return localDesktopPinned || remoteDesktopActive
                 || temporaryMouseTargetMode == InputContract.MOUSE_TARGET_LOCAL;
     }
     public void setComboKeyboardStateListener(Runnable listener) { this.comboKeyboardStateListener = listener; }
-
     public boolean hasPhysicalKeyboard() { return physicalKeyboardConnected; }
     public boolean hasExternalTouchscreen() { return externalTouchscreenConnected; }
-
     public boolean hasPhysicalExternalDisplay() {
         int extId = observedExternalDisplayId;
         String extUid = observedExternalDisplayUniqueId;
         return extId > 0 && (extUid == null || !extUid.startsWith("virtual:"));
     }
-
     public boolean hasComboKeyboardBoundToOuterDisplay() { return comboKeyboardBoundToOuter; }
-
     public void start() {
         if (listenersRegistered || services == null) return;
         listenersRegistered = true;
@@ -271,6 +271,7 @@ public final class ExternalMouseRouter {
                     imePolicyOriginalValue = -1;
                     deleteExtImePolicyBackupQuietlyLocked();
                 }
+                if (displayId == compositeShunt.readyDisplayId()) compositeShunt.clear();
             }
             resyncBindings();
             if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
@@ -324,7 +325,6 @@ public final class ExternalMouseRouter {
             resyncBindings();
         }
     }
-
     public synchronized void shutdown() {
         cancelTemporaryMouseTarget();
         if (mainHandler != null) {
@@ -403,16 +403,13 @@ public final class ExternalMouseRouter {
             }
         }
     }
-
     public int setMouseTarget(int targetMode, int externalDisplayId) {
         return setMouseTarget(targetMode, externalDisplayId, true);
     }
-
     public int getEffectiveMouseTargetMode() {
         int temporary = temporaryMouseTargetMode;
         return temporary >= 0 ? temporary : config.getMouseTargetMode();
     }
-
     public synchronized int setMouseTarget(int targetMode, int externalDisplayId, boolean persist) {
         if (externalDisplayId > 0 && targetMode == InputContract.MOUSE_TARGET_EXTERNAL) {
             String uid = synthesizer.getDisplayUniqueId(externalDisplayId);
@@ -425,6 +422,7 @@ public final class ExternalMouseRouter {
         }
         if (targetMode == InputContract.MOUSE_TARGET_PIN_LOCAL_DISPLAY0) {
             localDesktopPinned = true;
+            compositeShunt.clear();
             refreshPhysicalKeyboardState(true);
             return resyncBindings(false);
         }
@@ -488,6 +486,7 @@ public final class ExternalMouseRouter {
                 activeDisplayUniqueId = null;
                 activeDisplayPort = -1;
                 syncExternalDisplayImePolicyLocked();
+                compositeShunt.clear();
             }
             int bound = resyncBindings(true);
             if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
@@ -501,6 +500,7 @@ public final class ExternalMouseRouter {
                 activeDisplayUniqueId = null;
                 activeDisplayPort = -1;
                 syncExternalDisplayImePolicyLocked();
+                compositeShunt.clear();
             }
             int bound = resyncBindings(true);
             if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
@@ -525,7 +525,6 @@ public final class ExternalMouseRouter {
         }
         pendingMouseTargetRestore = null;
     }
-
     public synchronized void releaseToLocal() {
         cancelTemporaryMouseTarget();
         int previousDisplay = observedExternalDisplayId;
@@ -533,6 +532,7 @@ public final class ExternalMouseRouter {
         localDesktopPinned = false;
         synchronized (lock) {
             crossing.forget();
+            compositeShunt.clear();
             activeExternalDisplayId = -1;
             activeDisplayUniqueId = null;
             activeDisplayPort = -1;
@@ -765,6 +765,7 @@ public final class ExternalMouseRouter {
             unbindLocked();
             if (sweepSystemDevices) recoverOwnedRoutes();
             if (clearDisplay) {
+                compositeShunt.clear();
                 activeExternalDisplayId = -1;
                 activeDisplayUniqueId = null;
                 activeDisplayPort = -1;

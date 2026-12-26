@@ -161,6 +161,8 @@ object BridgeProtocol {
         const val SET_KEEP_CAST_UNLOCKED = 129
         const val PHONE_OUTPUT_PREVIEW = 130
         const val CHECK_REMOTE_WORKSPACE_FOCUS = 131
+        const val SET_COMPOSITE_POINTER_SHUNT = 132
+        const val INJECT_COMPOSITE_POINTER_EVENT = 133
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61
@@ -185,6 +187,20 @@ object BridgeProtocol {
         const val BUDGET = -4
         const val INVALID = -5
         const val CONFLICT = -6
+    }
+
+    object MouseRouteReason {
+        const val UNKNOWN = 0
+        const val POINTER_ROUTED = 1
+        const val COMPOSITE_SHUNT_ACTIVE = 2
+        const val NO_EXTERNAL_TARGET = 3
+        const val COMPOSITE_SHUNT_UNSUPPORTED = 4
+        const val SYSTEM_REFUSED = 5
+        const val OCCUPIED_BY_OTHER_DISPLAY = 6
+        const val READBACK_UNAVAILABLE = 7
+        const val READBACK_EMPTY = 8
+        const val READBACK_PENDING = 9
+        const val CLEANUP_REFUSED = 10
     }
 
 

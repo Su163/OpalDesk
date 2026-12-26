@@ -35,6 +35,7 @@ import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.SettingsLink
 import io.github.lengsukq.opaldesk.ui.observePeripheralRouting
+import io.github.lengsukq.opaldesk.ui.mouseRouteReasonRes
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalSegmentedRow
 import io.github.lengsukq.opaldesk.ui.OpalStatusBadge
@@ -71,6 +72,7 @@ internal fun DexInputImeSettingsSection(
 ) {
     val ctx = LocalContext.current
     val imeState by bridge.imeStateFlow.collectAsState()
+    val daemonStatus by bridge.statusFlow.collectAsState()
     val inputBindings by bridge.inputBindingsFlow.collectAsState()
     val dexImeDisplayMode by AppPrefs.dexImeDisplayModeFlow.collectAsState()
     val lockedImeId by AppPrefs.dexLockedImeIdFlow.collectAsState()
@@ -229,6 +231,10 @@ internal fun DexInputImeSettingsSection(
                 }
             },
         )
+        val pointerReason = mouseRouteReasonRes(daemonStatus.mouseRouteReason)
+        if (mouseTarget == AppPrefs.MOUSE_TARGET_EXTERNAL && pointerReason != null) {
+            OpalText(text = stringResource(pointerReason), fontSize = 11.sp, color = OpalPalette.TextMuted)
+        }
         DexSettingsDivider()
         SettingsLink(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.labs_link_to),
             stringResource(R.string.mouse_cross_title)) { onOpenExperiment(SettingId.MOUSE_CROSSING) }
@@ -248,7 +254,6 @@ internal fun DexInputImeSettingsSection(
 
     DexSettingsGroupCard(settingId = SettingId.EXTERNAL_INPUT, title = SettingId.EXTERNAL_INPUT.title(isZh)) {
         val sessionFollow by SessionPeripheralPrefs.enabled.collectAsState()
-        val daemonStatus by bridge.statusFlow.collectAsState()
         val betaPeripheral = observePeripheralRouting(daemonStatus.connected)
         val crossing by io.github.lengsukq.opaldesk.external.MouseCrossingController.state.collectAsState()
         val rescue by io.github.lengsukq.opaldesk.external.ExternalInputRescue.session.collectAsState()

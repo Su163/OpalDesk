@@ -64,6 +64,7 @@ object AppUpdateLogic {
 
     fun isAllowedReleaseUrl(url: String): Boolean {
         if (url.length !in 1..8192) return false
+        if (UpdateHistoryLogic.isAllowedListApiUrl(url)) return true
         if (UpdateChannel.entries.any { channel ->
                 url == channel.apiUrl || url == channel.releasesUrl || url == channel.releasesUrl + "/latest" ||
                     (url.startsWith(channel.releasesUrl + "/tag/") &&
@@ -72,6 +73,10 @@ object AppUpdateLogic {
         return GitHubDownloadRoutes.isApkSource(url) ||
             runCatching { GitHubDownloadRoutes.isAssetRedirect(URI(url)) }.getOrDefault(false)
     }
+
+    /** Release metadata may only come from the exact latest/list API endpoints, never a webpage. */
+    fun isAllowedReleaseMetadataUrl(url: String): Boolean =
+        UpdateChannel.entries.any { url == it.apiUrl } || UpdateHistoryLogic.isAllowedListApiUrl(url)
 
     fun verifiedDigest(expected: String?, actual: ByteArray): Boolean =
         !expected.isNullOrBlank() && expected.length == 64 && actual.size == 32 &&
@@ -93,7 +98,7 @@ object AppUpdateLogic {
             .maxWithOrNull { a, b -> compareVersions(a.versionName, b.versionName) }
     }
 
-    private fun parseRelease(root: Map<*, *>, channel: UpdateChannel): ReleaseInfo? {
+    internal fun parseRelease(root: Map<*, *>, channel: UpdateChannel): ReleaseInfo? {
         if (root["draft"] == true) return null
         val tagName = (root["tag_name"] as? String)?.trim().orEmpty()
         if (channel == UpdateChannel.BETA) {
@@ -193,8 +198,24 @@ object AppUpdateLogic {
         val downloadUrl: String,
         val sizeBytes: Long,
         val sha256: String?,
-        val priority: Int,
     )
+
+    /**
+     * Only the two documented Host APK names may be installed. OpalCast receiver builds,
+     * unsigned/debug artifacts, and any asset whose version does not match the release tag are
+     * excluded instead of being guessed at.
+     */
+    internal fun isHostApkAssetName(channel: UpdateChannel, tagName: String, assetName: String): Boolean {
+        val lower = assetName.lowercase(Locale.US)
+        if (!lower.endsWith(".apk")) return false
+        if (lower.contains("opalcast") || lower.contains("unsigned") || lower.contains("debug")) return false
+        val version = normalizeVersion(tagName).lowercase(Locale.US)
+        if (version.isEmpty()) return false
+        return when (channel) {
+            UpdateChannel.STABLE -> lower == "opaldesk_v$version.apk"
+            UpdateChannel.BETA -> lower == "v$version-opaldesk.apk" || lower == "opaldesk_v$version.apk"
+        }
+    }
 
     private fun selectBestApkAsset(assets: List<*>, channel: UpdateChannel, tagName: String): ApkAssetCandidate? {
         val candidates = ArrayList<ApkAssetCandidate>()
@@ -204,10 +225,7 @@ object AppUpdateLogic {
             val url = (map["browser_download_url"] as? String)?.trim().orEmpty()
             if (!name.endsWith(".apk", ignoreCase = true)) continue
             if (!GitHubDownloadRoutes.isApkSource(url) || url != "${channel.releasesUrl}/download/$tagName/$name") continue
-            val lower = name.lowercase(Locale.US)
-            val hostAsset = lower.startsWith("opaldesk") ||
-                (channel == UpdateChannel.BETA && lower == "v${normalizeVersion(tagName)}-opaldesk.apk".lowercase(Locale.US))
-            if (!hostAsset || lower.contains("unsigned") || lower.contains("debug")) continue
+            if (!isHostApkAssetName(channel, tagName, name)) continue
             val size = (map["size"] as? Number)?.toLong() ?: 0L
             val rawDigest = (map["digest"] as? String)?.trim().orEmpty()
             val sha256 = if (rawDigest.startsWith("sha256:", ignoreCase = true)) {
@@ -216,13 +234,9 @@ object AppUpdateLogic {
             } else {
                 null
             }
-            val priority = when {
-                lower.startsWith("opaldesk") -> 0
-                else -> 1
-            }
-            candidates.add(ApkAssetCandidate(name, url, size, sha256, priority))
+            candidates.add(ApkAssetCandidate(name, url, size, sha256))
         }
-        return candidates.minByOrNull { it.priority }
+        return candidates.firstOrNull()
     }
 
     internal val JsonLite = io.github.lengsukq.opaldesk.update.JsonLite

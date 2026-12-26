@@ -512,6 +512,22 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
         return services != null && services.setDisplayIdMethod != null && services.hasSystemInputInjector();
     }
 
+    /** The composite split injects a copy without a display target so Android picks its default focus. */
+    public boolean supportsUnassociatedInputInjection() {
+        return services != null && services.setDisplayIdMethod != null
+                && services.hasSystemInputInjector() && !dispatcher.isUsingUhid();
+    }
+
+    public boolean injectUnassociatedInput(InputEvent event) {
+        if (event == null || !supportsUnassociatedInputInjection()) return false;
+        try {
+            services.setDisplayIdMethod.invoke(event, -1);
+            return services.invokeSystemInjectInputEvent(event, 0);
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     /** Validate the borrowed native event without reconstructing or normalizing it. */
     public boolean isValidNativeWindowMotion(MotionEvent event) {
         return WindowMotionInjection.isValidNativeWindowMotion(this, event);

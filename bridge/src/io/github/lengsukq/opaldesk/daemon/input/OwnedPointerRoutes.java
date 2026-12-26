@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 /** Write ahead of a native change. Never sweep unrelated/unknown InputManager associations. */
 final class OwnedPointerRoutes {
     private static final int VERSION = 2, LIMIT = 128, MAX_BYTES = 128 * 1024;
+    interface ReasonListener { void onReason(String device, int code); }
     private static final class Intent {
         final BoundMouse route;
         final int port;
@@ -21,8 +22,9 @@ final class OwnedPointerRoutes {
     private final ExternalMouseEventSynthesizer nativeInput;
     private final Map<String, List<Intent>> owned = new LinkedHashMap<>();
     private final Map<String, Pending> pending = new HashMap<>();
-    private final Map<String, String> lastReason = new HashMap<>();
+    private final Map<String, Integer> lastReason = new HashMap<>();
     private Runnable readbackCheck;
+    private ReasonListener reasonListener;
     private static final int MAX_READBACKS = 4;
     private static final class Pending {
         final Intent intent;
@@ -59,6 +61,8 @@ final class OwnedPointerRoutes {
         } catch (IOException | RuntimeException unavailable) { readable = false; owned.clear(); }
     }
 
+    void setReasonListener(ReasonListener listener) { this.reasonListener = listener; }
+
     BoundMouse bind(String desc, String location, int display, String uid, int port, boolean mouse, BoundMouse prior) {
         String device = desc == null || desc.isEmpty() ? location : desc;
         Pending waiting = pending.get(device);
@@ -72,10 +76,10 @@ final class OwnedPointerRoutes {
             BoundMouse r = new BoundMouse(desc, location, kind, display, uid, mouse);
             String key = key(r);
             Integer actual = nativeInput.associatedOwner(r);
-            if (actual == null) { reason(device,"readback_unavailable"); return null; }
+            if (actual == null) { reason(device, PointerRouteReason.READBACK_UNAVAILABLE); return null; }
             if (actual >= 0 && (prior == null || prior.bindKind != kind || !key(prior).equals(key)
                     || actual != prior.targetDisplayId || !matchesDisplay(prior,port))) {
-                reason(device,"already_assigned"); return null;
+                reason(device, PointerRouteReason.OCCUPIED_BY_OTHER_DISPLAY); return null;
             }
             if (!matchesDisplay(r,port)) return null;
             List<Intent> before = owned.get(key);
@@ -101,7 +105,7 @@ final class OwnedPointerRoutes {
             boolean unchanged = actual.equals(after);
             if (unchanged && !set(key,before)) return null;
             if (result != PointerAssociationMethod.Result.UNSUPPORTED || !unchanged || actual >= 0 || prior != null) {
-                reason(device,"refused_or_unknown"); return null;
+                reason(device, PointerRouteReason.SYSTEM_REFUSED); return null;
             }
         }
         return null;
@@ -120,19 +124,32 @@ final class OwnedPointerRoutes {
         BoundMouse r = p.intent.route;
         Integer actual = nativeInput.associatedOwner(r);
         if (actual == null || actual != r.targetDisplayId || !matchesDisplay(r,p.intent.port)) {
-            reason(device, actual == null ? "readback_unavailable" : "readback_pending");
+            reason(device, actual == null ? PointerRouteReason.READBACK_UNAVAILABLE
+                    : actual < 0 ? PointerRouteReason.READBACK_EMPTY : PointerRouteReason.READBACK_PENDING);
             return null;
         }
         pending.remove(device);
-        lastReason.remove(device);
+        clearReason(device);
         List<Intent> intents = owned.get(key(r));
         if (intents != null && intents.size() > 1) set(key(r), Collections.singletonList(p.intent));
         return r;
     }
 
-    private void reason(String device, String reason) {
+    private void reason(String device, int reason) {
         if (lastReason.size() >= LIMIT && !lastReason.containsKey(device)) return;
-        if (!reason.equals(lastReason.put(device,reason))) System.out.println("OPALDESK_MOUSE_ROUTE reason=" + reason);
+        Integer previous = lastReason.put(device, reason);
+        if (previous == null || previous != reason) {
+            System.out.println("OPALDESK_MOUSE_ROUTE reason=" + PointerRouteReason.name(reason)
+                    + " code=" + reason);
+        }
+        ReasonListener listener = reasonListener;
+        if (listener != null) listener.onReason(device, reason);
+    }
+
+    private void clearReason(String device) {
+        if (lastReason.remove(device) == null) return;
+        ReasonListener listener = reasonListener;
+        if (listener != null) listener.onReason(device, PointerRouteReason.POINTER_ROUTED);
     }
 
     void scheduleVerification(ExternalMouseRouter router) {
@@ -181,7 +198,11 @@ final class OwnedPointerRoutes {
         List<Intent> entries = owned.get(key);
         if (entries == null || entries.isEmpty() || refusedRemoval.contains(key) || protectedDevice.test(r.descriptor)) return false;
         Integer actual = nativeInput.associatedOwner(r);
-        if (actual == null) { recoveryChecks.putIfAbsent(key,0); return false; }
+        if (actual == null) {
+            recoveryChecks.putIfAbsent(key,0);
+            reason(key, PointerRouteReason.READBACK_UNAVAILABLE);
+            return false;
+        }
         if (actual < 0) {
             recoveryChecks.putIfAbsent(key,0); // May be an in-flight native change. Never remove or discard its intent blindly.
             return false;
@@ -192,7 +213,7 @@ final class OwnedPointerRoutes {
         }
         if (!verified) { set(key,null); return false; } // Another owner / reused display: never call remove.
         if (!nativeInput.removePrepared(r)) {
-            refusedRemoval.add(key); reason(key,"cleanup_refused"); return false;
+            refusedRemoval.add(key); reason(key, PointerRouteReason.CLEANUP_REFUSED); return false;
         }
         set(key, null);
         return true;
@@ -208,13 +229,13 @@ final class OwnedPointerRoutes {
                     || protectedDevice.test(method.descriptor)) continue;
             recoveryChecks.putIfAbsent(key,0);
             Integer actual = nativeInput.associatedOwner(method);
-            if (actual == null) { reason(key,"readback_unavailable"); continue; }
+            if (actual == null) { reason(key, PointerRouteReason.READBACK_UNAVAILABLE); continue; }
             if (actual < 0) {
                 // The native call may still be applied after our caller/daemon disappeared.
                 // Keep the intent. Only a matching positive readback authorizes native removal.
                 boolean present = false;
                 for (Intent i : entries) if (matchesDisplay(i.route, i.port)) present = true;
-                reason(key, present ? "awaiting_prior_readback" : "previous_display_absent");
+                reason(key, present ? PointerRouteReason.READBACK_PENDING : PointerRouteReason.READBACK_EMPTY);
                 continue;
             }
             boolean ours = false;
@@ -222,7 +243,7 @@ final class OwnedPointerRoutes {
             if (!ours) set(key,null);
             else if (!refusedRemoval.contains(key)) {
                 if (nativeInput.removePrepared(method)) set(key,null);
-                else { refusedRemoval.add(key); reason(key,"cleanup_refused"); }
+                else { refusedRemoval.add(key); reason(key, PointerRouteReason.CLEANUP_REFUSED); }
             }
         }
     }
