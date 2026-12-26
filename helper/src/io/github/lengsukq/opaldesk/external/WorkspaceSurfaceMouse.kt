@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.external
 
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
@@ -57,12 +58,26 @@ internal class WorkspaceSurfaceMouse(
     private val pointer: AirMouseTarget,
     private val bounds: () -> PhoneOutputSize,
     val retainsOutputFocus: Boolean = false,
-    val reportWindowFocus: (Boolean) -> Unit = {},
+    private val reportWindowFocus: (Boolean) -> Unit = {},
+    private val pendingAuthority: () -> Any? = { null },
     private val moveTo: (Offset) -> Unit,
 ) {
     private val contact = WorkspaceMouseContact()
+    private val pending = PendingPhoneMousePress()
+
+    private fun geometry(width: Int, height: Int) = PendingPhoneMousePress.Geometry(width, height, bounds())
+
+    private fun obscured(event: MotionEvent): Boolean =
+        event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
 
     fun handle(event: MotionEvent, width: Int, height: Int, windowFocused: Boolean = true): Boolean {
+        pending.expire(SystemClock.uptimeMillis())
+        if (pending.active) return handlePending(event, geometry(width, height), windowFocused)
+        if (!windowFocused && retainsOutputFocus && event.actionMasked == MotionEvent.ACTION_DOWN && !contact.active) {
+            // A fresh physical DOWN itself can cause Android to return focus to Display 0.
+            // Do not require pointer.isAvailable yet, and never inject this DOWN until actual focus.
+            return stagePress(event, geometry(width, height))
+        }
         if (!WorkspacePeripheralAccess.followsWorkspace() || !pointer.isAvailable()) {
             cancel()
             return false
@@ -86,7 +101,7 @@ internal class WorkspaceSurfaceMouse(
         }
         if (!windowFocused && (!retainsOutputFocus ||
                 !WorkspaceFocusHandoff.eventAllowed(true, action, matched))) return false
-        if (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) {
+        if (obscured(event)) {
             cancel()
             return true
         }
@@ -119,7 +134,51 @@ internal class WorkspaceSurfaceMouse(
         return true
     }
 
-    fun cancelDevice(id: Int) { if (contact.clearDevice(id)) pointer.cancel() }
+    private fun stagePress(event: MotionEvent, geometry: PendingPhoneMousePress.Geometry): Boolean {
+        if (obscured(event) || event.buttonState != MotionEvent.BUTTON_PRIMARY ||
+            !WorkspacePeripheralAccess.followsWorkspace()) return false
+        val authority = pendingAuthority() ?: return false
+        val position = WorkspaceMousePosition.map(event.x, event.y, geometry.width, geometry.height, geometry.output) ?: return false
+        return pending.begin(event.deviceId, event.downTime, SystemClock.uptimeMillis(), authority,
+            geometry, position, event.eventTime)
+    }
 
-    fun cancel() { contact.clear(); pointer.cancel() }
+    private fun handlePending(event: MotionEvent, geometry: PendingPhoneMousePress.Geometry,
+                              windowFocused: Boolean): Boolean {
+        val position = if (obscured(event)) null else
+            WorkspaceMousePosition.map(event.x, event.y, geometry.width, geometry.height, geometry.output)
+        val stillHeld = pending.observe(event.actionMasked, event.deviceId, event.downTime,
+            event.buttonState, position, pendingAuthority(), geometry, SystemClock.uptimeMillis())
+        if (stillHeld && windowFocused) onWindowFocusChanged(true, geometry.width, geometry.height)
+        return true
+    }
+
+    fun onWindowFocusChanged(focused: Boolean, width: Int, height: Int) {
+        reportWindowFocus(focused)
+        if (!focused) {
+            pending.clear()
+            return
+        }
+        val press = pending.take(pendingAuthority(), geometry(width, height), SystemClock.uptimeMillis()) ?: return
+        if (!pointer.isAvailable() || contact.active) return
+        contact.begin(press.deviceId, press.downTime)
+        moveTo(press.down)
+        pointer.primary(true)
+        if (press.latest != press.down) moveTo(press.latest)
+    }
+
+    fun clearPending() { pending.clear() }
+
+    fun rejectDevice() { pending.clear() }
+
+    fun cancelDevice(id: Int) {
+        pending.clearDevice(id)
+        if (contact.clearDevice(id)) pointer.cancel()
+    }
+
+    fun cancel() {
+        pending.clear()
+        contact.clear()
+        pointer.cancel()
+    }
 }

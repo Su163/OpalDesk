@@ -101,7 +101,9 @@ internal class RemoteWorkspaceInput(
         sceneOwner = scene.owner, maySubmit = ::allowed,
         sourceFocusLost = { !focus.handoff.phoneFocused })
     val mouse = WorkspaceSurfaceMouse(pointer, ::size, retainsOutputFocus = true,
-        reportWindowFocus = ::updateFocus, moveTo = pointer::moveTo)
+        reportWindowFocus = ::updateFocus,
+        pendingAuthority = { boundGrant?.takeIf { baseAllowed() && it === currentGrant() } },
+        moveTo = pointer::moveTo)
 
     fun setVisible(value: Boolean, windowFocused: Boolean = false) {
         visible = value
