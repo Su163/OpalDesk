@@ -81,8 +81,15 @@
         <service android:name="io.github.lengsukq.opaldesk.diagnostics.FeedbackReplyJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />
-        <activity android:name="io.github.lengsukq.opaldesk.diagnostics.FeedbackReplyDetailActivity"
-            android:theme="@android:style/Theme.DeviceDefault.Dialog"
+        <activity android:name=".ui.HostFeedbackReplyDetailActivity"
+            android:theme="@style/OpalFeedbackOverlayTheme"
+            android:windowSoftInputMode="adjustResize"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+        <!-- Retain the original component name for inbox intents and already-posted PendingIntents. -->
+        <activity-alias
+            android:name="io.github.lengsukq.opaldesk.diagnostics.FeedbackReplyDetailActivity"
+            android:targetActivity=".ui.HostFeedbackReplyDetailActivity"
             android:exported="false" />
 
 

@@ -1,0 +1,9 @@
+<resources>
+    <string name="feedback_detail_title">反馈详情</string>
+    <string name="feedback_detail_loading">正在加载反馈详情…</string>
+    <string name="feedback_detail_original">你的反馈</string>
+    <string name="feedback_detail_reply">开发者回复</string>
+    <string name="feedback_detail_fixed">修复版本 v%1$s</string>
+    <string name="feedback_detail_open">查看详情</string>
+    <string name="report_review_outdated">查看版本提示</string>
+</resources>
