@@ -1,0 +1,4 @@
+<resources>
+    <string name="phone_preview_peripherals_select">左键点按或拖动画面。打字前先点输入框；若键盘焦点留在手机，请用接收端键盘。</string>
+    <string name="phone_preview_peripherals_focused">系统键盘焦点已在投屏显示器上，点输入框即可打字。</string>
+</resources>

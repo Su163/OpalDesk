@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.hardware.input.InputManager
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +27,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 internal enum class PhonePreviewPhase { CONNECTING, LIVE, UNAVAILABLE }
-internal data class PhonePreviewState(val phase: PhonePreviewPhase, val output: PhoneOutputSize? = null)
+internal data class PhonePreviewState(val phase: PhonePreviewPhase, val output: PhoneOutputSize? = null,
+    val mouseAvailable: Boolean = false, val outputFocused: Boolean = false)
 
 /** No network, encoder or audio: this is a local output consumer owned only by the visible page. */
 internal class PhonePreviewTexture(
@@ -36,6 +38,14 @@ internal class PhonePreviewTexture(
     private val state: (PhonePreviewState) -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     private val main = Handler(Looper.getMainLooper())
+    private val mouse = StandalonePreviewClick()
+    @Volatile private var mouseEpoch = 0L
+    private val inputManager = context.getSystemService(InputManager::class.java)
+    private val devices = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = Unit
+        override fun onInputDeviceChanged(id: Int) { if (mouse.belongsTo(id)) cancelMouse() }
+        override fun onInputDeviceRemoved(id: Int) { if (mouse.belongsTo(id)) cancelMouse() }
+    }
     private var epoch = 0L
     private var disposed = false
     private val port = PhoneOutputPreviewPort.connect()
@@ -123,7 +133,15 @@ internal class PhonePreviewTexture(
                             val action = sample.motion.actionMasked
                             val terminal = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL ||
                                 action == MotionEvent.ACTION_POINTER_UP
-                            when (PreviewFocusInputGate.decide(sample.generation,focusVersion,inputFocusAllowed && proofFresh(),
+                            if (sample.mouseEpoch != null && (sample.mouseEpoch != mouseEpoch ||
+                                    !WorkspacePeripheralAccess.followsWorkspace())) {
+                                // If DOWN was already accepted, cancel its contact instead of turning a
+                                // queued physical UP into a click after the user chose the phone.
+                                if (terminal) {
+                                    sample.motion.action = MotionEvent.ACTION_CANCEL
+                                    op.touch(opened,sample.motion)
+                                } else true
+                            } else when (PreviewFocusInputGate.decide(sample.generation,focusVersion,inputFocusAllowed && proofFresh(),
                                 terminal,action == MotionEvent.ACTION_MOVE)) {
                                 PreviewFocusInputGate.Decision.SEND -> op.touch(opened,sample.motion)
                                 PreviewFocusInputGate.Decision.DROP_MOVE -> true
@@ -148,6 +166,7 @@ internal class PhonePreviewTexture(
         val opened = lease ?: return
         val op = port ?: return
         if (!visibleAllowed()) { failed(); return }
+        if (mouse.held && !workspaceMouseAllowed()) cancelMouse()
         val generation = epoch
         val queriedFocus = focusVersion
         outputWorker.execute {
@@ -166,6 +185,7 @@ internal class PhonePreviewTexture(
                     if (live && !backendReady) failed()
                     else {
                         publishFirstFrame()
+                        if (live) publishLiveState()
                         main.removeCallbacks(heartbeat)
                         main.postDelayed(heartbeat,HEARTBEAT_MS)
                     }
@@ -175,7 +195,7 @@ internal class PhonePreviewTexture(
     }
 
     private fun fitViewport() {
-        touch?.cancel()
+        resetContacts()
         viewport = PhonePreviewGeometry.fit(width,height,lease?.size)
         val fit = viewport ?: return
         setTransform(Matrix().apply {
@@ -192,9 +212,15 @@ internal class PhonePreviewTexture(
             main.removeCallbacks(proofWatchdog)
             main.postDelayed(proofWatchdog,HEARTBEAT_MS)
             Log.i("PhoneOutputPreview", "first_frame_ready")
-            state(PhonePreviewState(PhonePreviewPhase.LIVE,lease?.size))
+            publishLiveState()
         }
     }
+
+    private fun publishLiveState() {
+        state(PhonePreviewState(PhonePreviewPhase.LIVE,lease?.size,workspaceMouseAllowed(),remoteFocusConfirmed))
+    }
+
+    private fun workspaceMouseAllowed() = target.sourceToken < 0L && WorkspacePeripheralAccess.followsWorkspace()
 
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
         if (live || disposed || expectedFrame == null || texture.timestamp <= 0L) return
@@ -224,13 +250,20 @@ internal class PhonePreviewTexture(
         val accepted = super.onFilterTouchEventForSecurity(event) &&
             (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) == 0
         // Android drops obscured UP before onTouchEvent; don't leave the accepted DOWN held.
-        if (!accepted) touch?.cancel()
+        if (!accepted) resetContacts()
         return accepted
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE) && event.pointerCount > 0 &&
+            event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+            if (target.sourceToken < 0L && handleStandaloneMouse(event)) return true
+            return super.onTouchEvent(event)
+        }
         if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) && !event.isFromSource(InputDevice.SOURCE_STYLUS))
             return super.onTouchEvent(event)
+        // A second source cannot interrupt or finish the other source's contact.
+        if (mouse.held) return true
         if (live && allowedNow()) touch?.handle(event,viewport)
         else if (live && visibleAllowed()) {
             // During the short remote-focus proof round trip only allow old contacts to finish.
@@ -239,12 +272,50 @@ internal class PhonePreviewTexture(
         } else if (live) failed()
         return true
     }
+    private fun handleStandaloneMouse(event: MotionEvent): Boolean {
+        val fit = viewport
+        val action = event.actionMasked
+        val eligible = live && visibleAllowed() && proofFresh() && workspaceMouseAllowed() &&
+            WorkspacePeripheralAccess.isExternalMouse(event) && event.pointerCount == 1 &&
+            event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+        val terminal = action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP
+        if (eligible && !inputFocusAllowed && !terminal && mouse.belongsTo(event.deviceId)) return true
+        val result = mouse.decide(action,event.deviceId,event.downTime,event.buttonState,
+            eligible && (inputFocusAllowed || terminal),fit?.contains(event.x,event.y) == true,touch?.hasContact == true)
+        return when (result) {
+            StandalonePreviewClick.Step.PASS -> false
+            StandalonePreviewClick.Step.CONSUME -> true
+            StandalonePreviewClick.Step.CANCEL -> { resetContacts(); true }
+            StandalonePreviewClick.Step.FORWARD -> { touch?.handle(event,fit,mouseEpoch); true }
+        }
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (mouse.belongsTo(event.deviceId) && event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS &&
+            event.buttonState != MotionEvent.BUTTON_PRIMARY) {
+            cancelMouse()
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun resetContacts() {
+        mouseEpoch++
+        mouse.reset()
+        touch?.cancel()
+    }
+
+    private fun cancelMouse() {
+        if (mouse.held) resetContacts()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         focusVersion++
         inputFocusAllowed = false
         if (!disposed && started != 0L) {
             remoteFocusConfirmed = false
+            if (live) publishLiveState()
             if (!hasFocus && (lease == null || !visibleAllowed())) failAt("window_focus_lost")
             else if (lease != null) {
                 // Touching the output may move global focus there. Do not evaluate an older
@@ -260,6 +331,7 @@ internal class PhonePreviewTexture(
         super.onAttachedToWindow()
         if (!disposed && !listenForOff) {
             context.registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF))
+            if (target.sourceToken < 0L) inputManager?.registerInputDeviceListener(devices,main)
             listenForOff = true
         }
     }
@@ -267,6 +339,7 @@ internal class PhonePreviewTexture(
     override fun onDetachedFromWindow() {
         if (listenForOff) {
             context.unregisterReceiver(screenOff)
+            if (target.sourceToken < 0L) inputManager?.unregisterInputDeviceListener(devices)
             listenForOff = false
         }
         dispose()
@@ -281,6 +354,8 @@ internal class PhonePreviewTexture(
         main.removeCallbacks(proofWatchdog)
         main.removeCallbacks(heartbeat)
         main.removeCallbacks(firstFrameDeadline)
+        mouseEpoch++
+        mouse.reset()
         touch?.close(); touch = null
         val old = lease
         lease = null; expectedFrame = null; live = false; frameLatched = false; backendReady = false; viewport = null

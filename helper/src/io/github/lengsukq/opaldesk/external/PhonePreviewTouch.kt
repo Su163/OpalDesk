@@ -6,15 +6,17 @@ import android.view.InputDevice
 import android.view.MotionEvent
 
 /** Each instance belongs to exactly one output lease. Never synthesize relative mouse clicks. */
-internal data class PhonePreviewInputSample(val motion: MotionEvent,val generation: Long)
+internal data class PhonePreviewInputSample(val motion: MotionEvent,val generation: Long,
+    val mouseEpoch: Long? = null)
 
 internal class PhonePreviewTouch(private val queue: PreviewInputQueue<PhonePreviewInputSample>,
     private val focusGeneration: () -> Long) {
     private var last: MotionEvent? = null
+    val hasContact: Boolean get() = last != null
     private var lastFit: PhonePreviewGeometry? = null
     private val inverse = Matrix()
 
-    fun handle(event: MotionEvent, fit: PhonePreviewGeometry?) {
+    fun handle(event: MotionEvent, fit: PhonePreviewGeometry?, mouseEpoch: Long? = null) {
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_CANCEL) { cancel(); return }
         if (action == MotionEvent.ACTION_DOWN) cancel()
@@ -37,7 +39,7 @@ internal class PhonePreviewTouch(private val queue: PreviewInputQueue<PhonePrevi
         mapped.source = InputDevice.SOURCE_TOUCHSCREEN
         last?.recycle()
         last = if (action == MotionEvent.ACTION_UP) null else MotionEvent.obtainNoHistory(mapped)
-        queue.offer(PhonePreviewInputSample(mapped,focusGeneration()),action == MotionEvent.ACTION_MOVE)
+        queue.offer(PhonePreviewInputSample(mapped,focusGeneration(),mouseEpoch),action == MotionEvent.ACTION_MOVE)
     }
 
     fun cancel() {
