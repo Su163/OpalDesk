@@ -74,8 +74,10 @@ class RemoteTrackpadActivity : ComponentActivity() {
     private var hostResumed = false
 
     private fun syncWorkspaceInput() {
-        workspaceInput?.setVisible(hostResumed && hasWindowFocus() && controlSurfaceVisible &&
-            window.decorView.display?.displayId == Display.DEFAULT_DISPLAY)
+        val decor = window.decorView
+        workspaceInput?.setVisible(hostResumed && controlSurfaceVisible && decor.isShown &&
+            decor.isAttachedToWindow && decor.display?.displayId == Display.DEFAULT_DISPLAY,
+            windowFocused = hasWindowFocus())
     }
 
     override fun onWindowFocusChanged(focused: Boolean) {
@@ -200,10 +202,11 @@ class RemoteTrackpadActivity : ComponentActivity() {
                         directSink.takeIf { !extSession.isWirelessDisplay }) { currentGrant ->
                         val sink = requireNotNull(directSink)
                         PhysicalWorkspaceMouse(this@RemoteTrackpadActivity, ownership, currentGrant,
-                            targetAlive = { ExternalTrackpadBridge.getDirectSink() === sink },
+                            targetAlive = { display?.displayId == Display.DEFAULT_DISPLAY &&
+                                ExternalTrackpadBridge.getDirectSink() === sink },
                             bounds = { PhoneOutputSize(sink.currentSurfaceWidthPx(), sink.currentSurfaceHeightPx()) },
                             cursor = { Offset(sink.currentCursorX(), sink.currentCursorY()) },
-                            move = sink::moveCursorBy, primary = sink::setPrimaryButton, secondary = sink::tapAirSecondary,
+                            move = sink::moveCursorBy, primary = sink::setPrimaryButton, tap = sink::tapPrimary, secondary = sink::tapAirSecondary,
                             scroll = sink::scrollAtCursor, release = sink::hideCursor)
                     }
                     DexTrackpadScreen(

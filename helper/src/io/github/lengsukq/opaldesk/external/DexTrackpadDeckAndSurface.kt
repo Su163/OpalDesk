@@ -444,7 +444,8 @@ private class PrecisionTrackpadView(
     // A desktop-specific route is never allowed to fall through to unscoped pointer injection.
     private fun dispatchSceneMouse(event: MotionEvent): Boolean? {
         if (!sceneMouseOnly || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return null
-        if (!hasWindowFocus() || !isShown || display?.displayId != android.view.Display.DEFAULT_DISPLAY) {
+        if (!isShown || !isAttachedToWindow || display?.displayId != android.view.Display.DEFAULT_DISPLAY ||
+            (!hasWindowFocus() && sceneMouse?.retainsOutputFocus != true)) {
             sceneMouse?.cancel()
             return false
         }
@@ -453,7 +454,7 @@ private class PrecisionTrackpadView(
             return false
         }
         if (gestureActive) return false
-        return sceneMouse?.handle(event, width, height) == true
+        return sceneMouse?.handle(event, width, height, hasWindowFocus()) == true
     }
 
     override fun onHoverEvent(event: MotionEvent): Boolean =
@@ -520,14 +521,23 @@ private class PrecisionTrackpadView(
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        sceneMouse?.reportWindowFocus?.invoke(hasWindowFocus)
         if (!hasWindowFocus) {
             finishGesture(true)
-            releaseMouse()
+            // A native remote mouse injects into another display and may move system focus
+            // there on DOWN. Only its original admitted contact can finish; its controller
+            // verifies the exact new focus with the daemon. The wired fallback stays strict.
+            releaseMouse(includeScene = sceneMouse?.retainsOutputFocus != true)
         }
     }
 
-    private fun releaseMouse() {
-        sceneMouse?.cancel()
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) releaseMouse()
+    }
+
+    private fun releaseMouse(includeScene: Boolean = true) {
+        if (includeScene) sceneMouse?.cancel()
         if (mousePrimaryHeld) {
             mousePrimaryHeld = false
             onCancelMousePrimary()
@@ -546,6 +556,8 @@ private class PrecisionTrackpadView(
         if (masked == MotionEvent.ACTION_DOWN) sceneMouse?.cancel()
         when (masked) {
             MotionEvent.ACTION_DOWN -> {
+                // Real finger input wins over a scoped physical mouse contact.
+                sceneMouse?.cancel()
                 if (gestureActive) finishGesture(true)
                 val now = ev.eventTime
                 downTimeMs = now

@@ -45,6 +45,7 @@ internal class AirMousePacketQueue {
 /** Scoped DOWN can be refused while another controller owns the remote display. */
 internal class AirMouseContactAdmission(private val scoped: Boolean) {
     private var admitted = false
+    val hasContact: Boolean get() = admitted
 
     fun allows(action: Int): Boolean = !scoped || when (action) {
         MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> admitted
@@ -76,6 +77,7 @@ internal class AirMouseRemoteTarget(
     private val updateCursor: (Offset) -> Unit,
     private val sceneOwner: Long = 0L,
     private val maySubmit: () -> Boolean = { true },
+    private val sourceFocusLost: () -> Boolean = { false },
 ) : AirMouseTarget {
     private val queue = AirMousePacketQueue()
     private val admission = AirMouseContactAdmission(sceneOwner != 0L)
@@ -87,6 +89,10 @@ internal class AirMouseRemoteTarget(
     @Volatile private var healthy = true
     private fun isCurrent() = BridgeClient.isCurrentBinderFast(service) && validSession()
     override fun isAvailable() = healthy && isCurrent() && (sceneOwner == 0L || maySubmit())
+
+    fun hasPendingContact(): Boolean = synchronized(this) {
+        draining || admission.hasContact
+    }
 
     override fun move(dx: Float, dy: Float) {
         if (!isAvailable()) return
@@ -164,7 +170,9 @@ internal class AirMouseRemoteTarget(
                 next
             }
             val binder = service
-            val authorized = packet.action == MotionEvent.ACTION_CANCEL || maySubmit()
+            val lostFocus = sceneOwner != 0L && sourceFocusLost()
+            val authorized = packet.action == MotionEvent.ACTION_CANCEL ||
+                (maySubmit() && WorkspaceFocusHandoff.packetAllowed(lostFocus, packet.action))
             val ok = authorized && binder != null && isCurrent() && BridgeClient.transact(binder, BridgeProtocol.Tx.INJECT_REMOTE_TRACKPAD,
                     oneway = false, writeArgs = {
                         it.writeInt(packet.action)
@@ -173,7 +181,10 @@ internal class AirMouseRemoteTarget(
                         it.writeInt(packet.buttons)
                         it.writeInt(displayId)
                         it.writeLong(ownerToken)
-                        if (sceneOwner != 0L) it.writeLong(sceneOwner)
+                        if (sceneOwner != 0L) {
+                            it.writeLong(sceneOwner)
+                            it.writeInt(if (lostFocus) 1 else 0)
+                        }
                     }) { it.readInt() != 0 } == true
             synchronized(this) {
                 if (epoch != generation) return@synchronized

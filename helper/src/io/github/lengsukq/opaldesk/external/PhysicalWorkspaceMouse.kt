@@ -3,6 +3,7 @@ package io.github.lengsukq.opaldesk.external
 import android.app.KeyguardManager
 import android.content.Context
 import android.hardware.input.InputManager
+import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.DesktopSessionMode
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import kotlin.math.hypot
 
 /** The actual View must also have focus and receive real external mouse events. */
 internal object PhysicalWorkspaceMousePolicy {
@@ -30,6 +32,42 @@ internal object PhysicalWorkspaceMousePolicy {
         status.connected && status.boundMouseCount == 0 && !status.hostScreenOff
 }
 
+/** A tap can change Android's focused display on DOWN. Submit its complete pair together on UP. */
+internal class PhysicalMousePress(private val dragThreshold: Float) {
+    enum class Move { FOLLOW, HOLD, BEGIN_DRAG }
+    enum class Finish { NONE, TAP, DRAG_UP }
+    private enum class Phase { IDLE, WAITING, DRAGGING }
+    private var phase = Phase.IDLE
+
+    fun begin() { phase = Phase.WAITING }
+
+    fun move(dx: Float, dy: Float): Move = when {
+        phase != Phase.WAITING -> Move.FOLLOW
+        hypot(dx, dy) < dragThreshold -> Move.HOLD
+        else -> {
+            phase = Phase.DRAGGING
+            Move.BEGIN_DRAG
+        }
+    }
+
+    fun finish(): Finish {
+        val result = when (phase) {
+            Phase.IDLE -> Finish.NONE
+            Phase.WAITING -> Finish.TAP
+            Phase.DRAGGING -> Finish.DRAG_UP
+        }
+        phase = Phase.IDLE
+        return result
+    }
+
+    /** A pending tap has never been injected, so cancel must not synthesize a click. */
+    fun cancel(): Boolean {
+        val release = phase == Phase.DRAGGING
+        phase = Phase.IDLE
+        return release
+    }
+}
+
 /** A physical phone pad uses the original in-process owner, never a recycled display ID. */
 internal class PhysicalWorkspaceMouse(
     context: Context,
@@ -40,6 +78,7 @@ internal class PhysicalWorkspaceMouse(
     cursor: () -> Offset,
     private val move: (Float, Float) -> Unit,
     private val primary: (Boolean) -> Unit,
+    tap: () -> Unit,
     private val secondary: () -> Unit,
     private val scroll: (Float, Float) -> Unit,
     release: () -> Unit,
@@ -47,6 +86,7 @@ internal class PhysicalWorkspaceMouse(
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val input = context.getSystemService(InputManager::class.java)
     private var listening = false
+    private val press = PhysicalMousePress(ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(1f))
 
     private fun current() = targetAlive() && DesktopSessionCoordinator.isCurrent(grant) &&
         DesktopSessionCoordinator.current() == DesktopSessionMode.WIRED &&
@@ -57,15 +97,25 @@ internal class PhysicalWorkspaceMouse(
         keyguard?.let { !it.isKeyguardLocked && !it.isDeviceLocked } == true
 
     private val pointer = object : AirMouseTarget {
-        private var pressed = false
         override fun isAvailable() = allowed()
         override fun move(dx: Float, dy: Float) {
-            if (allowed()) AirMouseDispatchScope.run { this@PhysicalWorkspaceMouse.move(dx,dy) }
+            if (!allowed()) return
+            val decision = press.move(dx,dy)
+            if (decision == PhysicalMousePress.Move.HOLD) return
+            AirMouseDispatchScope.run {
+                if (decision == PhysicalMousePress.Move.BEGIN_DRAG) this@PhysicalWorkspaceMouse.primary(true)
+                this@PhysicalWorkspaceMouse.move(dx,dy)
+            }
         }
         override fun primary(down: Boolean) {
-            if (allowed() && pressed != down) {
-                pressed = down
-                AirMouseDispatchScope.run { this@PhysicalWorkspaceMouse.primary(down) }
+            if (!allowed()) { cancel(); return }
+            if (down) { press.begin(); return }
+            AirMouseDispatchScope.run {
+                when (press.finish()) {
+                    PhysicalMousePress.Finish.TAP -> tap()
+                    PhysicalMousePress.Finish.DRAG_UP -> this@PhysicalWorkspaceMouse.primary(false)
+                    PhysicalMousePress.Finish.NONE -> Unit
+                }
             }
         }
         override fun secondary() {
@@ -75,15 +125,14 @@ internal class PhysicalWorkspaceMouse(
             if (allowed()) AirMouseDispatchScope.run { this@PhysicalWorkspaceMouse.scroll(h,v) }
         }
         override fun cancel() {
-            if (!pressed) return
-            pressed = false
+            if (!press.cancel()) return
             if (current()) AirMouseDispatchScope.run { release() }
         }
     }
-    val mouse = WorkspaceSurfaceMouse(pointer, bounds) { position ->
+    val mouse = WorkspaceSurfaceMouse(pointer, bounds, moveTo = { position ->
         val current = cursor()
         pointer.move(position.x - current.x, position.y - current.y)
-    }
+    })
 
     fun start() {
         listening = input?.let {
