@@ -27,6 +27,7 @@ class OpalDeskApplication : Application() {
         io.github.lengsukq.opaldesk.ui.HostLanguagePresentation.observe(language)
         io.github.lengsukq.opaldesk.widgets.CommunityWidgetPresentation.observe(language.packs)
         OpalLogStore.init(this)
+        io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace.install(this)
         FeedbackHistoryStore.init(this)
         OpalSentry.init(this)
         io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.refreshAccessState(this)

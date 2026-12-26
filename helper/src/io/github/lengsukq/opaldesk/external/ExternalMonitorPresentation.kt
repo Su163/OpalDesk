@@ -1,6 +1,9 @@
 package io.github.lengsukq.opaldesk.external
 
 import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
+import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace
+import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace.Phase
+import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace.Source
 import android.app.Presentation
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -369,11 +372,13 @@ class ExternalMonitorPresentation(
     }
 
     override fun onStart() {
+        DisplayStabilityTrace.transition(Source.PRESENTATION, Phase.STARTED, DisplayStabilityTrace.presentationDisplay(this))
         super.onStart()
         ownLifecycle.onResume()
     }
 
     override fun onStop() {
+        DisplayStabilityTrace.transition(Source.PRESENTATION, Phase.STOPPED, DisplayStabilityTrace.presentationDisplay(this))
         resetGamepadInput()
         rootContainer?.releasePrecisionPointer()
         ownLifecycle.onStop()
@@ -381,6 +386,7 @@ class ExternalMonitorPresentation(
     }
 
     override fun dismiss() {
+        DisplayStabilityTrace.transition(Source.PRESENTATION, Phase.DESTROYED, DisplayStabilityTrace.presentationDisplay(this))
         rootContainer?.releasePrecisionPointer()
         rootContainer = null
         composeView = null
@@ -435,6 +441,7 @@ class ExternalMonitorPresentation(
     private val physicalSingleApp get() = externalLaunchRequest?.singleApp
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        DisplayStabilityTrace.transition(Source.PRESENTATION, if (hasFocus) Phase.FOCUS_GAIN else Phase.FOCUS_LOSS, DisplayStabilityTrace.presentationDisplay(this))
         if (!hasFocus) resetGamepadInput()
         super.onWindowFocusChanged(hasFocus)
     }
