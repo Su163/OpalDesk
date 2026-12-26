@@ -458,7 +458,7 @@
     <string name="dash_faq_entry_btn">查看 ›</string>
     <string name="window_header_more">更多窗口操作</string>
     <string name="window_header_pin">窗口置顶</string>
-    <string name="window_size_portrait">竖屏 · 9:16</string>
+    <string name="window_size_portrait">手机 · 9:16</string>
     <string name="window_size_tablet">平板 · 4:3</string>
     <string name="window_size_desktop">桌面 · 16:10</string>
     <string name="window_header_reload">重新加载应用</string>
