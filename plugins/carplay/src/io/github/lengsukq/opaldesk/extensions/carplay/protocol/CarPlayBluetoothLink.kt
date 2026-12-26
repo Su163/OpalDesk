@@ -10,6 +10,7 @@ import com.mcarplay.app.transport.Iap2LinkChannel
 import io.github.lengsukq.opaldesk.extensions.carplay.CarPlayExtension
 import io.github.lengsukq.opaldesk.extensions.carplay.Iap2Diagnostics
 import io.github.lengsukq.opaldesk.extensions.carplay.Iap2LinkFailure
+import io.github.lengsukq.opaldesk.extensions.carplay.RfcommStreamEvidence
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
@@ -26,16 +27,17 @@ internal object CarPlayBluetoothLink {
         onEndpoint:Consumer<Iap2SenderSession.CarPlayEndpoint>):CarPlayExtension.BluetoothLink {
         var link:Iap2LinkChannel?=null
         val diagnostics = Iap2Diagnostics()
+        val transportEvidence = RfcommStreamEvidence()
         try{
             require(bluetoothMac.matches(Regex("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"))&&bluetoothMac !in setOf("02:00:00:00:00:00","00:00:00:00:00:00"))
             require(deviceName.isNotBlank()&&deviceName.length<=80)
             if(!socket.isConnected||socket.remoteDevice!=selected||selected.bondState!=BluetoothDevice.BOND_BONDED)throw IOException("selected bonded RFCOMM peer required")
             val input=socket.inputStream;val output=socket.outputStream
-            val channel=Iap2LinkChannel(object:DuplexStream{
+            val channel=Iap2LinkChannel(transportEvidence.observe(object:DuplexStream{
                 override fun read(buffer:ByteArray)=input.read(buffer)
                 override fun write(bytes:ByteArray){output.write(bytes);output.flush()}
                 override fun close(){socket.close()}
-            },role=if(initiator)Iap2LinkChannel.Role.INITIATOR else Iap2LinkChannel.Role.RESPONDER)
+            }),role=if(initiator)Iap2LinkChannel.Role.INITIATOR else Iap2LinkChannel.Role.RESPONDER)
             link=channel
             diagnostics.negotiatingLink()
             val closed=AtomicBoolean()
@@ -54,7 +56,7 @@ internal object CarPlayBluetoothLink {
                 override fun close(){if(closed.compareAndSet(false,true)){try{session.stopEaSessions("local close")}finally{channel.close();worker.interrupt()}}}
             }
         } catch (failure: Exception) {
-            val failureCode = diagnostics.failureCode(failure, link?.isAlive == false)
+            val failureCode = transportEvidence.describe(diagnostics.failureCode(failure, link?.isAlive == false))
             runCatching { link?.close() ?: socket.close() }
             throw Iap2LinkFailure(failureCode)
         }
