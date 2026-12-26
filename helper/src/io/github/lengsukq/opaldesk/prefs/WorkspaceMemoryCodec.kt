@@ -28,7 +28,9 @@ internal object WorkspaceMemoryCodec {
             ProfileConfigCodec.appendSavedLayoutJsonArray(this, value.windows)
         }
         if (value.mode == WorkspaceLaunchMode.MULTITASK) {
-            field("preset", value.preset)
+            val grid = MultitaskGrid.fromKey(value.preset)
+            field("preset", grid?.legacyKey() ?: value.preset)
+            if (grid != null && grid.key() != grid.legacyKey()) field("orientedPreset", grid.key())
             if (value.splitPermille != 0) append(",\"splitPermille\":").append(value.splitPermille)
             field("anchor", value.pageAnchor)
             append(",\"page\":").append(value.page)
@@ -81,7 +83,8 @@ internal object WorkspaceMemoryCodec {
             require(groups.sumOf { requireNotNull((it as? Map<*, *>)?.arr("windows")).size } == stage?.windowCount)
         }
         return requireNotNull(WorkspaceSnapshot(
-            mode, windows, stage, obj["preset"] as? String,
+            mode, windows, stage, MultitaskGrid.preferredStoredGrid(obj["preset"] as? String,
+                obj["orientedPreset"] as? String)?.key() ?: (obj["preset"] as? String),
             obj.arr("order").orEmpty().map { it as String },
             obj["focus"] as? String, obj.int("page", 0), obj["anchor"] as? String, obj.long("savedAt", 0),
             splitPermille = obj.int("splitPermille", 0),

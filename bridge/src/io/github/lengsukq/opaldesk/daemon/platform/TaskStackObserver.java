@@ -151,12 +151,22 @@ public final class TaskStackObserver {
 
     private void scheduleDebouncedSync() {
         if (!registered.get()) return;
+        requestOrientationRefresh();
+    }
+
+    /** A genuine slot entry can request the same coalesced observation, even without an OEM callback. */
+    public void requestOrientationRefresh() {
         if (handler == null) {
             runDispatch();
             return;
         }
         if (pendingDispatch.compareAndSet(false, true)) {
-            handler.postDelayed(dispatchTask, DEBOUNCE_MS);
+            try {
+                if (!handler.postDelayed(dispatchTask, DEBOUNCE_MS)) pendingDispatch.set(false);
+            } catch (RuntimeException failure) {
+                pendingDispatch.set(false);
+                System.err.println("OPALDESK_TASK_STACK_POST_FAILED " + failure.getClass().getSimpleName());
+            }
         }
     }
 

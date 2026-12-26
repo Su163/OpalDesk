@@ -207,9 +207,15 @@ internal fun rememberMultitaskLayout(
     // During a direct Stage → Multitask switch let Stage finish unparking its own windows first.
     val ready = ui.multitaskRequested && connected && !fullscreen && !ui.stage.busy &&
         ui.stage.groups == null && ui.stage.managedWindows.isEmpty() && scene.windows.none { it.stageParked }
-    val capacity = remember(canvasW, canvasH, density, topInsetDp, preset, grid) {
+    val hidden = book.toolbarHidden
+    val appAspects = remember(scene.windows, state.originals, grant?.generation) {
+        scene.windows.mapNotNull { window ->
+            multitaskAppAspect(window, state.originals[window.windowId], grant?.generation)?.let { window.windowId to it }
+        }.toMap()
+    }
+    val capacity = remember(canvasW, canvasH, density, topInsetDp, preset, grid, hidden) {
         MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp,
-            emptyList(), 0, preset, custom = grid)?.mainCapacity ?: 1
+            emptyList(), 0, preset, custom = grid, toolbarHidden = hidden)?.mainCapacity ?: 1
     }
     val requested = state.pendingMainTarget
     val held = state.launchHoldPrimary ?: state.restoredMain
@@ -218,8 +224,9 @@ internal fun rememberMultitaskLayout(
         MultitaskLayoutPolicy.reconcilePanes(state.order, scene, capacity, state.lastMainFocus, held, requested,
             pinFirst = preset.isStacked)
     } else emptyList()
-    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille) {
-        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille)
+    val layout = if (ready) remember(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille, hidden, appAspects) {
+        MultitaskLayoutPolicy.plan(canvasW, canvasH, density, topInsetDp, order, state.page, preset, focus, grid, splitPermille,
+            toolbarHidden = hidden, appAspects = appAspects)
     } else null
     SideEffect {
         state.requestedKey = requestedKey
@@ -255,26 +262,30 @@ internal fun rememberMultitaskLayout(
 internal fun multitaskFitTargets(
     scene: CompositorScene, layout: MultitaskLayout?, generation: Long,
 ): List<MultitaskFit> {
-    if (layout == null || layout.main.width < 260 || layout.main.height < 260) return emptyList()
+    if (layout == null) return emptyList()
+    val reference = layout.nativeReference ?: layout.main
+    if ((reference.width < 260 || reference.height < 260) && layout.nativeSlotFrames.isEmpty()) return emptyList()
     // Layout capacity is independent of native display quota. Never wake a suspended task or
     // prewarm past the current count; protect the focused pane when the budget is reduced.
     val quota = minOf(scene.maxVdCount, scene.softVdBudget).coerceAtLeast(1)
+    val largestPixels = (layout.nativeSlotFrames.values + reference).maxOf { it.width.toLong() * it.height }
     val allowPrewarm = layout.split == null && !scene.resourceProtected && scene.memoryPressure < 2 &&
-        layout.main.width.toLong() * layout.main.height * minOf(layout.slots.size, quota) <= 14_000_000L
+        largestPixels * minOf(layout.slots.size, quota) <= 14_000_000L
     val live = scene.visibleWindows.asSequence()
         .filter { it.windowId in layout.slots && it.multitaskFrame != null && !it.stageFrame && it.isLive &&
             !it.renderResolutionPinned && !it.isFullscreen && (allowPrewarm || layout.isMain(it.windowId)) }
         .associateBy { it.windowId }
     return layout.slots.keys.sortedBy { if (it == layout.primary) 0 else if (layout.isMain(it)) 1 else 2 }
-        .asSequence().mapNotNull(live::get).take(quota).map { window ->
+        .asSequence().mapNotNull(live::get).mapNotNull { window ->
             // An incomplete final row can have a wider last pane. Single-pixel remainders do not
             // merit a new VirtualDisplay size when the task later moves to an adjacent cell.
             val cell = layout.slots.getValue(window.windowId)
-            val area = if (layout.isMain(window.windowId) &&
-                (kotlin.math.abs(cell.width - layout.main.width) > 1 ||
-                    kotlin.math.abs(cell.height - layout.main.height) > 1)) cell else layout.main
-            MultitaskFit(window.windowId, window.appKey, area, generation)
-        }.sortedBy { it.id }.toList()
+            val area = layout.nativeSlotFrames[window.windowId] ?: if (layout.isMain(window.windowId) &&
+                (kotlin.math.abs(cell.width - reference.width) > 1 ||
+                    kotlin.math.abs(cell.height - reference.height) > 1)) cell else reference
+            if (area.width < MultitaskGridPlanner.MAIN_MIN_PX || area.height < MultitaskGridPlanner.MAIN_MIN_PX) null
+            else MultitaskFit(window.windowId, window.appKey, area, generation)
+        }.take(quota).sortedBy { it.id }.toList()
 }
 
 @Composable

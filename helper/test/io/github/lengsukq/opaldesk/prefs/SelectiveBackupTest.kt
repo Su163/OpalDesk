@@ -25,7 +25,8 @@ class SelectiveBackupTest {
         savedLayout = listOf(notes), stageWorkspace = stageData,
         appearance = WorkspaceSlotAppearance(WindowChromeStyle.MINIMAL, wallpaper = WorkspaceWallpaper.GLACIER),
         multitaskLayouts = MultitaskLayoutBook(stackedPermille = 700)
-            .save(null, "Dual", MultitaskGrid(2, 2, 2, 4))!!,
+            .save(null, "Dual", MultitaskGrid(2, 2, 2, 4)
+                .withOrientation(false, 7, MultitaskSlotOrientation.LANDSCAPE))!!.copy(toolbarHidden = true),
     )
 
     private fun layout(mode: WorkspaceLaunchMode) = when (mode) {
@@ -75,6 +76,9 @@ class SelectiveBackupTest {
             assertEquals("", saved.stageWorkspace.groups.single().windows.single().activityClass)
             assertEquals("", saved.savedLayout.single().activityClass)
             assertEquals(700, saved.multitaskLayouts.stackedPermille)
+            assertTrue(saved.multitaskLayouts.toolbarHidden)
+            assertEquals(MultitaskSlotOrientation.LANDSCAPE,
+                saved.multitaskLayouts.layouts.single().grid.orientation(false, 7))
             assertEquals(listOf("org.test.notes"), saved.appCustomDpis.keys.toList())
             assertEquals(1, saved.appWindowBounds.size)
             for (mode in WorkspaceLaunchMode.entries) {

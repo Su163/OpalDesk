@@ -21,6 +21,30 @@ class MultitaskLayoutBookTest {
     }
 
     @Test
+    fun mixedSlotOrientationsRoundTripAndOldKeysStillFill() {
+        val original = MultitaskGrid(2, 2, 5, 2, MultitaskRailEdge.LEFT)
+        val mixed = original.withOrientation(true, 0, MultitaskSlotOrientation.LANDSCAPE)
+            .withOrientation(true, 1, MultitaskSlotOrientation.PORTRAIT)
+            .withOrientation(false, 9, MultitaskSlotOrientation.FOLLOW_APP)
+        assertEquals(original, MultitaskGrid.fromKey(original.key()))
+        assertEquals(MultitaskSlotOrientation.FILL, original.orientation(true, 0))
+        assertEquals(mixed, MultitaskGrid.fromKey(mixed.key()))
+        assertEquals(original.key(), mixed.legacyKey())
+        assertEquals(mixed, MultitaskGrid.preferredStoredGrid(mixed.legacyKey(), mixed.key()))
+        assertEquals(original, MultitaskGrid.preferredStoredGrid(original.key(),
+            MultitaskGrid(1, 1).withOrientation(true, 0, MultitaskSlotOrientation.PORTRAIT).key()))
+        assertEquals(MultitaskSlotOrientation.LANDSCAPE, mixed.orientation(true, 0))
+        assertEquals(MultitaskSlotOrientation.PORTRAIT, mixed.orientation(true, 1))
+        assertEquals(MultitaskSlotOrientation.FOLLOW_APP, mixed.orientation(false, 9))
+        assertNull(MultitaskGrid.fromKey("CUSTOM_1_1_1_1_LEFT_OLL_F"))
+        assertNull(MultitaskGrid.fromKey("CUSTOM_1_1_1_1_LEFT_OX_F"))
+        val resized = mixed.copy(mainRows = 1, mainColumns = 1, railRows = 1, railColumns = 1).normalizedOrientations()
+        assertEquals(MultitaskSlotOrientation.LANDSCAPE, resized.orientation(true, 0))
+        assertEquals(MultitaskSlotOrientation.FILL, resized.orientation(false, 9))
+        assertTrue(resized.isValid())
+    }
+
+    @Test
     fun saveKeepsStableIdentityAndRejectsDuplicateInvalidAndExcessLayouts() {
         val grid = MultitaskGrid()
         val first = requireNotNull(MultitaskLayoutBook().save(null, "  阅读 ", grid))
@@ -49,15 +73,28 @@ class MultitaskLayoutBookTest {
         assertNull(old.workingConfig.multitaskLayouts.selected)
         assertEquals("LEFT", old.workingConfig.multitaskLayouts.selectedKey("LEFT"))
         val book = requireNotNull(MultitaskLayoutBook().save(null, "工作 \"A\"", MultitaskGrid()))
+        val mixedBook = requireNotNull(book.save(book.selected, "Mixed", MultitaskGrid()
+            .withOrientation(false, 7, MultitaskSlotOrientation.LANDSCAPE))).copy(toolbarHidden = true)
         val slots = old.slots.map {
             when (it.id) {
-                0 -> it.copy(multitaskLayouts = book)
+                0 -> it.copy(multitaskLayouts = mixedBook)
                 1 -> it.copy(multitaskLayouts = MultitaskLayoutBook("GRID6_RIGHT"))
                 else -> it
             }
         }
-        val restored = requireNotNull(ProfileConfigCodec.fromJson(ProfileConfigCodec.toJson(old.copy(slots = slots))))
-        assertEquals(book, restored.workingConfig.multitaskLayouts)
+        val serialized = ProfileConfigCodec.toJson(old.copy(slots = slots))
+        val oriented = mixedBook.layouts.single().grid
+        assertTrue(serialized.contains("\"grid\":\"${oriented.legacyKey()}\""))
+        assertTrue(serialized.contains("\"orientedGrid\":\"${oriented.key()}\""))
+        val legacy = requireNotNull(ProfileConfigCodec.fromJson(
+            serialized.replace(",\"orientedGrid\":\"${oriented.key()}\"", "")))
+        assertEquals(mixedBook.selected, legacy.workingConfig.multitaskLayouts.selected)
+        assertEquals(oriented.legacyKey(), legacy.workingConfig.multitaskLayouts.layouts.single().grid.key())
+        val restored = requireNotNull(ProfileConfigCodec.fromJson(serialized))
+        assertEquals(mixedBook, restored.workingConfig.multitaskLayouts)
+        assertTrue(restored.workingConfig.multitaskLayouts.toolbarHidden)
+        assertTrue(!restored.slots[1].multitaskLayouts.toolbarHidden)
+        assertTrue(!old.workingConfig.multitaskLayouts.toolbarHidden)
         assertEquals("GRID6_RIGHT", restored.slots[1].multitaskLayouts.selectedKey("LEFT"))
         assertNull(restored.slots[2].multitaskLayouts.selected)
     }

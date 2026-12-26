@@ -47,6 +47,25 @@ public final class WindowSession {
     public String preStagePresentation;
     /** Owner discriminator for the shared transient geometry, not a second window session. */
     public boolean multitaskFrame;
+    long multitaskOrientationOwnerGeneration;
+    MultitaskOrientationObservation multitaskOrientationObservation;
+    String multitaskOrientationActivityKey = "";
+    int multitaskOrientationRequest = Integer.MIN_VALUE;
+
+    void setMultitaskFrame(boolean owned) {
+        if (multitaskFrame == owned) return;
+        multitaskFrame = owned;
+        multitaskOrientationOwnerGeneration++;
+        multitaskOrientationObservation = null;
+        multitaskOrientationActivityKey = "";
+        multitaskOrientationRequest = Integer.MIN_VALUE;
+    }
+
+    int multitaskAppOrientationDirection() {
+        return multitaskOrientationObservation != null && multitaskOrientationObservation.current(this)
+                ? AppOrientationPolicy.direction(multitaskOrientationRequest) : -1;
+    }
+
     /** Transient app-requested orientation never replaces the user's saved geometry. */
     public IntRect preAutoOrientationFrame;
     public boolean manualOrientationOverride;
@@ -203,7 +222,10 @@ public final class WindowSession {
         if (!profileType.isEmpty()) {
             b.put("profileType", profileType);
         }
-        if (!manualOrientationOverride && orientationRequest != Integer.MIN_VALUE && preStageFrame == null
+        if (multitaskFrame) {
+            int direction = multitaskAppOrientationDirection();
+            if (direction >= 0) b.put("appOrientationDirection", direction);
+        } else if (!manualOrientationOverride && orientationRequest != Integer.MIN_VALUE && preStageFrame == null
                 && !(userAdjustedGeometry && WindowContract.PRES_FLOATING.equals(presentation))) {
             b.put("appOrientationDirection", AppOrientationPolicy.direction(orientationRequest));
         }

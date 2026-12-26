@@ -40,7 +40,7 @@ data class WorkspaceSnapshot(
             stage = stageData?.copy(groups = groups.orEmpty()),
             focusKey = focusKey?.takeIf { it in keys },
             order = if (multi) order.toList() else emptyList(),
-            preset = preset?.takeIf { multi && PRESET.matches(it) },
+            preset = preset?.takeIf { multi && (PRESET.matches(it) || MultitaskGrid.fromKey(it) != null) },
             splitPermille = if (multi) MultitaskLayoutBook.splitOrAuto(splitPermille) else 0,
             page = if (multi) page.coerceIn(0, StageWorkspaceCodec.MAX_WINDOWS - 1) else 0,
             pageAnchor = pageAnchor?.takeIf { multi && it in keys },

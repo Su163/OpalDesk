@@ -18,6 +18,132 @@ class MultitaskGridPlannerTest {
             WindowRect(0, 0, 900, 1300), 900, 1300, 320, i, i, i, i == focus, 0L, false,
             multitaskFrame = false, taskVerified = true) })
 
+    @Test fun mixedMainAndPreviewSlotsKeepIndependentOrientationAndSafeHitTargets() {
+        val base = MultitaskGrid(1, 2, 2, 2, MultitaskRailEdge.RIGHT)
+        val mixed = base.withOrientation(true, 0, MultitaskSlotOrientation.PORTRAIT)
+            .withOrientation(true, 1, MultitaskSlotOrientation.LANDSCAPE)
+            .withOrientation(false, 0, MultitaskSlotOrientation.LANDSCAPE)
+            .withOrientation(false, 1, MultitaskSlotOrientation.PORTRAIT)
+            .withOrientation(false, 2, MultitaskSlotOrientation.FOLLOW_APP)
+        val old = grid(base, count = 6)
+        val layout = MultitaskLayoutPolicy.plan(2560, 1600, 2f, 28f, (1..6).toList(), 0,
+            MultitaskPreset.TWIN, custom = mixed, appAspects = mapOf(5 to (1200 to 800)))!!
+        val cards = layout.slots
+        assertTrue(cards.getValue(1).height > cards.getValue(1).width)
+        assertTrue(cards.getValue(2).width > cards.getValue(2).height)
+        assertTrue(cards.getValue(3).width > cards.getValue(3).height)
+        assertTrue(cards.getValue(4).height > cards.getValue(4).width)
+        assertTrue(cards.getValue(5).width > cards.getValue(5).height)
+        assertTrue(StageVacancyPolicy.disjoint(cards.values))
+        assertEquals(old.slots.getValue(6), cards.getValue(6))
+        for ((id, card) in cards) {
+            val raw = old.slots.getValue(id)
+            assertTrue(card.left >= raw.left && card.top >= raw.top && card.right <= raw.right && card.bottom <= raw.bottom)
+            assertEquals(id, layout.launchTarget(Offset((card.left+card.right)/2f, (card.top+card.bottom)/2f)))
+        }
+        val blank = old.slots.getValue(2)
+        val fitted = cards.getValue(2)
+        if (fitted.top > blank.top) assertNull(layout.launchTarget(Offset((blank.left+blank.right)/2f, blank.top + 1f)))
+        for (frame in layout.nativeSlotFrames.values) {
+            assertTrue(frame.left >= 0 && frame.top >= layout.toolbar.bottom && frame.right <= 2560 && frame.bottom <= 1600)
+        }
+        val fit = multitaskFitTargets(scene(1, (1..6).toList()).copy(maxVdCount = 6, softVdBudget = 6), layout, 88)
+        assertTrue(fit.first { it.id == 1 }.area.height > fit.first { it.id == 1 }.area.width)
+        assertTrue(fit.first { it.id == 2 }.area.width > fit.first { it.id == 2 }.area.height)
+        assertEquals(layout.nativeSlotFrames[3], fit.first { it.id == 3 }.area)
+    }
+
+    @Test fun mixedLayoutNeverTreatsVisibleCardAsEmptyFutureRailButLegacyOverlayRemains() {
+        val base = MultitaskGrid(1, 2, 2, 2, MultitaskRailEdge.RIGHT)
+        val original = grid(base, count = 1)
+        val legacyTarget = requireNotNull(original.newAppRail)
+        assertEquals(MultitaskLayout.NEW_RAIL_TARGET, original.launchTarget(Offset(
+            (legacyTarget.left + legacyTarget.right) / 2f, (legacyTarget.top + legacyTarget.bottom) / 2f)))
+        val mixed = base.withOrientation(true, 0, MultitaskSlotOrientation.PORTRAIT)
+        val oriented = grid(mixed, count = 1)
+        val visible = oriented.slots.getValue(1)
+        val center = Offset((visible.left + visible.right) / 2f, (visible.top + visible.bottom) / 2f)
+        assertEquals(1, oriented.copy(newAppRail = visible).launchTarget(center))
+        oriented.newAppRail?.let { area ->
+            assertTrue(StageVacancyPolicy.disjoint(listOf(area, visible)))
+            assertEquals(MultitaskLayout.NEW_RAIL_TARGET, oriented.launchTarget(
+                Offset((area.left + area.right) / 2f, (area.top + area.bottom) / 2f)))
+        }
+        // When the primary fills its cell, an explicit context action can still launch a preview.
+        val full = base.copy(mainColumns = 1).withOrientation(false, 0, MultitaskSlotOrientation.LANDSCAPE)
+        val one = grid(full, count = 1)
+        assertNull(one.newAppRail)
+        val explicit = requireNotNull(one.previewTarget(null))
+        assertEquals(MultitaskLayout.NEW_RAIL_TARGET, explicit)
+        assertTrue(one.allowsLaunchTarget(explicit))
+        assertTrue(one.isRailDestination(explicit))
+        assertEquals(listOf(1, 8), MultitaskLayoutPolicy.insertLaunchedApp(one.order, 8, explicit, one.mainCapacity))
+        assertFalse(one.allowsLaunchTarget(999))
+        assertFalse(oriented.copy(newAppRail = null).allowsLaunchTarget(MultitaskLayout.NEW_RAIL_TARGET))
+    }
+
+    @Test fun orientationFollowsSlotsAcrossPagesSwapsAndLegacyGeometryIsUnchanged() {
+        val base = MultitaskGrid(1, 2, 2, 2, MultitaskRailEdge.RIGHT)
+        val original = grid(base, count = 10)
+        assertEquals(original.slots, grid(MultitaskGrid.fromKey(base.key()), count = 10).slots)
+        val mixed = base.withOrientation(false, 0, MultitaskSlotOrientation.PORTRAIT)
+            .withOrientation(false, 1, MultitaskSlotOrientation.LANDSCAPE)
+        val first = grid(mixed, count = 10, page = 0)
+        val next = grid(mixed, count = 10, page = 1)
+        assertTrue(first.slots.getValue(3).height > first.slots.getValue(3).width)
+        assertTrue(next.slots.getValue(7).height > next.slots.getValue(7).width)
+        val reordered = MultitaskLayoutPolicy.plan(2560, 1600, 2f, 28f, listOf(1, 2, 4, 3, 5, 6),
+            0, MultitaskPreset.TWIN, custom = mixed)!!
+        assertTrue(reordered.slots.getValue(4).height > reordered.slots.getValue(4).width)
+        assertTrue(reordered.slots.getValue(3).width > reordered.slots.getValue(3).height)
+    }
+
+    @Test fun explicitNativeAspectFitsDaemonLimitEvenOnVeryWideCanvas() {
+        val bounds = WindowRect(0, 0, 8000, 5000)
+        val capped = nativeOrientedMultitaskSlot(WindowRect(100, 100, 7780, 4900), bounds)
+        assertEquals(4096, capped.width)
+        assertEquals(2560, capped.height)
+        val tiny = nativeOrientedMultitaskSlot(WindowRect(0, 0, 120, 75), bounds)
+        assertEquals(416, tiny.width)
+        assertEquals(260, tiny.height)
+        val unsupported = nativeOrientedMultitaskSlot(WindowRect(0, 0, 8000, 100), bounds)
+        assertTrue(unsupported.width <= 4096)
+        assertTrue(unsupported.height < MultitaskGridPlanner.MAIN_MIN_PX)
+        val mixed = grid(MultitaskGrid().withOrientation(true, 0, MultitaskSlotOrientation.LANDSCAPE))
+        val legal = mixed.nativeSlotFrames.getValue(1)
+        assertEquals(legal, multitaskReplayFrame(mixed, 1))
+        val invalid = mixed.copy(nativeSlotFrames = mapOf(1 to unsupported))
+        val fallback = multitaskReplayFrame(invalid, 1)
+        assertTrue(fallback.width in 260..4096 && fallback.height in 260..4096)
+        assertNotEquals(unsupported, fallback)
+    }
+
+    @Test fun followAppUsesCurrentAppRequestAndPreFitSourceWithoutResizeFeedback() {
+        val app = scene(1).windows.first()
+        val before = WindowRect(0, 0, 900, 1300)
+        val resized = WindowRect(0, 0, 1600, 1000)
+        val original = MultitaskOriginal(MultitaskFit(app.windowId, app.appKey, resized, 12),
+            before, app.presentation)
+        val current = app.copy(frame = resized, contentWidth = 1600, contentHeight = 1000, multitaskFrame = true)
+        assertEquals(900 to 1300, multitaskAppAspect(current, original, 12))
+        assertNull(multitaskAppAspect(current, original, 13))
+        assertNull(multitaskAppAspect(current, original.copy(hasDesktopFrame = false), 12))
+        assertEquals(900 to 1300, multitaskAppAspect(app, null, 12))
+        assertEquals(16 to 10, multitaskAppAspect(current.copy(appOrientationDirection = 2), original, 12))
+        assertEquals(9 to 16, multitaskAppAspect(current.copy(appOrientationDirection = 1), original, 12))
+        assertEquals(1600 to 1000, multitaskAppAspect(current.copy(renderResolutionPinned = true), original, 12))
+    }
+
+    @Test fun compactToolbarReclaimsHeightWithoutMovingOutsideWorkspaceAndRestoresExactLayout() {
+        val args = listOf(1, 2, 3, 4)
+        val shown = MultitaskLayoutPolicy.plan(2560, 1600, 2f, 28f, args, 0, MultitaskPreset.TWIN)!!
+        val hidden = MultitaskLayoutPolicy.plan(2560, 1600, 2f, 28f, args, 0, MultitaskPreset.TWIN, toolbarHidden = true)!!
+        assertTrue(hidden.toolbarHidden)
+        assertTrue(hidden.toolbar.height < shown.toolbar.height)
+        assertTrue(hidden.slots.values.all { it.top >= hidden.toolbar.bottom })
+        assertEquals(shown, MultitaskLayoutPolicy.plan(2560, 1600, 2f, 28f, args, 0, MultitaskPreset.TWIN, toolbarHidden = false))
+    }
+
     @Test fun tabletTwinUsesTwoColumnsAndTenSlotsWithoutChangingMainAspectOrPaging() {
         val plan = grid()
         assertEquals(1, plan.pages)
@@ -176,6 +302,26 @@ class MultitaskGridPlannerTest {
         assertEquals(listOf(1, 2, 4), fits.map { it.id })
         assertEquals(listOf(1, 2), multitaskFitTargets(src.copy(resourceProtected = true), layout, 88).map { it.id })
         assertTrue(multitaskFitTargets(src.copy(maxVdCount = 1), layout, 88).size <= 1)
+    }
+
+    @Test fun longMixedTemplateKeySurvivesPortableWorkspaceSnapshot() {
+        var spec = MultitaskGrid(5, 2, 5, 2, MultitaskRailEdge.RIGHT)
+        repeat(10) { n ->
+            spec = spec.withOrientation(true, n, MultitaskSlotOrientation.PORTRAIT)
+                .withOrientation(false, n, MultitaskSlotOrientation.LANDSCAPE)
+        }
+        val layout = grid(spec, w = 4000, h = 4000, d = 1f, count = 12)
+        assertTrue(spec.key().length > 40)
+        val saved = WorkspaceSnapshotPolicy.capture(scene(1), WorkspaceLaunchMode.MULTITASK, layout = layout)!!
+        assertEquals(spec.key(), saved.preset)
+        assertEquals(spec, MultitaskGrid.fromKey(saved.preset))
+        val key = WorkspaceMemoryKey(0, WorkspaceLaunchMode.MULTITASK)
+        val json = WorkspaceMemoryCodec.encode(WorkspaceMemoryState(mapOf(key to WorkspaceMemoryEntry(snapshot = saved))))
+        assertTrue(json.contains("\"preset\":\"${spec.legacyKey()}\""))
+        assertTrue(json.contains("\"orientedPreset\":\"${spec.key()}\""))
+        assertEquals(spec.key(), WorkspaceMemoryCodec.decode(json)!!.entry(0, WorkspaceLaunchMode.MULTITASK).snapshot?.preset)
+        val old = json.replace(",\"orientedPreset\":\"${spec.key()}\"", "")
+        assertEquals(spec.legacyKey(), WorkspaceMemoryCodec.decode(old)!!.entry(0, WorkspaceLaunchMode.MULTITASK).snapshot?.preset)
     }
 
     @Test fun portableWorkspaceSnapshotRestoresSavedDimensionsEvenWhenNamedPresetWasRemoved() {
