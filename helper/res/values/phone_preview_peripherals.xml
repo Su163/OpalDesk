@@ -1,0 +1,4 @@
+<resources>
+    <string name="phone_preview_peripherals_select">Click or drag in the picture. For typing, click a text field. If keyboard focus stays on the phone, use the receiver keyboard.</string>
+    <string name="phone_preview_peripherals_focused">Android keyboard focus is on the projected display. Click a text field to type.</string>
+</resources>

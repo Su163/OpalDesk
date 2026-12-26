@@ -71,7 +71,12 @@ internal fun PhoneOutputPreviewPanel(
             val title = status.output?.let { "${it.width} × ${it.height}" } ?: stringResource(R.string.phone_preview_tab)
             Column(Modifier.weight(1f)) {
                 OpalText(title,fontSize = 13.sp,fontWeight = FontWeight.SemiBold,maxLines = 1)
-                if (!expanded) OpalText(stringResource(R.string.phone_preview_hint),fontSize = 11.sp,color = OpalPalette.TextSecondary,
+                val hint = when {
+                    !status.mouseAvailable -> R.string.phone_preview_hint
+                    status.outputFocused -> R.string.phone_preview_peripherals_focused
+                    else -> R.string.phone_preview_peripherals_select
+                }
+                if (!expanded) OpalText(stringResource(hint),fontSize = 11.sp,color = OpalPalette.TextSecondary,
                     maxLines = 2)
             }
             if (onToggleExpanded != null)

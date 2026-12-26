@@ -26,6 +26,7 @@ internal class StandalonePhonePreviewActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        io.github.lengsukq.opaldesk.prefs.AppPrefs.hydrateFlows(applicationContext)
         val expected = intent.getStringExtra(EXPECTED) ?: run { finish(); return }
         if (display?.displayId != Display.DEFAULT_DISPLAY || !matches(expected)) { finish(); return }
         setContent {
