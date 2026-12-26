@@ -4,6 +4,7 @@ import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
 import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
 import io.github.lengsukq.opaldesk.daemon.contract.DisplayContract;
 import io.github.lengsukq.opaldesk.input.DisplayGeometryCore;
+import io.github.lengsukq.opaldesk.input.WindowPresetSizing;
 
 /**
  * Pure Java 11 window snap-zone, work-area, cascade placement, and external display EDID /
@@ -14,12 +15,12 @@ public final class WindowSnapGeometry {
 
     private WindowSnapGeometry() {}
 
-    public static final int PRESET_PORTRAIT = 0;
-    public static final int PRESET_TABLET = 1;
-    public static final int PRESET_DESKTOP = 2;
+    public static final int PRESET_PORTRAIT = WindowPresetSizing.PORTRAIT;
+    public static final int PRESET_TABLET = WindowPresetSizing.TABLET;
+    public static final int PRESET_DESKTOP = WindowPresetSizing.DESKTOP;
 
     public static int normalizeInitialWindowPreset(int preset) {
-        return preset >= PRESET_PORTRAIT && preset <= PRESET_DESKTOP ? preset : PRESET_PORTRAIT;
+        return WindowPresetSizing.normalize(preset);
     }
 
     public static int[] alignExternalForcedSize(int width, int height) {
@@ -228,22 +229,9 @@ public final class WindowSnapGeometry {
         int workH = work.height();
         boolean portraitCanvas = workH > workW;
 
-        // Preserve the preset aspect of the app area, not of the title bar plus app.
-        int min = DisplayGeometryUtil.MIN_WINDOW_EDGE_PX;
-        int maxW = Math.max(min, workW - DisplayGeometryUtil.dpToPx(portraitCanvas ? 12 : 36, canvasDpi));
-        int maxH = Math.max(min, workH - DisplayGeometryUtil.dpToPx(portraitCanvas ? 20 : 28, canvasDpi));
-        int mode = normalizeInitialWindowPreset(preset);
-        float aspect = mode == PRESET_TABLET ? 4f / 3f : mode == PRESET_DESKTOP ? 16f / 10f : 9f / 16f;
-        int targetH = Math.min(maxH, Math.max(min, Math.round(workH * (portraitCanvas ? 0.70f : 0.88f))));
-        int widthBudget = mode == PRESET_DESKTOP && !portraitCanvas
-                ? Math.min(maxW, Math.max(min, Math.round(workW * 0.78f))) : maxW;
-        int targetW = Math.min(widthBudget, Math.max(min, Math.round((targetH - headerPx) * aspect)));
-        targetH = Math.min(maxH, Math.max(min, Math.round(targetW / aspect) + headerPx));
-
-        targetW = DisplayGeometryUtil.alignEven(targetW, DisplayGeometryUtil.MIN_WINDOW_EDGE_PX,
-                Math.max(DisplayGeometryUtil.MIN_WINDOW_EDGE_PX, workW));
-        targetH = DisplayGeometryUtil.alignEven(targetH, DisplayGeometryUtil.MIN_WINDOW_EDGE_PX,
-                Math.max(DisplayGeometryUtil.MIN_WINDOW_EDGE_PX, workH));
+        int[] size = WindowPresetSizing.outerSize(preset, workW, workH, headerPx,
+                DisplayGeometryUtil.clampDpi(canvasDpi) / 160f);
+        int targetW = size[0], targetH = size[1];
 
         int step = Math.max(0, cascadeIndex % 6);
         int offsetStepPx = DisplayGeometryUtil.dpToPx(portraitCanvas ? 18 : 26, canvasDpi);

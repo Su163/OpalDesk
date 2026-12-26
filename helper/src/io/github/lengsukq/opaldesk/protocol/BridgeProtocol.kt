@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.protocol
 
+import io.github.lengsukq.opaldesk.input.WindowPresetSizing
+
 import android.os.IBinder
 import android.os.Process
 import android.util.Log
@@ -215,9 +217,9 @@ object BridgeProtocol {
     }
 
     object WindowPreset {
-        const val PORTRAIT = 0
-        const val TABLET = 1
-        const val DESKTOP = 2
+        const val PORTRAIT = WindowPresetSizing.PORTRAIT
+        const val TABLET = WindowPresetSizing.TABLET
+        const val DESKTOP = WindowPresetSizing.DESKTOP
     }
 
     object ExternalScaling {
