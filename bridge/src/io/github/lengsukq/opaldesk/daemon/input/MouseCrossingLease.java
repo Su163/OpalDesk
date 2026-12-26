@@ -23,19 +23,36 @@ final class MouseCrossingLease {
     private volatile RestoreRetry pendingRestore;
     private int deviceId;
     private int external;
+    private String externalUid;
+    private BoundMouse provisional;
 
     MouseCrossingLease(ExternalMouseRouter router) { this.router = router; }
 
     boolean owns(int id, String descriptor) {
-        return fallback != null && deviceId == id && fallback.descriptor.equals(descriptor);
+        return fallback != null && provisional == null && deviceId == id && fallback.descriptor.equals(descriptor);
     }
 
     boolean canRetain(CandidateDevice candidate, int manualTarget) {
         if (fallback == null || !fallback.descriptor.equals(candidate.descriptor)) return false;
+        if (provisional != null && eligible(candidate) && router.crossingAllowed(external)) {
+            if (confirmTransfer()) return true;
+            if (router.ownedRoutes.waiting(candidate.descriptor)) return true;
+        }
+        if (canHoldDuringAutomaticScene(candidate)) return true;
         if (fallback.targetDisplayId == manualTarget && router.crossingAllowed(external)
                 && eligible(candidate) && router.boundByKey.containsKey(candidate.descriptor)) return true;
         forget();
         return false;
+    }
+
+    private boolean canHoldDuringAutomaticScene(CandidateDevice c) {
+        if (!router.remoteDesktopActive && !router.localDesktopPinned) return false;
+        BoundMouse held = router.boundByKey.get(c.descriptor);
+        return held != null && eligible(c) && held.bindKind == 1 && external == router.observedExternalDisplayId
+                && externalUid != null && externalUid.equals(router.synthesizer.getDisplayUniqueId(external))
+                && !router.globalRoutingActive.getAsBoolean() && !router.protectedDescriptor.test(c.descriptor)
+                && router.synthesizer.onlyWiredMonitor(external)
+                && router.synthesizer.confirmsMouse(deviceId, c.descriptor, held.targetDisplayId);
     }
 
     void forgetIfMissing(String key) {
@@ -44,15 +61,17 @@ final class MouseCrossingLease {
 
     void forget() {
         cancelPendingRestore();
+        if (provisional != null) router.ownedRoutes.withdrawPending(provisional.descriptor,router.protectedDescriptor);
+        provisional = null;
         fallback = null;
         external = deviceId = -1;
+        externalUid = null;
     }
 
     void onDeviceRemoved(int id) {
-        RestoreRetry retry = pendingRestore;
-        if (retry == null || retry.id != id) return;
         synchronized (router.lock) {
-            if (pendingRestore == retry) cancelPendingRestore();
+            if (deviceId == id && fallback != null) forget();
+            else if (pendingRestore != null && pendingRestore.id == id) cancelPendingRestore();
         }
     }
 
@@ -72,10 +91,14 @@ final class MouseCrossingLease {
 
     int request(int display, int id, String key, int source, boolean castActive,
             ExternalMouseRouter.CrossingRestoreGrant restoreGrant) {
-        if (fallback != null && !owns(id, key)) return -1;
+        if (fallback != null && (deviceId != id || !fallback.descriptor.equals(key))) return -1;
         ExternalMouseRouter.CrossingRestoreGrant grant = castActive ? null : restoreGrant;
         if (source == MouseCrossing.CLEAR) {
             restore(display, grant);
+            return -1;
+        }
+        if (router.remoteDesktopActive || router.localDesktopPinned) {
+            // Hold a verified manual route; do not start a new crossing from an unrelated scene.
             return -1;
         }
         cancelPendingRestore(); // An explicit new experiment/transfer owns the next decision.
@@ -94,6 +117,10 @@ final class MouseCrossingLease {
 
     private int route(int display, int id, String key, int source) {
         ExternalMouseEventSynthesizer binder = router.synthesizer;
+        if (provisional != null) {
+            if (source != MouseCrossing.VERIFY || deviceId != id || external != display || !provisional.descriptor.equals(key)) return -1;
+            if (!confirmTransfer()) return -1;
+        }
         BoundMouse current = router.boundByKey.get(key);
         if (current == null || !current.isMouse || current.bindKind != 1 || !key.equals(current.descriptor)
                 || router.protectedDescriptor.test(key) || !binder.supportsDescriptorAssociation()
@@ -111,15 +138,30 @@ final class MouseCrossingLease {
         int target = source == 0 ? display : 0;
         String uid = binder.getDisplayUniqueId(target);
         // AOSP adds/replaces by descriptor. Do not remove first: failure must keep the original route.
-        if (uid == null || uid.isEmpty() || uid.equals(current.displayUniqueId)
-                || binder.bindSingle(key, null, uid, -1) != 1) return -1;
-        router.boundByKey.put(key, new BoundMouse(key, current.location, 1, target, uid, true));
+        if (uid == null || uid.isEmpty() || uid.equals(current.displayUniqueId)) return -1;
+        BoundMouse route = router.ownedRoutes.bind(key, current.location, target, uid, -1, true, current);
+        if (route == null) {
+            if (!router.ownedRoutes.pending(key,target,uid)) return -1;
+            provisional = new BoundMouse(key,current.location,1,target,uid,true);
+            router.boundByKey.remove(key); // Requested, not yet verified. Preserve the original two-step protocol.
+        } else router.boundByKey.put(key, route);
         if (fallback == null) {
             fallback = current;
             external = display;
+            externalUid = binder.getDisplayUniqueId(display);
             deviceId = id;
         }
         return target;
+    }
+
+    private boolean confirmTransfer() {
+        BoundMouse wanted = provisional;
+        if (wanted == null || !router.synthesizer.confirmsMouse(deviceId,wanted.descriptor,wanted.targetDisplayId)) return false;
+        BoundMouse confirmed = router.ownedRoutes.approvePending(wanted.descriptor);
+        if (confirmed == null) return false;
+        router.boundByKey.put(wanted.descriptor,confirmed);
+        provisional = null;
+        return true;
     }
 
     void restore() {
@@ -132,6 +174,7 @@ final class MouseCrossingLease {
         BoundMouse original = fallback;
         int mouse = deviceId;
         int monitor = external;
+        if (provisional != null) confirmTransfer();
         forget();
         String key = original.descriptor;
         ExternalMouseEventSynthesizer binder = router.synthesizer;
@@ -139,13 +182,14 @@ final class MouseCrossingLease {
         if (current == null || current.bindKind != 1) return;
         if (router.protectedDescriptor.test(key) || router.globalRoutingActive.getAsBoolean()) return;
         boolean liveTarget = original.displayUniqueId.equals(binder.getDisplayUniqueId(original.targetDisplayId));
-        if (liveTarget && binder.bindSingle(key, null, original.displayUniqueId, -1) == 1) {
+        if (liveTarget && router.ownedRoutes.bind(key, original.location, original.targetDisplayId,
+                original.displayUniqueId, -1, true, current) != null) {
             router.boundByKey.put(key, original);
             return;
         }
         // Release our experimental binding exactly as before. A retry may only
         // fill the resulting unassigned route, not take over a different owner.
-        binder.unbindSingle(current);
+        router.ownedRoutes.release(current, router.protectedDescriptor);
         router.boundByKey.remove(key);
         if (!liveTarget || grant == null || router.delayScheduler == null || requestedExternal != monitor
                 || current.targetDisplayId == original.targetDisplayId) return;
@@ -190,7 +234,8 @@ final class MouseCrossingLease {
                     if (pendingRestore != this) return;
                     if (!canRestoreOriginalRoute()) {
                         finish("route_changed_or_unverified");
-                    } else if (router.synthesizer.bindSingle(original.descriptor, null, original.displayUniqueId, -1) == 1) {
+                    } else if (router.ownedRoutes.bind(original.descriptor, original.location, original.targetDisplayId,
+                            original.displayUniqueId, -1, true, null) != null) {
                         router.boundByKey.put(original.descriptor, original);
                         finish("rebind_accepted");
                     } else if (++attempts >= MAX_RETRIES) {

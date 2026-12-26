@@ -15,6 +15,7 @@ final class PeripheralBindingRefresh {
         int boundMouseCount;
         boolean prevComboOuter, nextComboOuter;
         synchronized (self.lock) {
+            self.recoverOwnedRoutes();
             prevComboOuter = self.comboKeyboardBoundToOuter;
             int outerDisplayId = -1;
             String outerUniqueId = null;
@@ -81,6 +82,11 @@ final class PeripheralBindingRefresh {
                             && existing.targetDisplayId == targetId
                             && ((targetUid == null && existing.displayUniqueId == null)
                                     || (targetUid != null && targetUid.equals(existing.displayUniqueId)));
+                    if (sameTarget && !self.ownedRoutes.stillOwned(existing)) {
+                        self.boundByKey.remove(key);
+                        self.ownedRoutes.release(existing, self.protectedDescriptor);
+                        continue;
+                    }
                     if (sameTarget && !forceRebind) {
                         if (cand.isMouse && cand.keyboardType == MouseRoutingPolicy.KEYBOARD_TYPE_ALPHABETIC) {
                             sawComboKbdOnOuter = true;
@@ -88,20 +94,18 @@ final class PeripheralBindingRefresh {
                         continue;
                     }
                     if (existing != null) {
-                        self.synthesizer.unbindSingle(existing);
                         self.boundByKey.remove(key);
+                        if (!self.ownedRoutes.release(existing, self.protectedDescriptor)) continue;
                     }
-                    int kind = self.synthesizer.bindSingle(cand.descriptor, cand.location, targetUid, targetPort);
-                    if (kind > 0) {
+                    var route = self.ownedRoutes.bind(cand.descriptor, cand.location, targetId, targetUid, targetPort, cand.isMouse, existing);
+                    if (route != null) {
                         if (cand.isMouse && cand.keyboardType == MouseRoutingPolicy.KEYBOARD_TYPE_ALPHABETIC) {
                             sawComboKbdOnOuter = true;
                         }
-                        self.boundByKey.put(key, new ExternalMouseEventSynthesizer.BoundMouse(
-                                cand.descriptor, cand.location, kind, targetId,
-                                targetUid, cand.isMouse));
+                        self.boundByKey.put(key, route);
                         System.out.println("OPALDESK_MOUSE_ROUTED name=" + cand.name
                                 + " displayId=" + targetId + " uniqueId=" + targetUid
-                                + " kind=" + kind + " src=0x" + Integer.toHexString(cand.sources)
+                                + " kind=" + route.bindKind + " src=0x" + Integer.toHexString(cand.sources)
                                 + " kbdType=" + cand.keyboardType + " dedMouse=" + scan.hasDedicatedMouse);
                     }
                 }
@@ -113,9 +117,11 @@ final class PeripheralBindingRefresh {
                 for (String stale : staleKeys) {
                     self.crossing.forgetIfMissing(stale);
                     ExternalMouseEventSynthesizer.BoundMouse bm = self.boundByKey.remove(stale);
-                    if (bm != null) self.synthesizer.unbindSingle(bm);
+                    if (bm != null) self.ownedRoutes.release(bm, self.protectedDescriptor);
                 }
 
+                self.ownedRoutes.cancelAbsent(stillPresentKeys, self.protectedDescriptor);
+                self.ownedRoutes.scheduleVerification(self);
                 self.comboKeyboardBoundToOuter = sawComboKbdOnOuter;
                 nextComboOuter = sawComboKbdOnOuter;
                 boundMouseCount = self.getBoundMouseCount();

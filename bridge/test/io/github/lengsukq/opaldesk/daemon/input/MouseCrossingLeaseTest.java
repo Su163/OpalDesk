@@ -40,16 +40,18 @@ public class MouseCrossingLeaseTest {
         }
     }
 
-    private static final class NativeMouse extends ExternalMouseEventSynthesizer {
+    private static final class NativeMouse extends TestPointerSynthesizer {
         final Map<String, String> targets = new LinkedHashMap<>();
         boolean wired = true;
         boolean verify = true;
         boolean reject = false;
         int selectedId = 7;
         int selectedBindCalls;
+        boolean defer;
+        String delayedUid;
         String monitorUid = "local:5";
 
-        NativeMouse() { super(null); }
+        NativeMouse() { super(); }
         @Override boolean isReady() { return true; }
         @Override String getDisplayUniqueId(int id) { return id == 5 ? monitorUid : "local:" + id; }
         @Override int getDisplayPhysicalPort(int id) { return id; }
@@ -71,8 +73,13 @@ public class MouseCrossingLeaseTest {
         @Override int bindSingle(String key, String location, String uid, int port) {
             if (key.equals("selected")) selectedBindCalls++;
             if (reject) return 0;
-            targets.put(key, uid);
+            if (defer && key.equals("selected")) delayedUid = uid;
+            else targets.put(key, uid);
             return 1;
+        }
+        @Override Integer associatedOwner(BoundMouse route) {
+            String uid = targets.get(route.descriptor);
+            return uid == null ? -1 : uid.equals(getDisplayUniqueId(5)) ? 5 : uid.equals("local:0") ? 0 : 999;
         }
         @Override boolean unbindSingle(BoundMouse mouse) { targets.remove(mouse.descriptor); return true; }
     }
@@ -113,6 +120,18 @@ public class MouseCrossingLeaseTest {
         assertFalse(router.crossing.owns(7, "selected"));
         assertEquals(-1, cross(0));
         assertTrue(nativeMouse.targets.isEmpty());
+    }
+
+    @Test public void asynchronousReaderPreservesManualTwoPhaseCrossing() {
+        nativeMouse.defer = true;
+        assertEquals(0,cross(5)); // Existing helper schedules VERIFY only after target acceptance.
+        assertFalse(router.crossing.owns(7,"selected"));
+        assertFalse(router.boundByKey.containsKey("selected"));
+        assertEquals("local:0",nativeMouse.delayedUid);
+        nativeMouse.targets.put("selected",nativeMouse.delayedUid);
+        assertEquals(0,cross(MouseCrossing.VERIFY));
+        assertTrue(router.crossing.owns(7,"selected"));
+        assertEquals(0,router.boundByKey.get("selected").targetDisplayId);
     }
 
     @Test public void manualPhoneTargetSurvivesCrossingAndDisplayLoss() {
@@ -158,9 +177,12 @@ public class MouseCrossingLeaseTest {
         router.globalRoutingActive = () -> false;
         assertEquals(0, cross(5));
         router.setRemoteDesktopActive(true);
-        assertFalse(router.crossing.owns(7, "selected"));
-        assertEquals(-1, cross(0));
+        assertTrue(router.crossing.owns(7, "selected"));
+        assertEquals("local:0", nativeMouse.targets.get("selected"));
+        assertEquals(-1, cross(0)); // Does not start a new crossing or cancel the verified manual one.
         router.setRemoteDesktopActive(false);
+        assertTrue(router.crossing.owns(7, "selected"));
+        assertEquals(-1, cross(MouseCrossing.CLEAR));
         assertEquals("local:5", nativeMouse.targets.get("selected"));
         router.setMouseTarget(BridgeProtocol.MOUSE_TARGET_LOCAL, 5, false);
         assertEquals(-1, cross(0));

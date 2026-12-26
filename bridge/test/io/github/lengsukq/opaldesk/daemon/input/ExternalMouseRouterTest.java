@@ -498,7 +498,7 @@ public class ExternalMouseRouterTest {
         File tmpDir = java.nio.file.Files.createTempDirectory("opal_mouse_owner").toFile();
         DaemonConfig cfg = new DaemonConfig(new File(tmpDir, "v2.conf"));
         java.util.List<String> targets = new java.util.ArrayList<>();
-        ExternalMouseEventSynthesizer synth = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer synth = new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
             @Override String getDisplayUniqueId(int id) { return "local:" + id; }
             @Override int getDisplayPhysicalPort(int id) { return id; }
@@ -537,7 +537,7 @@ public class ExternalMouseRouterTest {
         final int[] bindCount = {0};
         final int[] unbindCount = {0};
 
-        ExternalMouseEventSynthesizer fakeSynth = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer fakeSynth = new TestPointerSynthesizer() {
             @Override
             boolean isReady() {
                 return true;
@@ -635,7 +635,7 @@ public class ExternalMouseRouterTest {
         DaemonConfig cfg = new DaemonConfig(new File(tmpDir, "v2.conf"));
         final int[] bindCount = {0};
         final int[] unbindCount = {0};
-        ExternalMouseEventSynthesizer fakeSynth = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer fakeSynth = new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
             @Override String getDisplayUniqueId(int displayId) { return displayId == 0 ? "local:4630947038039379843" : null; }
             @Override int getDisplayPhysicalPort(int displayId) { return displayId == 0 ? 0 : -1; }
@@ -680,7 +680,7 @@ public class ExternalMouseRouterTest {
         File tmpDir = java.nio.file.Files.createTempDirectory("opal_mouse_only_test").toFile();
         DaemonConfig cfg = new DaemonConfig(new File(tmpDir, "v2.conf"));
         java.util.List<String> boundDescriptors = new java.util.ArrayList<>();
-        ExternalMouseEventSynthesizer fakeSynth = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer fakeSynth = new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
             @Override String getDisplayUniqueId(int displayId) {
                 return displayId == 2 ? "local:ext-2" : (displayId == 0 ? "local:disp-0" : null);
@@ -726,7 +726,7 @@ public class ExternalMouseRouterTest {
         DaemonConfig cfg = new DaemonConfig(new File(tmpDir, "v2.conf"));
         java.util.List<String> policyCalls = new java.util.ArrayList<>();
 
-        ExternalMouseEventSynthesizer synth1 = new ExternalMouseEventSynthesizer(null) {
+        ExternalMouseEventSynthesizer synth1 = new TestPointerSynthesizer() {
             @Override boolean isReady() { return true; }
             @Override String getDisplayUniqueId(int displayId) { return displayId == 5 ? "local:hdmi-5" : null; }
             @Override int getDisplayPhysicalPort(int displayId) { return displayId == 5 ? 1 : -1; }

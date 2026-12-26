@@ -108,6 +108,7 @@ public final class ExternalMouseRouter {
     private long mouseTargetGeneration;
 
     private PlatformListeners platformListeners;
+    final OwnedPointerRoutes ownedRoutes;
     final MouseCrossingLease crossing = new MouseCrossingLease(this);
     private final WiredMouseDiagnostics diagnostics = new WiredMouseDiagnostics(line -> System.out.println(line));
 
@@ -187,6 +188,9 @@ public final class ExternalMouseRouter {
         this.mainHandler = mainHandler;
         this.synthesizer = synthesizer;
         this.delayScheduler = delayScheduler;
+        File settings = config == null ? null : config.getExtImePolicyBackupFile();
+        ownedRoutes = new OwnedPointerRoutes(settings == null ? null
+                : new File(settings.getParentFile(), "pointer-associations-v1.bin"), synthesizer);
     }
 
     public void setPhysicalKeyboardListener(PhysicalKeyboardListener listener) { this.physicalKeyboardListener = listener; }
@@ -227,7 +231,7 @@ public final class ExternalMouseRouter {
         listenersRegistered = true;
         synchronized (lock) {
             if (activeExternalDisplayId <= 0 && !localDesktopPinned) {
-                sweepLegacyAssociations();
+                recoverOwnedRoutes();
             }
             recoverExternalDisplayImePolicyFromPreviousCrashLocked();
         }
@@ -410,7 +414,13 @@ public final class ExternalMouseRouter {
     }
 
     public synchronized int setMouseTarget(int targetMode, int externalDisplayId, boolean persist) {
-        if (!persist || externalDisplayId != observedExternalDisplayId || targetMode != getEffectiveMouseTargetMode()) {
+        if (externalDisplayId > 0 && targetMode == InputContract.MOUSE_TARGET_EXTERNAL) {
+            String uid = synthesizer.getDisplayUniqueId(externalDisplayId);
+            if (!MouseRoutingPolicy.shouldRoutePhysicalPeripheralsToDisplay(targetMode, externalDisplayId,
+                    uid, synthesizer.getDisplayPhysicalPort(externalDisplayId))) return getBoundMouseCount();
+        }
+        boolean pinOnly = targetMode == InputContract.MOUSE_TARGET_PIN_LOCAL_DISPLAY0 || targetMode == InputContract.MOUSE_TARGET_UNPIN_LOCAL_DISPLAY0;
+        if (!pinOnly && (!persist || externalDisplayId != observedExternalDisplayId || targetMode != getEffectiveMouseTargetMode())) {
             synchronized (lock) { crossing.forget(); }
         }
         if (targetMode == InputContract.MOUSE_TARGET_PIN_LOCAL_DISPLAY0) {
@@ -440,10 +450,18 @@ public final class ExternalMouseRouter {
             temporaryMouseTargetMode = targetMode;
             if (delayScheduler != null) {
                 long generation = mouseTargetGeneration;
+                String expectedUid = synthesizer.getDisplayUniqueId(externalDisplayId);
                 pendingMouseTargetRestore = () -> {
                     synchronized (ExternalMouseRouter.this) {
                         if (temporaryMouseTargetMode < 0 || generation != mouseTargetGeneration) return;
-                        setMouseTarget(config.getMouseTargetMode(), externalDisplayId, true);
+                        boolean same = externalDisplayId > 0 && observedExternalDisplayId == externalDisplayId
+                                && expectedUid != null && !expectedUid.isEmpty()
+                                && expectedUid.equals(synthesizer.getDisplayUniqueId(externalDisplayId));
+                        if (same) setMouseTarget(config.getMouseTargetMode(), externalDisplayId, true);
+                        else {
+                            cancelTemporaryMouseTarget();
+                            resyncBindings(false); // Never adopt a recycled display ID on rescue timeout.
+                        }
                     }
                 };
                 delayScheduler.postDelayed(pendingMouseTargetRestore, 120_000L);
@@ -523,7 +541,7 @@ public final class ExternalMouseRouter {
             restoreExternalDisplayImePolicyLocked();
         }
         resyncBindings();
-        sweepLegacyAssociations();
+        recoverOwnedRoutes();
         if (prevPhysicalExt != hasPhysicalExternalDisplay()) notifyExternalImeContextChanged();
         boolean restoreFocus = services != null && !remoteDesktopActive;
         if (restoreFocus) services.restoreDefaultDisplayTopFocus();
@@ -535,7 +553,7 @@ public final class ExternalMouseRouter {
         synchronized (lock) {
             changed = (remoteDesktopActive != active);
             remoteDesktopActive = active;
-            if (active) crossing.forget();
+            // Scene defaults never cancel an explicit, still verified physical crossing.
         }
         if (changed) resyncBindings();
     }
@@ -745,7 +763,7 @@ public final class ExternalMouseRouter {
     private void unbindAllInternal(boolean clearDisplay, boolean sweepSystemDevices) {
         synchronized (lock) {
             unbindLocked();
-            if (sweepSystemDevices) sweepLegacyAssociations();
+            if (sweepSystemDevices) recoverOwnedRoutes();
             if (clearDisplay) {
                 activeExternalDisplayId = -1;
                 activeDisplayUniqueId = null;
@@ -757,18 +775,22 @@ public final class ExternalMouseRouter {
         }
     }
 
-    private void sweepLegacyAssociations() {
-        if (!skipLegacySweep.getAsBoolean()) synthesizer.sweepClearConnectedDeviceAssociations(protectedDescriptor);
+    void recoverOwnedRoutes() {
+        synchronized (lock) {
+            if (!skipLegacySweep.getAsBoolean()) ownedRoutes.recover(boundByKey, protectedDescriptor);
+            ownedRoutes.scheduleVerification(this);
+        }
     }
 
     void unbindLocked() {
         crossing.forget();
+        ownedRoutes.cancelAbsent(java.util.Collections.emptySet(), protectedDescriptor);
         comboKeyboardBoundToOuter = false;
         if (boundByKey.isEmpty()) return;
         int recorded = boundByKey.size();
         int submitted = 0;
         for (ExternalMouseEventSynthesizer.BoundMouse bm : boundByKey.values()) {
-            if (synthesizer.unbindSingle(bm)) submitted++;
+            if (ownedRoutes.release(bm, protectedDescriptor)) submitted++;
         }
         boundByKey.clear();
         diagnostics.unbound(recorded, submitted);
