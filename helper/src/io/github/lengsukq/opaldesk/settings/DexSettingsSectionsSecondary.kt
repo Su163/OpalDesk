@@ -25,6 +25,7 @@ import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.ui.NotificationAccessControls
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.prefs.SessionPeripheralPrefs
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.ui.DexImeCatalog
 import io.github.lengsukq.opaldesk.ui.DexImeOption
@@ -244,8 +245,26 @@ internal fun DexInputImeSettingsSection(
     }
 
     DexSettingsGroupCard(settingId = SettingId.EXTERNAL_INPUT, title = SettingId.EXTERNAL_INPUT.title(isZh)) {
+        val sessionFollow by SessionPeripheralPrefs.enabled.collectAsState()
         val daemonStatus by bridge.statusFlow.collectAsState()
         val betaPeripheral = observePeripheralRouting(daemonStatus.connected)
+        val crossing by io.github.lengsukq.opaldesk.external.MouseCrossingController.state.collectAsState()
+        val rescue by io.github.lengsukq.opaldesk.external.ExternalInputRescue.session.collectAsState()
+        val hint = when {
+            !sessionFollow -> R.string.session_peripherals_off
+            mouseTarget == AppPrefs.MOUSE_TARGET_LOCAL -> R.string.session_peripherals_host_override
+            rescue != null || crossing.selectedId != null || betaPeripheral.enabled ||
+                betaPeripheral.pending || betaPeripheral.recovery > 0 -> R.string.session_peripherals_route_override
+            else -> R.string.session_peripherals_hint
+        }
+        OpalSwitchRow(
+            modifier = Modifier.settingSearchHighlight(SettingId.SESSION_PERIPHERALS),
+            title = SettingId.SESSION_PERIPHERALS.title(isZh),
+            subtitle = stringResource(hint),
+            checked = sessionFollow,
+            onCheckedChange = { SessionPeripheralPrefs.setEnabled(ctx, it) },
+        )
+        DexSettingsDivider()
         GlobalPeripheralBindingRow(betaPeripheral, daemonStatus.connected, isZh,
             Modifier.settingSearchHighlight(SettingId.GLOBAL_PERIPHERAL_BINDING))
         SettingsLink(ChromeGlyph.CONTROL_CENTER, stringResource(R.string.labs_link_to),

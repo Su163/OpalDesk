@@ -53,7 +53,7 @@ internal object DexSettingsPersonalizationPolicy {
         SettingId.PLUGIN_CENTER, SettingId.VERSION, SettingId.UPDATES,
         SettingId.AUTO_RESTORE, SettingId.KEEP_LAYOUT, SettingId.CURRENT_MODE, SettingId.STAGE_RAIL,
         SettingId.BAR_APPEARANCE, SettingId.TOP_VISIBLE, SettingId.DOCK_VISIBLE, SettingId.ORB,
-        SettingId.BLACKOUT_MODE, SettingId.WIRED_ROTATION, SettingId.GLOBAL_PERIPHERAL_BINDING,
+        SettingId.BLACKOUT_MODE, SettingId.WIRED_ROTATION, SettingId.GLOBAL_PERIPHERAL_BINDING, SettingId.SESSION_PERIPHERALS,
         SettingId.MOUSE_INPUT, SettingId.INPUT_BACKEND, SettingId.WINDOW_QUOTA, SettingId.LABS_OVERVIEW,
     )
 

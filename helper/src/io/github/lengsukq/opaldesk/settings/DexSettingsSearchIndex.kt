@@ -83,6 +83,8 @@ internal enum class SettingId(
     KEY_BINDINGS(DexSettingsCategory.INPUT_IME, "键鼠映射", "Key & Mouse Bindings"),
     POINTER(DexSettingsCategory.INPUT_IME, "鼠标与触控板", "Mouse & trackpad", "指针 光标 pointer cursor"),
     EXTERNAL_INPUT(DexSettingsCategory.INPUT_IME, "外设绑定与路由", "Peripheral binding & routing"),
+    SESSION_PERIPHERALS(DexSettingsCategory.INPUT_IME, "键鼠跟随当前工作区", "Keyboard and mouse follow the workspace",
+        "会话绑定 自动绑定 自动解绑 键盘 鼠标 虚拟屏 投屏 session binding keyboard mouse follow virtual display"),
     TRACKPAD_SPEED(DexSettingsCategory.INPUT_IME, "虚拟触控板灵敏度", "Virtual Trackpad Speed", "触控板与指针灵敏度 Trackpad & Pointer Speed"),
     MOUSE_TARGET(DexSettingsCategory.INPUT_IME, "外接鼠标默认目标屏", "Default Mouse Target"),
     PERIPHERAL_ROUTING(DexSettingsCategory.LABS, "原生外设路由（Beta）", "Native Peripheral Routing (Beta)", "实验室 labs 触控 笔 pen touch"),

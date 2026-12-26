@@ -2,7 +2,19 @@
 
 ## Operation
 
-The default mouse, keyboard, IME and window routes remain unchanged. In DeX settings,
+**Session follow (1.0.46 beta)** is separate from the native pen/touch experiment.
+Search DeX Settings for **Keyboard and mouse follow the workspace**. It is on by
+default. Click the window you want to type in on a local or wired desktop; this
+does not bind a keyboard to each individual app display. For a cast desktop,
+open that session’s phone trackpad. For a single app, open the output preview on
+the phone: left click and drag act as touch. Native right click and scroll are
+not provided. Click a text field to let Android assign typing focus; if it
+remains on the phone, use the receiver keyboard. The switch does not add a control channel
+to plain mirroring or to an unauthorized receiver. Select **Host Screen** under
+**Default Mouse Target** to keep input on the phone. Turning off session follow
+does not reset manual targets, wired global binding or lab settings.
+
+**Native pen/touch routing:** In DeX settings,
 search **Native Peripheral Routing (Beta)**, or open **Labs**, for the session-only switch. It is off by default and enabling it directly uses native routing with Android source
 masks, without requiring specific vendor names, exclusive device capabilities or
 absolute-axis combinations. Android remains responsible for hardware recognition.

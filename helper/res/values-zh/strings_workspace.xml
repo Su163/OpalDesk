@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="session_peripherals_hint">在当前工作区使用接到手机的键鼠。投屏桌面请打开该会话的手机触控板；退出会话后停止转发。</string>
+    <string name="session_peripherals_host_override">已手动选中「手机本机屏」。要让键鼠跟随工作区，请将「外接鼠标默认目标屏」切回「外接 DeX 屏」。</string>
+    <string name="session_peripherals_off">已关闭。不改变原有鼠标目标、键盘焦点或有线外设设置。</string>
+    <string name="session_peripherals_route_override">已暂停跟随：手动外设路由正在使用或恢复中，优先保留这次选择。</string>
     <!-- Diagnostics Log Tab, Feedback Tracking & Report Issue Modal -->
     <string name="diag_disconnected_postmortem_toast">守护进程未连接，正在尝试补采崩溃与系统缓存日志</string>
     <string name="diag_hero_title">反馈、需求与诊断</string>
