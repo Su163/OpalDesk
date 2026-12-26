@@ -5,6 +5,8 @@ import android.view.Display;
 import android.view.KeyEvent;
 
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.input.TargetedBackClick;
+import io.github.lengsukq.opaldesk.input.DisplayGeometrySnapshot;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
 import io.github.lengsukq.opaldesk.daemon.contract.InputBindingRule;
 import io.github.lengsukq.opaldesk.daemon.contract.WindowContract;
@@ -28,22 +30,14 @@ final class CastSystemActions {
         }
         switch (act) {
             case InputBindingRule.ACTION_BACK:
-                if (s != null && !s.closed && (s.isMirror() || s.standalone)) {
-                    self.injectKeyClick(s.inputTargetDisplayId(), s.inputTargetUniqueId(),
-                            s.inputTargetWidth(), s.inputTargetHeight(), KeyEvent.KEYCODE_BACK);
-                    return true;
-                }
+                if (sourceSession != null && !ownsBackSource(self, sourceSession)) return false;
+                if (s != null && !s.closed && (s.isMirror() || s.standalone)) return sendBackToSession(self, s);
                 WindowSession focusedBack = self.compositor.getFocusedLiveWindow();
-                if (focusedBack != null && self.inputRouter.sendBackToWindow(focusedBack)) {
-                    self.compositor.notifyBackSent(focusedBack.windowId);
-                    return true;
-                }
-                if (s != null && !s.closed && s.inputTargetDisplayId() >= 0) {
-                    self.injectKeyClick(s.inputTargetDisplayId(), s.inputTargetUniqueId(),
-                            s.inputTargetWidth(), s.inputTargetHeight(), KeyEvent.KEYCODE_BACK);
-                    return true;
-                }
-                return false;
+                if (focusedBack == null) return sendBackToSession(self, s);
+                // A rejected/partial click on this window must never pop its parent desktop instead.
+                if (!sendBackToWindow(self, focusedBack, s)) return false;
+                self.compositor.notifyBackSent(focusedBack.windowId);
+                return true;
             case InputBindingRule.ACTION_TOGGLE_MAXIMIZE: {
                 WindowSession focused = self.compositor.getFocusedLiveWindow();
                 return focused != null && self.compositor.performWindowAction(
@@ -92,6 +86,34 @@ final class CastSystemActions {
         }
     }
 
+    private static boolean ownsBackSource(OpalCastInputAdapter self, ActiveRemoteSession s) {
+        return ownsBackSource(s, self.sessions.get(s.sessionId), self.desktopSessionIdSupplier.getAsInt());
+    }
+
+    static boolean ownsBackSource(ActiveRemoteSession source, ActiveRemoteSession registered, int activeDesktopId) {
+        return source != null && source == registered && !source.closed && !source.companion
+                && (source.standalone || source.isMirror() || activeDesktopId == source.sessionId);
+    }
+
+    private static boolean sendBackToWindow(OpalCastInputAdapter self, WindowSession window, ActiveRemoteSession source) {
+        if (source == null) return self.inputRouter.sendBackToWindow(window);
+        return TargetedBackClick.forWindow(self.inputRouter, window, () -> ownsBackSource(self, source));
+    }
+
+    private static boolean sendBackToSession(OpalCastInputAdapter self, ActiveRemoteSession session) {
+        if (session == null || !ownsBackSource(self, session)) return false;
+        DisplayGeometrySnapshot geometry = session.readInputGeometry();
+        if (geometry == null) return false;
+        final boolean mirror = session.isMirror();
+        return TargetedBackClick.forDisplay(self.inputRouter,
+                geometry.displayId, geometry.uniqueId, geometry.targetWidth, geometry.targetHeight,
+                // The keyboard may call this under its I/O lock. Read only concurrent registry/volatile fields;
+                // do not acquire the session lock from the device lock or invalidate a key merely on a resize.
+                () -> ownsBackSource(self, session) && session.isMirror() == mirror
+                        && session.inputTargetDisplayId() == geometry.displayId
+                        && geometry.uniqueId.equals(java.util.Objects.toString(session.inputTargetUniqueId(), "")));
+    }
+
     static boolean isWorkstationShortcut(int keyCode, int metaState) {
         boolean alt = (metaState & (KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON | KeyEvent.META_ALT_RIGHT_ON)) != 0;
         boolean ctrl = (metaState & (KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON | KeyEvent.META_CTRL_RIGHT_ON)) != 0;
@@ -113,16 +135,16 @@ final class CastSystemActions {
         }
         switch (msg.action) {
             case OpalCastProtocol.SYS_BACK:
+                if (!ownsBackSource(self, s)) break;
                 if (s.isMirror()) {
-                    self.injectKeyClick(Display.DEFAULT_DISPLAY, s.mirrorTargetUniqueId,
-                            s.inputTargetWidth(), s.inputTargetHeight(), KeyEvent.KEYCODE_BACK);
+                    sendBackToSession(self, s);
                 } else if (!s.standalone) {
                     WindowSession focused = self.compositor.getFocusedLiveWindow();
-                    if (focused != null && self.inputRouter.sendBackToWindow(focused)) {
+                    if (focused != null && sendBackToWindow(self, focused, s)) {
                         self.compositor.notifyBackSent(focused.windowId);
                     }
                 } else {
-                    self.injectKeyClick(s.displayId, s.vdUniqueId, s.width, s.height, KeyEvent.KEYCODE_BACK);
+                    if (!sendBackToSession(self, s)) break;
                     final int checkDisplayId = s.displayId;
                     final String checkPkg = s.appPackage;
                     final int checkUserId = s.appUserId;

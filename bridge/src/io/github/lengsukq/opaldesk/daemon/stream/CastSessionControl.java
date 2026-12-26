@@ -272,6 +272,13 @@ final class CastSessionControl {
         return sb.toString();
     }
 
+    static boolean hasUntrustedImeDisplay(OpalCastCompositorBridge self) {
+        for (ActiveRemoteSession s : self.sessions.values()) {
+            if (s.hasUntrustedImeSurface()) return true;
+        }
+        return false;
+    }
+
     static void syncRemoteDisplayImePolicies(OpalCastCompositorBridge self) {
         if (self.services == null || self.config == null) return;
         int mode = self.config.getDexImeDisplayMode();

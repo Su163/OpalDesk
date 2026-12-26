@@ -1,0 +1,5 @@
+<resources>
+    <string name="ime_untrusted_cast_help">At least one active cast uses an untrusted virtual display. Android may keep its keyboard on the phone. In OpalCast, focus the text field and open Keyboard on the receiver toolbar. For direct text input, enable OpalDesk in the phone’s system keyboard settings and select its direct-input mode in OpalDesk.</string>
+    <string name="ime_cast_limited_badge">System limit</string>
+    <string name="ime_cast_location_system_selected">The selected input method is active; Android decides where it is displayed.</string>
+</resources>

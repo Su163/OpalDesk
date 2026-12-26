@@ -274,13 +274,23 @@ final class OpalCastInputAdapter {
         if (s == null || s.closed || s.companion || msg == null) return;
         synchronized (s.inputStateLock) {
             if (s.phonePreviewTouchOwner == 0) handleMouseEventLocked(s, msg);
+            else traceMouse(s, msg, -1, "phone_preview_owns_input", 0, false);
         }
+    }
+
+    private void traceMouse(ActiveRemoteSession s, OpalCastProtocol.MouseEventMsg msg, int display,
+            String route, int backend, Boolean accepted) {
+        if (msg.action != OpalCastProtocol.MOUSE_BUTTON_DOWN && msg.action != OpalCastProtocol.MOUSE_BUTTON_UP) return;
+        CastMouseTrace.edge(s, msg, display, route, backend, accepted, inputRouter.configuredInputMode(),
+                localHostTextFieldFocusedSupplier.getAsBoolean());
     }
 
     private void handleMouseEventLocked(ActiveRemoteSession s, OpalCastProtocol.MouseEventMsg msg) {
         io.github.lengsukq.opaldesk.input.DisplayGeometrySnapshot geometry = s.readInputGeometry();
-        if (geometry == null) return;
-        if (s.mouseOwner == 2 || s.mouseOwner == 3 || !Float.isFinite(msg.x) || !Float.isFinite(msg.y)) return;
+        if (geometry == null || s.mouseOwner == 2 || s.mouseOwner == 3 || !Float.isFinite(msg.x) || !Float.isFinite(msg.y)) {
+            traceMouse(s, msg, -1, geometry == null ? "no_geometry" : s.mouseOwner >= 2 ? "other_owner" : "invalid_point", 0, false);
+            return;
+        }
         if (s.mouseOwner == 1 && !PointerState.matchesMouseTarget(s, geometry)) {
             // A resize/session handoff invalidates the coordinate space. Cancel only
             // the original identity (never inject into a reused display ID).
@@ -307,9 +317,8 @@ final class OpalCastInputAdapter {
                     inputRouter.cancelDirectRemotePrimary(s.directMouseHit, s.mouseDownTimeMs);
                     clearMouseState(s);
                 }
-                if (match.actionId != null) {
-                    executeInputBindingAction(match.actionId, s);
-                }
+                Boolean delivered = match.actionId == null ? null : executeInputBindingAction(match.actionId, s);
+                traceMouse(s, msg, targetDisplayId, "binding_consumed", 0, delivered);
                 return;
             }
         }
@@ -319,14 +328,20 @@ final class OpalCastInputAdapter {
         String targetUid = geometry.uniqueId;
         float x = geometry.mapX(msg.x);
         float y = geometry.mapY(msg.y);
-        if (!s.isInputGeometryCurrent(geometry)) return;
+        if (!s.isInputGeometryCurrent(geometry)) {
+            traceMouse(s, msg, targetDisplayId, "stale_geometry", 0, false);
+            return;
+        }
         long now = SystemClock.uptimeMillis();
 
         final boolean buttonDown = msg.action == OpalCastProtocol.MOUSE_BUTTON_DOWN;
         final boolean buttonUp = msg.action == OpalCastProtocol.MOUSE_BUTTON_UP;
         final ButtonEdge edge = buttonDown || buttonUp
                 ? ButtonEdge.of(s.mouseButtons, msg.buttons, msg.actionButton, buttonDown) : null;
-        if ((buttonDown || buttonUp) && (edge == null || (buttonUp && s.mouseOwner != 1))) return;
+        if ((buttonDown || buttonUp) && (edge == null || (buttonUp && s.mouseOwner != 1))) {
+            traceMouse(s, msg, targetDisplayId, "unmatched_edge", 0, false);
+            return;
+        }
         final int buttons = edge != null ? edge.next : s.mouseButtons;
         final int androidAction;
         if (edge != null) {
@@ -372,6 +387,8 @@ final class OpalCastInputAdapter {
                     inputRouter.cancelDirectRemotePrimary(s.directMouseHit, s.mouseDownTimeMs);
                     s.directMouseCancelled = true;
                 }
+                traceMouse(s, msg, s.directMouseHit.displayId, "direct_window", InputContract.INJECT_STATUS_SYSTEM,
+                        !s.directMouseCancelled);
                 s.mouseButtons = buttons;
                 if (buttons == 0) clearMouseState(s);
                 return;
@@ -388,6 +405,7 @@ final class OpalCastInputAdapter {
                         s.mouseOwner = 1; s.mouseDownTimeMs = downTime; s.mouseButtons = buttons;
                         s.mouseTargetDisplayId = targetDisplayId; s.mouseTargetUniqueId = targetUid;
                         s.mouseTargetWidth = targetW; s.mouseTargetHeight = targetH;
+                        traceMouse(s, msg, hit.displayId, "direct_window", InputContract.INJECT_STATUS_SYSTEM, result);
                         s.directMouseCancelled = !result;
                         if (s.directMouseCancelled) inputRouter.cancelDirectRemotePrimary(hit, downTime);
                         return;
@@ -405,7 +423,9 @@ final class OpalCastInputAdapter {
                                     : MotionEvent.ACTION_BUTTON_RELEASE, edge.changed, buttons);
                 }
             }
-            accepted = inputRouter.injectRawEventToDisplay(ev, targetDisplayId, targetUid, targetW, targetH);
+            int backend = inputRouter.injectRawEventWithBackend(ev, targetDisplayId, targetUid, targetW, targetH);
+            accepted = backend != InputContract.INJECT_STATUS_BLOCKED;
+            if (edge != null) traceMouse(s, msg, targetDisplayId, "surface", backend, accepted);
             if (accepted && edge != null && !inputRouter.isUsingUhid()) {
                 if (edge.motionAction == MotionEvent.ACTION_DOWN) {
                     nativeEdgeAccepted = inputRouter.injectNativeMouseSupplement(ev, targetDisplayId, targetUid,

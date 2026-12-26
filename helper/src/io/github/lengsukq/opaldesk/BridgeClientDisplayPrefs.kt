@@ -531,7 +531,7 @@ internal fun BridgeClient.syncProfileToDaemonSync(
     profile: WorkspaceProfileConfig,
     reconnect: Boolean = false,
 ) {
-    transact(
+    val inputAck = transact(
         svc,
         BridgeProtocol.Tx.UPDATE_COMPOSITOR_CONFIG,
         oneway = false,
@@ -542,7 +542,8 @@ internal fun BridgeClient.syncProfileToDaemonSync(
             d.writeInt(-1)
             d.writeInt(-1)
         },
-    ) { it.readInt() }
+    ) { it.readInputConfigAck() }
+    logInputModeRequest(if (reconnect) "reconnect" else "slot", profile.id, profile.inputBackendMode, inputAck)
     syncSlotDisplayPrefsSync(svc, profile)
     transact(
         svc,

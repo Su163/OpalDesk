@@ -206,6 +206,11 @@ public final class DexImeManager {
 
     /** Serializes the full authoritative IME & policy state for Helper UI inspection. */
     public String toStateJson(int effectiveWindowImePolicy, boolean physicalKeyboardDetected) {
+        return toStateJson(effectiveWindowImePolicy, physicalKeyboardDetected, false);
+    }
+
+    public String toStateJson(int effectiveWindowImePolicy, boolean physicalKeyboardDetected,
+            boolean hasUntrustedCastImeDisplay) {
         String currentIme = getCurrentDefaultImeIdSafe();
         List<String> enabledList = (bridge != null) ? bridge.listEnabledInputMethodIds() : Collections.emptyList();
         if (enabledList == null) enabledList = Collections.emptyList();
@@ -233,6 +238,7 @@ public final class DexImeManager {
                     .put("muteHostImeOnCast", config != null && config.isMuteHostImeOnCast())
                     .put("showImeWithHardKeyboard", config != null ? config.getShowImeWithHardKeyboard() : InputContract.HARD_KBD_SOFT_IME_SYSTEM)
                     .put("effectiveWindowImePolicy", effectiveWindowImePolicy)
+                    .put("hasUntrustedCastImeDisplay", hasUntrustedCastImeDisplay)
                     .put("physicalKeyboardDetected", physicalKeyboardDetected)
                     .putRaw("enabledImeIds", enabledArr.build())
                     .build();

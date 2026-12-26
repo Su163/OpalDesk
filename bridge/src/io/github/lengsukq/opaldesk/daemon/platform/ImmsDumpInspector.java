@@ -32,6 +32,7 @@ public final class ImmsDumpInspector {
 
     public static final class Snapshot {
         public final boolean inputShown;
+        public final boolean visibilityReported;
         public final int curClientDisplayId;
         public final int curEditorInputType;
         public final int latestShowSeq;
@@ -47,7 +48,15 @@ public final class ImmsDumpInspector {
                 long latestShowTimestampMs,
                 int latestShowInputType,
                 String latestShowReason) {
+            this(inputShown, true, curClientDisplayId, curEditorInputType, latestShowSeq,
+                    latestShowTimestampMs, latestShowInputType, latestShowReason);
+        }
+
+        private Snapshot(boolean inputShown, boolean visibilityReported, int curClientDisplayId,
+                int curEditorInputType, int latestShowSeq, long latestShowTimestampMs,
+                int latestShowInputType, String latestShowReason) {
             this.inputShown = inputShown;
+            this.visibilityReported = visibilityReported;
             this.curClientDisplayId = curClientDisplayId;
             this.curEditorInputType = curEditorInputType;
             this.latestShowSeq = latestShowSeq;
@@ -82,6 +91,8 @@ public final class ImmsDumpInspector {
      */
     public static Snapshot parseReader(BufferedReader br, int targetDisplayId) throws IOException {
         boolean inputShown = false;
+        int visibilityRows = 0;
+        int currentClientRows = 0;
         int curClientDisplayId = -1;
         int curEditorInputType = 0;
 
@@ -163,11 +174,14 @@ public final class ImmsDumpInspector {
                 }
             }
 
-            if (trimmed.equals("mInputShown=true")) {
-                inputShown = true;
+            if (trimmed.equals("mInputShown=true") || trimmed.equals("mInputShown=false")) {
+                // Preserve the existing any-shown interpretation for multi-client platform dumps.
+                visibilityRows++;
+                inputShown |= trimmed.equals("mInputShown=true");
                 continue;
             }
             if (trimmed.startsWith("curClient=ClientState{") || trimmed.startsWith("mCurClient=ClientState{")) {
+                currentClientRows++;
                 int disp = parseIntAfter(trimmed, "mSelfReportedDisplayId=");
                 if (disp >= 0 && (curClientDisplayId < 0 || disp == targetDisplayId)) {
                     curClientDisplayId = disp;
@@ -201,6 +215,7 @@ public final class ImmsDumpInspector {
 
         return new Snapshot(
                 inputShown,
+                visibilityRows == 1 && currentClientRows == 1 && curClientDisplayId >= 0,
                 curClientDisplayId,
                 curEditorInputType,
                 latestShowSeq,

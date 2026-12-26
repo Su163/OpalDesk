@@ -147,6 +147,8 @@ internal fun DexInputImeSettingsSection(
             fontSize = 11.5.sp,
             color = OpalPalette.TextSecondary,
         )
+        if (imeState.hasUntrustedCastImeDisplay)
+            OpalText(stringResource(R.string.ime_untrusted_cast_help), fontSize = 11.5.sp, color = OpalPalette.TextSecondary)
         DexSettingsDivider()
         OpalText(SettingId.LOCKED_IME.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.LOCKED_IME),
             fontSize = 12.5.sp, fontWeight = FontWeight.Medium)

@@ -298,7 +298,10 @@ final class AndroidClipboardAndImeHelper {
             try (BufferedReader br = new BufferedReader(
                     new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(readEnd), StandardCharsets.UTF_8),
                     8192)) {
-                return ImmsDumpInspector.parseReader(br, targetDisplayId);
+                ImmsDumpInspector.Snapshot snapshot = ImmsDumpInspector.parseReader(br, targetDisplayId);
+                if (snapshot != null) RecentImeObservation.remember(android.os.SystemClock.uptimeMillis(),
+                        snapshot.visibilityReported ? snapshot.curClientDisplayId : -1, snapshot.inputShown);
+                return snapshot;
             }
         } catch (IOException | RuntimeException e) {
             if (pipe != null) {

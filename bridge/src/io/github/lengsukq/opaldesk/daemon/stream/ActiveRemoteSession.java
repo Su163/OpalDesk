@@ -22,6 +22,7 @@ final class ActiveRemoteSession {
     final Object mediaTransitionLock = new Object();
     final Object inputStateLock = new Object();
     final SessionMediaQueue mediaQueue = new SessionMediaQueue();
+    final CastMouseTrace mouseTrace = new CastMouseTrace();
     final InputBindingEngine.HeldState bindingHeldState =
             new InputBindingEngine.HeldState();
 
@@ -105,6 +106,10 @@ final class ActiveRemoteSession {
         this.appActivity = cls != null ? cls : "";
         this.appUserId = Math.max(0, appUserId);
         this.clientPlatform = clientPlatform != null ? clientPlatform : "";
+    }
+
+    boolean hasUntrustedImeSurface() {
+        return setupComplete && !closed && !companion && !isMirror() && displayId > 0 && !vdTrusted;
     }
 
     boolean isMirror() { return !standalone && !companion && displayMode == OpalCastProtocol.DISPLAY_MODE_MIRROR; }

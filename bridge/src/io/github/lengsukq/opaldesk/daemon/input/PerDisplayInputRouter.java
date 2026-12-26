@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.daemon.input;
 
+import io.github.lengsukq.opaldesk.daemon.contract.InputContract;
+
 import io.github.lengsukq.opaldesk.daemon.platform.DisplayInputLifecycle;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -93,7 +95,7 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
         if (sampled) {
             System.out.println("OPALDESK_REMOTE_MOUSE_EDGE displayId=" + displayId + " action=" + action
                     + " downTime=" + downTime + " accepted=" + accepted + " nativeEdge=" + nativeEdgeAccepted
-                    + " backend=" + dispatcher.getLastInjectStatus());
+                    + " lastObservedBackend=" + dispatcher.getLastInjectStatus());
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) sampledRemoteMouseDownTime = -1L;
         }
     }
@@ -257,6 +259,7 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
 
             @Override
             public boolean injectViaSystem(Object ev, int displayId) throws Exception {
+                if (ev instanceof TargetedBackClick) ev = ((TargetedBackClick) ev).downIfCurrent();
                 if (services == null || !(ev instanceof InputEvent)) return false;
                 InputEvent ie = (InputEvent) ev;
                 // Never let a display-targeted injection silently land on the
@@ -268,6 +271,9 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
 
             @Override
             public boolean injectViaUhid(Object ev, int displayId, String vdUniqueId, int dispW, int dispH) {
+                if (ev instanceof TargetedBackClick) {
+                    return ((TargetedBackClick) ev).pressOn(ensureUhidDevice(displayId, vdUniqueId));
+                }
                 if (!(ev instanceof InputEvent)) return false;
                 return PerDisplayInputRouter.this.injectViaUhid((InputEvent) ev, displayId, vdUniqueId, dispW, dispH);
             }
@@ -318,6 +324,8 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
     public boolean isPhysicalKeyboardConnected() {
         return physicalKeyboardConnected;
     }
+
+    public int configuredInputMode() { return config.getInputBackendMode(); }
 
     public int getLastInjectStatus() {
         return dispatcher.getLastInjectStatus();
@@ -497,10 +505,7 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
     }
 
     public boolean sendBackToWindow(WindowSession ws) {
-        if (ws == null || !ws.isLive() || ws.displayId <= 0) return false;
-        boolean down = injectWindowKey(ws, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0);
-        boolean up = injectWindowKey(ws, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0);
-        return down || up;
+        return TargetedBackClick.forWindow(this, ws);
     }
 
     public boolean supportsNativeWindowMotion() {
@@ -596,26 +601,32 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
 
     /** Direct display-targeted motion injection for remote OpalCast sessions (supports Display 0 for Mirror mode). */
     public boolean injectRawEventToDisplay(InputEvent ev, int displayId, String vdUniqueId, int dispW, int dispH) {
-        if (ev == null || displayId < 0) return false;
+        return injectRawEventWithBackend(ev, displayId, vdUniqueId, dispW, dispH) != InputContract.INJECT_STATUS_BLOCKED;
+    }
+
+    private static final int ACCEPTED_WITHOUT_BACKEND = 0;
+    /** Event-local backend for button edges. A passive no-op or delegated scroll is not an injection result. */
+    public int injectRawEventWithBackend(InputEvent ev, int displayId, String vdUniqueId, int dispW, int dispH) {
+        if (ev == null || displayId < 0) return InputContract.INJECT_STATUS_BLOCKED;
         boolean isPassiveHover = false;
         if (ev instanceof MotionEvent) {
             MotionEvent me = (MotionEvent) ev;
             int masked = me.getActionMasked();
             if (masked == MotionEvent.ACTION_SCROLL) {
                 Boolean direct = tryDirectRemoteScroll(me, displayId, dispW, dispH);
-                if (direct != null) return direct;
+                if (direct != null) return direct ? ACCEPTED_WITHOUT_BACKEND : InputContract.INJECT_STATUS_BLOCKED;
             }
             if (masked == MotionEvent.ACTION_DOWN) invalidateRemoteInputForDisplay(displayId);
             isPassiveHover = MouseRoutingPolicy.isPassiveHoverAction(masked);
             if (isPassiveHover && dispatcher.isUsingUhid()) {
-                return true;
+                return ACCEPTED_WITHOUT_BACKEND;
             }
             if (displayId > 0 && masked == MotionEvent.ACTION_DOWN) {
                 boolean isMouse = (me.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
                 notifyDexInteraction(displayId, !isMouse);
             }
         }
-        return dispatchToDisplay(ev, displayId, vdUniqueId, dispW, dispH, !isPassiveHover);
+        return dispatcher.dispatchWithBackend(ev, displayId, vdUniqueId, dispW, dispH, !isPassiveHover);
     }
 
     /** Direct display-targeted key injection for remote OpalCast sessions (supports Display 0 for Mirror mode). */

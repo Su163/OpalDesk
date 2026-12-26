@@ -10,6 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DexImePolicyTest {
+    @Test fun `remote trust warning is evidence not a change to window input routing`() {
+        val limited = DexImeStateParser.parse("""{"effectiveWindowImePolicy":0,"hasUntrustedCastImeDisplay":true}""")
+        assertTrue(limited.hasUntrustedCastImeDisplay)
+        assertEquals(BridgeProtocol.DisplayImePolicy.LOCAL, limited.effectiveWindowImePolicy)
+        assertFalse(DexImeStateParser.parse("""{"effectiveWindowImePolicy":0}""").hasUntrustedCastImeDisplay)
+    }
+
 
     @Test
     fun `parses daemon system IME runtime JSON cleanly`() {

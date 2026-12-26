@@ -16,6 +16,8 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.concurrent.ScheduledExecutorService;
 
 /**
@@ -43,6 +45,9 @@ public final class UhidInputDevice implements Closeable {
     private volatile boolean userTouchActive = false;
     private volatile boolean closed = false;
     private boolean portAssociated = false;
+    private boolean keyboardTargetReady;
+    private final UhidBackRoute backRoute;
+    private final UhidBackKey backKey = new UhidBackKey(this::writeKeyboardReportLocked);
 
     private byte[] lastTouchReport = null;
     private boolean activeMouseToTouch = false;
@@ -51,31 +56,34 @@ public final class UhidInputDevice implements Closeable {
 
     private UhidInputDevice(
             int displayId, String vdUniqueId, boolean keyboardOnly,
-            InputManager inputManager, Object iInputManager) {
+            InputManager inputManager, Object iInputManager, IntSupplier focusedDisplay) {
         this.displayId = displayId;
         this.vdUniqueId = vdUniqueId;
         this.keyboardOnly = keyboardOnly;
         this.touchPhys = UhidProtocol.touchPhysForDisplay(displayId);
         this.kbdPhys = UhidProtocol.keyboardPhysForDisplay(displayId);
+        this.backRoute = new UhidBackRoute(inputManager, focusedDisplay, displayId, kbdPhys);
         this.assocBinder = new UhidReportHelper.PortAssociationBinder(inputManager, iInputManager);
         this.scrollSynthesizer = new UhidReportHelper.TouchScrollSynthesizer(
                 displayId, () -> closed, () -> userTouchActive, this::emitSingleScrollContact);
     }
 
     public static UhidInputDevice open(
-            int displayId, String vdUniqueId, InputManager inputManager, Object iInputManager) throws IOException {
-        return openInternal(displayId, vdUniqueId, false, inputManager, iInputManager);
+            int displayId, String vdUniqueId, InputManager inputManager, Object iInputManager,
+            IntSupplier focusedDisplay) throws IOException {
+        return openInternal(displayId, vdUniqueId, false, inputManager, iInputManager, focusedDisplay);
     }
 
     public static UhidInputDevice openKeyboardOnly(
-            int displayId, String vdUniqueId, InputManager inputManager, Object iInputManager) throws IOException {
-        return openInternal(displayId, vdUniqueId, true, inputManager, iInputManager);
+            int displayId, String vdUniqueId, InputManager inputManager, Object iInputManager,
+            IntSupplier focusedDisplay) throws IOException {
+        return openInternal(displayId, vdUniqueId, true, inputManager, iInputManager, focusedDisplay);
     }
 
     private static UhidInputDevice openInternal(
             int displayId, String vdUniqueId, boolean keyboardOnly,
-            InputManager inputManager, Object iInputManager) throws IOException {
-        UhidInputDevice dev = new UhidInputDevice(displayId, vdUniqueId, keyboardOnly, inputManager, iInputManager);
+            InputManager inputManager, Object iInputManager, IntSupplier focusedDisplay) throws IOException {
+        UhidInputDevice dev = new UhidInputDevice(displayId, vdUniqueId, keyboardOnly, inputManager, iInputManager, focusedDisplay);
         try {
             dev.init();
             return dev;
@@ -111,7 +119,7 @@ public final class UhidInputDevice implements Closeable {
 
             kbdFd = UhidReportHelper.openUhidFd();
             byte[] createKbd = UhidProtocol.buildCreate2Event(
-                    "OpalDesk Virtual Keyboard " + displayId,
+                    backRoute.name(),
                     kbdPhys, "opaldesk-kbd-" + displayId,
                     UhidProtocol.BUS_VIRTUAL, UhidProtocol.VENDOR_ID,
                     UhidProtocol.PRODUCT_ID_KEYBOARD, UhidProtocol.DEVICE_VERSION,
@@ -129,6 +137,8 @@ public final class UhidInputDevice implements Closeable {
                             + (err.isEmpty() ? "" : (" (" + err + ")")));
                 }
             }
+            // A touch association alone does not authorize keyboard navigation on a secondary display.
+            keyboardTargetReady = displayId == 0 || (needAssoc && kbdBound);
             System.out.println((keyboardOnly ? "OPALDESK_UHID_KBD_CREATED displayId=" : "OPALDESK_UHID_CREATED displayId=")
                     + displayId + (keyboardOnly ? "" : (" touchPhys=" + touchPhys))
                     + " kbdPhys=" + kbdPhys + " vdUniqueId=" + (vdUniqueId != null ? vdUniqueId : ""));
@@ -270,9 +280,7 @@ public final class UhidInputDevice implements Closeable {
         int buttons = me.getButtonState();
         if (action == MotionEvent.ACTION_DOWN
                 && (buttons & (MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_BACK)) != 0) {
-            boolean down = sendKey(true, KeyEvent.KEYCODE_BACK, 0);
-            boolean up = sendKey(false, KeyEvent.KEYCODE_BACK, 0);
-            return down || up;
+            return tapBack(() -> true) == UhidBackKey.Tap.COMPLETE;
         }
         return true;
     }
@@ -310,6 +318,7 @@ public final class UhidInputDevice implements Closeable {
         if (isDown && ke.getRepeatCount() > 0) {
             int keyCode = ke.getKeyCode();
             synchronized (ioLock) {
+                if (keyCode == KeyEvent.KEYCODE_BACK && backKey.isHeldBy(this)) return true;
                 int modBit = UhidProtocol.androidModifierKeyToBit(keyCode);
                 if (modBit != 0 && (activeModifiers & modBit) != 0) return true;
                 int hidUsage = UhidProtocol.androidKeyCodeToHidUsage(keyCode);
@@ -322,6 +331,13 @@ public final class UhidInputDevice implements Closeable {
     public boolean sendKey(boolean isDown, int androidKeyCode, int metaState) {
         synchronized (ioLock) {
             if (closed || kbdFd == null) return false;
+            if (androidKeyCode == KeyEvent.KEYCODE_BACK) {
+                if (!backRoute.verified(keyboardTargetReady)) {
+                    if (!isDown && backKey.isHeldBy(this)) backKey.deferReleaseIfHeld();
+                    return false;
+                }
+                return backKey.setPressed(this, isDown);
+            }
             if (androidKeyCode == KeyEvent.KEYCODE_PASTE) {
                 int mods = isDown ? UhidProtocol.MOD_LEFT_CTRL : 0;
                 int[] keys = isDown ? new int[]{HID_KEY_V} : new int[0];
@@ -351,20 +367,37 @@ public final class UhidInputDevice implements Closeable {
             int[] keyArray = new int[pressedHidKeys.size()];
             int idx = 0;
             for (Integer k : pressedHidKeys) keyArray[idx++] = k;
-            byte[] report = UhidProtocol.buildKeyboardReport(effectiveMods, keyArray);
-            try {
-                UhidReportHelper.writeAll(kbdFd, UhidProtocol.buildInput2Event(report));
-                return true;
-            } catch (Throwable t) {
-                System.err.println("OPALDESK_UHID_KBD_WRITE_ERR: " + t.getMessage());
-                return false;
-            }
+            return writeKeyboardReportLocked(UhidProtocol.buildKeyboardReport(effectiveMods, keyArray));
+        }
+    }
+
+    UhidBackKey.Tap tapBack(BooleanSupplier current) {
+        synchronized (ioLock) {
+            if (closed || kbdFd == null || !backRoute.verified(keyboardTargetReady)) return UhidBackKey.Tap.REJECTED;
+            return backKey.tapIfCurrent(current);
+        }
+    }
+
+    private void releaseBackOnOwnTargetLocked() {
+        if (!backKey.hasHeldKey()) return;
+        if (backRoute.verified(keyboardTargetReady)) backKey.releaseIfHeld();
+        else backKey.deferReleaseIfHeld(); // Closing removes the device without emitting Back on another screen.
+    }
+
+    private boolean writeKeyboardReportLocked(byte[] report) {
+        try {
+            UhidReportHelper.writeAll(kbdFd, UhidProtocol.buildInput2Event(report));
+            return true;
+        } catch (Exception e) {
+            System.err.println("OPALDESK_UHID_KBD_WRITE_ERR: " + e.getMessage());
+            return false;
         }
     }
 
     public void releaseAllKeys() {
         synchronized (ioLock) {
             if (closed || kbdFd == null) return;
+            releaseBackOnOwnTargetLocked();
             if (activeModifiers == 0 && pressedHidKeys.isEmpty()) return;
             activeModifiers = 0;
             pressedHidKeys.clear();
@@ -407,6 +440,7 @@ public final class UhidInputDevice implements Closeable {
                 }
             }
             if (kbdFd != null) {
+                releaseBackOnOwnTargetLocked();
                 try {
                     if (activeModifiers != 0 || !pressedHidKeys.isEmpty()) {
                         UhidReportHelper.writeAll(kbdFd, UhidProtocol.buildInput2Event(UhidProtocol.buildKeyboardReport(0, null)));

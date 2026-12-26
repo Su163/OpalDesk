@@ -496,9 +496,8 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
         CastSessionControl.syncRemoteDisplayImePolicies(this);
     }
 
-    public int getActiveDesktopDisplayId() {
-        return CastSessionControl.getActiveDesktopDisplayId(this);
-    }
+    public int getActiveDesktopDisplayId() { return CastSessionControl.getActiveDesktopDisplayId(this); }
+    public boolean hasUntrustedCastImeDisplay() { return CastSessionControl.hasUntrustedImeDisplay(this); }
 
     public void sendDesktopImeRequest(boolean show, int inputType) {
         int sid = desktopSessionId;
