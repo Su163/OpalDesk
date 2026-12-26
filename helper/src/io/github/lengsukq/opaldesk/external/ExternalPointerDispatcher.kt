@@ -378,8 +378,9 @@ class HardwareMouseDetectingFrameLayout(
  * Direct Extended Display mode, and Wireless/USB OpalCast sessions.
  */
 object ExternalTrackpadLauncher {
-    fun openPhoneTrackpad(ctx: Context): Boolean {
+    fun openPhoneTrackpad(ctx: Context, wakeHost: Boolean = true): Boolean {
         if (BridgeClient.statusFlow.value.hostScreenOff) {
+            if (!wakeHost) return false
             BridgeClient.setHostScreenPowerAsync(true, HostScreenPowerSource.PHONE_TRACKPAD)
         }
         val target = ExternalTrackpadPolicy.resolveTrackpadTarget(

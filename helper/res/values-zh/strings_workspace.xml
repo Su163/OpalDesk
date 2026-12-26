@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="wired_mouse_phone_pad">鼠标还在手机上？在此触控区域移动、点击即可控制外屏，也可以用手指。</string>
+    <string name="wired_mouse_finger_pad">外接鼠标转发不可用，请用手指操作触控板。</string>
     <string name="session_peripherals_hint">在当前工作区使用接到手机的键鼠。投屏桌面请打开该会话的手机触控板；退出会话后停止转发。</string>
     <string name="session_peripherals_host_override">已手动选中「手机本机屏」。要让键鼠跟随工作区，请将「外接鼠标默认目标屏」切回「外接 DeX 屏」。</string>
     <string name="session_peripherals_off">已关闭。不改变原有鼠标目标、键盘焦点或有线外设设置。</string>

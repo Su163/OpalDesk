@@ -42,7 +42,10 @@ import io.github.lengsukq.opaldesk.external.PhoneOutputSize
 import io.github.lengsukq.opaldesk.external.ExternalDesktopSession
 import io.github.lengsukq.opaldesk.external.ExternalDisplayPolicy
 import io.github.lengsukq.opaldesk.external.ExternalMonitorPresentation
+import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadPolicy
+import io.github.lengsukq.opaldesk.external.PhysicalWorkspaceMouse
+import io.github.lengsukq.opaldesk.external.rememberPhysicalWorkspaceMouse
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -319,10 +322,25 @@ internal fun bindPresentationTrackpadContent(
             }
             val isWireless = getActiveIsWirelessDisplay()
             if (trackpadState.visible) {
+                val ownership by ExternalTrackpadBridge.ownershipFlow.collectAsState()
+                val phase by DesktopSessionCoordinator.phase.collectAsState()
+                val physical = rememberPhysicalWorkspaceMouse(activity, ownership,
+                    DesktopSessionCoordinator.renderGrant(activity).takeIf { phase == DesktopSessionPhase.ACTIVE },
+                    pres.takeIf { !isWireless }) { grant ->
+                    PhysicalWorkspaceMouse(activity, ownership, grant,
+                        targetAlive = { pres.isShowing && getTargetDisplayId() == ownership.session.displayId &&
+                            DesktopSessionCoordinator.renderGrant(activity) === grant },
+                        bounds = { pres.trackpadSurfaceSize() }, cursor = { pres.cursorPosState.value },
+                        move = pres::moveCursorBy, primary = pres::setPrimaryButton, secondary = pres::tapAirSecondary,
+                        scroll = pres::scrollAtCursor, release = pres::hideCursor)
+                }
                 DexTrackpadScreen(
                     monitorSummary = getPresentationSummary(),
                     externalDisplayId = getTargetDisplayId(),
                     sessionReady = pres.isShowing,
+                    sceneMouseOnly = !isWireless,
+                    sceneMouse = physical,
+                    wiredMouseFallback = !isWireless,
                     previewTarget = PhonePreviewTarget(getTargetDisplayId(),
                         geometryHint = PhoneOutputSize(pres.display?.mode?.physicalWidth ?: 0,pres.display?.mode?.physicalHeight ?: 0)),
                     allowSwitchToLocalDesktop = false,

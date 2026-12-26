@@ -12,7 +12,12 @@ not provided. Click a text field to let Android assign typing focus; if it
 remains on the phone, use the receiver keyboard. The switch does not add a control channel
 to plain mirroring or to an unauthorized receiver. Select **Host Screen** under
 **Default Mouse Target** to keep input on the phone. Turning off session follow
-does not reset manual targets, wired global binding or lab settings.
+does not reset manual targets, wired global binding or lab settings. If the engine stopped unexpectedly and the previous monitor is gone, OpalDesk leaves an unverifiable mouse association alone. Use the phone trackpad, or reconnect the old monitor and exit its desktop normally before switching to the new one.
+
+When native mouse binding cannot be verified on a wired monitor, open the
+phone trackpad. Move and click inside its pad to control the current wired
+desktop (Presentation or Direct Extended). If forwarding is unavailable or
+Android delivers the mouse elsewhere, use your finger on the pad instead.
 
 **Native pen/touch routing:** In DeX settings,
 search **Native Peripheral Routing (Beta)**, or open **Labs**, for the session-only switch. It is off by default and enabling it directly uses native routing with Android source

@@ -32,6 +32,8 @@ import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.external.ExternalDisplayTransport
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge
 import io.github.lengsukq.opaldesk.external.ExternalTrackpadLauncher
+import io.github.lengsukq.opaldesk.external.WorkspaceScene
+import io.github.lengsukq.opaldesk.external.WorkspacePeripheralAccess
 import io.github.lengsukq.opaldesk.prefs.homeModeForNextLaunch
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.OpalLocalePolicy
@@ -376,13 +378,23 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 combine(BridgeClient.remoteStatusFlow, ProjectionConnectionService.status) { remote, projection ->
-                    remote.projectionTrackpadToken.takeIf {
+                    val scene = WorkspaceScene.from(remote)
+                    when {
                         remote.hasActiveProjectionDesktop &&
-                            (projection.state == ProjectionConnector.State.STREAMING || remote.moonlightActive)
+                            (projection.state == ProjectionConnector.State.STREAMING || remote.moonlightActive) ->
+                            remote.projectionTrackpadToken
+                        scene != null && scene.owner < 0 && AppPrefs.autoShowPhoneTrackpadFlow.value &&
+                            !AppPrefs.autoBlackoutOnCastFlow.value && !BridgeClient.statusFlow.value.hostScreenOff &&
+                            getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
+                            WorkspacePeripheralAccess.followsWorkspace() &&
+                            getSystemService(android.app.KeyguardManager::class.java)?.let {
+                                !it.isKeyguardLocked && !it.isDeviceLocked
+                            } == true -> scene.owner
+                        else -> null
                     }
                 }.collect { token ->
                     if (token != null && token != openedProjectionTrackpad &&
-                        ExternalTrackpadLauncher.openPhoneTrackpad(this@MainActivity)) {
+                        ExternalTrackpadLauncher.openPhoneTrackpad(this@MainActivity, wakeHost = token > 0L)) {
                         openedProjectionTrackpad = token
                     }
                 }
