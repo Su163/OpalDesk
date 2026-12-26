@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
 import io.github.lengsukq.opaldesk.protocol.DaemonStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,31 @@ class PhysicalWorkspaceMouseTest {
         assertFalse(PhysicalWorkspaceMousePolicy.needsFallback(idle.copy(connected = false)))
         assertFalse(PhysicalWorkspaceMousePolicy.needsFallback(idle.copy(boundMouseCount = 1)))
         assertFalse(PhysicalWorkspaceMousePolicy.needsFallback(idle.copy(hostScreenOff = true)))
+    }
+
+    @Test fun ordinaryPhysicalTapDoesNotInjectDownBeforeItsUp() {
+        val press = PhysicalMousePress(12f)
+        assertEquals(PhysicalMousePress.Move.FOLLOW, press.move(0f, 0f))
+        press.begin()
+        assertEquals(PhysicalMousePress.Move.HOLD, press.move(3f, 4f))
+        assertEquals(PhysicalMousePress.Finish.TAP, press.finish())
+        assertEquals(PhysicalMousePress.Finish.NONE, press.finish())
+    }
+
+    @Test fun physicalDragStartsAtTheOriginalPositionAndCancelsOnlyAfterAdmission() {
+        val press = PhysicalMousePress(12f)
+        press.begin()
+        assertFalse(press.cancel())
+        assertEquals(PhysicalMousePress.Finish.NONE, press.finish())
+        press.begin()
+        assertEquals(PhysicalMousePress.Move.BEGIN_DRAG, press.move(12f, 0f))
+        assertEquals(PhysicalMousePress.Move.FOLLOW, press.move(2f, 0f))
+        assertTrue(press.cancel())
+        assertFalse(press.cancel())
+        press.begin()
+        assertEquals(PhysicalMousePress.Move.BEGIN_DRAG, press.move(20f, 5f))
+        assertEquals(PhysicalMousePress.Finish.DRAG_UP, press.finish())
+        assertEquals(PhysicalMousePress.Finish.NONE, press.finish())
     }
 
     private fun sink(displayId: Int) =

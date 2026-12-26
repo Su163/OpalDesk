@@ -328,10 +328,11 @@ internal fun bindPresentationTrackpadContent(
                     DesktopSessionCoordinator.renderGrant(activity).takeIf { phase == DesktopSessionPhase.ACTIVE },
                     pres.takeIf { !isWireless }) { grant ->
                     PhysicalWorkspaceMouse(activity, ownership, grant,
-                        targetAlive = { pres.isShowing && getTargetDisplayId() == ownership.session.displayId &&
+                        targetAlive = { activity.display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
+                            pres.isShowing && getTargetDisplayId() == ownership.session.displayId &&
                             DesktopSessionCoordinator.renderGrant(activity) === grant },
                         bounds = { pres.trackpadSurfaceSize() }, cursor = { pres.cursorPosState.value },
-                        move = pres::moveCursorBy, primary = pres::setPrimaryButton, secondary = pres::tapAirSecondary,
+                        move = pres::moveCursorBy, primary = pres::setPrimaryButton, tap = pres::tapPrimary, secondary = pres::tapAirSecondary,
                         scroll = pres::scrollAtCursor, release = pres::hideCursor)
                 }
                 DexTrackpadScreen(

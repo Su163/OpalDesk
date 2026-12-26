@@ -2,14 +2,19 @@ package io.github.lengsukq.opaldesk.external
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.input.InputManager
 import android.os.IBinder
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.DesktopRenderGrant
 import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.input.KeySequenceId
+import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 
 /** Keeps a DOWN's origin until UP, per device; stale tails cannot acquire a new owner. */
@@ -54,6 +59,13 @@ internal class RemoteWorkspaceInput(
 
     private data class KeyDown(val event: KeyEvent, val grant: DesktopRenderGrant)
     private val held = WorkspaceHeldKeys<KeyDown>()
+    private val activityContext = context
+    private var screenOffListening = false
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) setVisible(false)
+        }
+    }
 
     private val deviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id: Int) { releaseDevice(id) } // Device IDs may be reused.
@@ -67,19 +79,33 @@ internal class RemoteWorkspaceInput(
     private fun unlocked(): Boolean =
         keyguard?.let { !it.isKeyguardLocked && !it.isDeviceLocked } == true
 
-    private fun allowed(): Boolean =
+    private fun baseAllowed(): Boolean =
         workspaceGrantAllows(boundGrant, currentGrant(), visible, listening,
             WorkspacePeripheralAccess.followsWorkspace(), unlocked())
 
+    private val focus: WorkspaceFocusProof = WorkspaceFocusProof(::queryOutputFocus, ::baseAllowed, ::needsFocusProof, ::cancelInput)
+
+    private fun needsFocusProof(): Boolean = pointer.hasPendingContact()
+
+    private fun queryOutputFocus(): Boolean = baseAllowed() &&
+        BridgeClient.transact(binder, BridgeProtocol.Tx.CHECK_REMOTE_WORKSPACE_FOCUS, oneway = false,
+            writeArgs = { parcel -> parcel.writeInt(scene.displayId); parcel.writeLong(scene.owner) }
+        ) { it.readInt() == 1 } == true
+
+    private fun allowed(): Boolean = baseAllowed() && focus.handoff.canContinue(SystemClock.elapsedRealtime())
+
     private fun size(): PhoneOutputSize = BridgeClient.remoteStatusFlow.value.let { PhoneOutputSize(it.width, it.height) }
 
-    private val pointer = AirMouseRemoteTarget(scene.displayId, binder, ::current,
+    private val pointer: AirMouseRemoteTarget = AirMouseRemoteTarget(scene.displayId, binder, ::current,
         bounds = { size().let { it.width to it.height } }, cursor = cursor, updateCursor = updateCursor,
-        sceneOwner = scene.owner, maySubmit = ::allowed)
-    val mouse = WorkspaceSurfaceMouse(pointer, ::size, pointer::moveTo)
+        sceneOwner = scene.owner, maySubmit = ::allowed,
+        sourceFocusLost = { !focus.handoff.phoneFocused })
+    val mouse = WorkspaceSurfaceMouse(pointer, ::size, retainsOutputFocus = true,
+        reportWindowFocus = ::updateFocus, moveTo = pointer::moveTo)
 
-    fun setVisible(value: Boolean) {
+    fun setVisible(value: Boolean, windowFocused: Boolean = false) {
         visible = value
+        subscribeScreenOff(value)
         if (value && !listening && inputManager != null) {
             listening = runCatching {
                 inputManager.registerInputDeviceListener(deviceListener, BridgeClient.mainHandler)
@@ -90,10 +116,29 @@ internal class RemoteWorkspaceInput(
         }
         val next = if (value && listening) currentGrant() else null
         if (boundGrant !== next) {
-            cancelInput()
+            focus.invalidate()
             boundGrant = next
         }
-        if (!allowed()) cancelInput()
+        updateFocus(windowFocused)
+    }
+
+    private fun updateFocus(windowFocused: Boolean) {
+        if (!baseAllowed()) focus.invalidate()
+        else {
+            if (!windowFocused) held.drain().forEach(::release)
+            focus.update(windowFocused)
+        }
+    }
+
+    private fun subscribeScreenOff(value: Boolean) {
+        if (value && !screenOffListening) {
+            screenOffListening = runCatching {
+                activityContext.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            }.isSuccess
+        } else if (!value && screenOffListening) {
+            screenOffListening = false
+            runCatching { activityContext.unregisterReceiver(screenOff) }
+        }
     }
 
     private fun cancelInput() {
@@ -126,11 +171,12 @@ internal class RemoteWorkspaceInput(
         }
     }
 
-    fun canForwardKey(): Boolean = allowed()
+    fun canForwardKey(): Boolean = baseAllowed() && focus.handoff.phoneFocused
 
     fun forwardKey(event: KeyEvent, imeSwitch: Boolean): Boolean {
         if (!canForwardKey()) {
-            cancelInput()
+            held.drain().forEach(::release)
+            if (!baseAllowed()) focus.invalidate()
             return false
         }
         if (!WorkstationKeyDispatcher.isForwardableKey(event.keyCode)) return false

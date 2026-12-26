@@ -56,11 +56,13 @@ internal class WorkspaceMouseContact {
 internal class WorkspaceSurfaceMouse(
     private val pointer: AirMouseTarget,
     private val bounds: () -> PhoneOutputSize,
+    val retainsOutputFocus: Boolean = false,
+    val reportWindowFocus: (Boolean) -> Unit = {},
     private val moveTo: (Offset) -> Unit,
 ) {
     private val contact = WorkspaceMouseContact()
 
-    fun handle(event: MotionEvent, width: Int, height: Int): Boolean {
+    fun handle(event: MotionEvent, width: Int, height: Int, windowFocused: Boolean = true): Boolean {
         if (!WorkspacePeripheralAccess.followsWorkspace() || !pointer.isAvailable()) {
             cancel()
             return false
@@ -70,11 +72,20 @@ internal class WorkspaceSurfaceMouse(
         val tail = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP
         // Reject stale tails before testing geometry/obscuration: an old UP outside the
         // new viewport must not cancel a replacement contact with this recycled device ID.
-        if (tail && !contact.matches(event.deviceId, event.downTime)) return true
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_HOVER_EXIT) {
-            cancel()
+        val matched = contact.matches(event.deviceId, event.downTime)
+        if (tail && !matched) return true
+        // HOVER_EXIT accompanies an ordinary mouse DOWN on some systems and is not a
+        // terminal contact event. Moving out of the pad or receiving CANCEL still cancels.
+        if (action == MotionEvent.ACTION_HOVER_EXIT) return true
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (!contact.active || matched) cancel()
             return true
         }
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            return true // Companion events must not end the actual DOWN/UP sequence.
+        }
+        if (!windowFocused && (!retainsOutputFocus ||
+                !WorkspaceFocusHandoff.eventAllowed(true, action, matched))) return false
         if (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) {
             cancel()
             return true
@@ -103,7 +114,6 @@ internal class WorkspaceSurfaceMouse(
                 moveTo(pos)
                 pointer.scroll(event.getAxisValue(MotionEvent.AXIS_HSCROLL), event.getAxisValue(MotionEvent.AXIS_VSCROLL))
             }
-            MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> Unit // Companion of DOWN/UP.
             else -> return false
         }
         return true
