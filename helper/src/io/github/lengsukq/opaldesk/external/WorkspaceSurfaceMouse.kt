@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
@@ -138,9 +139,10 @@ internal class WorkspaceSurfaceMouse(
         if (obscured(event) || event.buttonState != MotionEvent.BUTTON_PRIMARY ||
             !WorkspacePeripheralAccess.followsWorkspace()) return false
         val authority = pendingAuthority() ?: return false
+        val deviceIdentity = event.device?.descriptor?.takeIf { it.isNotBlank() } ?: return false
         val position = WorkspaceMousePosition.map(event.x, event.y, geometry.width, geometry.height, geometry.output) ?: return false
         return pending.begin(event.deviceId, event.downTime, SystemClock.uptimeMillis(), authority,
-            geometry, position, event.eventTime)
+            geometry, position, event.eventTime, deviceIdentity)
     }
 
     private fun handlePending(event: MotionEvent, geometry: PendingPhoneMousePress.Geometry,
@@ -160,11 +162,18 @@ internal class WorkspaceSurfaceMouse(
             return
         }
         val press = pending.take(pendingAuthority(), geometry(width, height), SystemClock.uptimeMillis()) ?: return
-        if (!pointer.isAvailable() || contact.active) return
+        if (!pointer.isAvailable() || contact.active || !stillSameMouse(press)) return
         contact.begin(press.deviceId, press.downTime)
         moveTo(press.down)
         pointer.primary(true)
         if (press.latest != press.down) moveTo(press.latest)
+    }
+
+    private fun stillSameMouse(press: PendingPhoneMousePress.Press): Boolean {
+        val device = InputDevice.getDevice(press.deviceId) ?: return false
+        return device.descriptor == press.deviceIdentity &&
+            device.supportsSource(InputDevice.SOURCE_MOUSE) &&
+            WorkspacePeripheralAccess.externalSource(device.id,device.isVirtual,device.isExternal,device.name,device.sources)
     }
 
     fun clearPending() { pending.clear() }
