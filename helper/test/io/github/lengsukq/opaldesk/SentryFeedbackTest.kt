@@ -9,6 +9,7 @@ import io.github.lengsukq.opaldesk.diagnostics.ManualReportPayload
 import io.github.lengsukq.opaldesk.diagnostics.ManualReportSubmitGuard
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogEntry
 import io.github.lengsukq.opaldesk.diagnostics.OpalLogLevel
+import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.diagnostics.ReportVersionCheckPolicy
 import io.github.lengsukq.opaldesk.diagnostics.ReportVersionDecision
 import io.github.lengsukq.opaldesk.diagnostics.SentryEnvelopeTransport
