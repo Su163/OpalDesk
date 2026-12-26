@@ -6,15 +6,19 @@ import android.content.ContextWrapper
 import android.view.Display
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,13 +80,27 @@ internal fun PhoneOutputPreviewPanel(
                     status.outputFocused -> R.string.phone_preview_peripherals_focused
                     else -> R.string.phone_preview_peripherals_select
                 }
-                if (!expanded) OpalText(stringResource(hint),fontSize = 11.sp,color = OpalPalette.TextSecondary,
-                    maxLines = 2)
+                if (!expanded) StablePhonePreviewHint(hint)
             }
             if (onToggleExpanded != null)
                 OpalButton(stringResource(if (expanded) R.string.phone_preview_collapse else R.string.phone_preview_expand),
                     onToggleExpanded,compact = true,filled = false)
             OpalButton(leaveLabel,onLeave,compact = true,filled = false)
+        }
+    }
+}
+
+/** Reserve the longest actual localized hint at the current width and font scale.
+ * The other hints only measure; they are invisible and excluded from accessibility.
+ * CONNECTING → LIVE must not resize the texture and reopen its security lease. */
+@Composable
+private fun StablePhonePreviewHint(selected: Int) {
+    val style = TextStyle(fontSize = 11.sp,color = OpalPalette.TextSecondary)
+    Box(Modifier.fillMaxWidth()) {
+        for (hint in listOf(R.string.phone_preview_hint, R.string.phone_preview_peripherals_select,
+                            R.string.phone_preview_peripherals_focused)) {
+            val hidden = if (hint == selected) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+            BasicText(stringResource(hint), modifier = hidden.fillMaxWidth(), style = style)
         }
     }
 }
