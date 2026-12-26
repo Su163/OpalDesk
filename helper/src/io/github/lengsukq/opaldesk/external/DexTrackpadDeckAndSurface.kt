@@ -444,7 +444,7 @@ private class PrecisionTrackpadView(
     // A desktop-specific route is never allowed to fall through to unscoped pointer injection.
     private fun dispatchSceneMouse(event: MotionEvent): Boolean? {
         if (!sceneMouseOnly || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return null
-        if (!hasWindowFocus() || !isShown) {
+        if (!hasWindowFocus() || !isShown || display?.displayId != android.view.Display.DEFAULT_DISPLAY) {
             sceneMouse?.cancel()
             return false
         }
