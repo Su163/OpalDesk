@@ -33,7 +33,7 @@ final class HostTrackpadInjection {
     static boolean injectHostTrackpadLocked(OpalCastInputAdapter self, ActiveRemoteSession s,
             int action, float x, float y, float hScroll, float vScroll, int buttonState, long airToken) {
         var geometry = s.readInputGeometry();
-        if (geometry == null || !Float.isFinite(x) || !Float.isFinite(y)) return false;
+        if (geometry == null || s.phonePreviewTouchOwner != 0 || !Float.isFinite(x) || !Float.isFinite(y)) return false;
         int masked = action & MotionEvent.ACTION_MASK;
         final int owner = airToken != 0L ? 3 : 2;
         boolean requestedSwipe = buttonState == InputContract.TRACKPAD_TOUCH_SWIPE;

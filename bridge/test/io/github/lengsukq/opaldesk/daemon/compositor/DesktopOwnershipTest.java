@@ -49,6 +49,32 @@ public class DesktopOwnershipTest {
         assertTrue(gate.releaseConfirmed(owner, token, () -> {}));
         assertEquals(-1, gate.activePhysicalRendererDisplayId());
     }
+    @Test public void phonePreviewRequiresSpecificReadyRendererAndRejectsStaleGeneration() {
+        DesktopOwnership gate = new DesktopOwnership();
+        Object first = new Object();
+        long reservation = gate.reservePhysicalLaunch(20);
+        long physical = gate.acquireHelper(first, reservation, 20);
+        assertEquals(0, gate.physicalPreviewRendererGeneration(20));
+        assertTrue(gate.rendererReady(first, physical, 20));
+        assertEquals(physical, gate.physicalPreviewRendererGeneration(20));
+        assertEquals(0, gate.physicalPreviewRendererGeneration(0));
+        assertEquals(0, gate.physicalPreviewRendererGeneration(21));
+        assertTrue(gate.releaseConfirmed(first, physical, () -> {}));
+        assertEquals(0, gate.physicalPreviewRendererGeneration(20));
+        long projection = gate.reserveProjection();
+        assertTrue(gate.expectProjectionDisplay(projection, 20));
+        Object second = new Object();
+        long renderer = gate.acquireRemoteRenderer(second, 20);
+        assertEquals(0, gate.projectionPreviewRendererGeneration(projection, 20));
+        assertTrue(gate.rendererReady(second, renderer, 20));
+        assertEquals(renderer, gate.projectionPreviewRendererGeneration(projection, 20));
+        assertEquals(0, gate.projectionPreviewRendererGeneration(projection + 1, 20));
+        assertEquals(0, gate.projectionPreviewRendererGeneration(projection, 0));
+        assertEquals(0, gate.physicalPreviewRendererGeneration(20));
+        gate.releaseProjection(projection);
+        assertEquals(0, gate.projectionPreviewRendererGeneration(projection, 20));
+    }
+
     @Test public void localAndRemoteAdmissionAreMutuallyExclusive() {
         DesktopOwnership gate = new DesktopOwnership();
         Object local = new Object();

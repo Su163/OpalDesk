@@ -81,6 +81,11 @@ final class ProjectionSessions {
         return desktop.phoneTrackpadToken(displayId) == token && active.get() == entry ? desktop : null;
     }
 
+    ProjectionDesktopResources phonePreviewResources(long token, int displayId) {
+        var scope = phoneTrackpad(token, displayId);
+        return scope instanceof ProjectionDesktopResources ? (ProjectionDesktopResources) scope : null;
+    }
+
     boolean injectPhoneTrackpad(long token, int displayId, long gesture, int action,
             float x, float y, float hScroll, float vScroll, int buttons) {
         var desktop = phoneTrackpad(token, displayId);

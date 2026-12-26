@@ -77,6 +77,7 @@ final class ActiveRemoteSession {
     final Map<Integer, float[]> activeTouchPointers = new LinkedHashMap<>();
     // Accessed under inputStateLock. No new touch sequence until the old target accepts CANCEL.
     boolean touchCancelPending;
+    long phonePreviewTouchOwner;
     volatile int lastKeyMetaState = 0;
     final AtomicInteger lastImeShowSeq = new AtomicInteger(-1);
     final AtomicLong imeProbeGen = new AtomicLong(0L);
