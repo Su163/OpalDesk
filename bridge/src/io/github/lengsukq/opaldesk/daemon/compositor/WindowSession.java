@@ -213,6 +213,7 @@ public final class WindowSession {
                 .put("displayId", displayId)
                 .put("displayUniqueId", vdUniqueId)
                 .put("taskId", taskId)
+                .put("surfaceGeneration", surfaceGeneration)
                 .put("taskVerified", displayId > 0 && taskId > 0 && taskConfirmedDisplayId == displayId)
                 .put("widgetActionPending", widgetActionUntilMs > System.currentTimeMillis())
                 .put("zOrder", zOrder)

@@ -43,6 +43,10 @@ public final class VirtualDisplayPool {
             return true;
         }
 
+        default boolean refreshSurface(Object handle, Object surface, int width, int height, int dpi) {
+            return false;
+        }
+
         void setVirtualDisplaySurface(Object handle, Object surface);
 
         default boolean detachVirtualDisplaySurface(Object handle) {
@@ -72,6 +76,22 @@ public final class VirtualDisplayPool {
         }
     }
 
+    static final class SurfaceRefreshRequest {
+        final Lease lease;
+        final long revision;
+        final Object surface;
+        final int width, height, dpi;
+
+        SurfaceRefreshRequest(Lease lease, Object surface, int width, int height, int dpi) {
+            this.lease = lease;
+            this.revision = lease.resizeRevision;
+            this.surface = surface;
+            this.width = width;
+            this.height = height;
+            this.dpi = dpi;
+        }
+    }
+
     public static final class Lease {
         public final int windowId;
         public final Object handle;
@@ -81,6 +101,7 @@ public final class VirtualDisplayPool {
         private int width, height, dpi;
         private volatile long resizeRevision;
         private volatile long appliedResizeRevision;
+        private long surfaceRefreshRevision = -1L;
         boolean released = false;
 
         Lease(int windowId, Object handle, int displayId, String uniqueId, float requestedFps,
@@ -369,6 +390,28 @@ public final class VirtualDisplayPool {
                 System.out.println("OPALDESK_VD_RESIZE wid=" + lease.windowId
                         + " revision=" + request.revision + " elapsedMs=" + elapsedMs);
             }
+        }
+    }
+
+    synchronized SurfaceRefreshRequest reserveSurfaceRefresh(int id, Object surface, int display,
+            String unique, int width, int height, int dpi) {
+        Lease lease = activeLeases.get(id);
+        if (surface == null || lease == null || lease.displayId != display || !lease.uniqueId.equals(unique)) return null;
+        return new SurfaceRefreshRequest(lease, surface, width, height, dpi);
+    }
+
+    boolean applySurfaceRefresh(SurfaceRefreshRequest request) {
+        if (request == null) return false;
+        Lease lease = request.lease;
+        synchronized (lease) {
+            // Serialize with the original resize and any new attach, release or replacement.
+            // Never reproject a superseded or unconfirmed buffer; one attempt per resize revision.
+            if (lease.released || lease.resizeRevision != request.revision
+                    || lease.appliedResizeRevision != request.revision
+                    || lease.width != request.width || lease.height != request.height || lease.dpi != request.dpi
+                    || lease.surfaceRefreshRevision == request.revision) return false;
+            lease.surfaceRefreshRevision = request.revision;
+            return driver.refreshSurface(lease.handle, request.surface, request.width, request.height, request.dpi);
         }
     }
 

@@ -260,6 +260,11 @@ public final class AndroidDisplayDriver
         return DisplayResize.resizeAndVerify(this, handle, width, height, dpi);
     }
 
+    @Override
+    public boolean refreshSurface(Object handle, Object surface, int width, int height, int dpi) {
+        return DisplayResize.refreshSurface(this, handle, surface, width, height, dpi);
+    }
+
     static boolean displayMatchesSpec(Display disp, int width, int height, int dpi) {
         if (disp == null) return false;
         try {

@@ -433,6 +433,7 @@ data class CompositorWindow(
     // Missing in earlier daemons: keep the app aspect-fit without issuing unknown frame commands.
     val multitaskFrame: Boolean? = null,
     val stageFrame: Boolean = false,
+    val surfaceGeneration: Long = 0L,
 ) {
     val isLive: Boolean get() = state == BridgeProtocol.WinState.LIVE && displayId > 0
     val isHibernated: Boolean get() = state == BridgeProtocol.WinState.HIBERNATED
@@ -586,6 +587,7 @@ object CompositorSceneParser {
                             stageParked = o.optBoolean("stageParked", false),
                             stageFrame = o.optBoolean("stageFrame", false),
                             multitaskFrame = o.opt("multitaskFrame") as? Boolean,
+                            surfaceGeneration = o.optLong("surfaceGeneration", 0L),
                             renderResolutionPinned = o.optBoolean("renderResolutionPinned", false),
                             geometryInstanceSlot = o.optInt("geometryInstanceSlot", 0).coerceIn(0, 9999),
                             independentTask = o.optBoolean("independentTask", false),

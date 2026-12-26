@@ -372,6 +372,7 @@ private fun MultitaskFrameEffect(
                 }
                 if (target != null) state.originals = state.originals + (target.id to (
                     previous?.copy(fit = target) ?: MultitaskOriginal(target, window.frame, window.presentation)))
+                val orientedTemplate = latestLayout?.custom?.hasOrientedSlots == true
                 val ok = withContext(Dispatchers.IO) {
                     val result = updateMultitaskFrame(grant, window.windowId, target?.area)
                     BridgeClient.refreshSceneSnapshot()
@@ -379,6 +380,11 @@ private fun MultitaskFrameEffect(
                 }
                 val after = BridgeClient.sceneFlow.value.windows.firstOrNull {
                     it.windowId == window.windowId && it.appKey == window.appKey
+                }
+                if (ok && after != null && target?.confirmedBy(after) == true &&
+                    MultitaskSurfaceRefreshPolicy.needsRefresh(orientedTemplate, window, after) &&
+                    latestActive && DesktopSessionCoordinator.isCurrent(grant)) {
+                    LiveWindowPreviewRegistry.refreshMultitaskSurface(after, grant.generation)
                 }
                 if (frozen && (after == null || (after.contentWidth == window.contentWidth &&
                     after.contentHeight == window.contentHeight))) {

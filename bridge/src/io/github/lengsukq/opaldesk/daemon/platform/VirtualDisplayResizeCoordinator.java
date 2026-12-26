@@ -132,6 +132,21 @@ public final class VirtualDisplayResizeCoordinator {
         return new ResizeOutcome(true, false, observedOff, observedSpec, offElapsedMs, resizeElapsedMs);
     }
 
+    /** The existing Surface is now ready with its exact committed dimensions.
+     * Reattach it once without changing the logical display or starting another resize. */
+    public static boolean refreshSurface(int sdk, int width, int height, int dpi, ResizeAdapter adapter) {
+        if (adapter == null || !shouldUseOffSurfaceResize(sdk, adapter.hasValidAttachedSurface())
+                || !adapter.matchesTargetSpec(width, height, dpi)) return false;
+        try {
+            adapter.detachSurface();
+            boolean off = waitUntil(adapter, adapter::isDisplayStateOff, WAIT_STATE_OFF_TIMEOUT_MS);
+            adapter.sleepMs(POST_STATE_OFF_SETTLE_MS);
+            return off;
+        } finally {
+            adapter.reattachSurface();
+        }
+    }
+
     private interface Condition {
         boolean test();
     }

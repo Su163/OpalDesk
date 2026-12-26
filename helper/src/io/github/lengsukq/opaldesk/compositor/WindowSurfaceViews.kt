@@ -133,21 +133,45 @@ internal class FixedBufferTextureView(context: android.content.Context) : Textur
 
     fun requestedBufferSize(): String = "${targetBufferWidth}x${targetBufferHeight}"
 
-    fun syncBufferSize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        val changed = (targetBufferWidth != w || targetBufferHeight != h)
-        targetBufferWidth = w
-        targetBufferHeight = h
-        if (changed) {
-            surfaceTexture?.setDefaultBufferSize(w, h)
+    // Renderer-thread only. Prevent a posted old scene/layout callback from restoring old
+    // dimensions while the daemon briefly reconnects this exact producer.
+    private var refreshSize: Pair<Int, Int>? = null
+
+    fun beginSurfaceRefresh(w: Int, h: Int): Pair<Int, Int>? {
+        if (refreshSize != null || !isAvailable || w <= 0 || h <= 0) return null
+        val size = w to h
+        val previousW = targetBufferWidth
+        val previousH = targetBufferHeight
+        refreshSize = size
+        return try {
+            forceSyncBufferSize(w, h)
+            size
+        } catch (_: RuntimeException) {
+            refreshSize = null
+            targetBufferWidth = previousW
+            targetBufferHeight = previousH
+            null
         }
     }
 
-    fun forceSyncBufferSize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        targetBufferWidth = w
-        targetBufferHeight = h
-        surfaceTexture?.setDefaultBufferSize(w, h)
+    fun endSurfaceRefresh(size: Pair<Int, Int>, committed: Pair<Int, Int>?) {
+        if (refreshSize !== size) return
+        refreshSize = null
+        committed?.let { runCatching { forceSyncBufferSize(it.first, it.second) } }
+    }
+
+    fun syncBufferSize(w: Int, h: Int) = applyBufferSize(w, h, false)
+
+    fun forceSyncBufferSize(w: Int, h: Int) = applyBufferSize(w, h, true)
+
+    private fun applyBufferSize(w: Int, h: Int, force: Boolean) {
+        val width = refreshSize?.first ?: w
+        val height = refreshSize?.second ?: h
+        if (width <= 0 || height <= 0) return
+        val changed = targetBufferWidth != width || targetBufferHeight != height
+        targetBufferWidth = width
+        targetBufferHeight = height
+        if (force || changed) surfaceTexture?.setDefaultBufferSize(width, height)
     }
 
     private fun reapplyBufferSize() {
