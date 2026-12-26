@@ -458,6 +458,9 @@
     <string name="dash_faq_entry_btn">View ›</string>
     <string name="window_header_more">More window actions</string>
     <string name="window_header_pin">Keep on top</string>
+    <string name="window_size_portrait">Portrait · 9:16</string>
+    <string name="window_size_tablet">Tablet · 4:3</string>
+    <string name="window_size_desktop">Desktop · 16:10</string>
     <string name="window_header_reload">Reload app</string>
     <string name="app_display_editor_title">App display settings</string>
     <string name="dpi_integer_required">Enter a whole number from %1$d to %2$d DPI.</string>

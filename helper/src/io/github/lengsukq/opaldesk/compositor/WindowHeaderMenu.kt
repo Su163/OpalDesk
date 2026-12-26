@@ -77,6 +77,7 @@ data class WindowHeaderAction(
     val selected: Boolean = false,
     val dividerBefore: Boolean = false,
     val icon: WindowMenuIcon = WindowMenuIcon.MORE,
+    val enabled: Boolean = true,
     val run: () -> Unit,
 )
 
@@ -238,11 +239,11 @@ internal fun WindowHeaderMenu(
 private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val tint = if (action.selected) OpalPalette.AccentBlue else OpalPalette.TextSecondary
+    val tint = if (!action.enabled) OpalPalette.TextMuted else if (action.selected) OpalPalette.AccentBlue else OpalPalette.TextSecondary
     val fill by animateColorAsState(
         when {
             action.selected -> OpalPalette.AccentBlue.copy(alpha = if (hovered) 0.20f else 0.12f)
-            hovered -> OpalPalette.ChipFill
+            hovered && action.enabled -> OpalPalette.ChipFill
             else -> Color.Transparent
         },
         DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "windowMenuHover",
@@ -252,8 +253,8 @@ private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Uni
             .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(fill)
-            .hoverable(interaction)
-            .desktopMotionClick { onDismiss(); action.run() }
+            .hoverable(interaction, enabled = action.enabled)
+            .desktopMotionClick(enabled = action.enabled) { onDismiss(); action.run() }
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -261,7 +262,7 @@ private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Uni
         WindowMenuActionIcon(action.icon, tint)
         OpalText(text = action.label, fontSize = 12.sp,
             fontWeight = if (action.selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (action.selected) tint else OpalPalette.TextPrimary,
+            color = if (!action.enabled || action.selected) tint else OpalPalette.TextPrimary,
             modifier = Modifier.weight(1f), maxLines = 1)
         Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
             if (action.selected) {
