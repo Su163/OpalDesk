@@ -100,6 +100,7 @@ object AppPrefs {
         flowsHydrated = true
         val p = sharedPrefs(ctx) ?: return
         PerformanceHudPrefs.hydrate(p)
+        SessionPeripheralPrefs.hydrate(p)
         DisplayAndInputPrefs.hydrate(p)
         MousePointerPrefs.hydrate(p)
         CastAndCompanionPrefs.hydrate(p)
