@@ -113,13 +113,20 @@ internal fun CanvasNativeFrameHost(
                 try {
                     frozen = LiveWindowPreviewRegistry.armCachedResizeBridge(command.id, preserveAspect = true)
                     if (!current()) continue
-                    val ok = sendCanvasFrame(command, grant)
+                    var ok = sendCanvasFrame(command, grant)
                     // Permit one bounded retry for a transient restore refusal, without spinning on an immutable scene.
                     if (!ok && command.area == null) {
                         delay(150)
-                        if (current()) sendCanvasFrame(command, grant)
+                        if (current()) ok = sendCanvasFrame(command, grant)
                     }
                     attempted += command
+                    if (ok && before != null && DesktopSessionCoordinator.isCurrent(grant)) {
+                        val owner = if (command.area != null) SurfaceFitOwner.CANVAS else SurfaceFitOwner.RETURN_FROM_CANVAS
+                        val after = BridgeClient.sceneFlow.value.windows.firstOrNull { it.windowId == command.id }
+                        if (after != null && owner.changed(before, after)) {
+                            LiveWindowPreviewRegistry.refreshCommittedSurface(after, grant.generation, owner)
+                        }
+                    }
                 } finally {
                     val after = BridgeClient.sceneFlow.value.windows.firstOrNull { it.windowId == command.id }
                     // An actual buffer resize releases its own overlay on the first settled frame; a

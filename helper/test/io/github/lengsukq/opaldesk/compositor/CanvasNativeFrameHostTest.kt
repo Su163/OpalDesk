@@ -82,6 +82,25 @@ class CanvasNativeFrameHostTest {
         assertNull(commands(full, active = false).single().area)
     }
 
+    @Test fun acceptsOnlyTheCommittedCanvasOwnerForReprojection() {
+        val desktop = window.copy(surfaceGeneration = 8L)
+        val wide = desktop.copy(canvasFrame = true, contentWidth = 588, contentHeight = 848)
+        val short = wide.copy(contentHeight = 758)
+        assertTrue(SurfaceFitOwner.CANVAS.changed(desktop, wide))
+        assertTrue(SurfaceFitOwner.CANVAS.changed(wide, short))
+        assertTrue(SurfaceFitOwner.RETURN_FROM_CANVAS.changed(short, desktop))
+        assertTrue(MultitaskSurfaceRefreshPolicy.sameCommittedFit(short, short, SurfaceFitOwner.CANVAS))
+        assertFalse(MultitaskSurfaceRefreshPolicy.sameCommittedFit(short, wide, SurfaceFitOwner.CANVAS))
+        assertFalse(SurfaceFitOwner.CANVAS.changed(wide, wide.copy(title = "same rectangle")))
+        assertFalse(SurfaceFitOwner.RETURN_FROM_CANVAS.changed(desktop, desktop.copy(contentHeight = 530)))
+        assertFalse(SurfaceFitOwner.CANVAS.changed(wide, desktop))
+        assertFalse(SurfaceFitOwner.MULTITASK.changed(wide, short))
+        listOf(short.copy(surfaceGeneration = 7), short.copy(taskId = 42), short.copy(displayUniqueId = "other"),
+            short.copy(canvasFrame = null), short.copy(stageParked = true), short.copy(renderResolutionPinned = true),
+            short.copy(taskVerified = false), short.copy(multitaskFrame = true), short.copy(state = BridgeProtocol.WinState.HIBERNATED),
+        ).forEach { assertFalse(SurfaceFitOwner.CANVAS.changed(wide, it)) }
+    }
+
     @Test fun orphanedNativeCanvasMayNotBeCapturedAsDesktopOrMultitask() {
         val scene = CompositorScene(windows = listOf(window.copy(canvasFrame = true)))
         assertFalse(WorkspaceSnapshotPolicy.stable(scene, WorkspaceLaunchMode.DESKTOP))

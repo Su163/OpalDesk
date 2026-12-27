@@ -275,7 +275,7 @@ internal fun BridgeClient.performWindowActionSync(windowId: Int, action: Int,
 }
 
 /** Refresh only the committed, authenticated renderer surface; never launch an app or alter geometry. */
-internal fun BridgeClient.refreshMultitaskSurfaceSync(grant: DesktopRenderGrant, window: io.github.lengsukq.opaldesk.protocol.CompositorWindow): Boolean {
+internal fun BridgeClient.refreshFittedSurfaceSync(grant: DesktopRenderGrant, window: io.github.lengsukq.opaldesk.protocol.CompositorWindow, owner: String?): Boolean {
     val svc = grant.takeIf { DesktopSessionCoordinator.isCurrent(it) }?.daemon ?: return false
     return transact(
         svc, BridgeProtocol.Tx.WINDOW_ACTION, oneway = false,
@@ -290,6 +290,7 @@ internal fun BridgeClient.refreshMultitaskSurfaceSync(grant: DesktopRenderGrant,
             d.writeInt(window.contentWidth)
             d.writeInt(window.contentHeight)
             d.writeInt(window.contentDpi)
+            owner?.let { d.writeString(it) }
         },
     ) { it.readInt() != 0 } ?: false
 }

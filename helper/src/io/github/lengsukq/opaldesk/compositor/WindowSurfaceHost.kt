@@ -235,7 +235,7 @@ internal fun WindowSurfaceHost(
                         transitionAnimScale = animScale,
                     )
                     if (settleMs > 0L) {
-                        val armed = LiveWindowPreviewRegistry.armCachedResizeBridge(window.windowId, preserveAspect = window.stageFrame)
+                        val armed = LiveWindowPreviewRegistry.armCachedResizeBridge(window.windowId, preserveAspect = window.stageFrame || window.canvasFrame == true)
                         if (armed) {
                             resizeBridgeSettleMs = settleMs
                             resizeBridgeGen += 1L

@@ -33,7 +33,7 @@ object LiveWindowPreviewRegistry {
     private val liveViews = ConcurrentHashMap<Int, WeakReference<TextureView>>()
     private val liveContainers = ConcurrentHashMap<Int, WeakReference<WindowSurfaceContainerView>>()
     private class RenderedTexture(view: TextureView, val generation: Long, val frames: AtomicLong?,
-        val refresh: (suspend (CompositorWindow, () -> Boolean) -> Boolean)?) :
+        val refresh: (suspend (CompositorWindow, SurfaceFitOwner, () -> Boolean) -> Boolean)?) :
         WeakReference<TextureView>(view)
     private val renderedTextures = ConcurrentHashMap<Int, RenderedTexture>()
     // Main-thread owned: never queue multiple GPU preview readbacks.
@@ -121,7 +121,7 @@ object LiveWindowPreviewRegistry {
     fun markRendered(windowId: Int, view: TextureView) = markRendered(windowId, view, 0L)
 
     internal fun markRendered(windowId: Int, view: TextureView, generation: Long, frames: AtomicLong? = null,
-        refresh: (suspend (CompositorWindow, () -> Boolean) -> Boolean)? = null) {
+        refresh: (suspend (CompositorWindow, SurfaceFitOwner, () -> Boolean) -> Boolean)? = null) {
         if (liveViews[windowId]?.get() === view) {
             val first = io.github.lengsukq.opaldesk.automation.McpTraceHooks.enabled() &&
                 renderedTextures[windowId]?.get() !== view
@@ -131,7 +131,7 @@ object LiveWindowPreviewRegistry {
     }
 
     /** Refresh the mounted producer after the native fit has returned its authoritative dimensions. */
-    internal suspend fun refreshMultitaskSurface(window: CompositorWindow, generation: Long): Boolean {
+    internal suspend fun refreshCommittedSurface(window: CompositorWindow, generation: Long, owner: SurfaceFitOwner): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 34) return false
         check(Looper.myLooper() == Looper.getMainLooper())
         val mounted = renderedTextures[window.windowId] ?: return false
@@ -146,7 +146,7 @@ object LiveWindowPreviewRegistry {
         return try {
             // A queued operation may still be cancelled. Once issued, however, the consumer
             // must retain the committed size until the synchronous producer reattach completes.
-            val ok = withContext(NonCancellable) { refresh(window) { caller?.isActive != false } }
+            val ok = withContext(NonCancellable) { refresh(window, owner) { caller?.isActive != false } }
             OpalLogStore.i("DisplayDiag", "surface_refresh wid=${window.windowId} display=${window.displayId} " +
                 "content=${size.first}x${size.second}@${window.contentDpi}dpi accepted=$ok")
             ok

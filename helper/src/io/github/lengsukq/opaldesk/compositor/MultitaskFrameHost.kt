@@ -385,7 +385,7 @@ private fun MultitaskFrameEffect(
                 if (ok && after != null && target?.confirmedBy(after) == true &&
                     MultitaskSurfaceRefreshPolicy.needsRefresh(orientedTemplate, window, after) &&
                     latestActive && DesktopSessionCoordinator.isCurrent(grant)) {
-                    LiveWindowPreviewRegistry.refreshMultitaskSurface(after, grant.generation)
+                    LiveWindowPreviewRegistry.refreshCommittedSurface(after, grant.generation, SurfaceFitOwner.MULTITASK)
                 }
                 if (frozen && (after == null || (after.contentWidth == window.contentWidth &&
                     after.contentHeight == window.contentHeight))) {
