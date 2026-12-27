@@ -27,6 +27,19 @@ internal class CanvasWindowView(
  */
 internal fun Modifier.canvasWindowContent(view: CanvasWindowView, sourceBounds: Rect): Modifier =
     graphicsLayer {
+        // Clip the selected source before fitting. An aspect mismatch must produce inert margins,
+        // never stretched app pixels or previously cropped content visible in the margins.
+        val tile = view.session.renderingTile(view.key)
+        val crop = view.session.renderingCrop(view.key)
+        val aspect = crop?.aspectRatio(view.sourceAspect) ?: view.sourceAspect
+        val fitted = CanvasCropSourceBounds.fitted(tile?.width ?: 1f, tile?.height ?: 1f, aspect, tile?.freeSize == true)
+        transformOrigin = TransformOrigin(0f, 0f)
+        scaleX = fitted.width
+        scaleY = fitted.height
+        translationX = fitted.left * size.width
+        translationY = fitted.top * size.height
+        clip = true
+    }.graphicsLayer {
         val sx = sourceBounds.width.coerceAtLeast(.0001f)
         val sy = sourceBounds.height.coerceAtLeast(.0001f)
         val edit = view.session.cropEdit?.takeIf { it.key == view.key }

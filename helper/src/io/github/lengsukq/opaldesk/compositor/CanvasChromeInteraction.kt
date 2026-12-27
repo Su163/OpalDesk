@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.PointerInputScope
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -33,8 +35,8 @@ internal object CanvasChromeGeometry {
                 val halfWidth = min(36f * density, r.width * .5f)
                 Rect(r.center.x - halfWidth, r.top - 20f * density, r.center.x + halfWidth, r.top + 24f * density)
             } else null
-            val resize = Rect(r.right - 16f * density, r.bottom - 16f * density,
-                r.right + 28f * density, r.bottom + 28f * density)
+            val hit = WindowCornerGrip.hitSize.value * density
+            val resize = Rect(maxOf(r.left, r.right - hit), maxOf(r.top, r.bottom - hit), r.right, r.bottom)
             fun visible(target: Rect): Boolean {
                 for (higher in index + 1 until backToFront.size) {
                     if (target.overlaps(backToFront[higher].body)) return false
@@ -65,7 +67,7 @@ internal class CanvasContactDrag(private val down: Offset, private val slop: Flo
         if (ended) return
         if (release != null) {
             advance(release, owner.drag)
-            if (!dragging) owner.tap(release)
+            if (!dragging) owner.tap(release) else owner.commit()
         }
         ended = true
     }
@@ -75,6 +77,8 @@ internal class CanvasContact(
     val drag: (point: Offset, delta: Offset) -> Unit,
     val tap: (point: Offset) -> Unit,
     val finish: () -> Unit,
+    val commit: () -> Unit = {},
+    val onConfirmedTap: ((Offset, PointerType, Long, Long) -> Unit)? = null,
 )
 
 /** One contact owns a chrome control. Cancellation, a second finger or losing ownership never generates a tap. */
@@ -84,10 +88,12 @@ internal suspend fun PointerInputScope.trackCanvasContacts(
 ) {
     awaitEachGesture {
         val down = awaitFirstDown()
+        if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         val start = position(down.position)
         if (!start.usable()) return@awaitEachGesture
         val owner = begin(start) ?: return@awaitEachGesture
-        val path = CanvasContactDrag(start, viewConfiguration.touchSlop)
+        val dragSlop = if (down.type == PointerType.Mouse) maxOf(4f, 3f * density) else viewConfiguration.touchSlop
+        val path = CanvasContactDrag(start, dragSlop)
         down.consume()
         try {
             while (true) {
@@ -101,6 +107,7 @@ internal suspend fun PointerInputScope.trackCanvasContacts(
                 if (!change.pressed) {
                     if (change.previousPressed && event.type == PointerEventType.Release) {
                         path.end(point, owner)
+                        if (!path.dragging) owner.onConfirmedTap?.invoke(point, down.type, down.uptimeMillis, change.uptimeMillis)
                         change.consume()
                     }
                     break

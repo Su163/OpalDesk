@@ -31,4 +31,8 @@
     <string name="canvas_crop_free">Free</string>
     <string name="canvas_crop_snap_on">Snap on</string>
     <string name="canvas_crop_snap_off">Snap off</string>
+    <string name="canvas_widen_window">Increase width</string>
+    <string name="canvas_narrow_window">Decrease width</string>
+    <string name="canvas_taller_window">Increase height</string>
+    <string name="canvas_shorter_window">Decrease height</string>
 </resources>

@@ -107,6 +107,7 @@ internal fun CanvasModeSurface(
     scene: CompositorScene,
     viewport: CanvasViewport,
     fitPaddingPx: Float,
+    visualGeometry: WindowVisualGeometryRegistry,
     topInsetDp: Float,
     bottomInsetDp: Float,
     leftInsetDp: Float = 0f,
@@ -402,6 +403,7 @@ internal fun CanvasModeSurface(
                 state = state,
                 viewport = viewport,
                 visibleKeys = visibleKeys,
+                visualGeometry = visualGeometry,
                 onFocus = ::selectWindow,
                 onMenu = ::openWindowMenu,
             )

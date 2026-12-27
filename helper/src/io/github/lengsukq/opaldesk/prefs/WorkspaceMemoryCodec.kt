@@ -45,6 +45,7 @@ internal object WorkspaceMemoryCodec {
                 append(",\"cy\":").append(tile.centerY)
                 append(",\"w\":").append(tile.width)
                 append(",\"h\":").append(tile.height)
+                if (tile.freeSize) append(",\"freeSize\":true")
                 tile.crop?.let { crop ->
                     append(",\"crop\":[").append(crop.left).append(',').append(crop.top)
                         .append(',').append(crop.right).append(',').append(crop.bottom).append(']')
@@ -159,6 +160,7 @@ internal object WorkspaceMemoryCodec {
                         (values[3] as? Number)?.toFloat() ?: Float.NaN,
                     )
                 },
+                freeSize = row["freeSize"] == true,
             )
         }
         val defaults = SavedCanvasCamera()

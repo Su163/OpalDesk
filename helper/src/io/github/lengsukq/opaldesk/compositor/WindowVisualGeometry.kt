@@ -3,6 +3,8 @@ package io.github.lengsukq.opaldesk.compositor
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.LayoutCoordinates
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -22,6 +24,18 @@ internal class WindowVisualGeometryRegistry {
     fun update(id: Int, coordinates: LayoutCoordinates) { nodes[id] = coordinates }
     fun remove(id: Int) { nodes.remove(id); contentNodes.remove(id) }
     fun updateContent(id: Int, coordinates: LayoutCoordinates) { contentNodes[id] = coordinates }
+
+    /** A tap on the DeX grip still belongs to the visible app. Do not synthesize input in fit margins. */
+    fun canvasContentPoint(target: CompositorWindow, root: Offset, visible: List<CompositorWindow>): Offset? {
+        if (!canvasProjectionActive) return null
+        val node = contentNodes[target.windowId]?.takeIf { it.isAttached } ?: return null
+        if (!node.boundsInRoot().contains(root) || node.size.width <= 0 || node.size.height <= 0) return null
+        val local = node.localPositionOf(node.findRootCoordinates(), root)
+        if (local.x !in 0f..node.size.width.toFloat() || local.y !in 0f..node.size.height.toFloat() ||
+            isOccluded(target, local.x, local.y, visible, contentHeaderPx = 0)) return null
+        return Offset(CompositorGeometry.mapViewToDisplayCoord(local.x, node.size.width, target.contentWidth),
+            CompositorGeometry.mapViewToDisplayCoord(local.y, node.size.height, target.contentHeight))
+    }
 
     /** Use settled renderer geometry, never an estimated header height or animated logical frame. */
     fun directInputBounds(window: CompositorWindow): WindowRect? {

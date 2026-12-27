@@ -23,6 +23,7 @@ data class SavedCanvasTile(
     val width: Float,
     val height: Float,
     val crop: SavedCanvasCrop? = null,
+    val freeSize: Boolean = false,
 )
 
 data class SavedCanvasCamera(

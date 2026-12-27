@@ -29,6 +29,7 @@ internal data class CanvasTile(
     val centerY: Float,
     val width: Float,
     val height: Float,
+    val freeSize: Boolean = false,
 ) {
     val valid: Boolean
         get() = key.isNotEmpty() && centerX.isFinite() && centerY.isFinite() &&
@@ -195,20 +196,17 @@ internal object CanvasGeometry {
         return tile.copy(width = width, height = height)
     }
 
-    /** Drag the bottom-right handle along the diagonal; the opposite corner stays fixed. */
+    /** Each axis tracks the pointer independently. Thin legacy/cropped tiles don't jump on touch. */
     fun resizeFromDrag(tile: CanvasTile, worldDx: Float, worldDy: Float): CanvasTile {
-        if (!worldDx.isFinite() || !worldDy.isFinite()) return tile
-        val oldWidth = tile.width
-        val oldHeight = tile.height
-        val denominator = oldWidth * oldWidth + oldHeight * oldHeight
-        if (!(denominator > 0f)) return tile
-        val factor = 1f + (oldWidth * worldDx + oldHeight * worldDy) / denominator
-        val (width, height) = tileSize(tile.edge * factor, oldWidth / oldHeight)
+        if (!tile.valid || !worldDx.isFinite() || !worldDy.isFinite()) return tile
+        fun axis(initial: Float, delta: Float): Float =
+            if (delta == 0f) initial else (initial + delta).coerceIn(min(initial, MIN_TILE_EDGE), MAX_TILE_EDGE)
+        val width = axis(tile.width, worldDx)
+        val height = axis(tile.height, worldDy)
+        if (width == tile.width && height == tile.height) return tile
         return tile.copy(
-            centerX = tile.centerX + (width - oldWidth) * .5f,
-            centerY = tile.centerY + (height - oldHeight) * .5f,
-            width = width,
-            height = height,
+            centerX = tile.left + width * .5f, centerY = tile.top + height * .5f,
+            width = width, height = height, freeSize = true,
         )
     }
 

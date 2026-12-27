@@ -37,7 +37,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -50,6 +49,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
@@ -120,6 +122,7 @@ internal fun CanvasWindowHandles(
     state: CanvasSessionState,
     viewport: CanvasViewport,
     visibleKeys: Set<String>,
+    visualGeometry: WindowVisualGeometryRegistry,
     onFocus: (CompositorWindow) -> Unit,
     onMenu: (CompositorWindow, Offset) -> Unit,
 ) {
@@ -142,8 +145,8 @@ internal fun CanvasWindowHandles(
     for (window in stack) {
         val handles = targets[window.windowId] ?: continue
         key(window.windowId) {
-            handles.titleArea?.let { CanvasHandle(window, it, resize = false, handles.titleVisible, state, viewport, onFocus, onMenu) }
-            CanvasHandle(window, handles.resizeArea, resize = true, handles.resizeVisible, state, viewport, onFocus, onMenu)
+            handles.titleArea?.let { CanvasHandle(window, it, resize = false, handles.titleVisible, state, viewport, visualGeometry, ui.memory::onInput, onFocus, onMenu) }
+            CanvasHandle(window, handles.resizeArea, resize = true, handles.resizeVisible, state, viewport, visualGeometry, ui.memory::onInput, onFocus, onMenu)
         }
     }
 }
@@ -157,8 +160,8 @@ private class HandlePosition {
 @Composable
 private fun CanvasHandle(
     window: CompositorWindow, box: Rect, resize: Boolean, visible: Boolean,
-    state: CanvasSessionState, viewport: CanvasViewport,
-    onFocus: (CompositorWindow) -> Unit, onMenu: (CompositorWindow, Offset) -> Unit,
+    state: CanvasSessionState, viewport: CanvasViewport, visualGeometry: WindowVisualGeometryRegistry,
+    onInteraction: () -> Unit, onFocus: (CompositorWindow) -> Unit, onMenu: (CompositorWindow, Offset) -> Unit,
 ) {
     val density = LocalDensity.current
     val identity = WorkspaceSnapshotPolicy.key(window)
@@ -168,10 +171,17 @@ private fun CanvasHandle(
     // Rebuilding it on overlap would stop a drag exactly at the edge of an always-on-top app.
     if (!visible && !pressed) return
     val latestVisible by rememberUpdatedState(visible)
+    val latestInteraction by rememberUpdatedState(onInteraction)
     val latestFocus by rememberUpdatedState(onFocus)
     val latestMenu by rememberUpdatedState(onMenu)
     val latestWindow by rememberUpdatedState(window)
     val resizeLabel = stringResource(R.string.canvas_resize_window)
+    val axisActions = if (resize) listOf(
+        stringResource(R.string.canvas_widen_window) to Offset(1f, 0f),
+        stringResource(R.string.canvas_narrow_window) to Offset(-1f, 0f),
+        stringResource(R.string.canvas_taller_window) to Offset(0f, 1f),
+        stringResource(R.string.canvas_shorter_window) to Offset(0f, -1f),
+    ) else emptyList()
     val appearance = LocalDesktopChromeAppearance.current
     val pressure = animateFloatAsState(if (pressed) 1f else 0f, DesktopMotionStyle.PRESS.spec(appearance), label = "canvasHandlePress")
     val cursor = if (resize) {
@@ -180,7 +190,7 @@ private fun CanvasHandle(
     } else PointerIcon.Hand
     val ink = if (window.focused) OpalPalette.TextPrimary else OpalPalette.TextSecondary
     val halo = OpalPalette.BgElevated
-    val accent = OpalPalette.AccentCyan
+    val gripInk = WindowCornerGrip.color(window.focused)
     fun showMenu() {
         val tile = state.tiles[identity] ?: return
         val r = CanvasGeometry.screenRect(tile, state.camera, viewport)
@@ -202,8 +212,16 @@ private fun CanvasHandle(
                     if (tile != null) {
                         val range = CanvasGeometry.MIN_TILE_EDGE..CanvasGeometry.MAX_TILE_EDGE
                         progressBarRangeInfo = ProgressBarRangeInfo(tile.edge.coerceIn(range), range)
+                        customActions = axisActions.map { (label, axis) ->
+                            CustomAccessibilityAction(label) {
+                                latestInteraction()
+                                state.resizeTile(identity, axis.x * tile.width * .1f, axis.y * tile.height * .1f)
+                                state.committedTiles[identity] != tile
+                            }
+                        }
                         setProgress { target ->
                             if (!target.isFinite()) return@setProgress false
+                            latestInteraction()
                             val fraction = target.coerceIn(range) / tile.edge - 1f
                             state.resizeTile(identity, tile.width * fraction, tile.height * fraction)
                             true
@@ -216,38 +234,48 @@ private fun CanvasHandle(
                 }
             }
             .pointerInput(window.windowId, identity, window.taskId, window.displayId, window.displayUniqueId, state, viewport, resize) {
-                trackCanvasContacts(position = geometry::root) {
+                trackCanvasContacts(position = geometry::root) { start ->
                     if (!latestVisible) return@trackCanvasContacts null
+                    val base = state.committedTiles[identity] ?: return@trackCanvasContacts null
+                    val original = latestWindow
                     pressed = true
                     var started = false
-                    CanvasContact(drag = { _, delta ->
+                    val scale = viewport.basePx * state.camera.zoom
+                    CanvasContact(drag = { point, delta ->
                         if (!started) {
+                            latestInteraction()
                             state.grabCamera()
                             latestFocus(latestWindow)
                             started = true
                         }
-                        val scale = viewport.basePx * state.camera.zoom
                         if (scale > 0f && scale.isFinite()) {
-                            if (resize) state.resizeTile(identity, delta.x / scale, delta.y / scale)
+                            if (resize) state.previewCorner(base, (point.x - start.x) / scale, (point.y - start.y) / scale)
                             else state.moveTile(identity, delta.x / scale, delta.y / scale)
                         }
                     }, tap = {
                         if (latestVisible) {
                             if (resize) latestFocus(latestWindow) else showMenu()
                         }
-                    }, finish = { pressed = false })
+                    }, finish = {
+                        if (resize) state.finishCorner(base, commit = false)
+                        pressed = false
+                    }, commit = { if (resize) state.finishCorner(base, commit = true) },
+                        onConfirmedTap = { point, type, down, up ->
+                            if (resize && latestVisible) {
+                                val scene = BridgeClient.sceneFlow.value
+                                val target = scene.visibleWindows.firstOrNull { original.sameCanvasContact(it) }
+                                if (target != null) visualGeometry.canvasContentPoint(target, point, scene.visibleWindows)?.let {
+                                    sendWindowGripTap(target, it.x, it.y, type, down, up)
+                                }
+                            }
+                        })
                 }
             },
     ) {
         if (!visible) return@Canvas
         val p = pressure.value
         if (resize) {
-            val dot = (8.5f + p * 1.5f).dp.toPx()
-            drawCircle(halo.copy(alpha = .94f), dot)
-            drawCircle(if (pressed) accent else ink.copy(alpha = .45f), dot, style = Stroke(1.dp.toPx()))
-            val l = (3.5f + p * .5f).dp.toPx()
-            drawLine(ink, center + Offset(-l, l * .3f), center + Offset(l * .3f, -l), 1.5.dp.toPx(), StrokeCap.Round)
-            drawLine(ink, center + Offset(-l * .15f, l), center + Offset(l, -l * .15f), 1.5.dp.toPx(), StrokeCap.Round)
+            WindowCornerGrip.draw(this, gripInk)
         } else {
             val radius = (1.6f + p * .4f).dp.toPx()
             val gap = (6f + p * .8f).dp.toPx()
@@ -259,6 +287,12 @@ private fun CanvasHandle(
         }
     }
 }
+
+private fun CompositorWindow.sameCanvasContact(current: CompositorWindow): Boolean =
+    isLive && current.isLive && taskVerified && current.taskVerified && windowId == current.windowId &&
+        displayId == current.displayId && taskId == current.taskId && displayUniqueId == current.displayUniqueId &&
+        surfaceGeneration == current.surfaceGeneration && contentWidth == current.contentWidth &&
+        contentHeight == current.contentHeight && WorkspaceSnapshotPolicy.key(this) == WorkspaceSnapshotPolicy.key(current)
 
 @Composable
 internal fun CanvasMinimap(

@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +66,15 @@ internal class CanvasSessionState {
         private set
     var minimumZoom by mutableStateOf(CanvasGeometry.MIN_ZOOM)
         private set
-    var tiles by mutableStateOf<Map<String, CanvasTile>>(emptyMap())
+    var committedTiles by mutableStateOf<Map<String, CanvasTile>>(emptyMap())
         private set
+    private var cornerPreview by mutableStateOf<CanvasTile?>(null)
+    private var cornerBase: CanvasTile? = null
+    val tiles: Map<String, CanvasTile> by derivedStateOf {
+        val draft = cornerPreview
+        if (draft == null || committedTiles[draft.key] !== cornerBase) committedTiles
+        else committedTiles + (draft.key to draft)
+    }
     var crops by mutableStateOf<Map<String, SavedCanvasCrop>>(emptyMap())
         private set
     private var motion = CanvasCameraMotion(camera)
@@ -75,7 +83,8 @@ internal class CanvasSessionState {
     fun seed(windows: List<CompositorWindow>) {
         clearCropEdit()
         val ordered = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
-        tiles = ordered.mapIndexed { place, window ->
+        cancelCorner()
+        committedTiles = ordered.mapIndexed { place, window ->
             val key = WorkspaceSnapshotPolicy.key(window)
             key to CanvasGeometry.tileAt(place, window.contentAspect(), key)
         }.toMap()
@@ -95,9 +104,10 @@ internal class CanvasSessionState {
     /** Adopt saved tile positions, adding windows that appeared after the snapshot without losing them. */
     fun restoreTiles(saved: List<SavedCanvasTile>, windows: List<CompositorWindow>, viewport: CanvasViewport) {
         val byKey = windows.associateBy { WorkspaceSnapshotPolicy.key(it) }
-        tiles = saved.asSequence().filter { it.key in byKey }.associate { savedTile ->
+        cancelCorner()
+        committedTiles = saved.asSequence().filter { it.key in byKey }.associate { savedTile ->
             savedTile.key to CanvasTile(savedTile.key, savedTile.centerX, savedTile.centerY,
-                savedTile.width, savedTile.height)
+                savedTile.width, savedTile.height, savedTile.freeSize)
         }
         crops = saved.asSequence().filter { it.key in byKey && it.crop?.valid == true }
             .associate { it.key to it.crop!! }
@@ -107,17 +117,18 @@ internal class CanvasSessionState {
 
     /**
      * Three-column grid slots. Existing tiles keep their saved centre and
-     * display size; only a changed source aspect changes their width/height around that centre.
+     * display size. Only unedited tiles follow the app aspect after rotation or relaunch.
      */
     fun syncWindows(windows: List<CompositorWindow>, viewport: CanvasViewport) {
         if (!hasSeed) return
         val byKey = windows.associateBy { WorkspaceSnapshotPolicy.key(it) }
-        val next = tiles.filterKeys { it in byKey }.toMutableMap()
+        val next = committedTiles.filterKeys { it in byKey }.toMutableMap()
         val nextCrops = crops.filterKeys { it in byKey }
         for ((key, window) in byKey) {
             val aspect = nextCrops[key]?.aspectRatio(window.contentAspect()) ?: window.contentAspect()
             val old = next[key]
             if (old != null) {
+                if (old.freeSize) continue
                 val resized = CanvasGeometry.tileWithAspect(old, aspect)
                 if (resized != old) next[key] = resized
                 continue
@@ -126,7 +137,7 @@ internal class CanvasSessionState {
             val (width, height) = CanvasGeometry.tileSize(CanvasGeometry.DEFAULT_TILE_EDGE, aspect)
             next[key] = CanvasTile(key, center.x, center.y, width, height)
         }
-        if (next != tiles) tiles = next
+        if (next != committedTiles) committedTiles = next
         if (nextCrops != crops) crops = nextCrops
     }
 
@@ -135,26 +146,47 @@ internal class CanvasSessionState {
         if (!worldDx.isFinite() || !worldDy.isFinite()) return
         anchor = CanvasAnchor.FREE
         focusAnchorKey = null
-        tiles = tiles + (key to tile.movedBy(worldDx, worldDy))
+        committedTiles = committedTiles + (key to tile.movedBy(worldDx, worldDy))
     }
 
-    fun resizeTile(key: String, worldDx: Float, worldDy: Float) {
-        val tile = tiles[key] ?: return
-        val next = CanvasGeometry.resizeFromDrag(tile, worldDx, worldDy)
-        if (next != tile) {
+    /** A drag previews from DOWN, never the previous bounded sample. Only a genuine UP is durable. */
+    fun previewCorner(base: CanvasTile, dx: Float, dy: Float) {
+        if (committedTiles[base.key] !== base || cropEditing) return
+        cornerBase = base
+        cornerPreview = CanvasGeometry.resizeFromDrag(base, dx, dy)
+    }
+
+    fun finishCorner(base: CanvasTile, commit: Boolean) {
+        if (cornerBase !== base) return
+        val draft = cornerPreview
+        cancelCorner()
+        if (commit && draft != null && draft != base && committedTiles[base.key] === base) {
             anchor = CanvasAnchor.FREE
             focusAnchorKey = null
-            tiles = tiles + (key to next)
+            committedTiles = committedTiles + (base.key to draft)
         }
     }
 
-    /** Crop is display-only; keep the tile's long edge and let its short edge follow the selection. */
+    private fun cancelCorner() {
+        cornerPreview = null
+        cornerBase = null
+    }
+
+    fun resizeTile(key: String, worldDx: Float, worldDy: Float) {
+        val base = committedTiles[key] ?: return
+        previewCorner(base, worldDx, worldDy)
+        finishCorner(base, commit = true)
+    }
+
+    /** Legacy tiles follow the selection; an explicitly sized viewport fits the selected source. */
     fun setCrop(key: String, crop: SavedCanvasCrop?, sourceAspect: Float) {
-        val tile = tiles[key] ?: return
+        val tile = committedTiles[key] ?: return
         if (crop != null && !crop.valid) return
-        val aspect = crop?.aspectRatio(sourceAspect) ?: sourceAspect
-        val next = CanvasGeometry.tileWithAspect(tile, aspect)
-        if (next != tile) tiles = tiles + (key to next)
+        if (!tile.freeSize) {
+            val aspect = crop?.aspectRatio(sourceAspect) ?: sourceAspect
+            val next = CanvasGeometry.tileWithAspect(tile, aspect)
+            if (next != tile) committedTiles = committedTiles + (key to next)
+        }
         crops = if (crop == null) crops - key else crops + (key to crop)
     }
 
@@ -323,7 +355,8 @@ internal class CanvasSessionState {
         hasSeed = false
         inputHeld = false
         clearCropEdit()
-        tiles = emptyMap()
+        cancelCorner()
+        committedTiles = emptyMap()
         crops = emptyMap()
         history = emptyList()
         afterFlight = null
@@ -349,9 +382,9 @@ internal fun CanvasSessionState.savedWorkspace(scene: CompositorScene, viewport:
     val windows = scene.windows
     val savedTiles = windows.mapNotNull { window ->
         val key = WorkspaceSnapshotPolicy.key(window)
-        val tile = tiles[key] ?: CanvasGeometry.tileAt(0, window.contentAspect(), key)
+        val tile = committedTiles[key] ?: CanvasGeometry.tileAt(0, window.contentAspect(), key)
             .copy(centerX = camera.centerX, centerY = camera.centerY)
-        SavedCanvasTile(tile.key, tile.centerX, tile.centerY, tile.width, tile.height, crops[key])
+        SavedCanvasTile(tile.key, tile.centerX, tile.centerY, tile.width, tile.height, crops[key], tile.freeSize)
     }
     val zOrder = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
         .map { WorkspaceSnapshotPolicy.key(it) }

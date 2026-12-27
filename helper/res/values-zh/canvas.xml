@@ -31,4 +31,8 @@
     <string name="canvas_crop_free">自由</string>
     <string name="canvas_crop_snap_on">吸附：开</string>
     <string name="canvas_crop_snap_off">吸附：关</string>
+    <string name="canvas_widen_window">加宽窗口</string>
+    <string name="canvas_narrow_window">缩窄窗口</string>
+    <string name="canvas_taller_window">增加窗口高度</string>
+    <string name="canvas_shorter_window">降低窗口高度</string>
 </resources>

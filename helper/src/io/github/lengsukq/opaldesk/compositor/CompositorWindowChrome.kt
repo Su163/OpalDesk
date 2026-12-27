@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -236,20 +236,8 @@ internal fun BoxScope.ResizeHandleZone(
         contentAlignment = Alignment.BottomEnd,
     ) {
         if (showGrip) {
-            val gripColor = if (window.focused) {
-                OpalPalette.TextSecondary.copy(alpha = 0.72f)
-            } else {
-                OpalPalette.TextMuted.copy(alpha = 0.42f)
-            }
-            Canvas(
-                modifier = Modifier
-                    .padding(6.dp)
-                    .size(11.dp),
-            ) {
-                val stroke = 1.4.dp.toPx()
-                drawLine(gripColor, Offset(size.width * 0.22f, size.height), Offset(size.width, size.height * 0.22f), stroke, StrokeCap.Round)
-                drawLine(gripColor, Offset(size.width * 0.62f, size.height), Offset(size.width, size.height * 0.62f), stroke, StrokeCap.Round)
-            }
+            val gripColor = WindowCornerGrip.color(window.focused)
+            Canvas(Modifier.fillMaxSize()) { WindowCornerGrip.draw(this, gripColor) }
         }
     }
 }
@@ -292,6 +280,12 @@ private fun forwardResizeZoneTapToWindow(
     val mappedX = CompositorGeometry.mapViewToDisplayCoord(surfX, surfW, win.contentWidth.coerceAtLeast(2))
     val mappedY = CompositorGeometry.mapViewToDisplayCoord(surfY, surfH, win.contentHeight.coerceAtLeast(2))
 
+    sendWindowGripTap(win, mappedX, mappedY, pointerType, downTimeMs, upTimeMs)
+}
+
+internal fun sendWindowGripTap(
+    win: CompositorWindow, mappedX: Float, mappedY: Float, pointerType: PointerType, downTimeMs: Long, upTimeMs: Long,
+) {
     val isMouse = pointerType == PointerType.Mouse
     val toolType = when (pointerType) {
         PointerType.Mouse -> MotionEvent.TOOL_TYPE_MOUSE
