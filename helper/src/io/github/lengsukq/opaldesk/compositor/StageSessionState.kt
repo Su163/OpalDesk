@@ -36,6 +36,7 @@ internal class StageSessionState {
     var railPlan by mutableStateOf<StageRailPlan?>(null)
     var railBounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var mergeRequest by mutableStateOf<Int?>(null)
+    var railDropRequest by mutableStateOf<StageRailDropRequest?>(null)
     var menuGroupId by mutableStateOf<Int?>(null)
     var joinNextAppKey by mutableStateOf<String?>(null)
     var ghostTransition by mutableStateOf<StageGhostTransition?>(null)
@@ -92,8 +93,14 @@ internal class StageSessionState {
     fun canEditGroup(expected: StageTaskGroups, groupId: Int, revision: Long?): Boolean =
         revision != null && slotRevision == revision && groups == expected && menuGroupId == groupId &&
             !busy && slotRestore == null && catalogLaunch == null && catalogDrop == null && !catalogDragging &&
-            switchRequest == null && moveRequest == null && mergeRequest == null && appDropRequest == null &&
+            switchRequest == null && moveRequest == null && mergeRequest == null && railDropRequest == null && appDropRequest == null &&
             frameRequest == null && snapRequest == null && tilingRequest == null && splitSelection == null
+
+    fun railDropAvailable(ownTransition: Boolean = false): Boolean =
+        (!busy || ownTransition) && slotRestore == null && catalogLaunch == null && catalogDrop == null &&
+            !catalogDragging && switchRequest == null && moveRequest == null && mergeRequest == null &&
+            railDropRequest == null && appDropRequest == null && frameRequest == null && snapRequest == null &&
+            tilingRequest == null && splitSelection == null
 
     fun clearTransientRequests() {
         clearGhosts()
@@ -110,6 +117,7 @@ internal class StageSessionState {
         catalogReturnGroup = null
         catalogDragging = false
         mergeRequest = null
+        railDropRequest = null
         snapRequest = null
         tilingRequest = null
         frameRequest = null

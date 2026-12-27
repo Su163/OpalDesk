@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -70,6 +71,9 @@ internal fun StagePreviewTile(
     rail: StageRailPlan, group: StageTaskGroup, label: String, members: List<CompositorWindow>, previews: Map<Int, Bitmap>,
     highlighted: Boolean, dragging: Boolean, lowMemory: Boolean, modifier: Modifier, previewModifier: Modifier,
     livePreview: Boolean = false,
+    // A carried preview is draw-only and uses the original tile's lift at pickup.
+    carryLift: (() -> Float)? = null,
+    onSourceLift: ((() -> Float) -> Unit)? = null,
     onLiveSlotBounds: ((Int, Rect) -> Unit)? = null,
 ) {
     val motion = LocalDesktopChromeAppearance.current
@@ -111,13 +115,14 @@ internal fun StagePreviewTile(
     val compactBadge = layout.widthDp < 66f
     val showBadge = !compactBadge || LocalDensity.current.fontScale <= 1.1f
     val tilt = if (effects && shots.firstOrNull() != null) layout.tiltDegrees(rail) else 0f
+    SideEffect { onSourceLift?.invoke { if (livePreview) 0f else lift } }
     val tint = when {
         highlighted -> accent.copy(alpha = .22f)
         over || focused -> ink.copy(alpha = .09f)
         else -> Color.Transparent
     }
-    Column(modifier.size(layout.widthDp.dp, layout.heightDp.dp).hoverable(interactions)
-        .focusable(interactionSource = interactions).graphicsLayer { alpha = opacity }
+    val interactive = if (carryLift == null) Modifier.hoverable(interactions).focusable(interactionSource = interactions) else Modifier
+    Column(modifier.size(layout.widthDp.dp, layout.heightDp.dp).then(interactive).graphicsLayer { alpha = opacity }
         .background(tint, shape).then(if (highlighted) Modifier.border(1.dp, accent, shape) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally) {
         // No fixed-width gray frame behind a portrait image. Only the visible art starts a drag.
@@ -131,7 +136,7 @@ internal fun StagePreviewTile(
             } else {
                 // Only the cached art turns. Captions, hit targets, scroll and live surfaces stay level.
                 val art = Modifier.size(layout.previewWidthDp.dp, layout.previewHeightDp.dp)
-                    .then(if (livePreview) Modifier else Modifier.stagePreviewDepth(rail.horizontal, tilt) { lift })
+                    .then(if (livePreview) Modifier else Modifier.stagePreviewDepth(rail.horizontal, tilt, carryLift ?: { lift }))
                     .then(previewModifier)
                 Row(art,
                     horizontalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {

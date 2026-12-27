@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,7 +43,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
@@ -59,6 +57,7 @@ import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.prefs.WorkspaceSnapshot
 import kotlinx.coroutines.launch
+import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.ui.*
 
@@ -75,10 +74,11 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     val zh = io.github.lengsukq.opaldesk.settings.isDexSettingsZh(language)
     fun label(zhText: String, en: String) = if (zh) zhText else en
     var menuAnchor by remember { mutableStateOf(Offset.Zero) }
-    var draggingId by remember { mutableStateOf<Int?>(null) }
-    var dragPosition by remember { mutableStateOf(Offset.Zero) }
-    var dragTargetId by remember { mutableStateOf<Int?>(null) }
-    var mergeTargeted by remember { mutableStateOf(false) }
+    val carry = remember(ui.stage) { StageRailCarryState() }
+    val draggingId = carry.draggingId
+    val carriedSourceId = carry.current?.grab?.groupId
+    val renderGrant = LocalDesktopRenderGrant.current
+    val dragTargetId = (carry.current?.target as? StageRailDrop.Reorder)?.targetId
     var browsingId by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
     val appearance = LocalDesktopChromeAppearance.current
@@ -99,19 +99,18 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             ui.stage.hoverId = null
             ui.stage.railBounds = null
             ui.stage.menuGroupId = null
-            draggingId = null
-            dragTargetId = null
-            mergeTargeted = false
+            carry.invalidate()
             browsingId = null
         }
     }
-    if (!railVisible) { LaunchedEffect(Unit) { ui.stage.menuGroupId = null; draggingId = null }; return }
+    if (!railVisible) return
+    val motionAllowed = scene.memoryPressure < 2 && appearance.speed > 0
     val actionsPlan = StageRailActionLayout.resolve(rail)
     var manageAnchor by remember { mutableStateOf(Offset.Zero) }
     val originRef = remember { mutableStateOf(Offset.Zero) }
     var trackOrigin by remember { mutableStateOf(Offset.Zero) }
     val livePreviewRects = remember { mutableStateMapOf<Int, Rect>() }
-    val reveal = ui.stage.railRevealed || ui.showAppDrawer || ui.stage.catalogDragging || draggingId != null || ui.stage.hoverId != null || ui.stage.menuGroupId != null
+    val reveal = ui.stage.railRevealed || ui.showAppDrawer || ui.stage.catalogDragging || carriedSourceId != null || ui.stage.hoverId != null || ui.stage.menuGroupId != null
     val activeOverlaps = scene.visibleWindows.any { rail.overlaps(it.frame, density.density) }
     // A window may intentionally occupy the rail area. Keep a small edge handle
     // available rather than intercepting input over the application.
@@ -138,8 +137,10 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    ObserveStageCarryOwner(carry, lifecycle, state.activeId, ui.stage.slotRevision, rail, canvasW, canvasH,
+        !ui.stage.railDropAvailable() || ui.showAppDrawer || ui.memory.busy)
     val paused = scene.memoryPressure >= 2 ||
-        busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || draggingId != null ||
+        busy || ui.stage.menuGroupId != null || ui.stage.ghosts.isNotEmpty() || carriedSourceId != null ||
         ui.stage.catalogDragging || browsingId != null || scroll.isScrollInProgress
     LaunchedEffect(previewIds, collapsed, paused, lifecycle) {
         livePreviews.keys.retainAll(previewIds.map { it.second }.toSet())
@@ -176,8 +177,13 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     LaunchedEffect(collapsed) {
         if (collapsed) { ui.stage.dropTargets.clear(); ui.stage.railBounds = null; ui.stage.menuGroupId = null }
     }
+    val appKeys = remember(scene.windows) { scene.windows.associate { it.windowId to it.appKey } }
     val inactiveIds = remember(inactive) { inactive.mapTo(mutableSetOf()) { it.id } }
-    LaunchedEffect(inactiveIds, state.activeId, ui.stage.slotRevision) {
+    LaunchedEffect(state.groups, state.activeId, ui.stage.slotRevision) {
+        carry.current?.let {
+            val latest = BridgeClient.sceneFlow.value
+            if (!it.grab.owner.matches(state, ui.stage.railScope(renderGrant, latest), latest)) carry.invalidate()
+        }
         ui.stage.dropTargets.keys.retainAll(inactiveIds + StageTaskGroups.NEW_GROUP_TARGET)
         if (state.groups.none { it.id == ui.stage.menuGroupId }) ui.stage.menuGroupId = null
     }
@@ -205,11 +211,12 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val members = previewGroups.getValue(group.id)
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     var preview by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    val pickupLift = remember { mutableStateOf({ 0f }) }
                     val liveMembers = members.take(3).takeIf { shown ->
                         members.size <= 3 && shown.isNotEmpty() && shown.all { member ->
                             member.isLive && LiveWindowPreviewRegistry.hasRenderedSurface(member.windowId)
                         } && group.previewMode != StagePreviewMode.SNAPSHOT && scene.memoryPressure < 2 &&
-                            rail.densityStyle != StageRailDensity.ICONS && !collapsed && draggingId != group.id &&
+                            rail.densityStyle != StageRailDensity.ICONS && !collapsed && carriedSourceId != group.id &&
                             !busy && ui.stage.switchRequest == null && ui.stage.ghosts.isEmpty()
                     }.orEmpty()
                     DisposableEffect(group.id) {
@@ -256,22 +263,27 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                         ui.stage.groups = reordered
                         return true
                     }
-                    fun destination(point: Offset, latest: StageTaskGroups): StageRailDrop? {
+                    val mergeAllowed = remember(group, state.active, appKeys) { !StageCatalogDropPolicy.conflicts(group, state.active, appKeys) }
+                    fun editingOwnerIsCurrent(grab: StageRailGrab, drop: StageRailDrop? = null): Boolean {
+                        if (grab.epoch != carry.epoch || !ui.stageRequested || !ui.stage.railDropAvailable() ||
+                            ui.memory.busy || ui.showAppDrawer || !StageLaunchController.isCurrent(grab.owner.revision)) return false
+                        val latest = BridgeClient.sceneFlow.value
+                        val scope = ui.stage.railScope(renderGrant, latest)
+                        return scope.grant?.let { io.github.lengsukq.opaldesk.DesktopSessionCoordinator.isCurrent(it) } == true &&
+                            grab.owner.matches(ui.stage.groups, scope, latest, drop)
+                    }
+                    fun destination(grab: StageRailGrab, point: Offset, latest: StageTaskGroups): StageRailDrop? {
                         val bounds = ui.stage.railBounds ?: return null
-                        if (draggingId != group.id || ui.stage.busy || !canEdit || latest.activeId != state.activeId) return null
+                        if (carry.draggingId != group.id) return null
                         val margin = with(density) { 24.dp.toPx() }
                         val result = stageRailDrop(group.id, point, canvas, rail, bounds, margin, ui.stage.dropTargets, latest)
-                        if (result != StageRailDrop.Merge) return result
-                        val source = latest.groups.firstOrNull { it.id == group.id } ?: return null
-                        val appKeys = scene.windows.associate { it.windowId to it.appKey }
-                        return result.takeUnless { StageCatalogDropPolicy.conflicts(source, latest.active, appKeys) }
+                        return result?.takeIf { editingOwnerIsCurrent(grab, it) && (it != StageRailDrop.Merge || mergeAllowed) }
                     }
-                    fun drop(point: Offset) {
-                        val latest = ui.stage.groups ?: return
-                        when (val result = destination(point, latest)) {
-                            StageRailDrop.Merge -> ui.stage.mergeRequest = group.id
-                            is StageRailDrop.Reorder -> ui.stage.groups = latest.reorderTo(group.id, result.targetId)
-                            null -> Unit
+                    fun drop(grab: StageRailGrab, point: Offset) {
+                        val latest = ui.stage.groups
+                        val target = latest?.let { destination(grab, point, it) }
+                        carry.finish(grab, point, target, motionAllowed) { confirmed ->
+                            ui.stage.railDropRequest = StageRailDropRequest(grab.owner, confirmed, carry.lifetime)
                         }
                     }
                     val tile = Modifier
@@ -295,37 +307,36 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                             }
                         }
                         .pointerHoverIcon(PointerIcon.Hand)
-                        .stageTileGesture(group.id, canSelect, canEdit, rail.edge, state.activeId, ui.stage.slotRevision, canvas, scroll,
-                            origin = { origin }, previewAt = { point -> preview?.stagePreviewAt(point) },
-                            onTap = ::activate, onMenu = ::showMenu,
-                            onDrag = { position ->
-                                if (position == null) {
-                                    if (draggingId == group.id) {
-                                        draggingId = null
-                                        dragTargetId = null
-                                        mergeTargeted = false
+                        .stageTileGesture(group.id, canSelect, canEdit, rail.edge, state.activeId, ui.stage.slotRevision, canvas, scroll, carry,
+                            origin = { origin }, pickupAt = { point ->
+                                preview?.stagePreviewAt(point)?.let { hit ->
+                                    StageRailPickupOwner.capture(group, state, ui.stage.railScope(renderGrant, scene), scene)?.let { owner ->
+                                        StageRailGrab(owner, carry.epoch, point, origin, hit, pickupLift.value())
                                     }
-                                } else if (!ui.stage.busy && (draggingId == null || draggingId == group.id)) {
-                                    draggingId = group.id
-                                    dragPosition = position
-                                    // Only recompose cards when the hovered destination changes, not on each MOVE.
-                                    val result = ui.stage.groups?.let { destination(position, it) }
-                                    dragTargetId = (result as? StageRailDrop.Reorder)?.targetId
-                                    mergeTargeted = result == StageRailDrop.Merge
-                                    ui.stage.menuGroupId = null
                                 }
-                            }, onDrop = ::drop, onMove = { step -> inactive.getOrNull(index + step)?.let { move(it) } },
+                            },
+                            onTap = ::activate, onMenu = ::showMenu,
+                            onStart = { grab, point ->
+                                (editingOwnerIsCurrent(grab) && carry.begin(grab, point)).also {
+                                    if (it) ui.stage.menuGroupId = null
+                                }
+                            },
+                            onDrag = { grab, point ->
+                                carry.move(grab, point, ui.stage.groups?.let { destination(grab, point, it) })
+                            },
+                            onCancel = { grab -> carry.cancel(grab, motionAllowed) }, onDrop = ::drop, onMove = { step -> inactive.getOrNull(index + step)?.let { move(it) } },
                             onBrowse = { browsing ->
                                 if (browsing) browsingId = group.id
                                 else if (browsingId == group.id) browsingId = null
                             })
                     StagePreviewTile(rail, group, name, members, livePreviews,
                         highlighted = hovered || ui.stage.menuGroupId == group.id || ui.stage.switchRequest?.groupId == group.id,
-                        dragging = draggingId == group.id, lowMemory = scene.memoryPressure >= 2, modifier = tile,
+                        dragging = carriedSourceId == group.id, lowMemory = scene.memoryPressure >= 2, modifier = tile,
+                        onSourceLift = { pickupLift.value = it },
                         previewModifier = Modifier.onGloballyPositioned { preview = it },
                         livePreview = liveMembers.isNotEmpty(),
                         onLiveSlotBounds = { windowId, bounds ->
-                            val angle = when {
+                            val angle = if (!motionAllowed || appearance.glass <= 0) 0f else when {
                                 rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
                                 rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
                                 rail.right -> -StagePerspective.SIDE_YAW_DEGREES
@@ -497,49 +508,15 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                 )
             }
         }
-        val dragged = draggingId?.let { id -> state.groups.firstOrNull { it.id == id } }
-        if (dragged != null) {
-            val members = previewGroups[dragged.id].orEmpty()
-            val shown = members.take(3)
-            val aspects = shown.map { member ->
-                val shot = livePreviews[member.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(member.windowId)
-                shot?.takeUnless { it.isRecycled }?.let { it.width.toFloat() / it.height } ?: run {
-                    member.contentWidth.coerceAtLeast(1).toFloat() / member.contentHeight.coerceAtLeast(1)
-                }
-            }
-            val layout = StageRailTileLayout.resolve(rail, aspects)
-            val width = layout.widthDp.dp
-            val height = layout.heightDp.dp
-            val dragName = if (members.size == 1) {
-                val member = members.single()
-                ui.allApps.firstOrNull { it.appKey == member.appKey }?.label ?: member.title.ifBlank { dragged.name }
-            } else dragged.name
-            StagePreviewTile(
-                rail, dragged, dragName, members, livePreviews,
-                highlighted = mergeTargeted, dragging = false, lowMemory = scene.memoryPressure >= 2,
-                modifier = Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
-                    val local = dragPosition - originRef.value
-                    IntOffset(
-                        (local.x - width.toPx() / 2f).roundToInt(),
-                        (local.y - height.toPx() / 2f).roundToInt(),
-                    )
-                }.zIndex(2f),
-                previewModifier = Modifier,
-            )
-            if (mergeTargeted) {
-                Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
-                    val local = dragPosition - originRef.value
-                    IntOffset(
-                        (local.x - width.toPx() / 2f).roundToInt(),
-                        (local.y - height.toPx() / 2f).roundToInt(),
-                    )
-                }.size(width, height).zIndex(3f).clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center) {
-                    Box(Modifier.desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
-                        .padding(horizontal = 9.dp, vertical = 5.dp)) {
-                        OpalText(label("松手合并", "Drop to merge"), fontSize = 11.sp)
-                    }
-                }
+        carry.current?.let { lifted ->
+            val group = inactive.firstOrNull { it.id == lifted.grab.groupId }
+            if (group != null) {
+                val members = previewGroups[group.id].orEmpty()
+                val name = members.singleOrNull()?.let { member ->
+                    ui.allApps.firstOrNull { it.appKey == member.appKey }?.label ?: member.title.ifBlank { group.name }
+                } ?: group.name
+                StageRailCarryOverlay(carry, lifted, rail, group, name, members, livePreviews, originRef.value,
+                    scene.memoryPressure >= 2, zh, Modifier.align(AbsoluteAlignment.TopLeft))
             }
         }
     }

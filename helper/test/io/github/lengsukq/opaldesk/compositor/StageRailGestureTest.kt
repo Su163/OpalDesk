@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.lengsukq.opaldesk.prefs.StageModeConfig
@@ -91,6 +92,52 @@ class StageRailGestureTest {
             assertEquals(CANCEL, moved(along + inward))
             assertEquals(DRAG, moved(along, mouse = true))
         }
+    }
+
+    @Test fun mousePickupRequiresExactlyPrimaryOrAnExclusiveSecondaryMenu() {
+        val primary = MotionEvent.BUTTON_PRIMARY
+        val secondary = MotionEvent.BUTTON_SECONDARY
+        assertEquals(StageMousePress.PRIMARY, StageMouseButtons.start(primary, MotionEvent.ACTION_DOWN, 0))
+        assertEquals(StageMousePress.MENU, StageMouseButtons.start(secondary, MotionEvent.ACTION_DOWN, 0))
+        assertEquals(StageMousePress.MENU, StageMouseButtons.start(secondary, MotionEvent.ACTION_BUTTON_PRESS, secondary))
+        assertEquals(StageMousePress.REJECT, StageMouseButtons.start(primary, MotionEvent.ACTION_BUTTON_PRESS, secondary))
+        for (other in listOf(MotionEvent.BUTTON_TERTIARY, MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD, 1 shl 12)) {
+            assertEquals(StageMousePress.REJECT, StageMouseButtons.start(other, MotionEvent.ACTION_DOWN, 0))
+            assertEquals(StageMousePress.REJECT, StageMouseButtons.start(other or primary, MotionEvent.ACTION_DOWN, 0))
+            assertEquals(StageMousePress.REJECT, StageMouseButtons.start(other or secondary, MotionEvent.ACTION_DOWN, 0))
+        }
+        assertEquals(StageMousePress.REJECT, StageMouseButtons.start(primary or secondary, MotionEvent.ACTION_DOWN, 0))
+        assertEquals(StageMousePress.REJECT, StageMouseButtons.start(0, MotionEvent.ACTION_DOWN, 0))
+    }
+
+    @Test fun mixedMouseButtonsAndNonPrimaryReleasesCancelAnActiveGesture() {
+        val primary = MotionEvent.BUTTON_PRIMARY
+        for (other in listOf(MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_TERTIARY,
+            MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD, 1 shl 12)) {
+            assertFalse(StageMouseButtons.continues(primary or other, true, MotionEvent.ACTION_MOVE, 0))
+            assertFalse(StageMouseButtons.continues(primary, true, MotionEvent.ACTION_BUTTON_PRESS, other))
+            assertFalse(StageMouseButtons.continues(primary, true, MotionEvent.ACTION_BUTTON_RELEASE, other))
+            assertFalse(StageMouseButtons.continues(0, false, MotionEvent.ACTION_BUTTON_RELEASE, other))
+            assertFalse(StageMouseButtons.continues(0, false, MotionEvent.ACTION_UP, other))
+            assertFalse(StageMouseButtons.continues(other, false, MotionEvent.ACTION_BUTTON_RELEASE, primary))
+            assertFalse(StageMouseButtons.continues(primary or other, true, null, 0))
+        }
+        assertFalse(StageMouseButtons.continues(0, false, MotionEvent.ACTION_BUTTON_RELEASE, 0))
+        assertFalse(StageMouseButtons.continues(primary, false, MotionEvent.ACTION_UP, 0))
+        assertFalse(StageMouseButtons.continues(0, false, MotionEvent.ACTION_CANCEL, 0))
+    }
+
+    @Test fun exclusivePrimaryMouseGestureStillSupportsNativeAndSyntheticUp() {
+        val primary = MotionEvent.BUTTON_PRIMARY
+        assertTrue(StageMouseButtons.continues(primary, true, MotionEvent.ACTION_BUTTON_PRESS, primary))
+        assertTrue(StageMouseButtons.continues(primary, true, MotionEvent.ACTION_MOVE, 0))
+        assertTrue(StageMouseButtons.continues(0, false, MotionEvent.ACTION_BUTTON_RELEASE, primary))
+        // Some adapters deliver a native button release before a Compose pointer UP.
+        assertTrue(StageMouseButtons.continues(0, true, MotionEvent.ACTION_BUTTON_RELEASE, primary))
+        assertTrue(StageMouseButtons.continues(0, false, MotionEvent.ACTION_UP, 0))
+        assertEquals(StageMousePress.PRIMARY, StageMouseButtons.start(primary, null, 0))
+        assertTrue(StageMouseButtons.continues(primary, true, null, 0))
+        assertTrue(StageMouseButtons.continues(0, false, null, 0))
     }
 
     private val groups = StageTaskGroups(listOf(
