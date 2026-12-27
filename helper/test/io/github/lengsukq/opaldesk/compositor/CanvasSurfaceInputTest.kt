@@ -2,7 +2,9 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CanvasSurfaceInputTest {
@@ -52,6 +54,15 @@ class CanvasSurfaceInputTest {
         for (p in listOf(Offset(.12f, .4f), Offset(.76f, .84f))) {
             assertPoint(inverse.map(right * p.x + down * p.y), Offset(p.x * width, p.y * height))
         }
+    }
+
+    @Test fun newTouchInAnExpandedHitSlopOrLetterboxMustNotSelectTheNearestAppEdge() {
+        assertTrue(CanvasInputInverse.inside(0f, 0f, width, height))
+        assertTrue(CanvasInputInverse.inside(width - .01f, height - .01f, width, height))
+        assertFalse(CanvasInputInverse.inside(-.1f, 12f, width, height))
+        assertFalse(CanvasInputInverse.inside(10f, height + .01f, width, height))
+        assertFalse(CanvasInputInverse.inside(width.toFloat(), 50f, width, height))
+        assertFalse(CanvasInputInverse.inside(Float.NaN, 40f, width, height))
     }
 
     @Test fun invalidOrCollapsedGeometryNeverInventsATopLeftTap() {

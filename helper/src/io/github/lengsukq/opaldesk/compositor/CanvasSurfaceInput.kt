@@ -41,6 +41,9 @@ internal fun CanvasSurfaceInput(modifier: Modifier, target: () -> View?) {
 /** Screen-space offsets map to the original View; translation was already removed by Compose. */
 internal data class CanvasInputInverse(val xx: Float, val xy: Float, val yx: Float, val yy: Float) {
     companion object {
+        fun inside(x: Float, y: Float, width: Int, height: Int): Boolean =
+            x >= 0f && x < width && y >= 0f && y < height
+
         fun from(width: Int, height: Int, origin: Offset, endX: Offset, endY: Offset): CanvasInputInverse? {
             if (width <= 0 || height <= 0 || !origin.isFinite || !endX.isFinite || !endY.isFinite) return null
             val x = (endX - origin) / width.toFloat()
@@ -81,6 +84,12 @@ private class CanvasSurfaceInputRelay {
         val local = MotionEvent.obtain(event)
         try {
             local.transform(matrix)
+            // Compose can expand a tiny tile's hit target. Margins must not become edge clicks;
+            // an admitted drag and its release may legitimately continue outside the content.
+            val newHit = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
+                action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE ||
+                action == MotionEvent.ACTION_SCROLL
+            if (newHit && !CanvasInputInverse.inside(local.x, local.y, view.width, view.height)) return false
             if (!touch) return view.dispatchGenericMotionEvent(local)
             val handled = view.dispatchTouchEvent(local)
             clearLastTouch()
