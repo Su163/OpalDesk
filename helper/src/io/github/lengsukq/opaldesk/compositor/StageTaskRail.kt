@@ -209,6 +209,7 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                         member.isLive && group.previewMode != StagePreviewMode.SNAPSHOT &&
                             scene.memoryPressure < 2 && rail.densityStyle != StageRailDensity.ICONS &&
                             !collapsed && draggingId != group.id &&
+                            !busy && ui.stage.switchRequest == null && ui.stage.ghosts.isEmpty() &&
                             LiveWindowPreviewRegistry.hasRenderedSurface(member.windowId)
                     }
                     DisposableEffect(group.id) {
