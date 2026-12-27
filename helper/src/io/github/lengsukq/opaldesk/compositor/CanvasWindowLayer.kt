@@ -69,8 +69,8 @@ internal fun Modifier.canvasWindowContent(view: CanvasWindowView, sourceBounds: 
 
 /**
  * Draw-only projection: the window keeps its committed frame as its Compose layout, while
- * this layer maps its world center and scales around its center. No frame/Binder resize is
- * involved. Pointer coordinates flow through the same Compose graphics layer.
+ * this layer maps its world center and scales around its center. Camera moves and drag previews
+ * never request a frame; the independent native-frame host acts only on committed window sizes.
  */
 internal fun Modifier.canvasWindowLayer(view: CanvasWindowView, frame: WindowRect): Modifier = graphicsLayer {
     val camera = view.session.camera
