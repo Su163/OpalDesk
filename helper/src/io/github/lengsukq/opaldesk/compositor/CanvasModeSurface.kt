@@ -309,7 +309,7 @@ internal fun CanvasModeSurface(
     }
     DisposableEffect(shortcutOwner, state) {
         val handler: (Int) -> Boolean = { latestShortcut(it) }
-        CanvasShortcutBridge.install(shortcutOwner, handler)
+        CanvasShortcutBridge.install(shortcutOwner, handler, ui::canvasOverlayOpen)
         onDispose { CanvasShortcutBridge.remove(shortcutOwner, handler) }
     }
 

@@ -329,7 +329,8 @@ class ExternalDesktopActivity : ComponentActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (!externalRendererAllowsFocusedInput(workspaceLaunchRequest)) return
+                    if (!externalRendererAllowsFocusedInput(workspaceLaunchRequest) ||
+                        io.github.lengsukq.opaldesk.compositor.CanvasShortcutBridge.systemBack(activeExternalCanvasRoot(window, runningInPresentationMode, presentation))) return
                     WorkstationKeyDispatcher.handleDesktopBack(
                         hostSoftImeVisible = directImeVisible || (presentation?.isImeActive == true),
                         onHideHostSoftIme = { directImeController?.hideKeyboard() },
@@ -337,7 +338,6 @@ class ExternalDesktopActivity : ComponentActivity() {
                 }
             },
         )
-
         val currentDisplayId = display?.displayId
             ?: Display.DEFAULT_DISPLAY
         val requestedId = intent?.getIntExtra(EXTRA_TARGET_DISPLAY_ID, -1) ?: -1

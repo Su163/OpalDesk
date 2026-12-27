@@ -63,6 +63,9 @@ import io.github.lengsukq.opaldesk.compositor.dispatchCanvasAndWorkspaceShortcut
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 
+internal fun activeExternalCanvasRoot(window: Window, presentationMode: Boolean, presentation: ExternalMonitorPresentation?): android.view.View? =
+    if (presentationMode) presentation?.takeIf { it.isShowing }?.window?.decorView else window.decorView
+
 internal fun Window.dispatchExternalDesktopKeyEvent(
     event: KeyEvent,
     runningInPresentationMode: Boolean,
@@ -75,7 +78,7 @@ internal fun Window.dispatchExternalDesktopKeyEvent(
     if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
     // In controller mode the phone hosts the touchpad, not the canvas. The ComposeView fallback below
     // handles local UI only, so resolve the active output's root here exactly once.
-    val canvasRoot = if (runningInPresentationMode) presentation?.takeIf { it.isShowing }?.window?.decorView else decorView
+    val canvasRoot = activeExternalCanvasRoot(this, runningInPresentationMode, presentation)
     if (dispatchCanvasAndWorkspaceShortcut(canvasRoot, event)) return true
     if (settingsCaptionOwnsBack(event)) return superDispatch(event)
 

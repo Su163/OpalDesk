@@ -431,6 +431,7 @@ class ExternalMonitorPresentation(
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (io.github.lengsukq.opaldesk.compositor.CanvasShortcutBridge.systemBack(window?.decorView)) return
         // Shield pure desktop state so clicking mouse side-back or KEYCODE_BACK never dismisses Presentation.
         WorkstationKeyDispatcher.handleDesktopBack(
             hostSoftImeVisible = imeVisible,

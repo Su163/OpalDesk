@@ -207,6 +207,7 @@ class DesktopActivity : ComponentActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (io.github.lengsukq.opaldesk.compositor.CanvasShortcutBridge.systemBack(window.decorView)) return
                     WorkstationKeyDispatcher.handleDesktopBack(
                         hostSoftImeVisible = imeVisible,
                         onHideHostSoftIme = { activeImeController?.hideKeyboard() },
