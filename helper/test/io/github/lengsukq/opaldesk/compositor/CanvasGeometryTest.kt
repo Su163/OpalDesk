@@ -113,6 +113,24 @@ class CanvasGeometryTest {
         assertEquals(CanvasGeometry.MIN_TILE_EDGE, tiny.edge, .001f)
     }
 
+    @Test fun freeResizeTracksEachAxisOneForOneAndKeepsThinLegacyTileOnUntouchedAxis() {
+        val tile = CanvasTile("t", 30f, 20f, 620f, 280f)
+        for ((dx, dy) in listOf(110f to 0f, 0f to 75f, -20f to 15f)) {
+            val result = CanvasGeometry.resizeFromDrag(tile, dx, dy)
+            assertEquals(tile.width + dx, result.width, .001f)
+            assertEquals(tile.height + dy, result.height, .001f)
+            assertEquals(tile.left, result.left, .001f)
+            assertEquals(tile.top, result.top, .001f)
+            assertTrue(result.freeSize)
+        }
+        val clamped = CanvasGeometry.resizeFromDrag(tile, 9999f, -9999f)
+        assertEquals(1450f, clamped.width, .001f)
+        assertEquals(240f, clamped.height, .001f)
+        val thin = tile.copy(height = 84f)
+        assertEquals(thin.height, CanvasGeometry.resizeFromDrag(thin, 77f, 0f).height, 0f)
+        assertEquals(thin, CanvasGeometry.resizeFromDrag(thin, Float.NaN, 1f))
+    }
+
     @Test fun usableViewportKeepsMappingInsideItsOwnCenter() {
         val inset = CanvasViewport.of(1000, 800, left = 120f, top = 80f, right = 880f, bottom = 700f)
         val camera = CanvasCamera.origin()

@@ -19,7 +19,7 @@ class CanvasWorkspaceMemoryTest {
             savedAtMs = 7,
             canvas = SavedCanvasWorkspace(
                 tiles = listOf(SavedCanvasTile(key, 500f, 400f, 640f, 360f,
-                    SavedCanvasCrop(.1f, .2f, .9f, .8f))),
+                    SavedCanvasCrop(.1f, .2f, .9f, .8f), freeSize = true)),
                 zOrder = listOf(key),
                 camera = SavedCanvasCamera(620f, 430f, 1.35f),
                 anchor = anchor,
@@ -39,6 +39,9 @@ class CanvasWorkspaceMemoryTest {
             it.copy(policy = WorkspaceMemoryPolicy.CONTINUE, snapshot = desktop)
         }
         val raw = WorkspaceMemoryCodec.encode(state)
+        assertTrue(raw.contains("\"freeSize\":true"))
+        val legacy = requireNotNull(WorkspaceMemoryCodec.decode(raw.replace(",\"freeSize\":true", "")))
+        assertFalse(legacy.entry(1, WorkspaceLaunchMode.CANVAS).snapshot!!.canvas!!.tiles.single().freeSize)
         val root = requireNotNull(ProfileConfigCodec.MiniJson.parseObject(raw))
         val plain = root["records"] as List<*>
         assertTrue(plain.none { (it as Map<*, *>)["mode"] == "CANVAS" })

@@ -115,7 +115,8 @@ class CanvasChromeInteractionTest {
         assertTrue(top[1].titleVisible)
         assertTrue(top[1].resizeVisible)
         assertNull(top[2].titleArea)
-        assertEquals(44f, top[2].resizeArea.width, 0f)
+        assertEquals(26f, top[2].resizeArea.width, 0f)
+        assertEquals(Rect(154f, 224f, 180f, 250f), top[2].resizeArea)
     }
 
     @Test fun partialOcclusionHidesOnlyTheCoveredHandle() {
@@ -125,7 +126,35 @@ class CanvasChromeInteractionTest {
         assertTrue(back.titleVisible)
         assertFalse(back.resizeVisible)
         // A captured control still has a location to deliver UP even while its paint and fresh hit target are hidden.
-        assertEquals(Rect(104f, 84f, 148f, 128f), back.resizeArea)
+        assertEquals(Rect(94f, 74f, 120f, 100f), back.resizeArea)
+    }
+
+    @Test fun gripTracksBottomEndAndDoesNotGrowWithWorldZoomOrLeakOutsideTinyWindows() {
+        for (extent in listOf(104f, 400f, 1000f)) {
+            val body = Rect(-extent, 30f, extent, 430f)
+            val grip = CanvasChromeGeometry.handles(listOf(CanvasChromeSurface(5, body)), 2f).single().resizeArea
+            assertEquals(Rect(extent - 52f, 378f, extent, 430f), grip)
+        }
+        val tiny = Rect(4f, 8f, 13f, 17f)
+        assertEquals(tiny, CanvasChromeGeometry.handles(listOf(CanvasChromeSurface(5, tiny)), 2f).single().resizeArea)
+    }
+
+    @Test fun onlyConfirmedDragReleaseCommitsOnceIncludingFinalMotionSample() {
+        val deltas = mutableListOf<Offset>()
+        var commits = 0
+        val owner = CanvasContact({ _, d -> deltas += d }, {}, {}, commit = { commits++ })
+        CanvasContactDrag(Offset.Zero, 1f).apply {
+            advance(Offset(15f, 2f), owner.drag)
+            end(null, owner)
+            end(Offset(25f, 3f), owner)
+        }
+        assertEquals(0, commits)
+        CanvasContactDrag(Offset.Zero, 1f).apply {
+            end(Offset(25f, 0f), owner)
+            end(null, owner)
+        }
+        assertEquals(1, commits)
+        assertEquals(listOf(Offset(15f, 2f), Offset(25f, 0f)), deltas)
     }
 
     @Test fun sortedHitStackUsesCompositorPinPriorityAndIdTiebreak() {

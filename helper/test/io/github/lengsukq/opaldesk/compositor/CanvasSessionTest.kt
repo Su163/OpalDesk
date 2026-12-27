@@ -78,6 +78,48 @@ class CanvasSessionTest {
         assertEquals(before.centerY - 40f, state.tiles.getValue(key).centerY, .001f)
     }
 
+    @Test fun resizedViewportCommitsOnceAndSurvivesSceneAckRotationCropAndRestore() {
+        val app = window(1)
+        val state = CanvasSessionState().apply { seed(listOf(app)) }
+        val key = WorkspaceSnapshotPolicy.key(app)
+        val base = state.tiles.getValue(key)
+        val scene = CompositorScene(windows = listOf(app))
+        state.previewCorner(base, 108f, 0f)
+        assertEquals(base.height, state.tiles.getValue(key).height, 0f)
+        assertEquals(base.width + 108f, state.tiles.getValue(key).width, 0f)
+        assertEquals(base.width, state.savedWorkspace(scene, viewport).tiles.single().width, 0f)
+        state.finishCorner(base, false)
+        assertEquals(base, state.tiles[key])
+        state.previewCorner(base, 20000f, 0f)
+        state.previewCorner(base, 108f, 0f)
+        state.finishCorner(base, true)
+        val resized = state.tiles.getValue(key)
+        val rotated = app.copy(contentWidth = 700, contentHeight = 1000)
+        state.syncWindows(listOf(rotated), viewport)
+        assertEquals(resized, state.tiles[key])
+        val crop = SavedCanvasCrop(.1f, .2f, .7f, .9f)
+        state.setCrop(key, crop, .7f)
+        assertEquals(resized, state.tiles[key])
+        val saved = state.savedWorkspace(scene, viewport)
+        assertEquals(true, saved.tiles.single().freeSize)
+        val restored = CanvasSessionState().apply { restoreTiles(saved.tiles, listOf(app), viewport) }
+        assertEquals(resized, restored.tiles[key])
+        assertEquals(crop, restored.crops[key])
+    }
+
+    @Test fun closingOrReplacingAWindowCannotCommitAStaleDrag() {
+        val app = window(1)
+        val state = CanvasSessionState().apply { seed(listOf(app)) }
+        val key = WorkspaceSnapshotPolicy.key(app)
+        val base = state.tiles.getValue(key)
+        state.previewCorner(base, 160f, 0f)
+        state.syncWindows(emptyList(), viewport)
+        state.syncWindows(listOf(app.copy(displayId = 77, taskId = 88)), viewport)
+        state.finishCorner(base, true)
+        assertEquals(base, state.tiles[key])
+        assertEquals(false, state.tiles.getValue(key).freeSize)
+    }
+
     @Test fun cropChangesOnlyTheDisplayAspectAndPersistsWithTheTile() {
         val first = window(1, focused = true)
         val state = CanvasSessionState()
