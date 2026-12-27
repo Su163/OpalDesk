@@ -64,7 +64,31 @@ internal data class CanvasInputInverse(val xx: Float, val xy: Float, val yx: Flo
     }
 }
 
+/** AndroidViewHolder can receive the same hit as its interop sibling. Only translated or
+ * verified grip events may enter the texture. The one exception to a frozen image is cleanup
+ * of an already accepted contact, never a new click. The identity is scoped to one UI call. */
+internal class CanvasDispatchGate {
+    private var owner: Any? = null
+    fun withOwner(event: Any, send: () -> Boolean): Boolean {
+        val previous = owner
+        owner = event
+        return try { send() } finally { owner = previous }
+    }
+    fun allows(event: Any, contentVisible: Boolean, cancel: Boolean): Boolean =
+        owner === event && (contentVisible || cancel)
+}
+
+internal fun WindowSurfaceContainerView?.showsCanvasContent(live: Boolean) =
+    live && this != null && !isResizeBridgeShowing && resizeBridgeBitmap == null
+
 internal class CanvasSurfaceInputRelay {
+    private val gate = CanvasDispatchGate()
+    fun sendProjected(view: View, event: MotionEvent): Boolean =
+        gate.withOwner(event) { view.dispatchTouchEvent(event) }
+
+    fun accepts(event: MotionEvent, visible: Boolean) =
+        gate.allows(event, visible, event.actionMasked == MotionEvent.ACTION_CANCEL)
+
     var coordinates: LayoutCoordinates? = null
     private val matrix = Matrix()
     private val values = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
@@ -102,7 +126,7 @@ internal class CanvasSurfaceInputRelay {
                 action == MotionEvent.ACTION_SCROLL
             if (newHit && !CanvasInputInverse.inside(local.x, local.y, view.width, view.height)) return false
             if (!touch) return view.dispatchGenericMotionEvent(local)
-            val handled = view.dispatchTouchEvent(local)
+            val handled = sendProjected(view, local)
             clearLastTouch()
             if (handled && action != MotionEvent.ACTION_UP) {
                 activeView = view
@@ -123,7 +147,7 @@ internal class CanvasSurfaceInputRelay {
         lastTouch = null
         return try {
             event.action = MotionEvent.ACTION_CANCEL
-            view?.dispatchTouchEvent(event) == true
+            view != null && sendProjected(view, event)
         } finally { event.recycle() }
     }
 

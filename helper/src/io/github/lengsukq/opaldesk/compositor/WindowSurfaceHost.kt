@@ -132,6 +132,8 @@ internal fun WindowSurfaceHost(
     var surfaceContainer by remember(window.windowId) { mutableStateOf<WindowSurfaceContainerView?>(null) }
     val canvasInput = if (workspaceMode == WorkspaceMode.CANVAS && !window.isFullscreen && !previewOnly)
         remember(window.windowId, renderGrant) { CanvasSurfaceInputRelay() } else null
+    val currentCanvasInput by rememberUpdatedState(canvasInput)
+    val liveCanvasPixels = { currentCanvasInput == null || surfaceContainer.showsCanvasContent(hasRenderedLiveFrame) }
     val diagnostics = remember(window.windowId) { WindowSurfaceDiagnostics() }
     val diagnosticSetup = WindowSurfaceDiagnosticSetup(workspaceMode, savedCropDp, topCropPreviewDp, cropTopDisplayPx)
     val currentDiagnosticSetup by rememberUpdatedState(diagnosticSetup)
@@ -198,7 +200,7 @@ internal fun WindowSurfaceHost(
                     val crop = container.appliedCanvasGripCrop(layout.size, target.contentHeight, currentCropTopPx)
                     if (canvasInput == null || canvasInput.busy || !hasRenderedLiveFrame || crop == null ||
                         container == null || !target.sameCanvasContact(currentWin)) null
-                    else CanvasGripSurface(container.textureView, crop, container.textureView::dispatchTouchEvent)
+                    else CanvasGripSurface(container.textureView, crop) { canvasInput.sendProjected(container.textureView, it) }
                 }
             }
             .background(if (window.isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg)
@@ -208,7 +210,7 @@ internal fun WindowSurfaceHost(
                 getCurrentHeaderPx = { currentHeaderPx },
                 getCurrentCropTopPx = { currentCropTopPx },
                 hoverInputState = hoverInputState,
-                visualGeometry = visualGeometry,
+                visualGeometry = visualGeometry, liveCanvasPixels = liveCanvasPixels,
             )),
     ) {
         if (!window.isHibernated && !occludedByFullscreen) {
@@ -404,11 +406,11 @@ internal fun WindowSurfaceHost(
                             val contactSequence = WindowContactSequence()
                             tv.setOnTouchListener { v, ev ->
                                 WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "touch-listener")
-                                if (currentPreviewOnly) return@setOnTouchListener false
-                                if (ev?.actionMasked == MotionEvent.ACTION_DOWN) {
+                                if (currentPreviewOnly || ev == null || v.width <= 0 || v.height <= 0) return@setOnTouchListener false
+                                if (currentCanvasInput?.accepts(ev, liveCanvasPixels()) == false) return@setOnTouchListener false
+                                if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
                                     v.parent?.requestDisallowInterceptTouchEvent(true)
                                 }
-                                if (ev == null || v.width <= 0 || v.height <= 0) return@setOnTouchListener false
                                 val masked = ev.actionMasked
                                 val isMouse = isMouseMotionEvent(ev)
                                 if (masked == MotionEvent.ACTION_DOWN && isMouse &&
@@ -457,7 +459,7 @@ internal fun WindowSurfaceHost(
                             }
                             tv.setOnGenericMotionListener { v, ev ->
                                 WindowMouseLifecycleDiagnostics.window(ev, currentWin.windowId, currentWin.displayId, "generic-listener")
-                                if (currentPreviewOnly) return@setOnGenericMotionListener false
+                                if (currentPreviewOnly || (!liveCanvasPixels() && ev?.actionMasked != MotionEvent.ACTION_HOVER_EXIT)) return@setOnGenericMotionListener false
                                 handleGenericMotionForWindow(
                                     v.width, v.height, ev, currentWin, currentHeaderPx, currentCropTopPx,
                                     hoverInputState, currentFocusCb, visualGeometry,
@@ -490,8 +492,7 @@ internal fun WindowSurfaceHost(
                     },
                 )
                 if (canvasInput != null) CanvasSurfaceInput(Modifier.matchParentSize(), canvasInput) {
-                    surfaceContainer?.takeIf { hasRenderedLiveFrame && !it.isResizeBridgeShowing &&
-                        it.resizeBridgeBitmap == null }?.textureView
+                    surfaceContainer?.takeIf { liveCanvasPixels() }?.textureView
                 }
             }
 

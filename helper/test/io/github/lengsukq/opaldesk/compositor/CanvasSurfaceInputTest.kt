@@ -65,6 +65,38 @@ class CanvasSurfaceInputTest {
         assertFalse(CanvasInputInverse.inside(Float.NaN, 40f, width, height))
     }
 
+    @Test fun directAndroidViewSiblingNeverBypassesCanvasTransformOrFrozenPixels() {
+        val gate = CanvasDispatchGate()
+        val event = Any()
+        val sibling = Any()
+        assertFalse(gate.allows(event, true, false))
+        assertTrue(gate.withOwner(event) {
+            assertFalse(gate.allows(sibling, true, false))
+            assertFalse(gate.allows(sibling, false, true))
+            assertFalse(gate.allows(event, false, false))
+            assertTrue(gate.allows(event, false, true))
+            gate.allows(event, true, false)
+        })
+        assertFalse(gate.allows(event, true, false))
+    }
+
+    @Test fun nestedAndFailedDispatchNeverGrantOwnershipToALaterPointer() {
+        val gate = CanvasDispatchGate()
+        val first = Any()
+        val next = Any()
+        gate.withOwner(first) {
+            runCatching { gate.withOwner(next) {
+                assertFalse(gate.allows(first, true, false))
+                assertTrue(gate.allows(next, true, false))
+                throw IllegalStateException("aborted dispatch")
+            } }
+            assertFalse(gate.allows(next, true, false))
+            gate.allows(first, true, false)
+        }.also { assertTrue(it) }
+        assertFalse(gate.allows(first, true, true))
+        assertFalse(gate.allows(next, true, true))
+    }
+
     @Test fun invalidOrCollapsedGeometryNeverInventsATopLeftTap() {
         val zero = Offset.Zero
         val line = Offset(100f, 200f)
