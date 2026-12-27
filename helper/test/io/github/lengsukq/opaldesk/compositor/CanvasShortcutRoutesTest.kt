@@ -142,4 +142,33 @@ class CanvasShortcutRoutesTest {
         assertFalse(routes.systemBack(root, 4))
         assertFalse(routes.backKey(root, 1, 22L, 4, true, false, false))
     }
+    @Test fun repeatedSystemCallbackBeforeCanceledUpCannotReachApp() {
+        val routes = CanvasShortcutRoutes<Any>()
+        val root = Any()
+        var open = true
+        var count = 0
+        routes.install(root, { open = false; count++; true }, { open })
+        assertTrue(routes.backKey(root, 1, 100L, 4, true, false, false))
+        assertTrue(routes.systemBack(root, 4))
+        assertTrue(routes.systemBack(root, 4))
+        assertTrue(routes.backKey(root, 1, 100L, 4, false, false, true))
+        assertEquals(1, count)
+        assertFalse(routes.systemBack(root, 4))
+    }
+
+    @Test fun simultaneousRootOwnedBackCallbacksAreConsumedUntilBothTailsDrain() {
+        val routes = CanvasShortcutRoutes<Any>()
+        val root = Any()
+        var open = true
+        var count = 0
+        routes.install(root, { open = false; count++; true }, { open })
+        assertTrue(routes.backKey(root, 1, 100L, 4, true, false, false))
+        assertTrue(routes.backKey(root, 2, 101L, 4, true, false, false))
+        assertTrue(routes.systemBack(root, 4))
+        assertTrue(routes.systemBack(root, 4))
+        assertTrue(routes.backKey(root, 1, 100L, 4, false, false, true))
+        assertTrue(routes.backKey(root, 2, 101L, 4, false, false, true))
+        assertEquals(1, count)
+        assertFalse(routes.systemBack(root, 4))
+    }
 }

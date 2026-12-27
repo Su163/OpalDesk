@@ -62,11 +62,13 @@ internal class CanvasShortcutRoutes<K : Any> {
     /** Also supports committed system gestures without a KeyEvent; no timer suppresses a later Back. */
     fun systemBack(root: K, key: Int): Boolean {
         val entry = roots[root] ?: return false
-        val pending = entry.backs.values.filterNot { it.completed }
-        // Concurrent devices may have pressed while the same modal was open. Commit it only once.
+        val pending = entry.backs.values
+        // A callback may be duplicated before the canceled KEY_UP drains the claim.
+        // Never forward a second Back to the live app while the same root owns that tail.
         if (pending.isNotEmpty()) {
+            val shouldCommit = pending.any { !it.completed }
             pending.forEach { it.completed = true }
-            if (entry.modalOpen?.invoke() == true) entry.action?.invoke(key)
+            if (shouldCommit && entry.modalOpen?.invoke() == true) entry.action?.invoke(key)
             return true
         }
         return entry.modalOpen?.invoke() == true && entry.action?.invoke(key) == true
