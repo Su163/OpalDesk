@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * one critically damped stage spring. Camera axes and the 0..1 magnification share
+ * One critically damped stage spring. Camera axes and the 0..1 magnification share
  * the same omega, so every programmatic flight has the same pickup and settling character.
  * A gesture snaps the displayed pose and a retarget preserves velocity for interruption.
  */

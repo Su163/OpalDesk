@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
 
-/** Pure crop editing rules ported from slice geometry. */
+/** Pure crop editing geometry. */
 internal object CanvasCropGeometry {
     const val LEFT = 1
     const val TOP = 2

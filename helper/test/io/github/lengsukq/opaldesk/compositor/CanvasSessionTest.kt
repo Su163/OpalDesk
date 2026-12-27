@@ -23,7 +23,7 @@ class CanvasSessionTest {
         id, id, id, focused, 0L, false, geometryInstanceSlot = instance,
     )
 
-    @Test fun seedUsesreferenceGridAndContentAspectRatherThanDesktopFrames() {
+    @Test fun seedUsesGridAndContentAspectRatherThanDesktopFrames() {
         val window = window(1, focused = true)
         val state = CanvasSessionState()
         state.seed(listOf(window))

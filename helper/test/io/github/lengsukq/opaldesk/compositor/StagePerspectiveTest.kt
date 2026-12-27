@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StagePerspectiveTest {
-    @Test fun sideAndHorizontalAnglesMatchreference() {
+    @Test fun sideAndHorizontalAnglesMatchBaseline() {
         assertEquals(28f, StagePerspective.SIDE_YAW_DEGREES, 0f)
         assertEquals(34f, StagePerspective.HORIZONTAL_PITCH_DEGREES, 0f)
         assertEquals(11f / 12f, StagePerspective.SIDE_EDGE_RATIO, .0001f)

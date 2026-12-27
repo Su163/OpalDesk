@@ -69,7 +69,7 @@ class CanvasGeometryTest {
         assertNotNull(fitted)
     }
 
-    @Test fun alignmentCentersTheTileWithreferenceFitFractions() {
+    @Test fun alignmentCentersTheTileWithFitFractions() {
         val small = CanvasTile("small", 4000f, -300f, 300f, 200f)
         val aligned = CanvasGeometry.alignedTo(small, viewport)!!
         assertEquals(small.centerX, aligned.centerX, .001f)

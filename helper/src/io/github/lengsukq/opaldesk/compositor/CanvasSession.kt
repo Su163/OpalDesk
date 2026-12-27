@@ -15,7 +15,7 @@ import kotlin.math.min
 
 internal enum class CanvasAnchor { FREE, FOCUS, FIT }
 
-/** One level of navigation, matching "原布局" return view. */
+/** One level of navigation for the "原布局" return view. */
 internal data class CanvasHistoryEntry(
     val camera: CanvasCamera,
     val anchor: CanvasAnchor,
@@ -24,7 +24,7 @@ internal data class CanvasHistoryEntry(
 )
 
 /**
- * world placement: a tile's display size is owned by the Canvas, not copied
+ * Unbounded board placement: a tile's display size is owned by the Canvas, not copied
  * from the window frame. The scene frame only contributes the source aspect ratio and identity.
  */
 @Stable
@@ -86,7 +86,7 @@ internal class CanvasSessionState {
     }
 
     /**
-     * Three-column grid slots come from the reference. Existing tiles keep their saved centre and
+     * Three-column grid slots. Existing tiles keep their saved centre and
      * display size; only a changed source aspect changes their width/height around that centre.
      */
     fun syncWindows(windows: List<CompositorWindow>, viewport: CanvasViewport) {
@@ -214,7 +214,7 @@ internal class CanvasSessionState {
         minimumZoom = min(CanvasGeometry.MIN_ZOOM, zoom)
     }
 
-    /** reference keeps only the view from before the most recent reading/navigation action. */
+    /** Keep only the view from before the most recent reading/navigation action. */
     fun recordHistory(focusKey: String?) {
         if (history.isNotEmpty()) return
         history = listOf(CanvasHistoryEntry(camera, anchor, attention, focusKey))

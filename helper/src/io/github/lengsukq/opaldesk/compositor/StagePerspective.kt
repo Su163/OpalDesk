@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** stage perspective constants and projection geometry. */
+/** Stage perspective constants and projection geometry. */
 internal object StagePerspective {
     const val SIDE_YAW_DEGREES = 28f
     const val HORIZONTAL_PITCH_DEGREES = 34f

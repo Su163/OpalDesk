@@ -126,7 +126,7 @@ internal object CanvasGeometry {
         return camera.copy(centerX = camera.centerX - screenDx / scale, centerY = camera.centerY - screenDy / scale)
     }
 
-    /** fit-all view: 9% horizontal and 17% vertical breathing room, never above 44%. */
+    /** Fit-all view: 9% horizontal and 17% vertical breathing room, never above 44%. */
     fun fit(tiles: List<CanvasTile>, viewport: CanvasViewport, paddingPx: Float = FIT_PADDING_PX): CanvasCamera? {
         val valid = tiles.filter { it.valid }
         if (valid.isEmpty()) return null
@@ -146,7 +146,7 @@ internal object CanvasGeometry {
         return CanvasCamera((left + right) * .5f, (top + bottom) * .5f, zoom)
     }
 
-    /** Center and fit one window with 91%/83% reading target. */
+    /** Center and fit one window with a 91%/83% reading target. */
     fun alignedTo(tile: CanvasTile, viewport: CanvasViewport, paddingPx: Float = FIT_PADDING_PX): CanvasCamera? {
         if (!tile.valid) return null
         val pad = paddingPx.coerceIn(0f, min(viewport.width, viewport.height) * .35f)
@@ -159,7 +159,7 @@ internal object CanvasGeometry {
         return CanvasCamera(tile.centerX, tile.centerY, zoom)
     }
 
-    /** fixed three-column project grid. Neighbours do not move when a slot is removed. */
+    /** Fixed three-column project grid. Neighbours do not move when a slot is removed. */
     fun gridCenter(place: Int): Offset {
         val index = place.coerceAtLeast(0)
         return Offset(

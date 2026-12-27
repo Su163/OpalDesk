@@ -22,7 +22,7 @@ internal data class StageRailTileLayout(
     val previewWidthDp: Float, val previewHeightDp: Float,
     val primaryWeight: Float, val stackWeight: Float, val stackHeights: List<Float>,
 ) {
-    /** The whole card, including a split mosaic, turns with shared stage perspective. */
+    /** The whole card, including a split mosaic, turns with the shared stage perspective. */
     fun tiltDegrees(rail: StageRailPlan): Float {
         val shortEdge = minOf(previewWidthDp, previewHeightDp)
         if (shortEdge < 22f) return 0f
