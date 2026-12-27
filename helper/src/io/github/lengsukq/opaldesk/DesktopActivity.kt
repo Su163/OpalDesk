@@ -593,6 +593,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent?): Boolean {
+        if (io.github.lengsukq.opaldesk.compositor.cancelPrimaryMouseChord(ev) { super.dispatchTouchEvent(it) }) return true
         if (gamepadInput.motion(ev)) return true
         if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(window.decorView, ev)) return true
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)

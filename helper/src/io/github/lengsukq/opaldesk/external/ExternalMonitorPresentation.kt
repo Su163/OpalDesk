@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.external
 
 import io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge
 import io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge
+import io.github.lengsukq.opaldesk.compositor.cancelPrimaryMouseChord
 import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace
 import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace.Phase
@@ -451,6 +452,7 @@ class ExternalMonitorPresentation(
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (cancelPrimaryMouseChord(ev) { super.dispatchTouchEvent(it) }) return true
         if (offerGamepadMotion(ev)) return true
         if (CanvasScrollBridge.handle(window?.decorView, ev)) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
