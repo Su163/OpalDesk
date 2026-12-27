@@ -42,9 +42,7 @@ internal object FileShelfDelivery {
 
     /** Verify the live identity again; never silently redirect a targeted drop to another display. */
     private fun sameTarget(live: CompositorWindow, target: CompositorWindow) =
-        isEligible(live) && live.displayId == target.displayId && live.pkg == target.pkg &&
-            live.userId == target.userId && live.taskId == target.taskId && live.windowId == target.windowId &&
-            live.displayUniqueId == target.displayUniqueId
+        isEligible(live) && FileShelfDropGuard.sameWindow(live, target)
 
     suspend fun readable(ctx: Context, items: List<ShelfFile>): Boolean = withContext(Dispatchers.IO) {
         items.isNotEmpty() && items.all { item ->

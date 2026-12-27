@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +117,10 @@ internal fun HostWorkspaceModeSelector(
                     repeat(columns - rowEntries.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            entries.firstOrNull { it.mode == selectedMode }?.let { entry ->
+                OpalText(stringResource(entry.detail), Modifier.fillMaxWidth(), fontSize = 12.sp,
+                    lineHeight = 16.sp, color = OpalPalette.TextSecondary)
+            }
         }
     }
 }
@@ -151,9 +156,11 @@ internal fun HostWorkspaceModePicker(
                     fontSize = 12.sp, color = OpalPalette.TextMuted, modifier = Modifier.padding(bottom = 5.dp))
                 HostWorkspaceEntry.entries.forEach { entry ->
                     val isDefault = entry.mode == slot.startupMode
+                    val defaultLabel = stringResource(R.string.host_mode_current_default)
                     Row(
                         Modifier.fillMaxWidth().clip(OpalShapes.card)
                             .background(if (isDefault) OpalPalette.ChipActiveFill else OpalPalette.ChipFill)
+                            .semantics { if (isDefault) stateDescription = defaultLabel }
                             .then(if (configureDefault) Modifier.selectable(
                                 selected = isDefault, role = Role.RadioButton, onClick = { onEnter(entry.mode) },
                             ) else Modifier.clickable(role = Role.Button) { onEnter(entry.mode) })
@@ -167,7 +174,8 @@ internal fun HostWorkspaceModePicker(
                             OpalGlyphIcon(entry.glyph, tint = OpalPalette.AccentBlue, size = 19.dp)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            OpalText(stringResource(entry.title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            OpalText(if (isDefault) stringResource(entry.title) + " · " + defaultLabel else stringResource(entry.title),
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 color = if (isDefault) OpalPalette.AccentBlue else OpalPalette.TextPrimary)
                             OpalText(stringResource(entry.detail), fontSize = 11.5.sp,
                                 color = OpalPalette.TextSecondary)

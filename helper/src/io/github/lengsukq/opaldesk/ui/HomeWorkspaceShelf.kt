@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +36,8 @@ internal fun HomeWorkspaceShelf(slot: Int, launch: (HomeWorkspaceChoice) -> Unit
     if (last == null && templates.isEmpty()) return
     Column(Modifier.fillMaxWidth().hostSurface(OpalShapes.panel, HostSurface.GROUP).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionLabel(stringResource(R.string.wm_home_slot_title, slot + 1))
+        Hint(stringResource(R.string.wm_home_slot_hint))
         if (last != null) {
             HomeSnapshotRow(last, stringResource(R.string.wm_continue_last, hostWorkspaceModeLabel(last.mode)), recent = true) {
                 selected = HomeWorkspaceChoice(slot, last.mode, expected = last)
@@ -66,7 +69,7 @@ private fun HomeSnapshotRow(
     snapshot: WorkspaceSnapshot, title: String, recent: Boolean = false, open: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().workspaceGlass(selected = recent).clickable(role = Role.Button, onClick = open)
-        .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         MemoryPreview(snapshot, title, Modifier.weight(1f))
         val degrees = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f
         Box(Modifier.padding(start = 5.dp).rotate(degrees)) {
@@ -132,7 +135,8 @@ private fun RestoreHomeDialog(title: String, snapshot: WorkspaceSnapshot, dismis
 private fun WorkspaceDialogCard(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()
         .liquidGlassSurface(OpalShapes.panel, fill = OpalPalette.LiquidPopoverFill,
-            rim = OpalPalette.LiquidGlassRim, elevation = 18.dp).padding(16.dp),
+            rim = OpalPalette.LiquidGlassRim, elevation = 18.dp)
+        .desktopVerticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 

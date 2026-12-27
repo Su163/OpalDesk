@@ -1,0 +1,12 @@
+<resources>
+    <string name="shelf_close">关闭文件中转站</string>
+    <string name="shelf_drag_file">将 %1$s 拖到应用窗口</string>
+    <string name="shelf_remove_file">从中转站移除 %1$s</string>
+    <string name="wm_home_slot_title">应用布局 · 槽位 %1$d</string>
+    <string name="wm_home_slot_hint">继续上次的布局，或打开这个槽位里保存的应用组合。</string>
+    <string name="host_mode_current_default">槽位默认</string>
+    <string name="cast_handle_edge_left">已吸附在左侧</string>
+    <string name="cast_handle_edge_right">已吸附在右侧</string>
+    <string name="cast_handle_edge_top">已吸附在顶部</string>
+    <string name="cast_handle_edge_bottom">已吸附在底部</string>
+</resources>

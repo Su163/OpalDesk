@@ -1,0 +1,12 @@
+<resources>
+    <string name="shelf_close">Close File Shelf</string>
+    <string name="shelf_drag_file">Drag %1$s to an app window</string>
+    <string name="shelf_remove_file">Remove %1$s from File Shelf</string>
+    <string name="wm_home_slot_title">App layouts · Slot %1$d</string>
+    <string name="wm_home_slot_hint">Continue your last layout or open a saved combination from this slot.</string>
+    <string name="host_mode_current_default">Slot default</string>
+    <string name="cast_handle_edge_left">Docked on the left</string>
+    <string name="cast_handle_edge_right">Docked on the right</string>
+    <string name="cast_handle_edge_top">Docked at the top</string>
+    <string name="cast_handle_edge_bottom">Docked at the bottom</string>
+</resources>

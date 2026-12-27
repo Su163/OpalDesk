@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.ui.CastHandleVisual
+import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import io.github.lengsukq.opaldesk.window.CastDockEdge
 import io.github.lengsukq.opaldesk.window.CastHandleStyle
@@ -43,12 +44,17 @@ internal fun PeerCollapsedToolbarGrip(
     onClick: () -> Unit,
 ) {
     val label = stringResource(R.string.peercast_expand_controls)
-    val state = if (mic || camera) stringResource(R.string.cast_edge_av_active) else null
+    val edgeLabel = peerHandleEdgeLabel(edge)?.let { stringResource(it) }
+    val state = listOfNotNull(edgeLabel, if (mic || camera) stringResource(R.string.cast_edge_av_active) else null)
+        .joinToString(" · ")
+    val appearance = LocalDesktopChromeAppearance.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val canFade = style.fades && !keepVisible && !pressed && !hovered && !focused && !highlight && !touchExploration()
+    val exploration = touchExploration()
+    val canFade = peerHandleCanFade(style.fades, keepVisible || pressed || hovered || focused || highlight,
+        mic || camera, exploration)
     var idle by remember(canFade, style) { mutableStateOf(false) }
     LaunchedEffect(canFade, style) {
         if (canFade) {
@@ -57,16 +63,29 @@ internal fun PeerCollapsedToolbarGrip(
         }
     }
     val progress = animateFloatAsState(if (idle) 1f else 0f,
-        animationSpec = if (idle) tween(CastHandleStyle.FADE_MS) else snap(), label = "castHandleIdle")
+        animationSpec = if (idle && appearance.speed > 0) tween(appearance.duration(CastHandleStyle.FADE_MS))
+            else snap(), label = "castHandleIdle")
     CastHandleVisual(
         style, edge, highlight || focused || pressed,
         mic = mic && edge != null, camera = camera && edge != null,
         modifier = modifier.semantics {
             contentDescription = label
-            if (state != null) stateDescription = state
+            if (state.isNotEmpty()) stateDescription = state
         }.hoverable(interaction).clickable(interaction, null, role = Role.Button, onClick = onClick),
         idle = { if (idle) progress.value else 0f },
     )
+}
+
+/** Active camera/mic indicators and keyboard or accessibility affordances never idle-dim. */
+internal fun peerHandleCanFade(styleFades: Boolean, engaged: Boolean, mediaActive: Boolean, exploration: Boolean) =
+    styleFades && !engaged && !mediaActive && !exploration
+
+internal fun peerHandleEdgeLabel(edge: CastDockEdge?): Int? = when (edge) {
+    CastDockEdge.LEFT -> R.string.cast_handle_edge_left
+    CastDockEdge.TOP -> R.string.cast_handle_edge_top
+    CastDockEdge.RIGHT -> R.string.cast_handle_edge_right
+    CastDockEdge.BOTTOM -> R.string.cast_handle_edge_bottom
+    null -> null
 }
 
 @Composable
