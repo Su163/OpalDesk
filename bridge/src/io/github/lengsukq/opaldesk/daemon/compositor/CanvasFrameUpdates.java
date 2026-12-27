@@ -24,7 +24,8 @@ final class CanvasFrameUpdates {
             if (admission == TransientFrameRequest.REJECTED) return false;
             if (admission == TransientFrameRequest.NO_CHANGE) return true;
             fit = new Fit(engine, w, new IntRect(l, t, r, b), admission);
-            if (w.displayId <= 0 || !w.canvasGeometryUnconfirmed && fit.sameSpec(w)) {
+            if (w.displayId <= 0 || !w.canvasGeometryUnconfirmed && fit.sameSpec(w) &&
+                    !engine.vdPool.hasUnconfirmedResize(id)) {
                 commit(engine, w, fit);
                 engine.notifySceneDirty();
                 return true;
