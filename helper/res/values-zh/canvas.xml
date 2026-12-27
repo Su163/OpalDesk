@@ -29,4 +29,6 @@
     <string name="canvas_crop_cancel">取消</string>
     <string name="canvas_crop_done">完成</string>
     <string name="canvas_crop_free">自由</string>
+    <string name="canvas_crop_snap_on">吸附：开</string>
+    <string name="canvas_crop_snap_off">吸附：关</string>
 </resources>

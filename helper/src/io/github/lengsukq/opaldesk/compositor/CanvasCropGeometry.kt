@@ -63,6 +63,19 @@ internal object CanvasCropGeometry {
         return SavedCanvasCrop(left, top, left + fittedWidth, top + height)
     }
 
+    /** Pull near edges to the thirds, centre or outer boundary without changing the handle. */
+    fun snap(crop: SavedCanvasCrop, threshold: Float): SavedCanvasCrop {
+        if (!threshold.isFinite() || threshold <= 0f) return crop
+        val stops = floatArrayOf(0f, 1f / 3f, .5f, 2f / 3f, 1f)
+        fun nearest(value: Float): Float = stops.minByOrNull { kotlin.math.abs(it - value) } ?: value
+        val left = nearest(crop.left).takeIf { kotlin.math.abs(it - crop.left) <= threshold } ?: crop.left
+        val right = nearest(crop.right).takeIf { kotlin.math.abs(it - crop.right) <= threshold } ?: crop.right
+        val top = nearest(crop.top).takeIf { kotlin.math.abs(it - crop.top) <= threshold } ?: crop.top
+        val bottom = nearest(crop.bottom).takeIf { kotlin.math.abs(it - crop.bottom) <= threshold } ?: crop.bottom
+        if (right - left < MIN_EDGE || bottom - top < MIN_EDGE) return crop
+        return SavedCanvasCrop(left, top, right, bottom)
+    }
+
     private fun normalized(left: Float, top: Float, right: Float, bottom: Float,
         aspectRatio: Float, fallback: SavedCanvasCrop,
     ): SavedCanvasCrop {

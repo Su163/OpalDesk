@@ -29,4 +29,6 @@
     <string name="canvas_crop_cancel">Cancel</string>
     <string name="canvas_crop_done">Done</string>
     <string name="canvas_crop_free">Free</string>
+    <string name="canvas_crop_snap_on">Snap on</string>
+    <string name="canvas_crop_snap_off">Snap off</string>
 </resources>

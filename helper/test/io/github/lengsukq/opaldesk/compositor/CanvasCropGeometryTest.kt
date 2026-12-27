@@ -38,4 +38,13 @@ class CanvasCropGeometryTest {
         assertEquals((crop.left + crop.right) * .5f, (fitted.left + fitted.right) * .5f, .001f)
         assertTrue(fitted.valid)
     }
+
+    @Test fun snapPullsNearEdgesToCentreAndBoundaries() {
+        val near = SavedCanvasCrop(.02f, .48f, .98f, .7f)
+        val snapped = CanvasCropGeometry.snap(near, .03f)
+        assertEquals(0f, snapped.left, .001f)
+        assertEquals(.5f, snapped.top, .001f)
+        assertEquals(1f, snapped.right, .001f)
+        assertEquals(.7f, snapped.bottom, .001f)
+    }
 }

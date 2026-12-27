@@ -55,6 +55,7 @@ internal fun CanvasCropEditor(
     val density = LocalDensity.current
     var draft by remember(windowTitle, initial) { mutableStateOf(initial) }
     var selectedRatio by remember { mutableStateOf(0f) }
+    var snap by remember { mutableStateOf(true) }
     val rect = CanvasGeometry.screenRect(tile, state.camera, viewport)
     val latestRect by rememberUpdatedState(rect)
     val latestDraft by rememberUpdatedState(draft)
@@ -80,7 +81,8 @@ internal fun CanvasCropEditor(
                         val rNow = latestRect
                         val x = ((change.position.x - rNow.left) / rNow.width).coerceIn(0f, 1f)
                         val y = ((change.position.y - rNow.top) / rNow.height).coerceIn(0f, 1f)
-                        draft = CanvasCropGeometry.drag(before, handle, startX, startY, x, y)
+                        val dragged = CanvasCropGeometry.drag(before, handle, startX, startY, x, y)
+                        draft = if (snap) CanvasCropGeometry.snap(dragged, .025f) else dragged
                         change.consume()
                     } else break
                 }
@@ -138,6 +140,13 @@ internal fun CanvasCropEditor(
                     selectedRatio = 1f
                     draft = CanvasCropGeometry.fit(draft, 1f / sourceAspect)
                 }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                CanvasCropRatio(
+                    if (snap) stringResource(R.string.canvas_crop_snap_on)
+                    else stringResource(R.string.canvas_crop_snap_off),
+                    snap,
+                ) { snap = !snap }
             }
         }
     }
