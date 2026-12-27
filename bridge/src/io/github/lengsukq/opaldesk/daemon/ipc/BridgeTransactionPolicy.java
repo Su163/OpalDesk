@@ -110,6 +110,7 @@ enum BridgeTransactionPolicy {
             case TX_SET_POINTER_SPEED:
             case TX_SET_HOST_SCREEN_POWER:
             case TX_REQUEST_HOST_PHYSICAL_OFF:
+            case TX_RECONCILE_HOST_SCREEN_BROADCAST:
             case TX_SET_LOCAL_IME_FOCUS:
             case TX_PHONE_OUTPUT_PREVIEW:
             case TX_CHECK_REMOTE_WORKSPACE_FOCUS:

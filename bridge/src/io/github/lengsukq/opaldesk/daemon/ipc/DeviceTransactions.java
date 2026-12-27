@@ -363,12 +363,32 @@ final class DeviceTransactions {
                 if (reply != null) reply.writeInt(ok ? 1 : 0);
                 return true;
             }
+            case BridgeProtocol.TX_HOST_BLACKOUT_DISMISSED: {
+                boolean ok = self.services != null && self.services.notifyHostBlackoutDismissed(data.readString());
+                if (reply != null) reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
             case BridgeProtocol.TX_SET_HOST_SCREEN_POWER: {
                 boolean screenOn = data.readInt() != 0;
                 long identity = Binder.clearCallingIdentity();
                 try {
                     boolean ok = self.services != null && self.services.setPrimaryPhysicalDisplayPower(screenOn);
                     if (reply != null) reply.writeInt(ok ? 1 : 0);
+                } finally {
+                    Binder.restoreCallingIdentity(identity);
+                }
+                return true;
+            }
+            case BridgeProtocol.TX_RECONCILE_HOST_SCREEN_BROADCAST: {
+                if (data.dataAvail() != 12) return false;
+                long receivedUptime = data.readLong();
+                int source = data.readInt();
+                if (source != 0 && source != 1) return false;
+                long identity = Binder.clearCallingIdentity();
+                try {
+                    boolean reconciled = self.services != null
+                            && self.services.reconcileHostScreenBroadcast(receivedUptime, source == 1);
+                    if (reply != null) reply.writeInt(reconciled ? 1 : 0);
                 } finally {
                     Binder.restoreCallingIdentity(identity);
                 }

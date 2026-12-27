@@ -7,9 +7,36 @@ import java.lang.reflect.Method;
 final class LogicalHostDisplayPower {
     enum Outcome { UNAVAILABLE, REQUESTED, ALREADY_ON, REJECTED }
 
+    enum BroadcastReconciliation { OFF_OBSERVED, NOT_COMMITTED_ON, NO_OFF_OBSERVATION, RESET_REJECTED, RECONCILED }
+
+    static final class Snapshot {
+        final int state;
+        final int committedState;
+        final boolean verifiedInternal;
+
+        Snapshot(int state, int committedState, boolean verifiedInternal) {
+            this.state = state;
+            this.committedState = committedState;
+            this.verifiedInternal = verifiedInternal;
+        }
+
+        boolean committed(int expected) {
+            return verifiedInternal && state == expected && committedState == expected;
+        }
+
+        String describe() {
+            return verifiedInternal ? "state=" + state + " committedState=" + committedState : "unavailable";
+        }
+    }
+
     private LogicalHostDisplayPower() {}
 
     static Outcome request(Object displayManager, boolean restore, Runnable beforeRequest) {
+        return request(displayManager, restore, beforeRequest, false);
+    }
+
+    private static Outcome request(Object displayManager, boolean restore, Runnable beforeRequest,
+            boolean requireCommittedOn) {
         if (displayManager == null) return Outcome.UNAVAILABLE;
         Class<?> type = displayManager.getClass();
         Method request = AndroidServices.findMethodOrNull(type, "requestDisplayPower", int.class, int.class);
@@ -33,6 +60,10 @@ final class LogicalHostDisplayPower {
             System.err.println("OPALDESK_HOST_DISPLAY_POWER_REJECTED stage=target reason=not_internal_default");
             return Outcome.REJECTED;
         }
+
+        // A broadcast may only release a logical override that is already visibly ON.
+        // Recheck immediately before the reset; no active wake command follows reconciliation.
+        if (requireCommittedOn && !isCommittedOn(info)) return Outcome.REJECTED;
 
         // STATE_UNKNOWN resets the forced-off state to the power policy's current state.
         int state = restore ? Display.STATE_UNKNOWN : Display.STATE_OFF;
@@ -64,21 +95,44 @@ final class LogicalHostDisplayPower {
 
     /** Coarse logical display state only: never reads identifiers or assumes panel power. */
     static String observe(Object displayManager) {
-        if (displayManager == null) return "unavailable";
-        Method getInfo = AndroidServices.findMethodOrNull(displayManager.getClass(), "getDisplayInfo", int.class);
-        if (getInfo == null) return "unavailable";
-        try {
-            return describe(getInfo.invoke(displayManager, Display.DEFAULT_DISPLAY));
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return "unavailable";
+        return readSnapshot(displayManager).describe();
+    }
+
+    static Snapshot readSnapshot(Object displayManager) {
+        if (displayManager != null) {
+            Method getInfo = AndroidServices.findMethodOrNull(displayManager.getClass(), "getDisplayInfo", int.class);
+            if (getInfo != null) {
+                try {
+                    return snapshot(getInfo.invoke(displayManager, Display.DEFAULT_DISPLAY));
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // An unavailable or ambiguous display is not evidence of a physical wake.
+                }
+            }
         }
+        return snapshot(null);
+    }
+
+    static BroadcastReconciliation reconcileBroadcast(Object displayManager, Snapshot current,
+            boolean offPreviouslyObserved) {
+        if (current.committed(Display.STATE_OFF)) return BroadcastReconciliation.OFF_OBSERVED;
+        if (!current.committed(Display.STATE_ON)) return BroadcastReconciliation.NOT_COMMITTED_ON;
+        if (!offPreviouslyObserved) return BroadcastReconciliation.NO_OFF_OBSERVATION;
+        Outcome reset = request(displayManager, true, () -> {}, true);
+        return reset == Outcome.REQUESTED || reset == Outcome.ALREADY_ON
+                ? BroadcastReconciliation.RECONCILED : BroadcastReconciliation.RESET_REJECTED;
+    }
+
+    private static Snapshot snapshot(Object info) {
+        if (info == null || !isInternalDefault(info, DisplayInfoReader.readIntFieldQuietly(
+                info, "type", ConnectedDisplayEnablerPolicy.TYPE_UNKNOWN))) {
+            return new Snapshot(Display.STATE_UNKNOWN, Display.STATE_UNKNOWN, false);
+        }
+        return new Snapshot(DisplayInfoReader.readIntFieldQuietly(info, "state", Display.STATE_UNKNOWN),
+                DisplayInfoReader.readIntFieldQuietly(info, "committedState", Display.STATE_UNKNOWN), true);
     }
 
     private static String describe(Object info) {
-        if (info == null || !isInternalDefault(info, DisplayInfoReader.readIntFieldQuietly(
-                info, "type", ConnectedDisplayEnablerPolicy.TYPE_UNKNOWN))) return "unavailable";
-        return "state=" + DisplayInfoReader.readIntFieldQuietly(info, "state", Display.STATE_UNKNOWN)
-                + " committedState=" + DisplayInfoReader.readIntFieldQuietly(info, "committedState", Display.STATE_UNKNOWN);
+        return snapshot(info).describe();
     }
 
     private static boolean isInternalDefault(Object info, int displayType) {
@@ -88,10 +142,6 @@ final class LogicalHostDisplayPower {
     }
 
     private static boolean isCommittedOn(Object info) {
-        if (info == null) return false;
-        int type = DisplayInfoReader.readIntFieldQuietly(info, "type", ConnectedDisplayEnablerPolicy.TYPE_UNKNOWN);
-        return isInternalDefault(info, type)
-                && DisplayInfoReader.readIntFieldQuietly(info, "state", Display.STATE_UNKNOWN) == Display.STATE_ON
-                && DisplayInfoReader.readIntFieldQuietly(info, "committedState", Display.STATE_UNKNOWN) == Display.STATE_ON;
+        return snapshot(info).committed(Display.STATE_ON);
     }
 }

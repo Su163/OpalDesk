@@ -163,6 +163,7 @@ object BridgeProtocol {
         const val CHECK_REMOTE_WORKSPACE_FOCUS = 131
         const val SET_COMPOSITE_POINTER_SHUNT = 132
         const val INJECT_COMPOSITE_POINTER_EVENT = 133
+        const val RECONCILE_HOST_SCREEN_BROADCAST = 134
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61

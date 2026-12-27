@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-/** Passive, bounded Display 0 diagnostics. No sample may influence or issue a power command. */
+/** Passive, bounded Display 0 diagnostics. Samples never dispatch power or determine off acceptance. */
 final class HostDisplayPowerObservation {
     private static final long[] OFF_SAMPLE_MS = {250, 1000, 3000, 8000, 16000, 24000, 40000, 60000};
     private static final long[] ON_SAMPLE_MS = {250};

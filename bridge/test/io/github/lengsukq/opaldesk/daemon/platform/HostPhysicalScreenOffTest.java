@@ -107,6 +107,172 @@ public class HostPhysicalScreenOffTest {
         assertFalse(marker.exists());
     }
 
+    @Test public void broadcastResetRequiresCommittedInternalOnAndPreviousOff() {
+        FakeDisplayManager manager = new FakeDisplayManager();
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.NOT_COMMITTED_ON,
+                reconcile(manager, true));
+        manager.info.state = manager.info.committedState = Display.STATE_OFF;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.OFF_OBSERVED,
+                reconcile(manager, false));
+        manager.info.state = Display.STATE_ON;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.NOT_COMMITTED_ON,
+                reconcile(manager, true));
+        manager.info.committedState = Display.STATE_ON;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.NO_OFF_OBSERVATION,
+                reconcile(manager, false));
+        manager.info.type = TYPE_EXTERNAL;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.NOT_COMMITTED_ON,
+                reconcile(manager, true));
+        manager.info.type = TYPE_INTERNAL;
+        manager.info.displayId = 2;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.NOT_COMMITTED_ON,
+                reconcile(manager, true));
+        assertEquals(0, manager.requests);
+        manager.info.displayId = Display.DEFAULT_DISPLAY;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.RECONCILED,
+                reconcile(manager, true));
+        assertEquals(1, manager.requests);
+        assertEquals(Display.STATE_UNKNOWN, manager.requestedState);
+    }
+
+    @Test public void rechecksBeforeResetAndPreservesRejectedOverride() {
+        FakeDisplayManager manager = new FakeDisplayManager();
+        manager.info.state = manager.info.committedState = Display.STATE_ON;
+        LogicalHostDisplayPower.Snapshot on = LogicalHostDisplayPower.readSnapshot(manager);
+        manager.info.committedState = Display.STATE_OFF;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.RESET_REJECTED,
+                LogicalHostDisplayPower.reconcileBroadcast(manager, on, true));
+        assertEquals(0, manager.requests);
+        manager.info.committedState = Display.STATE_ON;
+        manager.deny = true;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.RESET_REJECTED,
+                reconcile(manager, true));
+        assertEquals(1, manager.requests);
+        manager.deny = false;
+        manager.accept = false;
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.RECONCILED,
+                reconcile(manager, true));
+        manager.afterRequestInfo = new FakeDisplayInfo();
+        assertEquals(LogicalHostDisplayPower.BroadcastReconciliation.RESET_REJECTED,
+                reconcile(manager, true));
+    }
+
+    private static LogicalHostDisplayPower.BroadcastReconciliation reconcile(
+            FakeDisplayManager manager, boolean priorOff) {
+        return LogicalHostDisplayPower.reconcileBroadcast(manager,
+                LogicalHostDisplayPower.readSnapshot(manager), priorOff);
+    }
+
+    @Test public void lateObservationCannotCertifyNewBlackoutOrOpaqueSurfaceControl() {
+        FakeDisplayManager manager = new FakeDisplayManager();
+        HostScreenBroadcastReconciler reconciler = new HostScreenBroadcastReconciler();
+        java.util.function.Supplier<String> oldProbe = reconciler.observationProbe(manager, true);
+        reconciler.resetObservation();
+        manager.info.state = manager.info.committedState = Display.STATE_OFF;
+        oldProbe.get();
+        reconciler.observationProbe(manager, false).get();
+        manager.info.state = manager.info.committedState = Display.STATE_ON;
+        assertFalse(reconciler.reconcileLogical(manager, 100L));
+        assertEquals(0, manager.requests);
+        manager.info.state = manager.info.committedState = Display.STATE_OFF;
+        reconciler.observationProbe(manager, true).get();
+        manager.info.state = manager.info.committedState = Display.STATE_ON;
+        assertTrue(reconciler.reconcileLogical(manager, 200L));
+        assertEquals(1, manager.requests);
+    }
+
+    @Test public void broadcastRetainsJournalAndWakeMonitorUntilVerifiedLogicalReconciliation() throws Exception {
+        File marker = temp.newFile("broadcast");
+        FakeBackend backend = new FakeBackend();
+        backend.logicalOff = true;
+        backend.acceptOff = true;
+        HostScreenWakeMonitor monitor = new HostScreenWakeMonitor((gen, wake) -> {});
+        AndroidDisplayPowerHelper helper = new AndroidDisplayPowerHelper(null, backend, monitor);
+        helper.setBlackoutBackupFile(marker);
+        java.util.List<Boolean> changes = new java.util.ArrayList<>();
+        helper.setHostScreenPowerChangeListener(changes::add);
+        helper.requestPrimaryPhysicalDisplayOff();
+        backend.now = 150L;
+        assertFalse(helper.reconcileHostScreenBroadcast(149L, false));
+        assertTrue(helper.isHostScreenOff());
+        assertTrue(marker.exists());
+        assertTrue(monitor.isActive());
+        backend.reconcile = true;
+        assertTrue(helper.reconcileHostScreenBroadcast(150L, true));
+        assertFalse(helper.isHostScreenOff());
+        assertFalse(marker.exists());
+        assertFalse(monitor.isActive());
+        assertEquals(java.util.Arrays.asList(true, false), changes);
+        assertTrue(helper.reconcileHostScreenBroadcast(150L, false));
+        assertEquals(2, backend.reconcileCalls);
+        assertEquals(1, backend.offRequests);
+        assertEquals(0, backend.onRequests);
+        assertEquals(0, backend.brightnessRestores);
+        assertEquals(0, backend.activeWakeCalls);
+    }
+
+    @Test public void legacySurfaceControlKeepsSystemKeyWakeAndNeverUsesLogicalReset() {
+        FakeBackend backend = new FakeBackend();
+        backend.acceptOff = true;
+        backend.reconcile = true;
+        AndroidDisplayPowerHelper helper = makeHelper(backend);
+        helper.requestPrimaryPhysicalDisplayOff();
+        backend.now = 150L;
+        assertFalse(helper.reconcileHostScreenBroadcast(99L, false));
+        assertTrue(helper.isHostScreenOff());
+        assertTrue(helper.reconcileHostScreenBroadcast(150L, false));
+        assertTrue(helper.reconcileHostScreenBroadcast(150L, true));
+        assertEquals(0, backend.reconcileCalls);
+        assertFalse(backend.resetLogical);
+        assertEquals(2, backend.activeWakeCalls);
+        assertFalse(helper.isHostScreenOff());
+        assertEquals(1, backend.onRequests);
+    }
+
+    @Test public void queuedBroadcastCannotReleaseNewBlackoutAndExpiredOrFutureHintsAreIgnored() {
+        FakeBackend backend = new FakeBackend();
+        backend.acceptOff = true;
+        backend.logicalOff = true;
+        backend.reconcile = true;
+        AndroidDisplayPowerHelper helper = makeHelper(backend);
+        helper.requestPrimaryPhysicalDisplayOff();
+        backend.now = 125L;
+        long oldBroadcast = backend.now;
+        assertTrue(helper.setPrimaryPhysicalDisplayPower(true));
+        backend.now = 150L;
+        helper.requestPrimaryPhysicalDisplayOff();
+        backend.now = 200L;
+        assertFalse(helper.reconcileHostScreenBroadcast(oldBroadcast, false));
+        assertFalse(helper.reconcileHostScreenBroadcast(150L, true));
+        assertFalse(helper.reconcileHostScreenBroadcast(201L, true));
+        backend.now = 5200L;
+        assertFalse(helper.reconcileHostScreenBroadcast(199L, true));
+        assertEquals(0, backend.reconcileCalls);
+        assertTrue(helper.isHostScreenOff());
+        assertTrue(helper.reconcileHostScreenBroadcast(5200L, false));
+        assertFalse(helper.isHostScreenOff());
+    }
+
+    @Test public void broadcastCanStillDismissCurrentPseudoOverlayButNotAnOlderOne() {
+        FakeBackend backend = new FakeBackend();
+        AndroidDisplayPowerHelper helper = makeHelper(backend);
+        java.util.concurrent.atomic.AtomicInteger hides = new java.util.concurrent.atomic.AtomicInteger();
+        helper.configurePseudoBlackout(() -> true, () -> true, new AndroidDisplayPowerHelper.BlackOverlay() {
+            @Override public boolean show() { return true; }
+            @Override public boolean hide() { hides.incrementAndGet(); return true; }
+            @Override public boolean matchesToken(String token) { return false; }
+        });
+        assertTrue(helper.setPrimaryPhysicalDisplayPower(false));
+        backend.now = 150L;
+        assertFalse(helper.reconcileHostScreenBroadcast(99L, false));
+        assertTrue(helper.isHostScreenOff());
+        assertTrue(helper.reconcileHostScreenBroadcast(150L, true));
+        assertFalse(helper.isHostScreenOff());
+        assertEquals(1, hides.get());
+        assertEquals(0, backend.onRequests);
+        assertEquals(0, backend.reconcileCalls);
+    }
+
     private static AndroidDisplayPowerHelper makeHelper(FakeBackend backend) {
         return new AndroidDisplayPowerHelper(null, backend, new HostScreenWakeMonitor((gen, wake) -> {}));
     }
@@ -242,6 +408,10 @@ public class HostPhysicalScreenOffTest {
         int offRequests;
         int onRequests;
         int brightnessRestores;
+        int activeWakeCalls;
+        int reconcileCalls;
+        long now = 100L;
+        boolean reconcile;
         boolean acceptOff;
         boolean logicalOff;
         boolean acceptOn = true;
@@ -262,9 +432,13 @@ public class HostPhysicalScreenOffTest {
             offRequests++;
             return acceptOff;
         }
-        @Override public boolean wakeUpPowerManager(long uptimeMs) { return true; }
-        @Override public boolean triggerUserActivity(long uptimeMs) { return true; }
-        @Override public boolean sendWakeupKeyEvent() { return true; }
-        @Override public long uptimeMillis() { return 0L; }
+        @Override public boolean wakeUpPowerManager(long uptimeMs) { activeWakeCalls++; return true; }
+        @Override public boolean triggerUserActivity(long uptimeMs) { activeWakeCalls++; return true; }
+        @Override public boolean sendWakeupKeyEvent() { activeWakeCalls++; return true; }
+        @Override public boolean reconcileLogicalBroadcast() {
+            reconcileCalls++;
+            return reconcile;
+        }
+        @Override public long uptimeMillis() { return now; }
     }
 }

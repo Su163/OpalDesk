@@ -267,6 +267,9 @@ public final class AndroidServices {
         return displayPowerHelper.setPrimaryPhysicalDisplayPower(screenOn, origin);
     }
     public void requestPrimaryPhysicalDisplayOff() { displayPowerHelper.requestPrimaryPhysicalDisplayOff(); }
+    public boolean reconcileHostScreenBroadcast(long receivedUptime, boolean userPresent) {
+        return displayPowerHelper.reconcileHostScreenBroadcast(receivedUptime, userPresent);
+    }
     public void configurePseudoBlackout(java.util.function.BooleanSupplier preferred,
             java.util.function.BooleanSupplier allowed, HostScreenBlackOverlay overlay) {
         displayPowerHelper.configurePseudoBlackout(preferred, allowed, overlay);

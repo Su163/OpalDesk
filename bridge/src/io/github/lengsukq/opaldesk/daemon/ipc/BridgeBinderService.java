@@ -381,11 +381,6 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_GET_GAMESTREAM_STATE:
             case BridgeProtocol.TX_GAMESTREAM_COMMAND:
                 return PluginTransactions.dispatch(this, code, data, reply);
-            case BridgeProtocol.TX_HOST_BLACKOUT_DISMISSED: {
-                boolean ok = services != null && services.notifyHostBlackoutDismissed(data.readString());
-                if (reply != null) reply.writeInt(ok ? 1 : 0);
-                return true;
-            }
             case BridgeProtocol.TX_SET_PSEUDO_BLACKOUT_MODE: {
                 config.setPseudoBlackoutPreferred(data.readInt() != 0);
                 if (reply != null) reply.writeInt(1);
@@ -770,6 +765,8 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_SET_POINTER_SPEED:
             case BridgeProtocol.TX_SET_HOST_SCREEN_POWER:
             case BridgeProtocol.TX_REQUEST_HOST_PHYSICAL_OFF:
+            case BridgeProtocol.TX_RECONCILE_HOST_SCREEN_BROADCAST:
+            case BridgeProtocol.TX_HOST_BLACKOUT_DISMISSED:
             case BridgeProtocol.TX_SET_LOCAL_IME_FOCUS:
             case BridgeProtocol.TX_INJECT_REMOTE_TRACKPAD:
             case BridgeProtocol.TX_CHECK_REMOTE_WORKSPACE_FOCUS:

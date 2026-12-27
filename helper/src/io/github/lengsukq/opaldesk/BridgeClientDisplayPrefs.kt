@@ -166,6 +166,25 @@ internal fun BridgeClient.requestHostPowerFeedback(
 internal fun BridgeClient.restoreHostScreenAsync(source: HostScreenPowerSource) =
     setHostScreenPowerAsyncImpl(screenOn = true, onDone = null, automaticRestore = true, source = source)
 
+/** The broadcast is a hint only; an old daemon must never fall back to an active wake request. */
+internal fun BridgeClient.reconcileHostScreenBroadcastAsync(userPresent: Boolean) {
+    val receivedUptime = android.os.SystemClock.uptimeMillis()
+    val daemon = currentBinderFast() ?: return
+    desktopControlExec.execute {
+        val status = _statusFlow.value
+        if (!canReconcileHostScreenBroadcast(currentBinderFast() === daemon, status)) return@execute
+        transact(daemon, BridgeProtocol.Tx.RECONCILE_HOST_SCREEN_BROADCAST, oneway = false, writeArgs = {
+            it.writeLong(receivedUptime)
+            it.writeInt(if (userPresent) 1 else 0)
+        }) { it.readInt() != 0 }
+        // No explicit wake fallback: the daemon reports changes via its normal status listener.
+    }
+}
+
+internal fun canReconcileHostScreenBroadcast(sameDaemon: Boolean, status: DaemonStatus): Boolean =
+    sameDaemon && status.connected && !status.restartRequired && status.hostScreenOff &&
+        status.protocolVersion == BridgeProtocol.PROTOCOL_VERSION
+
 // A blackout may still be queued at disposal. Only skip a restore when we have actually
 // observed the transition from off to on, never on stale/unknown state or explicit input.
 internal fun redundantHostRestore(automatic: Boolean, wasOff: Boolean, now: DaemonStatus): Boolean =

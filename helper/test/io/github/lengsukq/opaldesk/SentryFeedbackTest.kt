@@ -159,7 +159,9 @@ class SentryFeedbackTest {
         val request = "09:00:00.000 I/Daemon: OPALDESK_HOST_SCREEN_REQUEST on=false source=PHYSICAL_OFF_REQUEST"
         val off = "09:00:01.000 I/Daemon: OPALDESK_HOST_DISPLAY_STATE phase=after_off elapsedMs=1000 state=1 committedState=1"
         val wake = "09:00:46.000 I/Daemon: OPALDESK_HOST_SCREEN_REQUEST on=true source=HELPER_COMMAND"
-        val lines = listOf("[DISPLAY_DIAG] $request", off, wake, request) +
+        val hint = "09:00:40.000 I/Daemon: OPALDESK_HOST_SCREEN_BROADCAST source=screen_on result=logical_not_reconciled"
+        val detail = "09:00:40.000 I/Daemon: OPALDESK_HOST_DISPLAY_BROADCAST_STATE state=1 committedState=1 result=OFF_OBSERVED"
+        val lines = listOf("[DISPLAY_DIAG] $request", off, hint, detail, wake, request) +
             List(500) { "09:01:00.000 I/Daemon: OPALDESK_DISPLAY_DIAG layout=$it" }
         val selected = DiagnosticSanitizer.selectDaemonLinesPreservingStartup(lines, 200)
         assertEquals(200, selected.size)
@@ -174,7 +176,7 @@ class SentryFeedbackTest {
             displayDiagnosticEntries = listOf(helperPower),
         )
         assertTrue(report.contains("logical state, not panel measurement"))
-        for (evidence in listOf(request, off, wake, helperPower.formatLine())) {
+        for (evidence in listOf(request, off, hint, detail, wake, helperPower.formatLine())) {
             assertTrue(report.contains(evidence))
             assertEquals(report.indexOf(evidence), report.lastIndexOf(evidence))
         }

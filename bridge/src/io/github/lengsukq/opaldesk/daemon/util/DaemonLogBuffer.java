@@ -124,6 +124,8 @@ public final class DaemonLogBuffer {
                 || line.startsWith("OPALDESK_HOST_DISPLAY_POWER_DISPATCH ")
                 || line.startsWith("OPALDESK_HOST_DISPLAY_POWER_ALREADY_ON ")
                 || line.startsWith("OPALDESK_HOST_DISPLAY_STATE ")
+                || line.startsWith("OPALDESK_HOST_SCREEN_BROADCAST ")
+                || line.startsWith("OPALDESK_HOST_DISPLAY_BROADCAST_STATE ")
                 || line.startsWith("OPALDESK_BLACKOUT_POLICY ")
                 || line.startsWith("OPALDESK_PSEUDO_BLACKOUT active=")
                 || line.startsWith("OPALDESK_WAKE_MONITOR_SKIP reason=")

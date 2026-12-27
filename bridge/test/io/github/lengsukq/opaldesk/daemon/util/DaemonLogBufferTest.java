@@ -80,7 +80,11 @@ public class DaemonLogBufferTest {
         String backend = "OPALDESK_HOST_SCREEN_BACKEND on=false route=DISPLAY_MANAGER accepted=true";
         String sampled = "OPALDESK_HOST_DISPLAY_STATE phase=after_off elapsedMs=1000 state=1 committedState=1";
         String restored = "OPALDESK_HOST_SCREEN_REQUEST on=true source=HELPER_COMMAND";
-        for (String line : new String[]{request, backend, sampled, restored}) DaemonLogBuffer.recordLine(false, line);
+        String hint = "OPALDESK_HOST_SCREEN_BROADCAST source=screen_on result=logical_not_reconciled";
+        String detail = "OPALDESK_HOST_DISPLAY_BROADCAST_STATE state=1 committedState=1 result=OFF_OBSERVED";
+        for (String line : new String[]{request, backend, sampled, restored, hint, detail}) {
+            DaemonLogBuffer.recordLine(false, line);
+        }
         for (int i = 0; i < 2 * DaemonLogBuffer.DEFAULT_MAX_LINES; i++) {
             DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG sample=" + i);
             DaemonLogBuffer.recordLine(false, "ordinary-" + i);
@@ -90,6 +94,8 @@ public class DaemonLogBufferTest {
         assertTrue(snapshot.contains(backend));
         assertTrue(snapshot.contains(sampled));
         assertTrue(snapshot.contains(restored));
+        assertTrue(snapshot.contains(hint));
+        assertTrue(snapshot.contains(detail));
         assertEquals(200, snapshot.split("\\n").length);
         assertEquals(snapshot.indexOf(request), snapshot.lastIndexOf(request));
         assertTrue(snapshot.contains("ordinary-999"));
