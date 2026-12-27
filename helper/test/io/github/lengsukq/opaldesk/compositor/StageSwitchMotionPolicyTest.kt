@@ -65,6 +65,15 @@ class StageSwitchMotionPolicyTest {
         assertTrue(abs(standard.pose.height - high.pose.height) < .01f)
     }
 
+    @Test fun aCardTiltsWhileEnteringAndFlattensIntoTheMainWindow() {
+        val from = StageGhostPose(0f, 0f, 120f, 180f, 0f, rotationY = 28f)
+        val goal = StageGhostPose(300f, 180f, 600f, 400f, 1f)
+        val motion = StageGhostMotion(from)
+        repeat(60) { motion.advance(goal, 1f / 60f, 280f) }
+        assertTrue(abs(motion.pose.rotationY) < .2f)
+        assertTrue(StageGhostMotion.settled(motion.pose, goal))
+    }
+
     @Test fun relativeGesturesMaintainOnlyTheMostRecentPendingGroup() {
         val stage = StageSessionState()
         stage.groups = StageTaskGroups.start("Alpha", emptySet()).create("Beta").create("Gamma")

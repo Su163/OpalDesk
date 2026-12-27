@@ -188,7 +188,17 @@ private fun ghostRoute(window: StageWindowGhost, rail: StageRailPlan, density: D
         (anchor?.height ?: 72.dp.toPx()) / content.height).coerceIn(.03f, 1f)
     val w = content.width * ratio
     val h = content.height * ratio
-    StageGhostRoute(content, StageGhostPose(centerX - w / 2f, centerY - h / 2f, w, h, 0f))
+    val tilt = when {
+        rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
+        rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
+        rail.right -> -StagePerspective.SIDE_YAW_DEGREES
+        else -> StagePerspective.SIDE_YAW_DEGREES
+    }
+    StageGhostRoute(content, StageGhostPose(
+        centerX - w / 2f, centerY - h / 2f, w, h, 0f,
+        rotationX = if (rail.horizontal) tilt else 0f,
+        rotationY = if (rail.horizontal) 0f else tilt,
+    ))
 }
 
 @Composable
@@ -202,12 +212,25 @@ private fun GhostImage(track: StageGhostTrack, density: Density, headerPx: Int) 
     Box(
         modifier = Modifier.size(width.toDp(), height.toDp()).graphicsLayer {
             val pose = track.pose
-            transformOrigin = TransformOrigin(0f, 0f)
+            transformOrigin = TransformOrigin(.5f, .5f)
             alpha = pose.alpha
             scaleX = pose.width / width
             scaleY = pose.height / height
-            translationX = pose.x
-            translationY = pose.y
+            translationX = pose.x + pose.width * .5f - width * .5f
+            translationY = pose.y + pose.height * .5f - height * .5f
+            rotationX = pose.rotationX
+            rotationY = pose.rotationY
+            cameraDistance = when {
+                pose.rotationX != 0f -> StagePerspective.cameraDistance(
+                    pose.height, pose.rotationX, StagePerspective.HORIZONTAL_PITCH_DEGREES,
+                    StagePerspective.HORIZONTAL_EDGE_RATIO,
+                )
+                pose.rotationY != 0f -> StagePerspective.cameraDistance(
+                    pose.width, pose.rotationY, StagePerspective.SIDE_YAW_DEGREES,
+                    StagePerspective.SIDE_EDGE_RATIO,
+                )
+                else -> width * 6f
+            }
         }.clip(RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
