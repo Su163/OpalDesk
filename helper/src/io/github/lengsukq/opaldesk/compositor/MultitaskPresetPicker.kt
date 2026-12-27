@@ -220,7 +220,9 @@ internal fun MultitaskPresetPicker(
                         "Not saved. Check for a duplicate name or a slot change."), fontSize = 12.sp, color = OpalPalette.AccentDanger)
                 }
                 if (draft == null && deleting == null && selected != null) {
-                    MultitaskPresetPreviewPanel(nameOf(selected.key), selected, compact = compactPreview) { apply(selected.key) }
+                    MultitaskPresetPreviewPanel(nameOf(selected.key), selected, compact = compactPreview, inUse = selected.key == currentKey) {
+                        if (selected.key != currentKey) apply(selected.key)
+                    }
                 }
             }
         }

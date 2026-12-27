@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import android.content.ContextWrapper
+import android.view.MotionEvent
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.Recomposer
@@ -137,9 +138,105 @@ class MultitaskSplitInputTest {
         }
     }
 
+    @Test fun realDividerDetectorRejectsSidewaysSwipesAndAdditionalFingers() {
+        val layout = layout()
+        state.currentLayout = layout
+        state.order = layout.order
+        val recomposer = Recomposer(EmptyCoroutineContext)
+        val composition = Composition(NoNodes(), recomposer)
+        var modifier: Modifier = Modifier
+        try {
+            composition.setContent { modifier = Modifier.splitGestures(input(layout)) }
+            val detectors = modifier.foldIn(mutableListOf<SuspendingPointerInputModifierNode>()) { list, element ->
+                val node = (element as? ModifierNodeElement<*>)?.create()
+                if (node is SuspendingPointerInputModifierNode) list.add(node)
+                list
+            }
+            val detector = detectors.last().pointerInputEventHandler
+            for (script in listOf(
+                PointerScript(end = Offset(195f, 44f)) { assertFalse(state.interacting) },
+                PointerScript(secondFinger = true) { assertFalse(state.interacting) },
+            )) {
+                val scope: PointerInputScope = script
+                assertThrows(EndOfScript::class.java) { runBlocking { with(detector) { scope.invoke() } } }
+                assertTrue(script.reachedUp)
+                assertFalse(state.interacting)
+                assertEquals(layout, state.currentLayout)
+            }
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+        }
+    }
+
+    @Test fun nativeCancellationAndCancelledReleaseCannotPersistDividerRatio() {
+        fun accepts(action: Int?, flags: Int = 0, pointers: Int = 1) =
+            acceptsMultitaskDividerContact(action, flags, pointers)
+        fun confirms(action: Int?, flags: Int = 0, type: PointerEventType = PointerEventType.Release,
+                     previous: Boolean = true, pressed: Boolean = false) =
+            confirmsMultitaskDividerRelease(type, pressed, previous, action, flags)
+
+        for (action in listOf(null, MotionEvent.ACTION_UP, MotionEvent.ACTION_BUTTON_RELEASE)) {
+            assertTrue(accepts(action))
+            assertTrue(confirms(action))
+            assertFalse(accepts(action, MotionEvent.FLAG_CANCELED))
+            assertFalse(confirms(action, MotionEvent.FLAG_CANCELED))
+        }
+        assertFalse(accepts(MotionEvent.ACTION_CANCEL))
+        assertFalse(accepts(MotionEvent.ACTION_POINTER_UP, pointers = 2))
+        assertFalse(confirms(MotionEvent.ACTION_CANCEL))
+        assertFalse(confirms(MotionEvent.ACTION_POINTER_UP))
+        assertFalse(confirms(MotionEvent.ACTION_MOVE))
+        assertFalse(confirms(null, type = PointerEventType.Exit))
+        assertFalse(confirms(null, previous = false))
+        assertFalse(confirms(null, pressed = true))
+    }
+
+    @Test fun realDividerDetectorDropsLostContactAndCommitsGenuineReleaseExactlyOnce() {
+        val layout = layout()
+        state.currentLayout = layout
+        state.order = layout.order
+        val committed = mutableListOf<Int>()
+        for (lost in listOf(true, false)) {
+            val script = PointerScript(lostContact = lost) {
+                assertNotNull(state.splitDrag)
+                assertTrue(requireNotNull(state.splitDrag).height > layout.main.height)
+            }
+            val scope: PointerInputScope = script
+            assertThrows(EndOfScript::class.java) {
+                runBlocking { scope.trackMultitaskDivider(input(layout)) { committed += it; true } }
+            }
+            assertTrue(script.reachedUp)
+            assertFalse(state.interacting)
+            assertEquals(if (lost) 0 else 1, committed.size)
+            assertEquals(layout, state.currentLayout)
+        }
+    }
+
+    @Test fun blurDiscardsPreviewAndStaleReleaseCannotMutateTheWorkspace() {
+        val layout = layout()
+        state.currentLayout = layout
+        state.order = layout.order
+        val pending = requireNotNull(state.beginSplit(layout))
+        pending.move(90f)
+        state.cancelGestures()
+        assertNull(state.endSplit(pending, true))
+        assertFalse(state.interacting)
+        assertEquals(layout, state.currentLayout)
+        assertEquals(layout.order, state.order)
+        assertEquals(MultitaskDividerIntent.WAIT, MultitaskDividerIntent.at(Offset(5f, 4f), 8f))
+        assertEquals(MultitaskDividerIntent.PASS, MultitaskDividerIntent.at(Offset(32f, 20f), 8f))
+        assertEquals(MultitaskDividerIntent.RESIZE, MultitaskDividerIntent.at(Offset(-2f, -32f), 8f))
+    }
+
     private class EndOfScript : RuntimeException()
 
-    private class PointerScript(private val beforeUp: () -> Unit) : PointerInputScope, AwaitPointerEventScope {
+    private class PointerScript(
+        private val end: Offset = Offset(110f, 122f),
+        private val secondFinger: Boolean = false,
+        private val lostContact: Boolean = false,
+        private val beforeUp: () -> Unit,
+    ) : PointerInputScope, AwaitPointerEventScope {
         override val size = IntSize(220, 168)
         override val density = 3.5f
         override val fontScale = 1f
@@ -169,13 +266,20 @@ class MultitaskSplitInputTest {
                     reachedUp = true
                 }
                 val start = Offset(110f, 32f)
-                val end = Offset(110f, 122f)
-                currentEvent = PointerEvent(listOf(PointerInputChange(
+                val changes = mutableListOf(PointerInputChange(
                     id = PointerId(1), uptimeMillis = step * 16L, position = if (step == 0) start else end,
                     pressed = step < 2, previousUptimeMillis = maxOf(0, step - 1) * 16L,
-                    previousPosition = if (step == 2) end else start, previousPressed = step != 0,
+                    previousPosition = if (step == 2) end else start,
+                    previousPressed = step != 0 && !(step == 2 && lostContact),
                     isInitiallyConsumed = false,
-                )))
+                ))
+                if (secondFinger && step >= 1) changes += PointerInputChange(
+                    id = PointerId(2), uptimeMillis = step * 16L, position = end + Offset(3f, 0f),
+                    pressed = step < 2, previousUptimeMillis = (step - 1) * 16L,
+                    previousPosition = end + Offset(3f, 0f), previousPressed = step == 2,
+                    isInitiallyConsumed = false,
+                )
+                currentEvent = PointerEvent(changes)
             }
             lastPass = pass
             return currentEvent

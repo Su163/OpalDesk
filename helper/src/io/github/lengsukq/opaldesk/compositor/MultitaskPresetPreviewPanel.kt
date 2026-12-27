@@ -6,7 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -15,7 +15,7 @@ import io.github.lengsukq.opaldesk.ui.*
 
 @Composable
 internal fun MultitaskPresetPreviewPanel(
-    title: String, preview: MultitaskPresetPreview, compact: Boolean, onApply: () -> Unit,
+    title: String, preview: MultitaskPresetPreview, compact: Boolean, inUse: Boolean, onApply: () -> Unit,
 ) {
     // Keep the draft list and the apply button reachable even with enlarged accessibility text.
     val thumbnail = if (compact) Modifier.size(52.dp, 48.dp) else Modifier.size(92.dp, 72.dp)
@@ -34,7 +34,8 @@ internal fun MultitaskPresetPreviewPanel(
                 )
             }
         }
-        WorkspaceAction(stringResource(R.string.multitask_preview_apply), onApply, Modifier.fillMaxWidth(), primary = true)
+        WorkspaceAction(stringResource(if (inUse) R.string.multitask_preview_current else R.string.multitask_preview_apply),
+            onApply, Modifier.fillMaxWidth(), primary = !inUse, enabled = !inUse)
     }
 }
 

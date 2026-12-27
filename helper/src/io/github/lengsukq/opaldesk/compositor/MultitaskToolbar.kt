@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -251,6 +253,21 @@ private fun AppStrip(
     }
     Row(modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (layout.split != null && ui.multitask.splitToolsOpen && layout.mainIds.size == 2) {
+            val upper = scene.windows.firstOrNull { it.windowId == layout.mainIds[0] }
+            val lower = scene.windows.firstOrNull { it.windowId == layout.mainIds[1] }
+            if (upper != null && lower != null) {
+                // A visible keyboard/touch alternative to dragging. Lives in the scrollable
+                // strip, never over either application's surface or the divider's hit area.
+                Box(Modifier.height(MultitaskToolbar.TILE_DP.dp).clip(OpalShapes.control)
+                    .semantics { role = Role.Button }.pointerHoverIcon(PointerIcon.Hand)
+                    .desktopMotionClick { launcher.exchangeStacked(layout, upper, lower) }
+                    .padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                    OpalText(stringResource(R.string.multitask_split_exchange), color = OpalPalette.AccentBlue,
+                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
         for (window in scene.windows.sortedBy { it.windowId }) key(window.windowId) {
             val active = layout.primary == window.windowId
             val name = rememberWindowAppTitle(window, appLabels[window.appKey])

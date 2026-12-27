@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 @Stable
 internal class MultitaskDrag(val layout: MultitaskLayout, val source: Int, private val start: Offset,
     val app: InstalledAppEntry? = null, val window: CompositorWindow? = null,
-    val close: MultitaskCloseDrop? = null,
+    val close: MultitaskCloseDrop? = null, val owner: MultitaskPlacementOwner? = null,
 ) {
     private fun targetAt(point: Offset) = if (app == null) layout.dropTarget(source, point) else layout.launchTarget(point)
     var point by mutableStateOf(start)
@@ -66,9 +66,9 @@ internal class MultitaskDrag(val layout: MultitaskLayout, val source: Int, priva
     }
 
     fun badgeOrigin(width: Float, height: Float, lift: Float, returnProgress: Float): Offset {
-        val src = layout.slots[source]
         val p = returnProgress.coerceIn(0f, 1f)
-        val end = src?.let { Offset(it.left + it.width * .5f, it.top + it.height * .5f) } ?: start
+        // A toolbar icon and a pane can refer to the same task, but their pickup points differ.
+        val end = start
         val x = point.x.coerceIn(width / 2f, maxOf(width / 2f, layout.toolbar.right - width / 2f))
         val y = (point.y - lift).coerceIn(height / 2f, maxOf(height / 2f, layout.canvasBottom - height / 2f))
         val offset = Offset(x, y) * (1f - p) + end * p - Offset(width / 2f, height / 2f)
@@ -156,14 +156,18 @@ internal class MultitaskState {
     var busy by mutableStateOf(false)
     var modeGeneration = 0L
         private set
+    fun cancelGestures() {
+        splitDrag = null
+        drag = null
+    }
+
     fun leaveMode() {
         modeGeneration++
         splitToolsOpen = false
-        splitDrag = null
+        cancelGestures()
         launchInProgress = false
         launchHoldPrimary = null
         pendingMainTarget = null
-        drag = null
     }
     var launchInProgress by mutableStateOf(false)
     var launchHoldPrimary by mutableStateOf<Int?>(null)
@@ -240,6 +244,8 @@ internal fun rememberMultitaskLayout(
         if (capacity <= 1 || requested?.id == scene.focusedWindow?.windowId) state.pendingMainTarget = null
         val drag = state.drag
         if (drag != null && (drag.layout != layout ||
+                drag.owner?.ownsSource(state.modeGeneration, profile, scene) == false ||
+                drag.owner?.ownsDestination(drag.target, scene) == false ||
                 drag.close?.isCurrent(state.modeGeneration, profile, scene) == false)) state.drag = null
         if (state.splitDrag?.layout != layout) state.splitDrag = null
         if (layout?.split == null) state.splitToolsOpen = false

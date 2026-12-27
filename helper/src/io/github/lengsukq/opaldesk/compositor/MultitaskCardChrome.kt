@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,7 +92,7 @@ internal fun MultitaskCardChrome(
                 if (index > layout.mainIds.size) add(CustomAccessibilityAction(earlier) { move(-1) })
                 if (index < layout.order.lastIndex) add(CustomAccessibilityAction(later) { move(1) })
             }
-        }.clickable(interactionSource = interaction, indication = null, onClickLabel = label, onClick = ::activate)) {
+        }.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = label, onClick = ::activate)) {
         PreviewIdentity(slot, window)
     }
 }
@@ -184,7 +186,7 @@ internal fun MultitaskIcon(pkg: String, userId: Int, profile: String, size: Dp) 
 
 @Composable
 internal fun MultitaskButton(glyph: ChromeGlyph, label: String, size: Dp = MultitaskToolbar.TILE_DP.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(OpalShapes.control).pointerHoverIcon(PointerIcon.Hand).semantics { contentDescription = label }
+    Box(Modifier.size(size).clip(OpalShapes.control).pointerHoverIcon(PointerIcon.Hand).semantics { contentDescription = label; role = Role.Button }
         .desktopMotionClick(onClick = onClick), contentAlignment = Alignment.Center) {
         OpalGlyphIcon(glyph, tint = if (glyph == ChromeGlyph.CLOSE) OpalPalette.AccentDanger else OpalPalette.TextPrimary,
             size = MultitaskToolbar.GLYPH_DP.dp)
@@ -223,6 +225,16 @@ internal fun MultitaskDragBadge(ui: WorkspaceUiState, layout: MultitaskLayout, w
         else -> R.string.multitask_move
     }
     val tone = if (target == null) OpalPalette.TextPrimary else OpalPalette.AccentBlue
+    val destination = when {
+        target == null || closing -> null
+        target == MultitaskLayout.NEW_RAIL_TARGET && layout.emptyLower != null ->
+            stringResource(R.string.multitask_drop_main_slot, 2)
+        target == MultitaskLayout.NEW_RAIL_TARGET -> stringResource(R.string.multitask_drop_preview_rail)
+        target == 0 -> stringResource(R.string.multitask_drop_main_slot, 1)
+        layout.isMain(target) -> stringResource(R.string.multitask_drop_main_slot, layout.mainIds.indexOf(target) + 1)
+        else -> stringResource(R.string.multitask_drop_preview_slot, layout.order.indexOf(target) - layout.mainIds.size + 1)
+    }
+    val action = stringResource(hint)
     Row(
         Modifier.graphicsLayer {
             val p = if (drag == null) progress.value else 0f
@@ -240,7 +252,8 @@ internal fun MultitaskDragBadge(ui: WorkspaceUiState, layout: MultitaskLayout, w
     ) {
         if (app != null) MultitaskIcon(app.pkg, app.userId, app.profileType, 30.dp)
         else if (window != null) MultitaskIcon(window.pkg, window.userId, window.profileType, 30.dp)
-        if (!closing) OpalText(stringResource(hint), color = tone, fontSize = 12.sp,
+        if (!closing) OpalText(if (destination == null) action else stringResource(R.string.multitask_drop_hint, action, destination),
+            modifier = Modifier.widthIn(max = 164.dp), color = tone, fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

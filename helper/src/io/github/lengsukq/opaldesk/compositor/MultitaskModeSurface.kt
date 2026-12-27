@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.bar.BarComponentId
 import io.github.lengsukq.opaldesk.bar.DockActionIcon
 import io.github.lengsukq.opaldesk.bar.TopBarAppearanceStore
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -43,6 +45,17 @@ internal fun MultitaskModeSurface(
     pinned: List<String>, appLabels: Map<String, String>, modifier: Modifier,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    DisposableEffect(view, ui.multitask) {
+        val onFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (!hasFocus) ui.multitask.cancelGestures()
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(onFocus)
+        onDispose {
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(onFocus)
+            ui.multitask.cancelGestures()
+        }
+    }
     val appearance by TopBarAppearanceStore.observe(context).collectAsState()
     val profile by ProfileConfigStore.stateFlow.collectAsState()
     val icons = appearance.icons

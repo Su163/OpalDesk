@@ -52,4 +52,10 @@
     <string name="multitask_preview_more">%1$s · %2$d more in the app strip</string>
     <string name="multitask_preview_example">Example with sample windows</string>
     <string name="multitask_preview_adapted">The layout adapts to the space available.</string>
+    <string name="multitask_preview_candidate">Preview only</string>
+    <string name="multitask_drop_main_slot">Main %1$d</string>
+    <string name="multitask_drop_preview_slot">Preview %1$d</string>
+    <string name="multitask_drop_preview_rail">Preview rail</string>
+    <string name="multitask_drop_hint">%1$s · %2$s</string>
+    <string name="multitask_split_distribution">Top %1$d%% · Bottom %2$d%%</string>
 </resources>

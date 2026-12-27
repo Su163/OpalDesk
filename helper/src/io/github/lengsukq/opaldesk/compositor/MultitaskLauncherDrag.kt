@@ -64,6 +64,7 @@ internal class MultitaskLauncher(
         if (source == null && app == null) return null
         val profile = ProfileConfigStore.stateFlow.value
         val scene = BridgeClient.sceneFlow.value
+        val owner = MultitaskPlacementOwner.capture(state.modeGeneration, profile, scene, window, layout) ?: return null
         // An app-picker icon for multiple instances is not an unambiguous close command.
         val task = window?.takeIf { exactWindow }?.let(MultitaskCloseWindow::forWindow)?.takeIf { it.currentIn(scene) }
         val close = task?.let {
@@ -72,7 +73,7 @@ internal class MultitaskLauncher(
             }
         }
         ui.dexSettingsFocused = false
-        return MultitaskDrag(layout, source ?: -1, point, app.takeIf { source == null }, window, close)
+        return MultitaskDrag(layout, source ?: -1, point, app.takeIf { source == null }, window, close, owner)
             .also { state.drag = it }
     }
 
@@ -87,6 +88,8 @@ internal class MultitaskLauncher(
             layout.reconcile(latest, state.lastMainFocus) != layout.order) return
         drag.move(release)
         val profile = ProfileConfigStore.stateFlow.value
+        val owner = drag.owner ?: return
+        if (!owner.ownsSource(state.modeGeneration, profile, latest) || !owner.ownsDestination(drag.target, latest)) return
         drag.releaseClose()?.let { drop ->
             if (drop.isCurrent(state.modeGeneration, profile, latest)) {
                 ui.dismissAllPopovers()
@@ -99,10 +102,17 @@ internal class MultitaskLauncher(
         else apply(drag.release())
     }
 
+    fun exchangeStacked(layout: MultitaskLayout, upper: CompositorWindow, lower: CompositorWindow): Boolean {
+        if (layout.split == null || !canDrop(layout) || layout.mainIds != listOf(upper.windowId, lower.windowId)) return false
+        val scene = BridgeClient.sceneFlow.value
+        if (!MultitaskPlacementOwner.stillOccupiesCell(upper, scene) ||
+            !MultitaskPlacementOwner.stillOccupiesCell(lower, scene)) return false
+        return place(null, upper, lower.windowId)
+    }
+
     fun place(app: InstalledAppEntry?, window: CompositorWindow?, target: Int? = null): Boolean {
         val layout = state.currentLayout ?: return false
-        if (!ui.multitaskRequested || state.interacting || state.launchInProgress || ui.memory.busy || grant == null ||
-            !DesktopSessionCoordinator.isCurrent(grant)) return false
+        if (!canDrop(layout) || state.interacting || grant == null) return false
         val before = BridgeClient.sceneFlow.value
         if (before.visibleWindows.any { it.isFullscreen } || state.order != layout.order ||
             layout.reconcile(before, state.lastMainFocus) != layout.order) return false

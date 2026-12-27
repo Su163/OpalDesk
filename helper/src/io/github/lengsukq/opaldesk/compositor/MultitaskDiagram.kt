@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -107,9 +108,14 @@ internal fun MultitaskPresetChoice(
     name: String, active: Boolean, modifier: Modifier,
     preview: MultitaskPresetPreview, inUse: Boolean, onClick: () -> Unit,
 ) {
-    val tint = if (active) OpalPalette.AccentBlue else OpalPalette.TextSecondary
+    val currentLabel = stringResource(R.string.multitask_preview_current)
+    val previewLabel = stringResource(R.string.multitask_preview_candidate)
+    val tint = if (active || inUse) OpalPalette.AccentBlue else OpalPalette.TextSecondary
     Row(modifier.heightIn(min = 54.dp).workspaceGlass(selected = active)
-        .semantics { selected = active }.pointerHoverIcon(PointerIcon.Hand)
+        .semantics {
+            selected = active
+            if (inUse || active) stateDescription = if (inUse) currentLabel else previewLabel
+        }.pointerHoverIcon(PointerIcon.Hand)
         .clickable(role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -117,8 +123,7 @@ internal fun MultitaskPresetChoice(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OpalText(name, fontSize = 13.sp, maxLines = 2,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
-            OpalText(if (inUse) stringResource(R.string.multitask_preview_current)
-                else multitaskPreviewSummary(preview), fontSize = 11.sp, maxLines = 2, color = OpalPalette.TextSecondary)
+            OpalText(if (inUse) currentLabel else if (active) previewLabel else multitaskPreviewSummary(preview), fontSize = 11.sp, maxLines = 2, color = OpalPalette.TextSecondary)
         }
         if (active) WorkspaceCheck()
     }

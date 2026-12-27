@@ -6,7 +6,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,6 +36,7 @@ import io.github.lengsukq.opaldesk.DesktopSessionCoordinator
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.prefs.MultitaskLayoutBook
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.*
 import kotlin.math.roundToInt
@@ -52,8 +55,7 @@ internal fun BoxScope.MultitaskSplitBar(
     val open = state.splitToolsOpen
     fun exchange(): Boolean {
         if (lower == null || !ui.multitaskRequested || state.interacting || state.currentLayout != layout) return false
-        launcher.place(null, upper, lower.windowId)
-        return true
+        return launcher.exchangeStacked(layout, upper, lower)
     }
     Box(Modifier.multitaskSlot(layout.toolbar).multitaskBarGlass()
         .pointerInput(Unit) { detectTapGestures {} }) {
@@ -67,7 +69,7 @@ internal fun BoxScope.MultitaskSplitBar(
         }
         Row(Modifier.align(Alignment.Center).multitaskControlBank(), verticalAlignment = Alignment.CenterVertically) {
             if (lower != null) PaneGrip(ui, layout, upper, true, ::exchange)
-            SplitHandle(ui, layout, roomy = wide >= 280.dp,
+            SplitHandle(ui, layout, MultitaskSplitMembers.capture(layout, byId), roomy = wide >= 280.dp,
                 exchange = if (lower == null) null else ::exchange)
             if (lower != null) PaneGrip(ui, layout, lower, false, ::exchange)
         }
@@ -116,6 +118,24 @@ internal fun WorkspaceUiState.toggleSplitTools() {
     multitask.splitToolsOpen = show
 }
 
+/** Snapshot the rendered cells, not every frame of the daemon scene. Equal identities keep the
+ * recognizer stable during normal draw updates; replacing any affected app invalidates it. */
+@ConsistentCopyVisibility
+internal data class MultitaskSplitMembers private constructor(private val cells: List<MultitaskCellIdentity>) {
+    fun stillIn(scene: CompositorScene) = cells.all { it.stillIn(scene) }
+
+    companion object {
+        fun capture(layout: MultitaskLayout, windows: Map<Int, CompositorWindow>): MultitaskSplitMembers? {
+            if (layout.slots.isEmpty()) return null
+            val cells = layout.slots.keys.sorted().map { id ->
+                val window = windows[id]?.takeUnless { it.isMinimized } ?: return null
+                MultitaskCellIdentity(window)
+            }
+            return MultitaskSplitMembers(cells)
+        }
+    }
+}
+
 /**
  * The keyboard and both pointer detectors share one immutable owner. Transient state such as
  * the drag guide or tools visibility must not replace it during a gesture. A new owner cancels
@@ -129,10 +149,13 @@ internal data class MultitaskSplitInput(
     private val revision: Long,
     private val book: MultitaskLayoutBook,
     private val grant: DesktopRenderGrant?,
+    private val members: MultitaskSplitMembers? = null,
     private val generation: Long = ui.multitask.modeGeneration,
 ) {
     val state get() = ui.multitask
     val split = requireNotNull(layout.split)
+
+    fun ownsMembers(scene: CompositorScene): Boolean = members?.stillIn(scene) == true
 
     fun commit(permille: Int): Boolean {
         val profile = ProfileConfigStore.stateFlow.value
@@ -141,7 +164,8 @@ internal data class MultitaskSplitInput(
             state.currentLayout != layout || slotId != profile.activeSlotId || revision != profile.loadRevision ||
             grant == null || !DesktopSessionCoordinator.isCurrent(grant)) return false
         val scene = BridgeClient.sceneFlow.value
-        if (scene.visibleWindows.any { it.isFullscreen } || layout.reconcile(scene, state.lastMainFocus) != layout.order)
+        if (!ownsMembers(scene) || scene.visibleWindows.any { it.isFullscreen } ||
+            layout.reconcile(scene, state.lastMainFocus) != layout.order)
             return false
         val next = book.withSplit(layout.preset, permille)
         if (!ProfileConfigStore.updateMultitaskLayouts(ctx, slotId, book, next)) {
@@ -180,51 +204,48 @@ internal fun Modifier.splitGestures(input: MultitaskSplitInput): Modifier {
     return pointerInput(input) {
         detectTapGestures(onTap = { input.ui.toggleSplitTools() }, onDoubleTap = { input.commit(0) })
     }.pointerInput(input) {
-        var drag: MultitaskSplitDrag? = null
-        fun finish(save: Boolean) {
-            val owner = drag
-            drag = null
-            state.endSplit(owner, save)?.let { input.commit(it) }
-        }
-        try {
-            detectDragGestures(
-                onDragStart = {
-                    if (!input.ui.memory.busy && !input.ui.memory.switching) drag = state.beginSplit(input.layout)
-                },
-                onDragCancel = { finish(false) }, onDragEnd = { finish(true) },
-            ) { change, amount ->
-                change.consume()
-                drag?.takeIf { it === state.splitDrag }?.move(amount.y)
-            }
-        } finally { finish(false) }
+        trackMultitaskDivider(input)
     }
 }
 
 @Composable
 private fun SplitHandle(
-    ui: WorkspaceUiState, layout: MultitaskLayout, roomy: Boolean, exchange: (() -> Boolean)?,
+    ui: WorkspaceUiState, layout: MultitaskLayout, members: MultitaskSplitMembers?, roomy: Boolean, exchange: (() -> Boolean)?,
 ) {
     val ctx = LocalContext.current
     val slot by ProfileConfigStore.stateFlow.collectAsState()
     val input = MultitaskSplitInput(ui, layout, ctx, slot.activeSlotId, slot.loadRevision,
-        slot.workingConfig.multitaskLayouts, LocalDesktopRenderGrant.current)
+        slot.workingConfig.multitaskLayouts, LocalDesktopRenderGrant.current, members)
     val state = input.state
     val split = input.split
     val cursor = remember(ctx) { PointerIcon(android.view.PointerIcon.getSystemIcon(ctx,
         android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW)) }
     val description = stringResource(R.string.multitask_split_adjust)
-    val ratioLabel = stringResource(R.string.multitask_split_ratio, split.percent)
+    val preview = state.splitDrag?.takeIf { it.layout == layout }
+    fun percent(px: Int) = (px * 100f / split.extent).roundToInt()
+    val previewPercent by remember(preview, split) { derivedStateOf { percent(preview?.height ?: split.height) } }
+    val ratioLabel = stringResource(R.string.multitask_split_ratio, previewPercent)
     val reset = stringResource(R.string.multitask_split_reset)
     val swap = stringResource(R.string.multitask_split_exchange)
     val tools = stringResource(R.string.multitask_split_tools)
-    val active = state.splitDrag != null || state.splitToolsOpen
+    var focused by remember { mutableStateOf(false) }
+    val active = focused || state.splitDrag != null || state.splitToolsOpen
     Box(Modifier.width(if (roomy) 64.dp else 44.dp).fillMaxHeight().pointerHoverIcon(cursor)
+        .onFocusChanged { focused = it.isFocused }
+        .onPreviewKeyEvent { key ->
+            val event = key.nativeKeyEvent
+            val toggle = event.hasNoModifiers() && event.keyCode in setOf(KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+            if (toggle && event.action == KeyEvent.ACTION_UP && !event.isCanceled) ui.toggleSplitTools()
+            toggle
+        }.focusable()
         .semantics {
             contentDescription = description
             stateDescription = ratioLabel
             onClick(tools) { ui.toggleSplitTools(); true }
-            progressBarRangeInfo = ProgressBarRangeInfo(split.height.toFloat(), split.minimum.toFloat()..split.maximum.toFloat())
-            setProgress { px -> px.isFinite() && input.commit(split.ratio(px.roundToInt())) }
+            progressBarRangeInfo = ProgressBarRangeInfo(previewPercent.toFloat(),
+                percent(split.minimum).toFloat()..percent(split.maximum).toFloat())
+            setProgress { value -> value.isFinite() && input.commit(split.ratio((value.coerceIn(0f, 100f) * split.extent / 100f).roundToInt())) }
             customActions = buildList {
                 add(CustomAccessibilityAction(reset) { input.commit(0) })
                 if (exchange != null) add(CustomAccessibilityAction(swap, exchange))
@@ -273,7 +294,7 @@ private fun BoxScope.SplitGuide(drag: MultitaskSplitDrag) {
         translationY = (layout.workspaceTop + drag.height - size.height - 10.dp.toPx())
             .coerceAtLeast(layout.workspaceTop.toFloat())
     }.clip(OpalShapes.capsule).background(edge).padding(horizontal = 12.dp, vertical = 5.dp)) {
-        OpalText(stringResource(R.string.multitask_split_ratio, percent), color = OpalPalette.TextPrimary,
+        OpalText(stringResource(R.string.multitask_split_distribution, percent, 100 - percent), color = OpalPalette.TextPrimary,
             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
     }
 }
