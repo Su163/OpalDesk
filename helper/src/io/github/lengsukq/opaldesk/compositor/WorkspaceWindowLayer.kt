@@ -75,7 +75,7 @@ import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
  */
 internal fun WorkspaceUiState.windowTopCropOverrideDp(win: CompositorWindow): Int? {
     if (workMode != WorkspaceMode.DESKTOP || stage.groups != null || stage.busy ||
-        win.stageParked || win.stageFrame == true || win.multitaskFrame == true) return 0
+        win.stageParked || win.stageFrame || win.multitaskFrame == true || win.canvasFrame == true) return 0
     return appTopCropPreviewFor(win.pkg)
 }
 
@@ -165,6 +165,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         io.github.lengsukq.opaldesk.notifications.OpalMediaSessionMonitor.ensureStartedIfPermitted(ctx)
     }
 
+    CanvasNativeFrameHost(ui, scene, status.connected, with(density) { effectiveTopWorkInsetDp.dp.roundToPx() })
     RecoverOrphanedStageFrames(ui, scene, status.connected)
     val multitask = rememberMultitaskLayout(ui, scene, status.connected, fullscreenWin != null,
         canvasW, canvasH, density.density, effectiveTopWorkInsetDp)
@@ -312,7 +313,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         MultitaskCardChrome(ui, multitask, win, displayTitle, secondary)
                     }),
                     animateEntrance = win.windowId in enteringIds && ui.workMode == WorkspaceMode.DESKTOP &&
-                        win.stageFrame != true && win.multitaskFrame != true,
+                        !win.stageFrame && win.multitaskFrame != true && win.canvasFrame != true,
                     restoringWindow = win.windowId in restoringIds,
                     suppressWindowMotion = ui.canvasRequested || pagedOut || stagePreviewOnly || ui.stage.busy ||
                         ui.stage.ghosts.isNotEmpty() || ui.exposeMotion.isReturning(win.windowId) ||
@@ -392,6 +393,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     if (ui.canvasRequested && fullscreenWin == null) {
         CanvasModeSurface(
             ui = ui, scene = scene, viewport = canvasViewport,
+            visualGeometry = visualGeometry,
             fitPaddingPx = canvasFitPaddingPx, topInsetDp = effectiveTopWorkInsetDp,
             bottomInsetDp = maxOf(effectiveDockInsetDp, dockEdgeInsets.bottom),
             leftInsetDp = dockEdgeInsets.left,
@@ -567,7 +569,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
     }
 
     // Controller must also be mounted during exit to restore daemon window frames.
-    if (!ui.multitask.ownsFrame && scene.windows.none { it.multitaskFrame == true } &&
+    if (!ui.multitask.ownsFrame && !ui.canvasFrameBusy && scene.windows.none { it.multitaskFrame == true || it.canvasFrame == true } &&
         (ui.workMode == WorkspaceMode.STAGE || ui.stage.groups != null ||
         ui.stage.busy || ui.stage.managedWindows.isNotEmpty() || scene.windows.any { it.stageParked })) {
         StageModeSurface(ui, scene, status.connected, fullscreenWin != null, canvasW, canvasH, rail)

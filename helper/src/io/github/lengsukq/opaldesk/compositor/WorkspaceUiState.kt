@@ -30,6 +30,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     internal val stage = StageSessionState()
     internal val multitask = MultitaskState()
     internal val canvas = CanvasSessionState()
+    internal var canvasFrameBusy by mutableStateOf(false)
     internal var windowDockInsets by mutableStateOf(DockEdgeInsetsDp())
     internal var windowTopInsetDp by mutableStateOf(io.github.lengsukq.opaldesk.protocol.CompositorGeometry.TOP_BAR_DP)
     internal var workMode by mutableStateOf(WorkspaceMode.DESKTOP)

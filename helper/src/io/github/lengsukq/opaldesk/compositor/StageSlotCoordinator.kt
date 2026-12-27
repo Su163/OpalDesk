@@ -137,12 +137,13 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
         val acquired = withTimeoutOrNull(5_000L) {
             var candidate: WorkspaceReplay.Lease? = null
             while (valid() && candidate == null) {
-                if (!ui.stage.busy && !ui.multitask.busy && !ui.multitask.launchInProgress &&
+                if (!ui.stage.busy && !ui.multitask.busy && !ui.canvasFrameBusy && !ui.multitask.launchInProgress &&
                     (!manualRequest || (ui.stageRequested || ui.stage.groups == null) &&
                         (ui.multitaskRequested || !ui.multitask.ownsFrame))) {
                     candidate = WorkspaceReplay.begin(owner.grant, owner.width, owner.height, allowNonEmpty = manualRequest)
                     if (manualRequest && candidate != null && candidate.initial.windows.any {
-                            (!ui.stageRequested && (it.stageParked || it.stageFrame)) ||
+                            (!ui.canvasRequested && it.canvasFrame == true) ||
+                                (!ui.stageRequested && (it.stageParked || it.stageFrame)) ||
                                 (!ui.multitaskRequested && it.multitaskFrame == true)
                         }) {
                         WorkspaceReplay.cancel(candidate)
@@ -174,10 +175,11 @@ private suspend fun WorkspaceMemorySession.restore(ctx: Context, owner: Workspac
             complete = withTimeoutOrNull(5_000L) {
                 while (active()) {
                     val current = owner.fresh()
-                    if (current != null && !ui.stage.busy && !ui.multitask.busy &&
+                    if (current != null && !ui.stage.busy && !ui.multitask.busy && !ui.canvasFrameBusy &&
                         (ui.stageRequested || ui.stage.groups == null) &&
                         (ui.multitaskRequested || !ui.multitask.ownsFrame) &&
-                        current.windows.none { (!ui.stageRequested && (it.stageParked || it.stageFrame)) ||
+                        current.windows.none { (!ui.canvasRequested && it.canvasFrame == true) ||
+                            (!ui.stageRequested && (it.stageParked || it.stageFrame)) ||
                             (!ui.multitaskRequested && it.multitaskFrame == true) }) return@withTimeoutOrNull true
                     delay(100)
                 }

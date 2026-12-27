@@ -166,7 +166,7 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
 
     fun settled(): Boolean = authoritative && !busy && !switching && !exiting &&
         !ui.stage.busy && ui.stage.slotRestore == null && ui.stage.linkedPreview.isEmpty() &&
-        !ui.multitask.busy && !ui.multitask.launchInProgress && !ui.multitask.interacting &&
+        !ui.multitask.busy && !ui.canvasFrameBusy && !ui.multitask.launchInProgress && !ui.multitask.interacting &&
         (ui.stageRequested || ui.stage.groups == null) && (ui.multitaskRequested || !ui.multitask.ownsFrame)
 
     fun capture(ctx: Context, scene: CompositorScene): WorkspaceSnapshot? {

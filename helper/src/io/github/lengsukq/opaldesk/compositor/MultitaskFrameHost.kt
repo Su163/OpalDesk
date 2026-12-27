@@ -205,7 +205,8 @@ internal fun rememberMultitaskLayout(
     val grid = remember(requestedKey) { MultitaskGrid.fromKey(requestedKey) }
     val grant = LocalDesktopRenderGrant.current
     // During a direct Stage → Multitask switch let Stage finish unparking its own windows first.
-    val ready = ui.multitaskRequested && connected && !fullscreen && !ui.stage.busy &&
+    val ready = ui.multitaskRequested && connected && !fullscreen && !ui.stage.busy && !ui.canvasFrameBusy &&
+        scene.windows.none { it.canvasFrame == true } &&
         ui.stage.groups == null && ui.stage.managedWindows.isEmpty() && scene.windows.none { it.stageParked }
     val hidden = book.toolbarHidden
     val appAspects = remember(scene.windows, state.originals, grant?.generation) {

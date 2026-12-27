@@ -732,7 +732,7 @@ object ProfileConfigStore {
                 // Neither Stage nor Multitask working frames are ordinary DeX geometry.
                 existingTarget.savedLayout
             } else if (saveCurrentLayout && scene != null && scene.windows.isNotEmpty() &&
-                scene.windows.none { it.stageFrame || it.stageParked || it.multitaskFrame == true }) {
+                scene.windows.none { it.stageFrame || it.stageParked || it.multitaskFrame == true || it.canvasFrame == true }) {
                 ProfileConfigCodec.captureSceneLayoutWindows(scene).onEach { entry ->
                     mergedBounds[entry.geometryMemoryKey] = SavedAppWindowBounds(
                         leftRatio = entry.leftRatio,

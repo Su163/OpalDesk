@@ -13,6 +13,7 @@ internal object WorkspaceSnapshotPolicy {
             manual || scene.windows.isEmpty() -> null
             scene.windows.any { it.stageFrame || it.stageParked } -> WorkspaceLaunchMode.STAGE
             scene.windows.any { it.multitaskFrame == true } -> WorkspaceLaunchMode.MULTITASK
+            scene.windows.any { it.canvasFrame == true } -> WorkspaceLaunchMode.CANVAS
             else -> requested
         }
 
@@ -72,7 +73,8 @@ internal object WorkspaceSnapshotPolicy {
         scene.windows.all { w ->
             (w.isHibernated || w.isMinimized && !w.stageParked || w.isLive && w.taskVerified) &&
                 (mode == WorkspaceLaunchMode.STAGE || !w.stageParked && !w.stageFrame) &&
-                (mode == WorkspaceLaunchMode.MULTITASK || w.multitaskFrame != true)
+                (mode == WorkspaceLaunchMode.MULTITASK || w.multitaskFrame != true) &&
+                (mode == WorkspaceLaunchMode.CANVAS || w.canvasFrame != true)
         }
 
     fun capture(scene: CompositorScene, mode: WorkspaceLaunchMode, stage: SavedStageWorkspace? = null,

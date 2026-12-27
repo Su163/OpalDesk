@@ -174,9 +174,14 @@ internal fun BridgeClient.updateWindowFrameAsyncImpl(
     }
 }
 
-/** Ordered frame update for stage layout transactions; call off the main thread. */
+internal data class CanvasFrameTarget(val displayId: Int, val taskId: Int, val displayUniqueId: String)
+
+/** Only the canvas extension writes its observed target tuple; original frame transactions keep their wire layout. */
 internal fun BridgeClient.updateWindowFrameSync(windowId: Int, left: Int, top: Int, right: Int, bottom: Int, presentation: String,
-    grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(), idle: IdleMaintenance? = null): Boolean {
+    grant: DesktopRenderGrant? = DesktopSessionCoordinator.commandGrant(), idle: IdleMaintenance? = null,
+    canvasTarget: CanvasFrameTarget? = null): Boolean {
+        val canvas = presentation == BridgeProtocol.Presentation.CANVAS_AREA || presentation == BridgeProtocol.Presentation.CANVAS_RESTORE
+        if (canvas != (canvasTarget != null) || canvas && grant == null) return false
         val svc = grant?.takeIf { DesktopSessionCoordinator.isCurrent(it) }?.daemon ?: idle?.service() ?: return false
         return transact(
             svc,
@@ -190,6 +195,11 @@ internal fun BridgeClient.updateWindowFrameSync(windowId: Int, left: Int, top: I
                 d.writeInt(right)
                 d.writeInt(bottom)
                 d.writeString(presentation)
+                canvasTarget?.let {
+                    d.writeInt(it.displayId)
+                    d.writeInt(it.taskId)
+                    d.writeString(it.displayUniqueId)
+                }
             },
         ) { it.readInt() != 0 } ?: false
 }

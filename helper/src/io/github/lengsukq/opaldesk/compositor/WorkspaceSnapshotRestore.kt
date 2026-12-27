@@ -136,6 +136,7 @@ private suspend fun applyDesktopTemplate(snapshot: WorkspaceSnapshot, initial: C
         if (!current() || win.windowId != original.windowId || win.taskId != original.taskId ||
             win.displayId != original.displayId || !win.taskVerified || !win.isLive || win.isMinimized ||
             win.stageFrame || win.multitaskFrame == true || win.isFullscreen) return false
+        if (win.canvasFrame == true) return false
         val frame = WorkspaceSnapshotPolicy.desktopFrame(entry, scene)
         if (frame == win.frame && entry.presentation == win.presentation) continue
         val ok = withContext(Dispatchers.IO) {
@@ -157,6 +158,11 @@ private suspend fun applyCanvasTemplate(snapshot: WorkspaceSnapshot, initial: Co
         if (!current() || win.windowId != original.windowId || win.taskId != original.taskId ||
             win.displayId != original.displayId || !win.taskVerified || !win.isLive || win.isMinimized ||
             win.stageFrame || win.multitaskFrame == true || win.isFullscreen) return false
+        // User-sized canvases own a *temporary* native frame. Never resize the underlying
+        // DeX window here: adopting the saved tile reconciles the canvas lease after replay.
+        if (win.canvasFrame == true || snapshot.canvas?.tiles?.any {
+                it.key == entry.geometryMemoryKey && it.freeSize
+            } == true) continue
         val frame = canvasReplayFrame(snapshot, entry, scene)
         if (frame == win.frame && win.presentation == BridgeProtocol.Presentation.FLOATING) continue
         val ok = withContext(Dispatchers.IO) {
