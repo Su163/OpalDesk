@@ -12,6 +12,7 @@ internal suspend fun WorkspaceMemorySession.replayMissing(
     entries: List<SavedLayoutWindow>,
     frame: (SavedLayoutWindow) -> WindowRect?,
     current: () -> Boolean,
+    canvasSnapshot: WorkspaceSnapshot? = null,
     confirmed: (SavedLayoutWindow, Int, WindowRect) -> Unit,
 ): Boolean {
     var complete = true
@@ -23,8 +24,9 @@ internal suspend fun WorkspaceMemorySession.replayMissing(
             if (occupied.size != 1 || !StageSlotPolicy.matchesInstance(occupied.first(), entry)) complete = false
             continue
         }
-        val rect = frame(entry)?.takeUnless { it.isEmpty } ?: return false
-        val presentation = when (mode) {
+        val useDesktopBase = mode == WorkspaceLaunchMode.CANVAS && usesDesktopReplayBase(canvasSnapshot, entry)
+        val rect = if (useDesktopBase) DAEMON_DESKTOP_BASE else frame(entry)?.takeUnless { it.isEmpty } ?: return false
+        val presentation = if (useDesktopBase) BridgeProtocol.Presentation.FLOATING else when (mode) {
             WorkspaceLaunchMode.STAGE -> BridgeProtocol.Presentation.STAGE_AREA
             WorkspaceLaunchMode.MULTITASK -> BridgeProtocol.Presentation.MULTITASK_AREA
             WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.CANVAS -> entry.presentation
@@ -54,6 +56,17 @@ private fun WorkspaceMemorySession.multiPlan(snapshot: WorkspaceSnapshot, owner:
         custom = MultitaskGrid.fromKey(snapshot.preset), splitPermille = snapshot.splitPermille,
         toolbarHidden = ProfileConfigStore.stateFlow.value.takeIf { it.activeSlotId == owner.slot }
             ?.workingConfig?.multitaskLayouts?.toolbarHidden == true)
+
+/**
+ * Replay v4 requires a nonempty creation rectangle. A 1×1 request is below the daemon's minimum
+ * explicit window size, so its regular allocation chooses this instance's remembered DeX geometry
+ * (including snaps), or the current desktop preset. FLOATING replay leaves that choice intact.
+ * No actual 1×1 virtual display is created. A canvas lease is acquired only after task confirmation.
+ */
+internal val DAEMON_DESKTOP_BASE = WindowRect(0, 0, 1, 1)
+
+internal fun usesDesktopReplayBase(snapshot: WorkspaceSnapshot?, entry: SavedLayoutWindow): Boolean =
+    snapshot?.canvas?.tiles?.any { it.key == entry.geometryMemoryKey && it.freeSize } == true
 
 private fun canvasReplayFrame(snapshot: WorkspaceSnapshot, entry: SavedLayoutWindow, scene: CompositorScene): WindowRect {
     val viewport = CanvasViewport.of(scene.canvasWidth, scene.canvasHeight)
@@ -160,9 +173,7 @@ private suspend fun applyCanvasTemplate(snapshot: WorkspaceSnapshot, initial: Co
             win.stageFrame || win.multitaskFrame == true || win.isFullscreen) return false
         // User-sized canvases own a *temporary* native frame. Never resize the underlying
         // DeX window here: adopting the saved tile reconciles the canvas lease after replay.
-        if (win.canvasFrame == true || snapshot.canvas?.tiles?.any {
-                it.key == entry.geometryMemoryKey && it.freeSize
-            } == true) continue
+        if (win.canvasFrame == true || usesDesktopReplayBase(snapshot, entry)) continue
         val frame = canvasReplayFrame(snapshot, entry, scene)
         if (frame == win.frame && win.presentation == BridgeProtocol.Presentation.FLOATING) continue
         val ok = withContext(Dispatchers.IO) {
@@ -276,7 +287,7 @@ internal suspend fun WorkspaceMemorySession.applySnapshot(owner: WorkspaceBindin
             WorkspaceLaunchMode.DESKTOP -> WorkspaceSnapshotPolicy.desktopFrame(entry, initial)
             WorkspaceLaunchMode.CANVAS -> canvasReplayFrame(snapshot, entry, initial)
         }
-    }, current = current) { entry, id, rect ->
+    }, current = current, canvasSnapshot = snapshot) { entry, id, rect ->
         if (entry.geometryMemoryKey == snapshot.focusKey || StageSlotPolicy.key(entry) == focus ||
             snapshot.focusKey == null && focus == null && (focusId == null || !ui.multitaskRequested)) focusId = id
         if (ui.stageRequested) ui.stage.managedWindows.add(id)

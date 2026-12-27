@@ -1,5 +1,11 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import io.github.lengsukq.opaldesk.prefs.SavedCanvasTile
+import io.github.lengsukq.opaldesk.prefs.SavedCanvasWorkspace
+import io.github.lengsukq.opaldesk.prefs.SavedLayoutWindow
+import io.github.lengsukq.opaldesk.prefs.SavedStageWorkspace
+import io.github.lengsukq.opaldesk.prefs.StageWorkspaceCodec
+import io.github.lengsukq.opaldesk.prefs.WorkspaceSnapshot
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -99,6 +105,30 @@ class CanvasNativeFrameHostTest {
             short.copy(canvasFrame = null), short.copy(stageParked = true), short.copy(renderResolutionPinned = true),
             short.copy(taskVerified = false), short.copy(multitaskFrame = true), short.copy(state = BridgeProtocol.WinState.HIBERNATED),
         ).forEach { assertFalse(SurfaceFitOwner.CANVAS.changed(wide, it)) }
+    }
+
+    @Test fun onlyMatchingFreeSizedInstanceUsesTheDaemonDesktopBaseOnColdStart() {
+        val entry = SavedLayoutWindow("pkg", presentation = BridgeProtocol.Presentation.SNAP_LEFT)
+        val saved = SavedCanvasTile(entry.geometryMemoryKey, 320f, 440f, 300f, 850f, freeSize = true)
+        fun snapshot(tile: SavedCanvasTile) = WorkspaceSnapshot(WorkspaceLaunchMode.CANVAS,
+            windows = listOf(entry), canvas = SavedCanvasWorkspace(tiles = listOf(tile)))
+        assertTrue(usesDesktopReplayBase(snapshot(saved), entry))
+        assertFalse(DAEMON_DESKTOP_BASE.isEmpty)
+        assertEquals(1, DAEMON_DESKTOP_BASE.width)
+        assertEquals(1, DAEMON_DESKTOP_BASE.height)
+        assertFalse(usesDesktopReplayBase(snapshot(saved.copy(freeSize = false)), entry))
+        assertFalse(usesDesktopReplayBase(snapshot(saved), entry.copy(geometryInstanceSlot = 2)))
+        assertFalse(usesDesktopReplayBase(snapshot(saved), entry.copy(userId = 10)))
+        assertFalse(usesDesktopReplayBase(null, entry))
+    }
+
+    @Test fun savingAFreeCanvasToAnotherSlotPreservesThatSlotsStageLayout() {
+        val source = SavedStageWorkspace(enabled = true)
+        val target = SavedStageWorkspace(enabled = false)
+        assertSame(target, StageWorkspaceCodec.forSlotSave(WorkspaceLaunchMode.CANVAS, false, source, target, true))
+        assertNull(StageWorkspaceCodec.forSlotSave(WorkspaceLaunchMode.CANVAS, false, source, null, true))
+        assertEquals(source, StageWorkspaceCodec.forSlotSave(WorkspaceLaunchMode.STAGE, false, source, target, true))
+        assertEquals(source, StageWorkspaceCodec.forSlotSave(null, false, source, target, true))
     }
 
     @Test fun orphanedNativeCanvasMayNotBeCapturedAsDesktopOrMultitask() {

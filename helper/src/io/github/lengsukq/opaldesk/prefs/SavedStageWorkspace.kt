@@ -42,6 +42,12 @@ internal object StageWorkspaceCodec {
         return raw.copy(groups = groups, activeGroupId = raw.activeGroupId?.takeIf { id -> groups.any { it.id == id } } ?: groups.firstOrNull()?.id)
     }
 
+    /** A named workspace never replaces a different workspace's layout in the destination slot. */
+    fun forSlotSave(mode: WorkspaceLaunchMode?, preserve: Boolean, working: SavedStageWorkspace?,
+        target: SavedStageWorkspace?, includeLayout: Boolean): SavedStageWorkspace? =
+        if (preserve || mode != null && mode != WorkspaceLaunchMode.STAGE) target
+        else forSave(working, target, includeLayout)
+
     fun forSave(working: SavedStageWorkspace?, target: SavedStageWorkspace?, includeLayout: Boolean): SavedStageWorkspace? =
         working?.let {
             sanitize(if (includeLayout) it else it.copy(groups = target?.groups.orEmpty(), activeGroupId = target?.activeGroupId))

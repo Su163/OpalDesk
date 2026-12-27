@@ -723,13 +723,12 @@ object ProfileConfigStore {
 
             val stage = stageSnapshot ?: cur.workingConfig.stageWorkspace
             // A named mode owns its own snapshot only. Legacy callers retain their v4 behavior.
-            val nextStage = if (preserveSavedWorkspace || workspaceMode == WorkspaceLaunchMode.DESKTOP ||
-                workspaceMode == WorkspaceLaunchMode.MULTITASK) existingTarget.stageWorkspace
-                else StageWorkspaceCodec.forSave(stage, existingTarget.stageWorkspace, saveCurrentLayout)
+            val nextStage = StageWorkspaceCodec.forSlotSave(workspaceMode, preserveSavedWorkspace,
+                stage, existingTarget.stageWorkspace, saveCurrentLayout)
             val mergedBounds = LinkedHashMap(if (preserveSavedWorkspace) existingTarget.appWindowBounds else cur.workingConfig.appWindowBounds)
             val saveDesktop = workspaceMode?.let { it == WorkspaceLaunchMode.DESKTOP } ?: (stage?.enabled != true)
             val nextLayout: List<SavedLayoutWindow> = if (!saveDesktop || preserveSavedWorkspace) {
-                // Neither Stage nor Multitask working frames are ordinary DeX geometry.
+                // Other workspaces own their own geometry, never the ordinary DeX layout.
                 existingTarget.savedLayout
             } else if (saveCurrentLayout && scene != null && scene.windows.isNotEmpty() &&
                 scene.windows.none { it.stageFrame || it.stageParked || it.multitaskFrame == true || it.canvasFrame == true }) {
