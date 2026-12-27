@@ -27,7 +27,7 @@ internal class StageGhostMotion(initial: StageGhostPose) {
 
     fun advance(goal: StageGhostPose, seconds: Float, travelMs: Float): StageGhostPose {
         val elapsed = seconds.coerceIn(0f, MAX_FRAME_GAP_S)
-        val rate = SPRING_TIME_CONSTANT / (travelMs.coerceAtLeast(1f) / 1_000f)
+        val rate = SPRING_OMEGA
         val decay = exp(-rate * elapsed)
         left.step(goal.x, elapsed, rate, decay)
         top.step(goal.y, elapsed, rate, decay)
@@ -39,8 +39,8 @@ internal class StageGhostMotion(initial: StageGhostPose) {
     }
 
     companion object {
-        private const val MAX_FRAME_GAP_S = .08f
-        private const val SPRING_TIME_CONSTANT = 6.25f
+        private const val MAX_FRAME_GAP_S = .05f
+        private const val SPRING_OMEGA = 26f
         private const val FADE_RATE_MULTIPLIER = 1.45f
 
         fun settled(pose: StageGhostPose, goal: StageGhostPose): Boolean =

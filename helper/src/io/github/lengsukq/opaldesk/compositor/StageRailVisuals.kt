@@ -162,9 +162,11 @@ private fun Modifier.stagePreviewDepth(horizontal: Boolean, degrees: Float, lift
         val rest = (1f - lift()).coerceIn(0f, 1f)
         val angle = degrees * rest
         val axis = if (horizontal) size.height else size.width
-        // Tie the camera to the projected axis, not screen dpi. At the maximum yaw
-        // this leaves the near edge just inside the slot with the 6% resting inset.
-        cameraDistance = (axis / 22f).coerceAtLeast(2f)
+        val maxAngle = if (horizontal) StagePerspective.HORIZONTAL_PITCH_DEGREES
+        else StagePerspective.SIDE_YAW_DEGREES
+        val edgeRatio = if (horizontal) StagePerspective.HORIZONTAL_EDGE_RATIO
+        else StagePerspective.SIDE_EDGE_RATIO
+        cameraDistance = StagePerspective.cameraDistance(axis, angle, maxAngle, edgeRatio)
         if (horizontal) rotationX = angle else rotationY = angle
         scaleX = 1f - .06f * rest
         scaleY = scaleX

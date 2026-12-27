@@ -22,16 +22,16 @@ internal data class StageRailTileLayout(
     val previewWidthDp: Float, val previewHeightDp: Float,
     val primaryWeight: Float, val stackWeight: Float, val stackHeights: List<Float>,
 ) {
-    /** Only a solitary, legible screenshot turns towards the canvas. Never distort a group mosaic. */
+    /** The whole card, including a split mosaic, turns with shared stage perspective. */
     fun tiltDegrees(rail: StageRailPlan): Float {
         val shortEdge = minOf(previewWidthDp, previewHeightDp)
-        if (stackHeights.isNotEmpty() || shortEdge < 22f) return 0f
+        if (shortEdge < 22f) return 0f
         val amount = ((shortEdge - 18f) / 14f).coerceIn(0f, 1f)
         return amount * when {
-            rail.bottom -> 15f
-            rail.horizontal -> -15f
-            rail.right -> -22f
-            else -> 22f
+            rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
+            rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
+            rail.right -> -StagePerspective.SIDE_YAW_DEGREES
+            else -> StagePerspective.SIDE_YAW_DEGREES
         }
     }
 

@@ -64,13 +64,13 @@ class StageRailTileLayoutTest {
         val square = listOf(1f)
         val left = angle(StageRailPosition.LEFT, square)
         val top = angle(StageRailPosition.TOP, square)
-        assertTrue(left > 0f && top < 0f && -top < left)
+        assertTrue(left > 0f && top < 0f && -top > left)
         assertEquals(-left, angle(StageRailPosition.RIGHT, square), .001f)
         assertEquals(-top, angle(StageRailPosition.BOTTOM, square), .001f)
-        for (edge in StageRailPosition.entries) {
-            assertEquals(0f, angle(edge, listOf(1f, 1f)), .001f)
-            assertEquals(0f, angle(edge, listOf(1f, 1f, .4f)), .001f)
-        }
+        assertTrue(angle(StageRailPosition.LEFT, listOf(1f, 1f)) > 0f)
+        assertTrue(angle(StageRailPosition.TOP, listOf(1f, 1f, .4f)) < 0f)
+        assertEquals(StagePerspective.SIDE_YAW_DEGREES, left, .001f)
+        assertEquals(-StagePerspective.HORIZONTAL_PITCH_DEGREES, top, .001f)
         val phone = plan()
         assertEquals(0f, StageRailTileLayout.resolve(phone, listOf(.45f)).tiltDegrees(phone), .001f)
     }
