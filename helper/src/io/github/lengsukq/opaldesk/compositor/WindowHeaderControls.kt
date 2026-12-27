@@ -43,6 +43,7 @@ internal data class WindowHeaderControls(
 internal fun buildWindowHeaderActions(
     label: (Int) -> String, controls: WindowHeaderControls, plan: WindowHeaderLayoutPlan?,
     pinned: Boolean, filled: Boolean, stage: Boolean, useStandard: (() -> Unit)? = null,
+    canvas: Boolean = false,
 ): List<WindowHeaderAction> = buildList {
     val callbacks = buildMap {
         put(WindowHeaderCommand.CLOSE, controls.close)
@@ -56,17 +57,20 @@ internal fun buildWindowHeaderActions(
     ).filter { it in callbacks }
     commands.forEach { add(WindowHeaderAction(label(it.labelRes), icon = it.icon, run = callbacks.getValue(it))) }
     add(WindowHeaderAction(label(R.string.window_header_pin), selected = pinned, icon = WindowMenuIcon.PIN, run = controls.togglePin))
-    add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT) {
-        controls.snap(BridgeProtocol.Presentation.SNAP_LEFT)
-    })
-    add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT) {
-        controls.snap(BridgeProtocol.Presentation.SNAP_RIGHT)
-    })
-    add(WindowHeaderAction(label(if (filled) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize),
-        icon = if (filled) WindowMenuIcon.RESTORE else WindowMenuIcon.MAXIMIZE, run = controls.toggleFill))
-    if (stage && plan != null) add(WindowHeaderAction(label(R.string.stage_true_fullscreen),
-        icon = WindowMenuIcon.MAXIMIZE, run = controls.trueFullscreen))
-    addAll(controls.sizeShortcuts())
+    if (!canvas) {
+        // Snapping and maximizing belong to the one-screen desktop; Canvas expresses room with its camera.
+        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT) {
+            controls.snap(BridgeProtocol.Presentation.SNAP_LEFT)
+        })
+        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT) {
+            controls.snap(BridgeProtocol.Presentation.SNAP_RIGHT)
+        })
+        add(WindowHeaderAction(label(if (filled) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize),
+            icon = if (filled) WindowMenuIcon.RESTORE else WindowMenuIcon.MAXIMIZE, run = controls.toggleFill))
+        if (stage && plan != null) add(WindowHeaderAction(label(R.string.stage_true_fullscreen),
+            icon = WindowMenuIcon.MAXIMIZE, run = controls.trueFullscreen))
+        addAll(controls.sizeShortcuts())
+    }
     add(WindowHeaderAction(label(R.string.window_header_reload), dividerBefore = true,
         icon = WindowMenuIcon.RELOAD, run = controls.reload))
     useStandard?.let { add(WindowHeaderAction(label(R.string.window_minimal_standard), run = it)) }

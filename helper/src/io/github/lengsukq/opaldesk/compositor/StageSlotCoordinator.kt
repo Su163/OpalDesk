@@ -244,7 +244,7 @@ private fun PublishWorkspace(ctx: Context, memory: WorkspaceMemorySession, owner
     val model by WorkspaceMemoryStore.stateFlow.collectAsState()
     val mode = memory.mode
     val policy = model.entry(owner.slot, mode).policy
-    val candidate = if (memory.settled()) memory.capture(ctx, scene) else null
+    val candidate = if (memory.settled() && !memory.ui.canvas.navigating) memory.capture(ctx, scene) else null
     val close = memory.close
     val empty = scene.windows.isEmpty()
     val protect = memory.protected()

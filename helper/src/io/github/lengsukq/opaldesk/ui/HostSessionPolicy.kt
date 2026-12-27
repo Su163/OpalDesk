@@ -36,6 +36,10 @@ internal fun hostWorkspaceRowWidth(availableWidthDp: Float, fontScale: Float): F
         minOf(availableWidthDp * .56f, 420f * fontScale.coerceAtLeast(1f))
     else availableWidthDp
 
+/** Four tiles stop being comfortably tappable on narrow phones; fall back to two rows of two. */
+internal fun hostWorkspaceModeColumns(availableWidthDp: Float): Int =
+    if (availableWidthDp < 300f) 2 else 4
+
 /** Expose the mode selector and launch actions only when the session gate allows local entry. */
 internal fun hostCanChooseWorkspaceMode(stage: HostSessionStage, localEntryAllowed: Boolean): Boolean =
     stage == HostSessionStage.READY && localEntryAllowed

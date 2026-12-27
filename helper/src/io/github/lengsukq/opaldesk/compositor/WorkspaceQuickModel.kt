@@ -53,6 +53,7 @@ internal data class WorkspaceQuickSnapshot(
             WorkspaceMode.DESKTOP -> "dex"
             WorkspaceMode.STAGE -> "stage"
             WorkspaceMode.MULTITASK -> "multitask"
+            WorkspaceMode.CANVAS -> "canvas"
         })
         .put("slotLabel", slotLabel).put("apps", apps.json()).put("windows", windows.json())
         .put("groups", groups.json()).put("layouts", layouts.json())

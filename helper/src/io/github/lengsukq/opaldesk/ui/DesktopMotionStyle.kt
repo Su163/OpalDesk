@@ -34,7 +34,10 @@ internal enum class DesktopMotionStyle(private val baseMs: Int, private val curv
     DOCK_DIM(420, travel),
     PRESS(85, respond),
     RELEASE(150, respond),
-    FOCUS(120, respond);
+    FOCUS(120, respond),
+    CANVAS_FOCUS(340, travel),
+    CANVAS_FIT(420, travel),
+    CANVAS_ZOOM(220, respond);
 
     // Compose scales time once. Only the disconnect-safe close watchdog needs wall time.
     fun duration(appearance: DesktopChromeAppearance, systemScale: Float = 1f): Int = when {

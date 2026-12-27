@@ -65,7 +65,7 @@ internal class WorkspaceQuickExecutor(
                 if (!launcher.place(entry, null)) return WorkspaceQuickState.BUSY
                 awaitWindow { candidate -> candidate.windows.any { actualApp(it, entry.appKey) } && !ui.multitask.launchInProgress }
             }
-            WorkspaceMode.DESKTOP -> {
+            WorkspaceMode.DESKTOP, WorkspaceMode.CANVAS -> {
                 val id = withContext(Dispatchers.IO) {
                     if (!live()) return@withContext -1
                     BridgeClient.openWindow(entry.pkg, entry.activityClass, userId = entry.userId)

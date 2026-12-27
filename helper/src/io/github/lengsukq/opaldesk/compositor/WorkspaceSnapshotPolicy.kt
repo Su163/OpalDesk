@@ -44,9 +44,14 @@ internal object WorkspaceSnapshotPolicy {
             WorkspaceLaunchMode.STAGE -> snapshot.stage?.let { stage ->
                 stage.groups.firstOrNull { it.id == stage.activeGroupId }?.windows
             }.orEmpty()
-            WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.MULTITASK -> snapshot.windows
+            WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.MULTITASK,
+            WorkspaceLaunchMode.CANVAS -> snapshot.windows
         }
         val sorted = entries.sortedBy { it.zOrder }.filter(::launchable)
+        if (snapshot.mode == WorkspaceLaunchMode.CANVAS) {
+            val order = snapshot.canvas?.zOrder.orEmpty().withIndex().associate { (index, key) -> key to index }
+            return sorted.sortedBy { order[it.geometryMemoryKey] ?: Int.MAX_VALUE }
+        }
         if (snapshot.mode != WorkspaceLaunchMode.MULTITASK) return sorted
         val keys = sorted.associateBy { it.geometryMemoryKey }
         // Reserve the primary/twin before the rail if the new device has fewer VDs.
@@ -72,15 +77,17 @@ internal object WorkspaceSnapshotPolicy {
 
     fun capture(scene: CompositorScene, mode: WorkspaceLaunchMode, stage: SavedStageWorkspace? = null,
         preset: MultitaskPreset? = null, layout: MultitaskLayout? = null,
-        dormant: List<SavedLayoutWindow> = emptyList()): WorkspaceSnapshot? {
+        dormant: List<SavedLayoutWindow> = emptyList(),
+        canvas: SavedCanvasWorkspace? = null): WorkspaceSnapshot? {
         if (!stable(scene, mode)) return null
         if (mode == WorkspaceLaunchMode.STAGE)
             return WorkspaceSnapshot(mode, stage = stage, savedAtMs = 0).checked()
         if (scene.windows.isEmpty()) return null
         val multi = mode == WorkspaceLaunchMode.MULTITASK
+        val canvasMode = mode == WorkspaceLaunchMode.CANVAS
         val windows = ProfileConfigCodec.captureSceneLayoutWindows(scene).map { w ->
             // A thumbnail, rail slot or transient full-height main is NOT a DeX bound.
-            if (!multi) w else w.copy(leftRatio = 0f, topRatio = 0f, rightRatio = 1f, bottomRatio = 1f,
+            if (!multi && !canvasMode) w else w.copy(leftRatio = 0f, topRatio = 0f, rightRatio = 1f, bottomRatio = 1f,
                 presentation = BridgeProtocol.Presentation.FLOATING)
         }
         val keys = scene.windows.associate { it.windowId to key(it) }
@@ -91,7 +98,8 @@ internal object WorkspaceSnapshotPolicy {
             focusKey = scene.focusedWindow?.let(::key), order = order,
             preset = if (multi) layout?.custom?.key() ?: (preset ?: MultitaskPreset.AUTO).name else null,
             page = layout?.page ?: 0, pageAnchor = anchor, savedAtMs = 0,
-            splitPermille = layout?.splitPermille ?: 0).checked()
+            splitPermille = layout?.splitPermille ?: 0,
+            canvas = canvas?.takeIf { canvasMode }).checked()
     }
 
     fun restoreOrder(snapshot: WorkspaceSnapshot, scene: CompositorScene): List<Int> {

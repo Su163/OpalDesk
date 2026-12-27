@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +55,9 @@ internal enum class HostWorkspaceEntry(
     STAGE(WorkspaceLaunchMode.STAGE, R.string.host_mode_stage, R.string.host_mode_short_stage,
         R.string.host_mode_stage_detail, ChromeGlyph.STAGE_MANAGER),
     MULTITASK(WorkspaceLaunchMode.MULTITASK, R.string.multitask_name, R.string.host_mode_short_multitask,
-        R.string.host_mode_multitask_detail, ChromeGlyph.TILE_LEFT);
+        R.string.host_mode_multitask_detail, ChromeGlyph.TILE_LEFT),
+    CANVAS(WorkspaceLaunchMode.CANVAS, R.string.host_mode_canvas, R.string.host_mode_short_canvas,
+        R.string.host_mode_canvas_detail, ChromeGlyph.CANVAS);
 
     val launchGlyph get() = if (this == DESKTOP) ChromeGlyph.EXTERNAL_MONITOR else glyph
 }
@@ -67,44 +70,50 @@ internal fun HostWorkspaceModeSelector(
 ) {
     BoxWithConstraints(modifier) {
         val entries = HostWorkspaceEntry.entries
+        val columns = hostWorkspaceModeColumns(maxWidth.value)
         val gap = if (maxWidth < 260.dp) 6.dp else 8.dp
         val inset = 4.dp
         val textWidth = with(LocalDensity.current) {
-            (constraints.maxWidth - gap.roundToPx() * (entries.size - 1)) / entries.size - 2 * inset.roundToPx()
+            (constraints.maxWidth - gap.roundToPx() * (columns - 1)) / columns - 2 * inset.roundToPx()
         }
         val measurer = rememberTextMeasurer()
         val labelStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         val accent = OpalPalette.AccentBlue
         val shape = OpalShapes.control
         val glass = LocalDesktopChromeAppearance.current.glass > 0
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            entries.forEach { entry ->
-                val selected = entry.mode == selectedMode
-                val title = stringResource(entry.title)
-                val fits = measurer.measure(title, style = labelStyle, softWrap = false).size.width <= textWidth
-                // The hero already supplies the blurred backdrop. Add just a film and rim per tile.
-                val film = when {
-                    selected -> Modifier.background(OpalPalette.ChipActiveFill).border(1.dp, accent.copy(alpha = .54f), shape)
-                    glass -> Modifier.background(OpalPalette.LiquidDockFill).border(.85.dp, OpalPalette.LiquidGlassRim, shape)
-                    else -> Modifier.background(OpalPalette.ChipFill).border(.85.dp, OpalPalette.BorderSubtle, shape)
-                }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(shape).then(film)
-                        .semantics { contentDescription = title }
-                        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(entry.mode) })
-                        .heightIn(min = 72.dp).padding(horizontal = inset, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OpalGlyphIcon(entry.launchGlyph, tint = when {
-                        selected -> accent
-                        enabled -> OpalPalette.TextSecondary
-                        else -> OpalPalette.TextMuted
-                    }, size = 24.dp)
-                    OpalText(if (fits) title else stringResource(entry.shortTitle),
-                        Modifier.clearAndSetSemantics {}, fontSize = labelStyle.fontSize,
-                        color = if (enabled || selected) OpalPalette.TextPrimary else OpalPalette.TextMuted,
-                        fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            entries.chunked(columns).forEach { rowEntries ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    rowEntries.forEach { entry ->
+                        val selected = entry.mode == selectedMode
+                        val title = stringResource(entry.title)
+                        val fits = measurer.measure(title, style = labelStyle, softWrap = false).size.width <= textWidth
+                        // The hero already supplies the blurred backdrop. Add just a film and rim per tile.
+                        val film = when {
+                            selected -> Modifier.background(OpalPalette.ChipActiveFill).border(1.dp, accent.copy(alpha = .54f), shape)
+                            glass -> Modifier.background(OpalPalette.LiquidDockFill).border(.85.dp, OpalPalette.LiquidGlassRim, shape)
+                            else -> Modifier.background(OpalPalette.ChipFill).border(.85.dp, OpalPalette.BorderSubtle, shape)
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(shape).then(film)
+                                .semantics { contentDescription = title }
+                                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(entry.mode) })
+                                .heightIn(min = 72.dp).padding(horizontal = inset, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OpalGlyphIcon(entry.launchGlyph, tint = when {
+                                selected -> accent
+                                enabled -> OpalPalette.TextSecondary
+                                else -> OpalPalette.TextMuted
+                            }, size = 24.dp)
+                            OpalText(if (fits) title else stringResource(entry.shortTitle),
+                                Modifier.clearAndSetSemantics {}, fontSize = labelStyle.fontSize,
+                                color = if (enabled || selected) OpalPalette.TextPrimary else OpalPalette.TextMuted,
+                                fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                    repeat(columns - rowEntries.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

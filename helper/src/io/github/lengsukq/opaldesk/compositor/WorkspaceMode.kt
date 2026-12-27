@@ -12,7 +12,7 @@ import androidx.compose.ui.zIndex
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.ui.onTapOrContextAction
 
-internal enum class WorkspaceMode { DESKTOP, STAGE, MULTITASK }
+internal enum class WorkspaceMode { DESKTOP, STAGE, MULTITASK, CANVAS }
 
 /** Sequence distinguishes a repeated SINGLE_TOP shortcut from a recomposition. */
 internal class WorkspaceLaunchRequest(

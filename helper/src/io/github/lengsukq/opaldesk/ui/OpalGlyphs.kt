@@ -39,6 +39,7 @@ enum class ChromeGlyph {
     HOME_DESKTOP,
     TILE_LEFT,
     TILE_RIGHT,
+    CANVAS,
     CONTROL_CENTER,
     WIFI,
     WIFI_OFF,
@@ -205,6 +206,13 @@ fun OpalGlyphIcon(
             ChromeGlyph.TILE_RIGHT -> {
                 drawRoundRect(tint, Offset(w * 0.10f, h * 0.16f), Size(w * 0.80f, h * 0.68f), CornerRadius(2.dp.toPx()), Stroke(sw * 0.9f))
                 drawRoundRect(tint.copy(alpha = 0.75f), Offset(w * 0.51f, h * 0.22f), Size(w * 0.34f, h * 0.56f), CornerRadius(1.2.dp.toPx()))
+            }
+            ChromeGlyph.CANVAS -> {
+                drawRoundRect(tint, Offset(w * .14f, h * .18f), Size(w * .38f, h * .30f),
+                    CornerRadius(1.6.dp.toPx()), Stroke(sw * .9f))
+                drawRoundRect(tint, Offset(w * .48f, h * .50f), Size(w * .38f, h * .30f),
+                    CornerRadius(1.6.dp.toPx()), Stroke(sw * .9f))
+                drawLine(tint, Offset(w * .22f, h * .84f), Offset(w * .78f, h * .16f), sw * .7f, StrokeCap.Round)
             }
             ChromeGlyph.WIFI -> {
                 drawArc(tint, 225f, 90f, false, Offset(w * 0.08f, h * 0.18f), Size(w * 0.84f, h * 0.84f), style = Stroke(sw, cap = StrokeCap.Round))

@@ -320,4 +320,5 @@ private fun WorkspaceMode.titleRes() = when (this) {
     WorkspaceMode.DESKTOP -> R.string.workspace_quick_mode_dex
     WorkspaceMode.STAGE -> R.string.workspace_quick_mode_stage
     WorkspaceMode.MULTITASK -> R.string.workspace_quick_mode_multitask
+    WorkspaceMode.CANVAS -> R.string.host_mode_canvas
 }

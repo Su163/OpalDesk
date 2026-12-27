@@ -17,12 +17,15 @@ data class WorkspaceSnapshot(
     val pageAnchor: String? = null,
     val savedAtMs: Long = System.currentTimeMillis(),
     val splitPermille: Int = 0,
+    val canvas: SavedCanvasWorkspace? = null,
 ) {
     val members: List<SavedLayoutWindow> get() = stage?.groups?.flatMap { it.windows } ?: windows
     internal fun checked(): WorkspaceSnapshot? {
         val isStage = mode == WorkspaceLaunchMode.STAGE
         val multi = mode == WorkspaceLaunchMode.MULTITASK
+        val isCanvas = mode == WorkspaceLaunchMode.CANVAS
         if (isStage != (stage != null) || isStage && windows.isNotEmpty()) return null
+        if (!isCanvas && canvas != null) return null
         val stageData = stage?.let { StageWorkspaceCodec.sanitize(it) }
         if (stageData?.windowCount != stage?.windowCount || stageData?.groups?.size != stage?.groups?.size) return null
         val entries = members
@@ -30,6 +33,8 @@ data class WorkspaceSnapshot(
         val keys = entries.mapTo(hashSetOf()) { it.geometryMemoryKey }
         if (!isStage && keys.size != entries.size) return null
         if (multi && (order.size > keys.size || order.distinct().size != order.size || order.any { it !in keys })) return null
+        val safeFocus = focusKey?.takeIf { it in keys }
+        val canvasData = canvas?.let { CanvasWorkspaceCodec.sanitize(it, keys, safeFocus) }
         val groups = stageData?.groups?.map { group ->
             group.copy(focusAppKey = group.focusAppKey?.takeIf { focus ->
                 group.windows.any { AppProfileKey.format(it.pkg, it.userId) == focus }
@@ -38,8 +43,9 @@ data class WorkspaceSnapshot(
         return copy(
             windows = if (isStage) emptyList() else windows.toList(),
             stage = stageData?.copy(groups = groups.orEmpty()),
-            focusKey = focusKey?.takeIf { it in keys },
+            focusKey = safeFocus,
             order = if (multi) order.toList() else emptyList(),
+            canvas = if (isCanvas) canvasData else null,
             preset = preset?.takeIf { multi && (PRESET.matches(it) || MultitaskGrid.fromKey(it) != null) },
             splitPermille = if (multi) MultitaskLayoutBook.splitOrAuto(splitPermille) else 0,
             page = if (multi) page.coerceIn(0, StageWorkspaceCodec.MAX_WINDOWS - 1) else 0,
@@ -70,6 +76,7 @@ internal fun WorkspaceProfileConfig.savedSnapshot(mode: WorkspaceLaunchMode): Wo
     WorkspaceLaunchMode.DESKTOP -> WorkspaceSnapshot(mode, windows = savedLayout, savedAtMs = 0).checked()
     WorkspaceLaunchMode.STAGE -> WorkspaceSnapshot(mode, stage = stageWorkspace, savedAtMs = 0).checked()
     WorkspaceLaunchMode.MULTITASK -> null
+    WorkspaceLaunchMode.CANVAS -> null
 }
 
 internal enum class WorkspaceMemoryPolicy { POSITION, CONTINUE, TEMPLATE }

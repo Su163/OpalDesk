@@ -269,7 +269,8 @@ internal fun OpalCompositorWorkspace(
             )
         }
         val localOverlayNeedsFocus = ui.localOverlayNeedsFocus(hasPendingPairing = pendingPairing != null) || modalPortal.hasOpenModal
-        val directInputAllowed = status.connected && !status.restartRequired && extSession.isRemoteCastDisplay &&
+        val directInputAllowed = status.connected && !status.restartRequired && !ui.canvasRequested &&
+            extSession.isRemoteCastDisplay &&
             suppressFullscreenExitOverlay && !ui.stage.busy && ui.stage.menuGroupId == null && ui.stage.splitAssist == null &&
             !localOverlayNeedsFocus && !ui.hasAnyOpenOverlay() && ui.snapPreviewRect == null && !imeActive && !phoneTrackpadVisible
         LaunchedEffect(localOverlayNeedsFocus) {

@@ -32,6 +32,13 @@ class WorkspaceMemoryStoreTest {
             WorkspaceLaunchMode.STAGE -> WorkspaceSnapshot(mode, stage = SavedStageWorkspace(enabled = true,
                 groups = listOf(SavedStageGroup(9, "Studio", windows, primary.pkg + "#u999")), activeGroupId = 9),
                 savedAtMs = 901)
+            WorkspaceLaunchMode.CANVAS -> WorkspaceSnapshot(mode, windows, focusKey = primary.geometryMemoryKey,
+                savedAtMs = 903, canvas = SavedCanvasWorkspace(
+                    tiles = windows.mapIndexed { index, window ->
+                        SavedCanvasTile(window.geometryMemoryKey, 500f + index * 600f, 500f, 500f, 320f)
+                    },
+                    zOrder = windows.map { it.geometryMemoryKey },
+                ))
         }
     }
 
@@ -60,7 +67,7 @@ class WorkspaceMemoryStoreTest {
         assertNull(HomeWorkspaceChoice.last(repo.stateFlow.value, 0, desk))
     }
 
-    @Test fun fiveSlotsByThreeModesAreIndependentAfterColdRead() = isolated { dir, repo ->
+    @Test fun fiveSlotsByAllModesAreIndependentAfterColdRead() = isolated { dir, repo ->
         repeat(5) { slot ->
             WorkspaceLaunchMode.entries.forEach { mode ->
                 assertNull(repo.stateFlow.value.automatic(slot, mode))
@@ -70,7 +77,7 @@ class WorkspaceMemoryStoreTest {
             }
         }
         val loaded = WorkspaceMemoryRepository(WorkspaceMemoryFile(dir)).stateFlow.value
-        assertEquals(15, loaded.records.size)
+        assertEquals(20, loaded.records.size)
         repeat(5) { slot -> WorkspaceLaunchMode.entries.forEach { mode ->
             assertEquals(layout(slot, mode), loaded.automatic(slot, mode))
         } }

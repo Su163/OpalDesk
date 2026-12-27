@@ -2,7 +2,7 @@ package io.github.lengsukq.opaldesk.prefs
 
 /** Stable, language-independent launch contract shared by every entry point and slot. */
 enum class WorkspaceLaunchMode {
-    DESKTOP, STAGE, MULTITASK;
+    DESKTOP, STAGE, MULTITASK, CANVAS;
 
     companion object {
         fun parse(raw: String?): WorkspaceLaunchMode? = entries.firstOrNull { it.name == raw }

@@ -1,0 +1,14 @@
+<resources>
+    <string name="canvas_fit_all">Fit all</string>
+    <string name="canvas_previous_view">Previous view</string>
+    <string name="canvas_overview_hint">Overview · tap a window to focus</string>
+    <string name="canvas_zoom_percent">%1$d%%</string>
+    <string name="canvas_hint">Drag empty space to pan · pinch to zoom</string>
+    <string name="canvas_empty_title">The canvas is empty</string>
+    <string name="canvas_empty_body">Open an app to place it on this board.</string>
+    <string name="canvas_open_app">Open an app</string>
+    <string name="canvas_zoom_in">Zoom in</string>
+    <string name="canvas_zoom_out">Zoom out</string>
+    <string name="canvas_minimap_collapse">Collapse minimap</string>
+    <string name="canvas_minimap_expand">Expand minimap</string>
+</resources>

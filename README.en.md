@@ -14,13 +14,14 @@ OpalDesk is a desktop workstation for Android phones, tablets, and external disp
 
 [Latest stable release](https://github.com/lengsukq/OpalDesk/releases/latest) · [Preview releases](https://github.com/Su163/OpalDesk/releases). Use matching host and receiver versions and reactivate the engine after updating.
 
-## Three work modes, one window engine
+## Four work modes, one window engine
 
 | Mode | Best for | Controls |
 | --- | --- | --- |
 | DeX desktop | Free-form windows and a personal desktop | Move and resize windows, launch from the Dock, widgets or shortcuts |
 | Stage Manager | Switching between focused task groups | Select a group in the preview rail, snap windows, split the group or hide the Dock |
 | Multitasking | Keeping multiple apps visible | Choose a grid or dual primary layout, resize the split or drag to swap windows |
+| Canvas | Working across many windows and moving between overview and focus | Pan empty space, pinch to zoom, use the minimap or Fit all, or tap a window to focus it ([guide](docs/CANVAS_MODE.md)) |
 
 Choose a mode on the host before starting a local, cast or external desktop. The home selector does not force a running session into another mode. Workspace memory can restore layouts by slot and mode, not unsaved documents or the exact process state of an app.
 

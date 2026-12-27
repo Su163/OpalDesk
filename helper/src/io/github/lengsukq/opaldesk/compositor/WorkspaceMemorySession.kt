@@ -70,6 +70,7 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
     private val closing = mutableMapOf<Int, Long>()
     fun moveToSlot(next: Int) {
         if (slot != null && slot != next) {
+            ui.canvas.reset()
             ui.multitask.order = emptyList()
             ui.multitask.page = 0
             ui.multitask.overrideKey = null
@@ -181,7 +182,12 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
         val layout = ui.multitask.currentLayout.takeIf { ui.multitaskRequested }
         if (ui.multitaskRequested && scene.visibleWindows.isNotEmpty() && (layout == null ||
             layout.order.toSet() != scene.visibleWindows.map { it.windowId }.toSet())) return null
-        return WorkspaceSnapshotPolicy.capture(scene, mode, stage, ui.multitask.requestedPreset, layout, dormant[key()].orEmpty())
+        val owner = binding
+        val canvas = if (ui.canvasRequested && ui.canvas.hasSeed && owner != null) {
+            ui.canvas.savedWorkspace(scene, CanvasViewport.of(owner.width, owner.height))
+        } else null
+        return WorkspaceSnapshotPolicy.capture(scene, mode, stage, ui.multitask.requestedPreset, layout,
+            dormant[key()].orEmpty(), canvas)
     }
 
     fun recordClose(ids: Set<Int>, allWindows: Boolean) {

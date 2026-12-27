@@ -34,6 +34,11 @@ class SelectiveBackupTest {
         WorkspaceLaunchMode.STAGE -> WorkspaceSnapshot(mode, stage = stageData, savedAtMs = 2)
         WorkspaceLaunchMode.MULTITASK -> WorkspaceSnapshot(mode, listOf(notes), order = listOf(notes.pkg),
             preset = "STACKED", splitPermille = 635, savedAtMs = 3)
+        WorkspaceLaunchMode.CANVAS -> WorkspaceSnapshot(mode, listOf(notes), savedAtMs = 4,
+            canvas = SavedCanvasWorkspace(
+                tiles = listOf(SavedCanvasTile(notes.geometryMemoryKey, 500f, 500f, 500f, 320f)),
+                zOrder = listOf(notes.geometryMemoryKey),
+            ))
     }
 
     private fun populated(): BackupState {

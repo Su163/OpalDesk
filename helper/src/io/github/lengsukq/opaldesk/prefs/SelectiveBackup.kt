@@ -14,7 +14,7 @@ internal enum class BackupType(val perSlot: Boolean = false, val personal: Boole
     STAGE_RAIL(true), MULTITASK_GRID(true, true),
     APP_DPI(true, true), APP_CROP(true, true), WINDOW_POSITIONS(true, true),
     SAVED_DESKTOP(true, true), SAVED_STAGE(true, true),
-    DESKTOP_LAYOUT(true, true), STAGE_GROUPS(true, true), MULTITASK_LAYOUT(true, true),
+    DESKTOP_LAYOUT(true, true), STAGE_GROUPS(true, true), MULTITASK_LAYOUT(true, true), CANVAS_LAYOUT(true, true),
     TEMPLATES(personal = true),
 }
 

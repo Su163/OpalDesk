@@ -524,6 +524,7 @@ class DesktopActivity : ComponentActivity() {
         if (gamepadInput.key(event)) return true
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
         if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
+        if (io.github.lengsukq.opaldesk.compositor.CanvasShortcutBridge.handle(event)) return true
         if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
         if (window.settingsCaptionOwnsBack(event)) return super.dispatchKeyEvent(event)
 

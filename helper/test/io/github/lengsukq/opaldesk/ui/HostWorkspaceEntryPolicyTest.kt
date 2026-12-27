@@ -10,11 +10,12 @@ import org.junit.Test
 
 class HostWorkspaceEntryPolicyTest {
     @Test fun homeTilesChooseEachModeWithoutWritingAnySlotDefault() {
-        val expected = listOf(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.STAGE, WorkspaceLaunchMode.MULTITASK)
+        val expected = listOf(WorkspaceLaunchMode.DESKTOP, WorkspaceLaunchMode.STAGE, WorkspaceLaunchMode.MULTITASK,
+            WorkspaceLaunchMode.CANVAS)
         val entries = HostWorkspaceEntry.entries
         val home = HomeWorkspaceLaunchModes()
         assertEquals(expected, entries.map { it.mode })
-        assertEquals(3, entries.map { it.launchGlyph }.distinct().size)
+        assertEquals(4, entries.map { it.launchGlyph }.distinct().size)
         for (slotDefault in expected) {
             entries.forEach { entry ->
                 home.choose(1, entry.mode)
@@ -32,7 +33,8 @@ class HostWorkspaceEntryPolicyTest {
         for (available in listOf(204f, 242f, 304f, 360f, 520f, 640f, 1024f)) {
             for (scale in listOf(1f, 1.4f, 2f)) {
                 val row = hostWorkspaceRowWidth(available, scale)
-                assertTrue((row - 16f) / 3 >= 48f)
+                val columns = hostWorkspaceModeColumns(available)
+                assertTrue((row - 6f * (columns - 1)) / columns >= 48f)
                 if (!hostHeroSideBySide(available, scale)) assertEquals(available, row, .001f)
                 else assertTrue(available - row - 24f >= 200f * scale)
             }

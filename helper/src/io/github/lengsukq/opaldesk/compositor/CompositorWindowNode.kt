@@ -112,6 +112,8 @@ internal fun CompositorWindowFrameNode(
     minimalKeys: MinimalWindowKeys? = null,
     minimalCloseHost: MinimalWindowCloseHost? = null,
     captionScope: MinimalChromeRenderScope? = null,
+    canvasView: CanvasWindowView? = null,
+    onCanvasWindowDrag: ((Float, Float) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val visualGeometry = LocalWindowVisualGeometry.current
@@ -133,6 +135,8 @@ internal fun CompositorWindowFrameNode(
     val currentTopBarDp by rememberUpdatedState(topBarDp)
     val currentLeftDockDp by rememberUpdatedState(leftDockInsetDp)
     val currentRightDockDp by rememberUpdatedState(rightDockInsetDp)
+    val currentCanvasView by rememberUpdatedState(canvasView)
+    val currentCanvasWindowDrag by rememberUpdatedState(onCanvasWindowDrag)
 
     var isInteracting by remember(window.windowId) { mutableStateOf(false) }
     var liveFrame by remember(window.windowId) { mutableStateOf(window.frame) }
@@ -204,7 +208,9 @@ internal fun CompositorWindowFrameNode(
     }
     val minEdge = if (managed) 1 else 220
     val isFullscreen = window.isFullscreen
+    val canvasPreview = canvasView?.preview == true
     val minimal = minimalChromeRequested && !managed && !isFullscreen && workspaceMode != WorkspaceMode.MULTITASK &&
+        workspaceMode != WorkspaceMode.CANVAS &&
         (workspaceMode != WorkspaceMode.STAGE || stageWorkArea != null)
     val minimalScope = captionScope.takeIf { minimal }
     val winShape = RoundedCornerShape(
@@ -246,6 +252,7 @@ internal fun CompositorWindowFrameNode(
                 contentScales = contentScales.takeIf { managed },
                 softenFloatingClose = !managed && !isFullscreen && !window.isMaximized &&
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)
+            .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView, activeFrame) else Modifier)
             .onGloballyPositioned { frameCoords = it; visualGeometry?.update(window.windowId, it) }
             // Focus title chrome immediately. Live content is focused by the daemon before DOWN
             // injection; hibernated content owns its WAKE click. Do not reorder their gesture
@@ -331,7 +338,7 @@ internal fun CompositorWindowFrameNode(
         Column(
             modifier = columnModifier,
         ) {
-            if (!managed && !isFullscreen) {
+            if (!managed && !isFullscreen && !canvasPreview) {
                 var titleCoords by remember(window.windowId) { mutableStateOf<LayoutCoordinates?>(null) }
                 var showHold by remember(window.windowId) { mutableStateOf(false) }
                 var cancelEpoch by remember(window.windowId) { mutableIntStateOf(0) }
@@ -403,7 +410,7 @@ internal fun CompositorWindowFrameNode(
                                 useStandard = {
                                     if (!WindowChromeStyleStore.setCurrentStyle(ctx, WindowChromeStyle.STANDARD))
                                         android.widget.Toast.makeText(ctx, R.string.window_chrome_save_failed, android.widget.Toast.LENGTH_SHORT).show()
-                                })
+                                }, canvas = currentCanvasView != null)
                                 .map { action -> action.copy(run = { if (stillHere()) action.run() }) }
                             onOpenHeaderMenu(WindowHeaderMenuRequest(id, at, actions, valid = stillHere,
                                 title = ctx.getString(R.string.window_minimal_settings)))
@@ -430,6 +437,17 @@ internal fun CompositorWindowFrameNode(
                                 !minimalGripContains(down.position, size) || currentEvent.changes.size != 1 ||
                                 down.type == PointerType.Mouse && !secondary && !currentEvent.buttons.isPrimaryPressed)) return@awaitEachGesture
                             down.consume()
+                            if (currentCanvasView != null) {
+                                val rootPosition = { point: Offset -> titleCoords?.localToRoot(point) ?: point }
+                                if (!currentWin.focused) {
+                                    BridgeClient.sendWindowActionAsync(currentWin.windowId, BridgeProtocol.WinAction.FOCUS)
+                                }
+                                awaitCanvasTitleDrag(down, rootPosition, currentWin, { currentWin },
+                                    viewConfiguration.touchSlop) { dx, dy ->
+                                    currentCanvasWindowDrag?.invoke(dx, dy)
+                                }
+                                return@awaitEachGesture
+                            }
                             val rootPosition = { point: Offset -> titleCoords?.localToRoot(point) ?: point }
                             val startRoot = rootPosition(down.position)
                             val slop = if (minimal && down.type == PointerType.Mouse) 3.dp.toPx() else viewConfiguration.touchSlop
@@ -667,7 +685,8 @@ internal fun CompositorWindowFrameNode(
                 } else if (plan != null) {
                     ClassicWindowCaption(with(density) { headerHeightPx.toDp() }, barScale, headerBg, titleDrag) {
                         StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
-                            val actions = buildWindowHeaderActions(ctx::getString, controls, plan, window.windowId in pinnedIds, filled, stageWorkArea != null)
+                            val actions = buildWindowHeaderActions(ctx::getString, controls, plan, window.windowId in pinnedIds,
+                                filled, stageWorkArea != null, canvas = currentCanvasView != null)
                             onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
                         }
                     }
@@ -718,7 +737,8 @@ internal fun CompositorWindowFrameNode(
 
         // 8-Way Live GPU Resize Handles (pure GPU frame preview during drag; single atomic VirtualDisplay resize on commit)
         multitaskChrome?.invoke()
-        if (!managed && !window.isMaximized && !isFullscreen && (!minimal || stageWorkArea != window.frame)) {
+        if (!managed && !window.isMaximized && !isFullscreen && canvasView == null &&
+            (!minimal || stageWorkArea != window.frame)) {
             val onStart = {
                 isInteracting = true
                 pendingCommitFrame = null

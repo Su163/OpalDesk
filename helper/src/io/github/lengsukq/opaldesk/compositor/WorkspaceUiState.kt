@@ -29,6 +29,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     internal val memory = WorkspaceMemorySession(this)
     internal val stage = StageSessionState()
     internal val multitask = MultitaskState()
+    internal val canvas = CanvasSessionState()
     internal var windowDockInsets by mutableStateOf(DockEdgeInsetsDp())
     internal var windowTopInsetDp by mutableStateOf(io.github.lengsukq.opaldesk.protocol.CompositorGeometry.TOP_BAR_DP)
     internal var workMode by mutableStateOf(WorkspaceMode.DESKTOP)
@@ -39,6 +40,8 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
     internal var multitaskRequested: Boolean
         get() = workMode == WorkspaceMode.MULTITASK
         set(value) = switchWorkspace(if (value) WorkspaceMode.MULTITASK else WorkspaceMode.DESKTOP)
+    internal val canvasRequested: Boolean
+        get() = workMode == WorkspaceMode.CANVAS
 
     internal var consumedLaunchRequest by mutableStateOf<Long?>(null)
 
@@ -52,6 +55,7 @@ class WorkspaceUiState(initialSpotlightPulse: Long) {
         if (next == workMode) return
         memory.changingMode()
         workspaceModeRevision++
+        canvas.grabCamera()
         if (multitaskRequested) multitask.leaveMode()
         dismissAllPopovers()
         exposeMotion.clear()

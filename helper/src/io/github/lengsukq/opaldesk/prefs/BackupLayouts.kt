@@ -11,6 +11,7 @@ internal object BackupLayouts {
         BackupType.DESKTOP_LAYOUT to WorkspaceLaunchMode.DESKTOP,
         BackupType.STAGE_GROUPS to WorkspaceLaunchMode.STAGE,
         BackupType.MULTITASK_LAYOUT to WorkspaceLaunchMode.MULTITASK,
+        BackupType.CANVAS_LAYOUT to WorkspaceLaunchMode.CANVAS,
     )
     private val templateId = Regex("[a-zA-Z0-9_-]{1,128}")
 

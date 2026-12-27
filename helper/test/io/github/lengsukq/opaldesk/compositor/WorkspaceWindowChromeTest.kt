@@ -14,10 +14,11 @@ class WorkspaceWindowChromeTest {
         val density = Density(2.375f)
         for (mode in WorkspaceMode.entries) {
             val allowed = supportsMinimalWindowChrome(mode, hasStageArea = true)
-            assertEquals(if (mode == WorkspaceMode.MULTITASK) 0 else 48,
+            assertEquals(if (supportsMinimalWindowChrome(mode, hasStageArea = true)) 48 else 0,
                 windowChromeRequestPx(WindowChromeStyle.MINIMAL, allowed, density))
         }
         assertFalse(supportsMinimalWindowChrome(WorkspaceMode.STAGE, hasStageArea = false))
+        assertFalse(supportsMinimalWindowChrome(WorkspaceMode.CANVAS, hasStageArea = true))
         assertEquals(0, windowChromeRequestPx(WindowChromeStyle.STANDARD, true, density))
         assertEquals(0, windowChromeRequestPx(null, true, density))
     }

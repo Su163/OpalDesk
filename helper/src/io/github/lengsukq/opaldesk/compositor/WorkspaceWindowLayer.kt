@@ -117,6 +117,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
 
     val status by BridgeClient.statusFlow.collectAsState()
     val scene by BridgeClient.sceneFlow.collectAsState()
+    val canvasViewport = CanvasViewport.of(canvasW, canvasH)
     val remote by BridgeClient.remoteStatusFlow.collectAsState()
     val phoneTrackpadVisible by ExternalTrackpadBridge.phoneTrackpadVisibleFlow.collectAsState()
     val dockPinnedPkgs by AppPrefs.dockPinnedFlow.collectAsState()
@@ -142,11 +143,19 @@ internal fun BoxScope.WorkspaceWindowLayer(
         orbMode = dockCustom.orbMode,
         position = effectiveDockPos,
     )
+    val canvasFitPaddingPx = with(density) {
+        (16f + maxOf(effectiveTopWorkInsetDp, effectiveDockInsetDp,
+            dockEdgeInsets.left, dockEdgeInsets.right, dockEdgeInsets.bottom)).dp.toPx()
+    }
     val stageWorkArea = rail.workArea.takeIf { ui.stageRequested || ui.stage.groups != null }
     SideEffect {
         ui.onFullscreenOwnerChanged(fullscreenWin?.windowId)
         ui.stage.workArea = stageWorkArea
         ui.stage.railPlan = rail.takeIf { ui.stageRequested }
+    }
+    if (ui.canvasRequested) LaunchedEffect(scene.windows, ui.canvas.hasSeed, canvasW, canvasH) {
+        if (!ui.canvas.hasSeed) ui.canvas.seed(scene.windows, canvasViewport)
+        ui.canvas.syncWindows(scene.windows, canvasViewport)
     }
     val notificationCount by rememberWorkspaceNotificationCount()
     val notifAccessGranted by io.github.lengsukq.opaldesk.notifications.OpalNotificationStore.accessGrantedFlow.collectAsState()
@@ -168,6 +177,9 @@ internal fun BoxScope.WorkspaceWindowLayer(
         } else WorkspaceModeBackdrop(ui, stage = false, fullscreen = true)
         WorkspaceMode.STAGE -> WorkspaceModeBackdrop(ui, stage = true, fullscreen = fullscreenWin != null)
         WorkspaceMode.MULTITASK -> WorkspaceModeBackdrop(ui, stage = false, fullscreen = fullscreenWin != null)
+        WorkspaceMode.CANVAS -> if (fullscreenWin == null) {
+            CanvasModeBackdrop(ui, canvasViewport)
+        } else WorkspaceModeBackdrop(ui, stage = false, fullscreen = true)
     }
 
     // Edge/corner snap frosted-glass preview frame
@@ -242,7 +254,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
         WindowExitMotionRegistry.register(exitMotionStore)
         onDispose { WindowExitMotionRegistry.unregister(exitMotionStore) }
     }
-    val animateExits = status.connected && !ui.stage.busy && LocalDesktopChromeAppearance.current.speed > 0
+    val animateExits = status.connected && !ui.stage.busy && !ui.canvasRequested &&
+        LocalDesktopChromeAppearance.current.speed > 0
     SideEffect { exitMotionStore.visibleIds = if (animateExits) visibleIds else emptySet() }
     WindowExitMotionLayer(exitMotionStore, visibleIds, animateExits, canvasW, canvasH,
         effectiveDockPos, dockVisible && !dockCustom.orbMode,
@@ -254,6 +267,16 @@ internal fun BoxScope.WorkspaceWindowLayer(
             val card = multitask?.slots?.get(win.windowId)
             val secondary = card != null && !multitask.isMain(win.windowId)
             val pagedOut = multitask != null && card == null
+            val canvasKey = WorkspaceSnapshotPolicy.key(win)
+            val canvasView = if (ui.canvasRequested && fullscreenWin == null) {
+                CanvasWindowView(
+                    session = ui.canvas,
+                    key = canvasKey,
+                    viewport = canvasViewport,
+                    fallbackFrame = win.frame,
+                    preview = ui.canvas.attention == CanvasAttention.OVERVIEW,
+                )
+            } else null
             CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry) {
                 CompositorWindowFrameNode(
                     window = if (win.title == displayTitle) win else win.copy(title = displayTitle),
@@ -264,6 +287,11 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     captionScope = ui.memory.binding?.let {
                         MinimalChromeRenderScope(it, ui, ui.workspaceModeRevision, ui.stage.groups?.activeId)
                     },
+                    canvasView = canvasView,
+                    onCanvasWindowDrag = if (canvasView != null) { dx, dy ->
+                        val scale = canvasViewport.basePx * ui.canvas.camera.zoom
+                        if (scale > 0f && scale.isFinite()) ui.canvas.moveTile(canvasKey, dx / scale, dy / scale)
+                    } else null,
                     canvasW = canvasW,
                     canvasH = canvasH,
                     dockInsetDp = effectiveDockInsetDp,
@@ -280,7 +308,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     animateEntrance = win.windowId in enteringIds && ui.workMode == WorkspaceMode.DESKTOP &&
                         win.stageFrame != true && win.multitaskFrame != true,
                     restoringWindow = win.windowId in restoringIds,
-                    suppressWindowMotion = pagedOut || stagePreviewOnly || ui.stage.busy || ui.stage.ghosts.isNotEmpty() || ui.exposeMotion.isReturning(win.windowId) ||
+                    suppressWindowMotion = ui.canvasRequested || pagedOut || stagePreviewOnly || ui.stage.busy ||
+                        ui.stage.ghosts.isNotEmpty() || ui.exposeMotion.isReturning(win.windowId) ||
                         (fullscreenWin != null && win.windowId != fullscreenWin.windowId),
                     onSnapPreviewChanged = { ui.snapPreviewRect = it },
                     onWindowInteraction = {
@@ -348,6 +377,13 @@ internal fun BoxScope.WorkspaceWindowLayer(
             MultitaskModeSurface(ui, scene, multitask, trayInfo, dockPinnedPkgs, appLabels,
                 Modifier.fillMaxSize().zIndex(10_005f))
         }
+    }
+    if (ui.canvasRequested && fullscreenWin == null) {
+        CanvasModeSurface(
+            ui = ui, scene = scene, viewport = canvasViewport,
+            fitPaddingPx = canvasFitPaddingPx, topInsetDp = effectiveTopWorkInsetDp,
+            modifier = Modifier.fillMaxSize().zIndex(10_005f),
+        )
     }
 
     // Optional Global 28dp Translucent Workstation Top Menu Bar (default OFF; hidden during true app fullscreen)

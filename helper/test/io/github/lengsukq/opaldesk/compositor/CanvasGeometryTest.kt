@@ -1,0 +1,121 @@
+package io.github.lengsukq.opaldesk.compositor
+
+import androidx.compose.ui.geometry.Offset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CanvasGeometryTest {
+    private val viewport = CanvasViewport(0f, 0f, 1000f, 800f)
+    private val identity = CanvasCamera.identity(viewport)
+
+    @Test fun screenAndWorldRoundTripAtEveryZoom() {
+        val screen = Offset(237f, 511f)
+        for (zoom in listOf(.06f, .5f, 1f, 2.5f, 5f)) {
+            val camera = identity.copy(zoom = zoom)
+            val world = CanvasGeometry.screenToWorld(screen, camera, viewport)
+            val back = CanvasGeometry.worldToScreen(world, camera, viewport)
+            assertEquals(screen.x, back.x, .001f)
+            assertEquals(screen.y, back.y, .001f)
+        }
+    }
+
+    @Test fun pointerCenteredZoomKeepsTheWorldUnderTheFinger() {
+        val finger = Offset(712f, 233f)
+        val before = CanvasGeometry.screenToWorld(finger, identity, viewport)
+        val after = CanvasGeometry.zoomAt(finger, 1.75f, identity, viewport)
+        val moved = CanvasGeometry.screenToWorld(finger, after, viewport)
+        assertEquals(before.x, moved.x, .001f)
+        assertEquals(before.y, moved.y, .001f)
+        assertEquals(1.75f, after.zoom, .0001f)
+    }
+
+    @Test fun zoomIsClampedAndNonFiniteZoomIsIgnored() {
+        val camera = CanvasGeometry.zoomAt(viewport.center, 50f, identity, viewport)
+        assertEquals(CanvasGeometry.MAX_ZOOM, camera.zoom, 0f)
+        val low = CanvasGeometry.zoomAt(viewport.center, .0001f, identity, viewport)
+        assertEquals(CanvasGeometry.MIN_ZOOM, low.zoom, 0f)
+        assertEquals(identity, CanvasGeometry.zoomAt(viewport.center, Float.NaN, identity, viewport))
+    }
+
+    @Test fun screenDragMovesContentByTheSamePixelDistance() {
+        val world = Offset(420f, 360f)
+        val before = CanvasGeometry.worldToScreen(world, identity, viewport)
+        val moved = CanvasGeometry.panBy(identity, 55f, -31f, viewport)
+        val after = CanvasGeometry.worldToScreen(world, moved, viewport)
+        assertEquals(before.x + 55f, after.x, .001f)
+        assertEquals(before.y - 31f, after.y, .001f)
+    }
+
+    @Test fun fitFramesEveryTileIncludingSafeAreaPadding() {
+        val tiles = listOf(
+            CanvasTile("a", 0f, 0f, 600f, 400f),
+            CanvasTile("b", 1600f, 900f, 500f, 300f),
+        )
+        val fitted = assertNotNull(CanvasGeometry.fit(tiles, viewport))
+        val camera = CanvasGeometry.fit(tiles, viewport)!!
+        assertTrue(camera.zoom <= 1f)
+        for (tile in tiles) {
+            val rect = CanvasGeometry.screenRect(tile, camera, viewport)
+            assertTrue(rect.left >= CanvasGeometry.FIT_PADDING_PX - .01f)
+            assertTrue(rect.top >= CanvasGeometry.FIT_PADDING_PX - .01f)
+            assertTrue(rect.right <= viewport.width - CanvasGeometry.FIT_PADDING_PX + .01f)
+            assertTrue(rect.bottom <= viewport.height - CanvasGeometry.FIT_PADDING_PX + .01f)
+        }
+        assertNull(CanvasGeometry.fit(emptyList(), viewport))
+        assertNotNull(fitted)
+    }
+
+    @Test fun alignmentCentersTheTileAndNeverMagnifiesBeyondNative() {
+        val small = CanvasTile("small", 4000f, -300f, 300f, 200f)
+        val aligned = CanvasGeometry.alignedTo(small, viewport)!!
+        assertEquals(small.centerX, aligned.centerX, .001f)
+        assertEquals(small.centerY, aligned.centerY, .001f)
+        assertEquals(1f, aligned.zoom, .0001f)
+
+        val large = CanvasTile("large", 30f, 40f, 4000f, 2400f)
+        val fit = CanvasGeometry.alignedTo(large, viewport)!!
+        val rect = CanvasGeometry.screenRect(large, fit, viewport)
+        assertTrue(rect.left >= 0f && rect.top >= 0f && rect.right <= viewport.width && rect.bottom <= viewport.height)
+    }
+
+    @Test fun attentionUsesHysteresis() {
+        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .70f))
+        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .5f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .45f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .5f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .60f - .001f))
+        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .60f))
+    }
+
+    @Test fun placementAvoidsExistingTilesAndKeepsTouchingMargin() {
+        val existing = listOf(CanvasTile("a", 500f, 500f, 400f, 300f))
+        val preferred = CanvasTile("b", 500f, 500f, 300f, 200f)
+        val placed = CanvasGeometry.placeWithoutOverlap(preferred, existing)
+        assertEquals("b", placed.key)
+        assertFalse(placed.overlaps(existing.single(), CanvasGeometry.TILE_GAP - .01f))
+        assertTrue(placed.centerX >= preferred.centerX)
+    }
+
+    @Test fun usableViewportKeepsMappingInsideItsOwnCenter() {
+        val inset = CanvasViewport.of(1000, 800, left = 120f, top = 80f, right = 880f, bottom = 700f)
+        val camera = CanvasCamera.identity(inset)
+        val screen = Offset(500f, 400f)
+        val world = CanvasGeometry.screenToWorld(screen, camera, inset)
+        val back = CanvasGeometry.worldToScreen(world, camera, inset)
+        assertEquals(screen.x, back.x, .001f)
+        assertEquals(screen.y, back.y, .001f)
+        assertTrue(inset.width < 1000f && inset.height < 800f)
+    }
+
+    @Test fun degenerateViewportStillProducesFiniteMapping() {
+        val empty = CanvasViewport.of(0, 0)
+        val camera = CanvasCamera.identity(empty)
+        val mapped = CanvasGeometry.worldToScreen(Offset.Zero, camera, empty)
+        assertTrue(mapped.x.isFinite() && mapped.y.isFinite())
+        assertEquals(0f, mapped.x, 1f)
+    }
+}
