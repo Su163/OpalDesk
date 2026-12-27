@@ -99,10 +99,48 @@ public class HostPhysicalScreenOffTest {
         assertTrue(restarted.isHostScreenOff());
         assertTrue(marker.isFile());
         assertEquals(1, rebooted.brightnessRestores);
+        rebooted.now = 150L;
+        int activeWakeCalls = rebooted.activeWakeCalls;
+        assertFalse(restarted.reconcileHostScreenBroadcast(99L, false));
+        assertEquals(0, rebooted.reconcileCalls);
+        assertFalse(restarted.reconcileHostScreenBroadcast(150L, true));
+        assertEquals(1, rebooted.reconcileCalls);
+        assertEquals(activeWakeCalls, rebooted.activeWakeCalls);
+        assertTrue(restarted.isHostScreenOff());
+        assertTrue(marker.exists());
 
         rebooted.acceptOn = true;
         assertTrue(restarted.setPrimaryPhysicalDisplayPower(true));
         assertTrue(rebooted.resetLogical);
+        assertFalse(restarted.isHostScreenOff());
+        assertFalse(marker.exists());
+    }
+
+    @Test public void failedLegacyCrashRecoveryRetainsFreshBroadcastWakeFallback() throws Exception {
+        File marker = temp.newFile("legacyBlackout");
+        FakeBackend original = new FakeBackend();
+        original.acceptOff = true;
+        AndroidDisplayPowerHelper first = makeHelper(original);
+        first.setBlackoutBackupFile(marker);
+        first.requestPrimaryPhysicalDisplayOff();
+        assertTrue(marker.isFile());
+
+        FakeBackend rebooted = new FakeBackend();
+        rebooted.acceptOn = false;
+        rebooted.acceptPowerManager = false;
+        AndroidDisplayPowerHelper restarted = makeHelper(rebooted);
+        restarted.setBlackoutBackupFile(marker);
+        assertFalse(restarted.recoverHostBlackoutFromPreviousCrash());
+        assertTrue(restarted.isHostScreenOff());
+        assertEquals(1, rebooted.onRequests);
+        rebooted.now = 150L;
+        assertFalse(restarted.reconcileHostScreenBroadcast(99L, false));
+        assertEquals(1, rebooted.onRequests);
+        rebooted.acceptOn = true;
+        rebooted.acceptPowerManager = true;
+        assertTrue(restarted.reconcileHostScreenBroadcast(150L, true));
+        assertEquals(2, rebooted.onRequests);
+        assertEquals(0, rebooted.reconcileCalls);
         assertFalse(restarted.isHostScreenOff());
         assertFalse(marker.exists());
     }
@@ -415,6 +453,7 @@ public class HostPhysicalScreenOffTest {
         boolean acceptOff;
         boolean logicalOff;
         boolean acceptOn = true;
+        boolean acceptPowerManager = true;
         boolean resetLogical;
         Runnable onOff = () -> {};
         @Override public boolean restoreSurfaceControlBrightness(float brightness) {
@@ -432,9 +471,9 @@ public class HostPhysicalScreenOffTest {
             offRequests++;
             return acceptOff;
         }
-        @Override public boolean wakeUpPowerManager(long uptimeMs) { activeWakeCalls++; return true; }
-        @Override public boolean triggerUserActivity(long uptimeMs) { activeWakeCalls++; return true; }
-        @Override public boolean sendWakeupKeyEvent() { activeWakeCalls++; return true; }
+        @Override public boolean wakeUpPowerManager(long uptimeMs) { activeWakeCalls++; return acceptPowerManager; }
+        @Override public boolean triggerUserActivity(long uptimeMs) { activeWakeCalls++; return acceptPowerManager; }
+        @Override public boolean sendWakeupKeyEvent() { activeWakeCalls++; return acceptPowerManager; }
         @Override public boolean reconcileLogicalBroadcast() {
             reconcileCalls++;
             return reconcile;

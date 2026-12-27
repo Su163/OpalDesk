@@ -157,16 +157,15 @@ final class AndroidDisplayPowerHelper {
             deleteBlackoutBackupQuietly();
             return false;
         }
-        synchronized (displayPowerLock) {
+        synchronized (screenTransitionLock) {
             savedBrightness = new DisplayBrightnessRestorer.BrightnessSnapshot(rawBrightness, normalizedBrightness);
             logicalResetRequired = resetLogical;
             hostScreenOff = true;
+            broadcast.beginBlackout(powerBackend.uptimeMillis()); // Journal alone is not OFF/OFF evidence.
+            boolean recovered = setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.CRASH_RECOVERY);
+            if (recovered) System.out.println("OPALDESK_HOST_BLACKOUT_RECOVERED rawBrightness=" + rawBrightness);
+            return recovered;
         }
-        boolean recovered = setPrimaryPhysicalDisplayPower(true, HostScreenPowerOrigin.CRASH_RECOVERY);
-        if (recovered) {
-            System.out.println("OPALDESK_HOST_BLACKOUT_RECOVERED rawBrightness=" + rawBrightness);
-        }
-        return recovered;
     }
 
     boolean isHostScreenOff() {
