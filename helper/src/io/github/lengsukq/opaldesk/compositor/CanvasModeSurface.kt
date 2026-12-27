@@ -147,10 +147,12 @@ internal fun CanvasModeSurface(
     val visibleTiles = state.tiles.values.filter { it.key in visibleKeys }
     var showSettings by remember { mutableStateOf(false) }
     var cropEditingWindowId by remember { mutableStateOf<Int?>(null) }
+    var cropEditPrevious by remember { mutableStateOf<SavedCanvasCrop?>(null) }
     val focusActionLabel = stringResource(R.string.canvas_action_focus)
     val originalActionLabel = stringResource(R.string.canvas_action_original)
     val closeActionLabel = stringResource(R.string.canvas_action_close)
     val cropActionLabel = stringResource(R.string.canvas_action_crop)
+    val adjustCropActionLabel = stringResource(R.string.canvas_action_adjust_crop)
     val restoreCropActionLabel = stringResource(R.string.canvas_action_restore_crop)
 
     fun focusOn(window: CompositorWindow) {
@@ -211,6 +213,20 @@ internal fun CanvasModeSurface(
         if (scene.focusedWindow?.windowId != window.windowId) WorkspaceWindowActions.focus(ui, window)
     }
 
+    fun beginCrop(window: CompositorWindow, existing: SavedCanvasCrop?) {
+        val key = WorkspaceSnapshotPolicy.key(window)
+        val sourceAspect = window.contentWidth.coerceAtLeast(1).toFloat() /
+            window.contentHeight.coerceAtLeast(1).toFloat()
+        if (existing != null) state.setCrop(key, null, sourceAspect)
+        cropEditPrevious = existing
+        val tile = state.tiles[key] ?: return
+        val target = CanvasGeometry.alignedTo(tile, viewport, fitPaddingPx) ?: return
+        state.recordHistory(focusKey)
+        state.cropEditing = true
+        cropEditingWindowId = window.windowId
+        state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
+    }
+
     fun openWindowMenu(window: CompositorWindow, anchor: Offset) {
         WorkspaceWindowActions.focus(ui, window)
         val actions = buildList {
@@ -219,16 +235,11 @@ internal fun CanvasModeSurface(
                 add(WindowHeaderAction(originalActionLabel, run = ::goBack))
             }
             val key = WorkspaceSnapshotPolicy.key(window)
-            if (state.crops[key] == null) {
-                add(WindowHeaderAction(cropActionLabel, run = {
-                    val tile = state.tiles[key] ?: return@WindowHeaderAction
-                    val target = CanvasGeometry.alignedTo(tile, viewport, fitPaddingPx) ?: return@WindowHeaderAction
-                    state.recordHistory(focusKey)
-                    state.cropEditing = true
-                    cropEditingWindowId = window.windowId
-                    state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
-                }))
+            val existingCrop = state.crops[key]
+            if (existingCrop == null) {
+                add(WindowHeaderAction(cropActionLabel, run = { beginCrop(window, null) }))
             } else {
+                add(WindowHeaderAction(adjustCropActionLabel, run = { beginCrop(window, existingCrop) }))
                 add(WindowHeaderAction(restoreCropActionLabel, run = {
                     state.setCrop(key, null, window.contentWidth.coerceAtLeast(1).toFloat() /
                         window.contentHeight.coerceAtLeast(1).toFloat())
@@ -413,16 +424,26 @@ internal fun CanvasModeSurface(
                 tile = cropTile,
                 state = state,
                 viewport = viewport,
-                initial = state.crops[cropKey] ?: SavedCanvasCrop(.1f, .15f, .9f, .85f),
+                initial = cropEditPrevious ?: SavedCanvasCrop(.1f, .15f, .9f, .85f),
                 topInsetDp = topInsetDp,
                 onCancel = {
+                    val window = cropWindow
+                    val previous = cropEditPrevious
+                    if (previous != null) {
+                        state.setCrop(cropKey, previous, window.contentWidth.coerceAtLeast(1).toFloat() /
+                            window.contentHeight.coerceAtLeast(1).toFloat())
+                        state.tiles[cropKey]?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
+                            ?.let { state.snapTo(it, CanvasAnchor.FOCUS, CanvasAttention.READING) }
+                    }
                     state.cropEditing = false
                     cropEditingWindowId = null
+                    cropEditPrevious = null
                 },
                 onApply = { draft ->
                     state.setCrop(cropKey, draft, sourceAspect)
                     state.cropEditing = false
                     cropEditingWindowId = null
+                    cropEditPrevious = null
                     state.tiles[cropKey]?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }?.let { target ->
                         state.recordHistory(focusKey)
                         state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)

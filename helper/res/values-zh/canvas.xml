@@ -22,6 +22,7 @@
     <string name="canvas_action_close">关闭窗口</string>
     <string name="canvas_resize_window">调整窗口大小</string>
     <string name="canvas_action_crop">拼装</string>
+    <string name="canvas_action_adjust_crop">调整裁切范围</string>
     <string name="canvas_action_restore_crop">还原窗</string>
     <string name="canvas_crop_title">拼装</string>
     <string name="canvas_crop_hint">拖动角或边 · 框外重新框选</string>
