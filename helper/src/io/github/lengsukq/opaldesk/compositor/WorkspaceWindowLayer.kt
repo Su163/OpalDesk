@@ -290,6 +290,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         MinimalChromeRenderScope(it, ui, ui.workspaceModeRevision, ui.stage.groups?.activeId)
                     },
                     canvasView = canvasView,
+                    stagePreviewRect = ui.stage.linkedPreview[win.windowId],
                     onCanvasWindowDrag = if (canvasView != null) { dx, dy ->
                         val scale = canvasViewport.basePx * ui.canvas.camera.zoom
                         if (scale > 0f && scale.isFinite()) ui.canvas.moveTile(canvasKey, dx / scale, dy / scale)

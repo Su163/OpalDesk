@@ -52,7 +52,9 @@ internal fun StageWorkspaceOverlays(ui: WorkspaceUiState, scene: CompositorScene
             val boundaries = remember(area, frames, maxGap) { StageLinkedLayout.boundaries(area, frames, maxGap) }
             boundaries.forEach { boundary ->
                 key(group.id, boundary.axis, boundary.negative.keys, boundary.positive.keys) {
-                    StageLinkedDivider(boundary) { desired ->
+                    StageLinkedDivider(boundary, onPreview = { preview ->
+                        ui.stage.linkedPreview = preview
+                    }) { desired ->
                         if (ui.stage.groups?.active?.id == group.id && !ui.stage.busy)
                             ui.stage.frameRequest = StageLinkedFrameRequest(group.id, ui.stage.slotRevision, area,
                                 group.windows, frames, desired)
@@ -132,7 +134,11 @@ private fun StageVacancyPicker(slot: WindowRect, apps: List<InstalledAppEntry>, 
 }
 
 @Composable
-private fun StageLinkedDivider(boundary: StageLinkedLayout.Boundary, onCommit: (Map<Int, WindowRect>) -> Unit) {
+private fun StageLinkedDivider(
+    boundary: StageLinkedLayout.Boundary,
+    onPreview: (Map<Int, WindowRect>) -> Unit,
+    onCommit: (Map<Int, WindowRect>) -> Unit,
+) {
     val density = LocalDensity.current
     val vertical = boundary.axis == StageLinkedLayout.Axis.X
     var delta by remember(boundary) { mutableFloatStateOf(0f) }
@@ -140,6 +146,7 @@ private fun StageLinkedDivider(boundary: StageLinkedLayout.Boundary, onCommit: (
     val snapTolerance = with(density) { 8.dp.roundToPx() }
     val preview = boundary.preview(boundary.snapOffset(delta.roundToInt(), snapTolerance))
     val latestCommit by rememberUpdatedState(onCommit)
+    val latestPreview by rememberUpdatedState(onPreview)
     if (dragging) {
         preview.values.forEach { frame ->
             Box(Modifier.offset { IntOffset(frame.left, frame.top) }
@@ -166,11 +173,16 @@ private fun StageLinkedDivider(boundary: StageLinkedLayout.Boundary, onCommit: (
         }
         .pointerInput(boundary) {
             detectDragGestures(onDragStart = { dragging = true; delta = 0f },
-                onDrag = { change, amount -> change.consume(); delta += if (vertical) amount.x else amount.y },
-                onDragCancel = { dragging = false; delta = 0f },
+                onDrag = { change, amount ->
+                    change.consume()
+                    delta += if (vertical) amount.x else amount.y
+                    latestPreview(boundary.preview(boundary.snapOffset(delta.roundToInt(), snapTolerance)))
+                },
+                onDragCancel = { dragging = false; delta = 0f; latestPreview(emptyMap()) },
                 onDragEnd = {
                     val shift = boundary.snapOffset(delta.roundToInt(), snapTolerance)
                     if (shift != 0) latestCommit(boundary.preview(shift))
+                    else latestPreview(emptyMap())
                     dragging = false; delta = 0f
                 })
         }, contentAlignment = Alignment.Center) {

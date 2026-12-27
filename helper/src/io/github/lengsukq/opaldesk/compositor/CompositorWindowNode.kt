@@ -114,6 +114,7 @@ internal fun CompositorWindowFrameNode(
     captionScope: MinimalChromeRenderScope? = null,
     canvasView: CanvasWindowView? = null,
     onCanvasWindowDrag: ((Float, Float) -> Unit)? = null,
+    stagePreviewRect: WindowRect? = null,
 ) {
     val ctx = LocalContext.current
     val visualGeometry = LocalWindowVisualGeometry.current
@@ -254,6 +255,9 @@ internal fun CompositorWindowFrameNode(
                 contentScales = contentScales.takeIf { managed },
                 softenFloatingClose = !managed && !isFullscreen && !window.isMaximized &&
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)
+            .then(if (stagePreviewRect != null && workspaceMode == WorkspaceMode.STAGE) {
+                Modifier.stageLinkedPreview(activeFrame, stagePreviewRect)
+            } else Modifier)
             .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView) else Modifier)
             .onGloballyPositioned { frameCoords = it; visualGeometry?.update(window.windowId, it) }
             // Focus title chrome immediately. Live content is focused by the daemon before DOWN
