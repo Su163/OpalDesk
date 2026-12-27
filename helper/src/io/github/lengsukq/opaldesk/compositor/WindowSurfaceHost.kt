@@ -190,7 +190,12 @@ internal fun WindowSurfaceHost(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-            .onGloballyPositioned { visualGeometry?.updateContent(window.windowId, it) }
+            .onGloballyPositioned { layout ->
+                visualGeometry?.updateContent(window.windowId, layout) { contentHeight ->
+                    if (!hasRenderedLiveFrame || currentWin.contentHeight != contentHeight) null
+                    else surfaceContainer.appliedCanvasGripCrop(layout.size, contentHeight, currentCropTopPx)
+                }
+            }
             .background(if (window.isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg)
             .then(if (previewOnly) Modifier else Modifier.windowSurfaceHoverAndScrollInput(
                 windowId = window.windowId,

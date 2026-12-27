@@ -17,30 +17,35 @@ internal val LocalWindowVisualGeometry = staticCompositionLocalOf<WindowVisualGe
 /** One instance per workspace host. Coordinates are read on demand, including the live GPU layer matrix. */
 internal class WindowVisualGeometryRegistry {
     private val nodes = mutableMapOf<Int, LayoutCoordinates>()
-    private val contentNodes = mutableMapOf<Int, LayoutCoordinates>()
+    private data class Content(val layout: LayoutCoordinates, val appliedCrop: (Int) -> Int?)
+    private val contentNodes = mutableMapOf<Int, Content>()
     var canvasOrigin = Offset.Zero
     var canvasProjectionActive = false
 
     fun update(id: Int, coordinates: LayoutCoordinates) { nodes[id] = coordinates }
     fun remove(id: Int) { nodes.remove(id); contentNodes.remove(id) }
-    fun updateContent(id: Int, coordinates: LayoutCoordinates) { contentNodes[id] = coordinates }
+    fun updateContent(id: Int, coordinates: LayoutCoordinates, appliedCrop: (Int) -> Int?) {
+        contentNodes[id] = Content(coordinates, appliedCrop)
+    }
 
     /** A tap on the DeX grip still belongs to the visible app. Do not synthesize input in fit margins. */
     fun canvasContentPoint(target: CompositorWindow, root: Offset, visible: List<CompositorWindow>): Offset? {
         if (!canvasProjectionActive) return null
-        val node = contentNodes[target.windowId]?.takeIf { it.isAttached } ?: return null
+        val content = contentNodes[target.windowId] ?: return null
+        val node = content.layout.takeIf { it.isAttached } ?: return null
         if (!node.boundsInRoot().contains(root) || node.size.width <= 0 || node.size.height <= 0) return null
         val local = node.localPositionOf(node.findRootCoordinates(), root)
-        if (local.x !in 0f..node.size.width.toFloat() || local.y !in 0f..node.size.height.toFloat() ||
+        if (!CanvasInputInverse.inside(local.x, local.y, node.size.width, node.size.height) ||
             isOccluded(target, local.x, local.y, visible, contentHeaderPx = 0)) return null
+        val crop = content.appliedCrop(target.contentHeight) ?: return null
         return Offset(CompositorGeometry.mapViewToDisplayCoord(local.x, node.size.width, target.contentWidth),
-            CompositorGeometry.mapViewToDisplayCoord(local.y, node.size.height, target.contentHeight))
+            mapViewYToDisplayY(local.y, node.size.height, target.contentHeight, crop))
     }
 
     /** Use settled renderer geometry, never an estimated header height or animated logical frame. */
     fun directInputBounds(window: CompositorWindow): WindowRect? {
         if (!isSettledForDirectInput(window)) return null
-        val node = contentNodes[window.windowId]?.takeIf { it.isAttached } ?: return null
+        val node = contentNodes[window.windowId]?.layout?.takeIf { it.isAttached } ?: return null
         val a = node.localToRoot(Offset.Zero)
         val b = node.localToRoot(Offset(node.size.width.toFloat(), node.size.height.toFloat()))
         if (!a.x.isFinite() || !a.y.isFinite() || !b.x.isFinite() || !b.y.isFinite() ||
@@ -85,7 +90,7 @@ internal class WindowVisualGeometryRegistry {
         // can be cropped just as a pinned one can be letterboxed. Project from the layer
         // where the point was measured; the outer frame does not include the crop matrix.
         val contentPoint = contentHeaderPx?.let { header ->
-            contentNodes[id].project(Offset(localX, localY - header))
+            (contentNodes[id]?.layout).project(Offset(localX, localY - header))
         }
         val point = contentPoint ?: run {
             if (contentHeaderPx != null && contentProjectionRequired(target)) return true

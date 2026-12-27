@@ -16,6 +16,8 @@ import androidx.compose.ui.input.pointer.RequestDisallowInterceptTouchEvent
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntSize
+import io.github.lengsukq.opaldesk.input.RectInputMatrix
 import kotlin.math.abs
 
 /**
@@ -42,7 +44,7 @@ internal fun CanvasSurfaceInput(modifier: Modifier, target: () -> View?) {
 internal data class CanvasInputInverse(val xx: Float, val xy: Float, val yx: Float, val yy: Float) {
     companion object {
         fun inside(x: Float, y: Float, width: Int, height: Int): Boolean =
-            x >= 0f && x < width && y >= 0f && y < height
+            RectInputMatrix.contains(x, y, 0f, 0f, width.toFloat(), height.toFloat())
 
         fun from(width: Int, height: Int, origin: Offset, endX: Offset, endY: Offset): CanvasInputInverse? {
             if (width <= 0 || height <= 0 || !origin.isFinite || !endX.isFinite || !endY.isFinite) return null
@@ -135,4 +137,16 @@ private class CanvasSurfaceInputRelay {
         return CanvasInputInverse.from(width, height, node.localToRoot(Offset.Zero),
             node.localToRoot(Offset(width.toFloat(), 0f)), node.localToRoot(Offset(0f, height.toFloat())))
     }
+}
+
+/** A grip tap may pass through only to the same visible pixels as a normal surface tap. */
+internal fun WindowSurfaceContainerView?.appliedCanvasGripCrop(
+    layoutSize: IntSize, contentHeight: Int, expectedCrop: Int,
+): Int? {
+    val view = this?.textureView ?: return null
+    if (!view.isAvailable || !view.isShown || resizeBridgeBitmap != null ||
+        view.width != layoutSize.width || view.height != layoutSize.height) return null
+    if (!view.hasCustomTopCropTransform) return 0.takeIf { expectedCrop == 0 }
+    return view.lastAppliedCropPx.takeIf { it == expectedCrop && view.lastAppliedCropContentH == contentHeight &&
+        view.lastAppliedCropViewH == view.height }
 }

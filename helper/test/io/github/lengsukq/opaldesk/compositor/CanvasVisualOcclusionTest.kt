@@ -1,13 +1,16 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntSize
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import java.lang.reflect.Proxy
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,10 +60,29 @@ class CanvasVisualOcclusionTest {
         assertFalse(r.isOccluded(focused, 150f, 69f, visible, 24))
     }
 
+    @Test fun gripTapReadsActualLiveTopCropAtTapTimeAndRejectsHiddenOrUnavailablePixels() {
+        val registry = WindowVisualGeometryRegistry().apply { canvasProjectionActive = true }
+        registry.update(back.windowId, node(100, 80, 400, 200))
+        var applied: Int? = 20
+        registry.updateContent(back.windowId, node(110, 90, 380, 180)) { applied }
+        val center = Offset(300f, 180f)
+        assertEquals(Offset(200f, 110f), registry.canvasContentPoint(back, center, listOf(back)))
+        applied = 28 // A texture-only crop change need not cause a layout pass.
+        assertEquals(Offset(200f, 114f), registry.canvasContentPoint(back, center, listOf(back)))
+        applied = 0
+        assertEquals(Offset(200f, 100f), registry.canvasContentPoint(back, center, listOf(back)))
+        assertNull(registry.canvasContentPoint(back, Offset(101f, 88f), listOf(back)))
+        assertNull(registry.canvasContentPoint(back, Offset(490f, 90f), listOf(back)))
+        registry.update(front.windowId, node(295, 175, 20, 20))
+        assertNull(registry.canvasContentPoint(back, center, listOf(back, front)))
+        applied = null // Frozen/transitioning or no current producer: no synthetic tap.
+        assertNull(registry.canvasContentPoint(back, center, listOf(back)))
+    }
+
     private fun setup() = WindowVisualGeometryRegistry().apply {
         canvasProjectionActive = true
         update(back.windowId, node(100, 80, 400, 200))
-        updateContent(back.windowId, node(0, 90, 400, 200, 2f))
+        updateContent(back.windowId, node(0, 90, 400, 200, 2f)) { 0 }
     }
 
     private fun window(id: Int, z: Int, frame: WindowRect) = CompositorWindow(
@@ -74,7 +96,20 @@ class CanvasVisualOcclusionTest {
         val unused = Proxy.newProxyInstance(LayoutCoordinates::class.java.classLoader,
             arrayOf(LayoutCoordinates::class.java)) { _, method, _ -> error("Unexpected coordinate call: ${method.name}") }
             as LayoutCoordinates
+        val root = object : LayoutCoordinates by unused {
+            override val parentLayoutCoordinates: LayoutCoordinates? = null
+            override fun localBoundingBoxOf(sourceCoordinates: LayoutCoordinates, clipBounds: Boolean): Rect {
+                val size = sourceCoordinates.size
+                return Rect(sourceCoordinates.localToRoot(Offset.Zero),
+                    sourceCoordinates.localToRoot(Offset(size.width.toFloat(), size.height.toFloat())))
+            }
+        }
         return object : LayoutCoordinates by unused {
+            override val parentLayoutCoordinates: LayoutCoordinates = root
+            override fun localPositionOf(sourceCoordinates: LayoutCoordinates, relativeToSource: Offset): Offset {
+                check(sourceCoordinates === root)
+                return (relativeToSource - Offset(x.toFloat(), y.toFloat())) / scale
+            }
             override val size = IntSize(w, h)
             override val isAttached = true
             override fun localToRoot(relativeToLocal: Offset) = Offset(x.toFloat(), y.toFloat()) + relativeToLocal * scale
