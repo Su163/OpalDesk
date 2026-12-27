@@ -72,6 +72,7 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
     }
     final Object motionLock = new Object();
     final Map<Integer, MotionTarget> activeMotions = new HashMap<>();
+    final NativeContactDiagnostics nativeContactDiagnostics = new NativeContactDiagnostics();
     private long lastMotionDropLogMs = 0L;
     final java.util.concurrent.atomic.AtomicLong lastMouseRouteLogMs = new java.util.concurrent.atomic.AtomicLong(-5000L);
     final java.util.concurrent.atomic.AtomicLong lastKeyRouteLogMs = new java.util.concurrent.atomic.AtomicLong(-5000L);
@@ -147,9 +148,14 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
                     WindowSession ws = motion.target.window;
                     if (motion.target.matches(ws)) {
                         motion.event.setAction(MotionEvent.ACTION_CANCEL);
-                        if (motion.raw) dispatcher.dispatchPinned(motion.event, motion.target.display,
-                                motion.target.unique, motion.width, motion.height, motion.uhid);
-                        else dispatchToDisplay(motion.event, ws.displayId, ws.vdUniqueId, ws.contentWidth, ws.contentHeight);
+                        if (motion.raw) {
+                            boolean accepted = dispatcher.dispatchPinned(motion.event, motion.target.display,
+                                    motion.target.unique, motion.width, motion.height, motion.uhid);
+                            recordNativeCancel(motion, accepted ? NativeContactDiagnostics.Outcome.CANCEL_ACCEPTED
+                                    : NativeContactDiagnostics.Outcome.CANCEL_REJECTED);
+                        } else dispatchToDisplay(motion.event, ws.displayId, ws.vdUniqueId, ws.contentWidth, ws.contentHeight);
+                    } else if (motion.raw) {
+                        recordNativeCancel(motion, NativeContactDiagnostics.Outcome.CANCEL_TARGET_CHANGED);
                     }
                 } finally { motion.event.recycle(); }
             }
@@ -158,6 +164,11 @@ public final class PerDisplayInputRouter implements DisplayInputLifecycle {
                 activeSideNavMouseSuppression = false;
             }
         }
+    }
+
+    private void recordNativeCancel(MotionTarget motion, NativeContactDiagnostics.Outcome outcome) {
+        nativeContactDiagnostics.record(outcome, motion.target.window.windowId, motion.target.display,
+                MotionEvent.ACTION_CANCEL, true, SystemClock.uptimeMillis());
     }
 
     /**

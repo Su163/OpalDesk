@@ -402,13 +402,17 @@ final class WindowMotionInjection {
                 self.tapMovedTooFar = false;
             } else if (!passive && !edge) {
                 boolean sameRawTarget = previous != null && previous.raw && previous.target.matches(ws);
-                if (!sameRawTarget || previous.event.getDownTime() != event.getDownTime()
-                        || previous.event.getDeviceId() != event.getDeviceId()
-                        || previous.width != width || previous.height != height) {
-                    self.logMotionDrop(ws, action, "raw-target-or-contact-changed");
-                    if (sameRawTarget && NativeMotionPolicy.canCancelRejectedTerminal(action, true,
+                NativeContactDiagnostics.Outcome rejection = NativeContactDiagnostics.continuationRejection(
+                        previous != null, previous != null && previous.raw, sameRawTarget,
+                        sameRawTarget && previous.event.getDownTime() == event.getDownTime(),
+                        sameRawTarget && previous.event.getDeviceId() == event.getDeviceId(),
+                        sameRawTarget && previous.width == width && previous.height == height);
+                if (rejection != null) {
+                    boolean cancelRequested = sameRawTarget && NativeMotionPolicy.canCancelRejectedTerminal(action, true,
                             previous.event.getDownTime(), previous.event.getDeviceId(), previous.event.getSource(),
-                            event.getDownTime(), event.getDeviceId(), event.getSource())) {
+                            event.getDownTime(), event.getDeviceId(), event.getSource());
+                    recordNativeContact(self, ws, action, rejection, cancelRequested);
+                    if (cancelRequested) {
                         self.cancelLocalMotions(display);
                     }
                     return false;
@@ -418,6 +422,15 @@ final class WindowMotionInjection {
             // transport is selected by the sender before the gesture begins.
             accepted = self.dispatcher.dispatchPinned(event, display, unique, width, height, false);
             if (!passive && !edge) {
+                if (down) {
+                    recordNativeContact(self, ws, action, accepted ? NativeContactDiagnostics.Outcome.DOWN_ACCEPTED
+                            : NativeContactDiagnostics.Outcome.DOWN_REJECTED, false);
+                } else if (terminal) {
+                    recordNativeContact(self, ws, action, accepted ? NativeContactDiagnostics.Outcome.TERMINAL_ACCEPTED
+                            : NativeContactDiagnostics.Outcome.TERMINAL_REJECTED, !accepted && previous != null);
+                } else if (!accepted) {
+                    recordNativeContact(self, ws, action, NativeContactDiagnostics.Outcome.CONTINUATION_REJECTED, previous != null);
+                }
                 if (action == MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() > 1) self.tapMovedTooFar = true;
                 if (action == MotionEvent.ACTION_MOVE && self.lastDownWinId == ws.windowId) {
                     float dx = event.getX() - self.lastDownX, dy = event.getY() - self.lastDownY;
@@ -472,4 +485,9 @@ final class WindowMotionInjection {
         return accepted;
     }
 
+    private static void recordNativeContact(PerDisplayInputRouter router, WindowSession window,
+            int action, NativeContactDiagnostics.Outcome outcome, boolean cancelRequested) {
+        router.nativeContactDiagnostics.record(outcome, window.windowId, window.displayId,
+                action, cancelRequested, SystemClock.uptimeMillis());
+    }
 }
