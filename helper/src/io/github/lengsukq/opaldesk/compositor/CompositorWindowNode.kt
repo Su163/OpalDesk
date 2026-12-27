@@ -209,6 +209,7 @@ internal fun CompositorWindowFrameNode(
     val minEdge = if (managed) 1 else 220
     val isFullscreen = window.isFullscreen
     val canvasPreview = canvasView?.preview == true
+    val canvasMode = canvasView != null
     val minimal = minimalChromeRequested && !managed && !isFullscreen && workspaceMode != WorkspaceMode.MULTITASK &&
         workspaceMode != WorkspaceMode.CANVAS &&
         (workspaceMode != WorkspaceMode.STAGE || stageWorkArea != null)
@@ -217,6 +218,7 @@ internal fun CompositorWindowFrameNode(
         when {
             isFullscreen -> 0.dp
             managed -> 0.dp
+            canvasMode -> 12.dp
             window.isMaximized -> OpalShapes.compactRadius
             else -> OpalShapes.windowRadius
         },
@@ -232,7 +234,7 @@ internal fun CompositorWindowFrameNode(
     val frameHeightDp = with(density) { activeFrame.height.coerceAtLeast(minEdge).toDp() }
     val chrome = LocalWorkspaceWindowChrome.current
     val barScale = chrome.contentScale(density)
-    val headerHeightPx = if (isFullscreen || managed) 0 else chrome.captionPx(density)
+    val headerHeightPx = if (isFullscreen || managed || canvasMode) 0 else chrome.captionPx(density)
     val currentHeaderHeightPx by rememberUpdatedState(headerHeightPx)
     val managedChrome by rememberUpdatedState(managed)
     val previewChrome by rememberUpdatedState(multitaskPreview)
@@ -252,7 +254,7 @@ internal fun CompositorWindowFrameNode(
                 contentScales = contentScales.takeIf { managed },
                 softenFloatingClose = !managed && !isFullscreen && !window.isMaximized &&
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)
-            .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView, activeFrame) else Modifier)
+            .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView) else Modifier)
             .onGloballyPositioned { frameCoords = it; visualGeometry?.update(window.windowId, it) }
             // Focus title chrome immediately. Live content is focused by the daemon before DOWN
             // injection; hibernated content owns its WAKE click. Do not reorder their gesture
@@ -315,6 +317,10 @@ internal fun CompositorWindowFrameNode(
             isFullscreen -> Modifier
                 .fillMaxSize()
                 .background(OpalPalette.WindowCanvasBg)
+            canvasMode -> Modifier
+                .fillMaxSize()
+                .clip(winShape)
+                .background(OpalPalette.WindowCanvasBg)
             managed -> Modifier
                 .fillMaxSize()
                 .clipToBounds()
@@ -338,7 +344,7 @@ internal fun CompositorWindowFrameNode(
         Column(
             modifier = columnModifier,
         ) {
-            if (!managed && !isFullscreen && !canvasPreview) {
+            if (!managed && !isFullscreen && !canvasPreview && !canvasMode) {
                 var titleCoords by remember(window.windowId) { mutableStateOf<LayoutCoordinates?>(null) }
                 var showHold by remember(window.windowId) { mutableStateOf(false) }
                 var cancelEpoch by remember(window.windowId) { mutableIntStateOf(0) }

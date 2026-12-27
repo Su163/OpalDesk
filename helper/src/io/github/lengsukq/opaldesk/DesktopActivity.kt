@@ -604,6 +604,7 @@ class DesktopActivity : ComponentActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
+        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(ev) { super.dispatchTouchEvent(it) }) return true
         try {
             if (mouseCancelRelay.dispatch(ev) { super.dispatchTouchEvent(ev) }) return true
         } catch (e: IllegalStateException) {

@@ -11,4 +11,14 @@
     <string name="canvas_zoom_out">Zoom out</string>
     <string name="canvas_minimap_collapse">Collapse minimap</string>
     <string name="canvas_minimap_expand">Expand minimap</string>
+    <string name="canvas_map_label">Canvas ⋯</string>
+    <string name="canvas_settings_title">Canvas · View</string>
+    <string name="canvas_bird_view">Bird\'s-eye view</string>
+    <string name="canvas_focus_current">Focus current window</string>
+    <string name="canvas_show_minimap">Show upper-right minimap</string>
+    <string name="canvas_settings_shortcut">Ctrl+Alt+= / − / 0</string>
+    <string name="canvas_action_focus">Read this window</string>
+    <string name="canvas_action_original">Original layout</string>
+    <string name="canvas_action_close">Close window</string>
+    <string name="canvas_resize_window">Resize window</string>
 </resources>

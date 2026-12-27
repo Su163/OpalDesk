@@ -154,7 +154,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         ui.stage.railPlan = rail.takeIf { ui.stageRequested }
     }
     if (ui.canvasRequested) LaunchedEffect(scene.windows, ui.canvas.hasSeed, canvasW, canvasH) {
-        if (!ui.canvas.hasSeed) ui.canvas.seed(scene.windows, canvasViewport)
+        if (!ui.canvas.hasSeed) ui.canvas.seed(scene.windows)
         ui.canvas.syncWindows(scene.windows, canvasViewport)
     }
     val notificationCount by rememberWorkspaceNotificationCount()
@@ -273,7 +273,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     session = ui.canvas,
                     key = canvasKey,
                     viewport = canvasViewport,
-                    fallbackFrame = win.frame,
+                    sourceAspect = win.contentWidth.coerceAtLeast(1).toFloat() /
+                        win.contentHeight.coerceAtLeast(1).toFloat(),
                     preview = ui.canvas.attention == CanvasAttention.OVERVIEW,
                 )
             } else null

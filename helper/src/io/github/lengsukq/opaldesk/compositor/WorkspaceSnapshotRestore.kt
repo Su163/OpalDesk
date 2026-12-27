@@ -181,7 +181,7 @@ private fun WorkspaceMemorySession.adoptCanvasLayout(snapshot: WorkspaceSnapshot
     if (saved == null || saved.tiles.isEmpty()) {
         // Rotation/fold recreates the binding and re-enters the warm branch without a snapshot.
         // Keep the live world/camera in that case; only a genuinely new session is seeded.
-        if (!state.hasSeed) state.seed(scene.windows, viewport)
+        if (!state.hasSeed) state.seed(scene.windows)
         else state.syncWindows(scene.windows, viewport)
         return
     }
@@ -194,7 +194,7 @@ private fun WorkspaceMemorySession.adoptCanvasLayout(snapshot: WorkspaceSnapshot
         SavedCanvasAnchor.FREE -> CanvasAnchor.FREE
     }
     val camera = CanvasCamera(saved.camera.centerX, saved.camera.centerY, saved.camera.zoom)
-        .takeIf { it.valid } ?: CanvasCamera.identity(viewport)
+        .takeIf { it.valid } ?: CanvasCamera.origin()
     val attention = if (camera.zoom <= CanvasGeometry.OVERVIEW_ENTER_ZOOM) CanvasAttention.OVERVIEW
         else CanvasAttention.READING
     state.adopt(camera, anchor, attention, viewport)
@@ -208,8 +208,11 @@ private fun WorkspaceMemorySession.adoptCanvasLayout(snapshot: WorkspaceSnapshot
         }
         CanvasAnchor.FIT -> {
             val target = CanvasGeometry.fit(visible, viewport, CanvasGeometry.FIT_PADDING_PX * density)
-            if (target != null) state.snapTo(target, CanvasAnchor.FIT,
-                if (target.zoom >= CanvasGeometry.OVERVIEW_EXIT_ZOOM) CanvasAttention.READING else CanvasAttention.OVERVIEW)
+            if (target != null) {
+                state.allowZoomOutTo(target.zoom)
+                state.snapTo(target, CanvasAnchor.FIT,
+                    CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, target.zoom))
+            }
             else state.snapTo(camera, CanvasAnchor.FREE, attention)
         }
         CanvasAnchor.FREE -> Unit

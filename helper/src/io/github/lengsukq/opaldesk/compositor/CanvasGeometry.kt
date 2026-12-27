@@ -2,9 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import io.github.lengsukq.opaldesk.protocol.WindowRect
-import kotlin.math.exp
-import kotlin.math.ln
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -17,12 +15,8 @@ internal data class CanvasCamera(val centerX: Float, val centerY: Float, val zoo
         get() = centerX.isFinite() && centerY.isFinite() && zoom.isFinite() && zoom > 0f
 
     companion object {
-        /** At zoom 1 a screen point maps to the same screen point it occupied before entering Canvas. */
-        fun identity(viewport: CanvasViewport): CanvasCamera = CanvasCamera(
-            viewport.width * .5f / viewport.basePx,
-            viewport.height * .5f / viewport.basePx,
-            1f,
-        )
+        /** The reference camera used before a user or restored layout supplies another one. */
+        fun origin(): CanvasCamera = CanvasCamera(0f, 0f, 1f)
     }
 }
 
@@ -73,12 +67,20 @@ internal data class CanvasViewport(val left: Float, val top: Float, val right: F
 
 internal object CanvasGeometry {
     const val WORLD_SPAN = 1000f
-    const val MIN_ZOOM = .02f
+    const val MIN_ZOOM = .06f
     const val MAX_ZOOM = 5f
-    const val OVERVIEW_ENTER_ZOOM = .45f
-    const val OVERVIEW_EXIT_ZOOM = .60f
-    const val TILE_GAP = 48f
+    const val OVERVIEW_ENTER_ZOOM = .46f
+    const val OVERVIEW_EXIT_ZOOM = .54f
+    const val FIT_WIDTH_FRACTION = .91f
+    const val FIT_HEIGHT_FRACTION = .83f
+    const val FIT_MAX_ZOOM = .44f
     const val FIT_PADDING_PX = 18f
+    const val GRID_STEP = 940f
+    const val GRID_COLUMNS = 3
+    const val DEFAULT_TILE_EDGE = 785f
+    const val MIN_TILE_EDGE = 240f
+    const val MAX_TILE_EDGE = 1450f
+    const val ACTIVE_MARGIN_FRACTION = .13f
 
     fun screenToWorld(screen: Offset, camera: CanvasCamera, viewport: CanvasViewport): Offset {
         val scale = viewport.basePx * camera.zoom
@@ -104,9 +106,12 @@ internal object CanvasGeometry {
     }
 
     /** Zoom while keeping the world point under [screen] fixed. */
-    fun zoomAt(screen: Offset, targetZoom: Float, camera: CanvasCamera, viewport: CanvasViewport): CanvasCamera {
+    fun zoomAt(screen: Offset, targetZoom: Float, camera: CanvasCamera, viewport: CanvasViewport,
+        minimumZoom: Float = MIN_ZOOM,
+    ): CanvasCamera {
         if (!targetZoom.isFinite()) return camera
-        val zoom = targetZoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val floor = minimumZoom.coerceIn(0.0001f, MIN_ZOOM)
+        val zoom = targetZoom.coerceIn(floor, MAX_ZOOM)
         val world = screenToWorld(screen, camera, viewport)
         val scale = viewport.basePx * zoom
         return CanvasCamera(
@@ -121,7 +126,7 @@ internal object CanvasGeometry {
         return camera.copy(centerX = camera.centerX - screenDx / scale, centerY = camera.centerY - screenDy / scale)
     }
 
-    /** Frame every valid tile. No forced magnification; a lone small window is still shown whole. */
+    /** fit-all view: 9% horizontal and 17% vertical breathing room, never above 44%. */
     fun fit(tiles: List<CanvasTile>, viewport: CanvasViewport, paddingPx: Float = FIT_PADDING_PX): CanvasCamera? {
         val valid = tiles.filter { it.valid }
         if (valid.isEmpty()) return null
@@ -130,48 +135,81 @@ internal object CanvasGeometry {
         val right = valid.maxOf { it.right }
         val bottom = valid.maxOf { it.bottom }
         val pad = paddingPx.coerceIn(0f, min(viewport.width, viewport.height) * .35f)
-        val availableWidth = (viewport.width - pad * 2f).coerceAtLeast(1f)
-        val availableHeight = (viewport.height - pad * 2f).coerceAtLeast(1f)
+        val availableWidth = (viewport.width - pad * 2f).coerceAtLeast(1f) * FIT_WIDTH_FRACTION
+        val availableHeight = (viewport.height - pad * 2f).coerceAtLeast(1f) * FIT_HEIGHT_FRACTION
         val worldWidth = (right - left).coerceAtLeast(1f)
         val worldHeight = (bottom - top).coerceAtLeast(1f)
         val zoom = min(
             availableWidth / (worldWidth * viewport.basePx),
             availableHeight / (worldHeight * viewport.basePx),
-        ).coerceIn(MIN_ZOOM, 1f)
+        ).coerceAtMost(FIT_MAX_ZOOM)
         return CanvasCamera((left + right) * .5f, (top + bottom) * .5f, zoom)
     }
 
-    /** Center one window with the same padding fit uses; never magnify a window smaller than native. */
+    /** Center and fit one window with 91%/83% reading target. */
     fun alignedTo(tile: CanvasTile, viewport: CanvasViewport, paddingPx: Float = FIT_PADDING_PX): CanvasCamera? {
         if (!tile.valid) return null
         val pad = paddingPx.coerceIn(0f, min(viewport.width, viewport.height) * .35f)
-        val availableWidth = (viewport.width - pad * 2f).coerceAtLeast(1f)
-        val availableHeight = (viewport.height - pad * 2f).coerceAtLeast(1f)
+        val availableWidth = (viewport.width - pad * 2f).coerceAtLeast(1f) * FIT_WIDTH_FRACTION
+        val availableHeight = (viewport.height - pad * 2f).coerceAtLeast(1f) * FIT_HEIGHT_FRACTION
         val zoom = min(
             availableWidth / (tile.width * viewport.basePx),
             availableHeight / (tile.height * viewport.basePx),
-        ).coerceIn(MIN_ZOOM, 1f)
+        ).coerceIn(MIN_ZOOM, MAX_ZOOM)
         return CanvasCamera(tile.centerX, tile.centerY, zoom)
     }
 
-    /** Put [preferred] in the first non-overlapping column row near the requested anchor. */
-    fun placeWithoutOverlap(preferred: CanvasTile, others: List<CanvasTile>, gap: Float = TILE_GAP): CanvasTile {
-        val collisionGap = gap.coerceAtLeast(0f)
-        val width = preferred.width.coerceAtLeast(1f)
-        val height = preferred.height.coerceAtLeast(1f)
-        val stepX = width + collisionGap
-        val stepY = height + collisionGap
-        for (column in 0 until 8) {
-            for (row in 0 until 8) {
-                val candidate = preferred.copy(
-                    centerX = preferred.centerX + stepX * column,
-                    centerY = preferred.centerY + stepY * row,
-                )
-                if (others.none { it.overlaps(candidate, collisionGap) }) return candidate
-            }
+    /** fixed three-column project grid. Neighbours do not move when a slot is removed. */
+    fun gridCenter(place: Int): Offset {
+        val index = place.coerceAtLeast(0)
+        return Offset(
+            ((index + 1) % GRID_COLUMNS - 1) * GRID_STEP,
+            ((index + 1) / GRID_COLUMNS) * GRID_STEP,
+        )
+    }
+
+    fun firstFreeGridCenter(tiles: Collection<CanvasTile>): Offset {
+        for (place in 0 until 10_000) {
+            val center = gridCenter(place)
+            if (tiles.none { abs(it.centerX - center.x) < 1f && abs(it.centerY - center.y) < 1f }) return center
         }
-        val right = others.maxOfOrNull { it.right } ?: preferred.left
-        return preferred.copy(centerX = right + collisionGap + width * .5f)
+        return Offset(0f, (tiles.size / GRID_COLUMNS + 1) * GRID_STEP)
+    }
+
+    fun tileSize(edge: Float, aspect: Float): Pair<Float, Float> {
+        val safeEdge = edge.coerceIn(MIN_TILE_EDGE, MAX_TILE_EDGE)
+        val safeAspect = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(.05f, 20f) ?: 1f
+        return if (safeAspect >= 1f) safeEdge to safeEdge / safeAspect
+        else safeEdge * safeAspect to safeEdge
+    }
+
+    fun tileAt(place: Int, aspect: Float, key: String): CanvasTile {
+        val center = gridCenter(place)
+        val (width, height) = tileSize(DEFAULT_TILE_EDGE, aspect)
+        return CanvasTile(key, center.x, center.y, width, height)
+    }
+
+    /** Keep the current long edge while adopting the source's new aspect ratio. */
+    fun tileWithAspect(tile: CanvasTile, aspect: Float): CanvasTile {
+        val (width, height) = tileSize(tile.edge, aspect)
+        return tile.copy(width = width, height = height)
+    }
+
+    /** Drag the bottom-right handle along the diagonal; the opposite corner stays fixed. */
+    fun resizeFromDrag(tile: CanvasTile, worldDx: Float, worldDy: Float): CanvasTile {
+        if (!worldDx.isFinite() || !worldDy.isFinite()) return tile
+        val oldWidth = tile.width
+        val oldHeight = tile.height
+        val denominator = oldWidth * oldWidth + oldHeight * oldHeight
+        if (!(denominator > 0f)) return tile
+        val factor = 1f + (oldWidth * worldDx + oldHeight * worldDy) / denominator
+        val (width, height) = tileSize(tile.edge * factor, oldWidth / oldHeight)
+        return tile.copy(
+            centerX = tile.centerX + (width - oldWidth) * .5f,
+            centerY = tile.centerY + (height - oldHeight) * .5f,
+            width = width,
+            height = height,
+        )
     }
 
     /** Hysteresis: zooming in/out around one threshold must not make attention flap. */
@@ -185,17 +223,7 @@ internal object CanvasGeometry {
 }
 
 /** Committed scene frames are the single live authority for tile geometry. */
-internal fun CanvasViewport.tileFromFrame(key: String, frame: WindowRect): CanvasTile = CanvasTile(
-    key = key,
-    centerX = (frame.left + frame.width * .5f - left) / basePx,
-    centerY = (frame.top + frame.height * .5f - top) / basePx,
-    width = frame.width.coerceAtLeast(1) / basePx,
-    height = frame.height.coerceAtLeast(1) / basePx,
-)
-
-/** A logarithmic zoom spring must be closed over its own axis; this keeps log to one place. */
-internal fun CanvasCamera.zoomLog(): Float = ln(zoom.coerceAtLeast(CanvasGeometry.MIN_ZOOM))
-internal fun canvasZoomFromLog(logZoom: Float): Float = exp(logZoom).coerceIn(CanvasGeometry.MIN_ZOOM, CanvasGeometry.MAX_ZOOM)
-
 /** Linear interpolation used by chrome that must never change measured window geometry. */
 internal fun lerpCanvas(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+internal val CanvasTile.edge: Float get() = max(width, height)

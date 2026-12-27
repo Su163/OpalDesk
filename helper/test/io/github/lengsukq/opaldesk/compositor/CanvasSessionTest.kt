@@ -1,15 +1,12 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasAnchor
-import io.github.lengsukq.opaldesk.prefs.SavedCanvasCamera
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasTile
-import io.github.lengsukq.opaldesk.prefs.SavedCanvasWorkspace
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,62 +15,59 @@ class CanvasSessionTest {
     private val viewport = CanvasViewport(0f, 0f, 1000f, 800f)
 
     private fun window(id: Int, frame: WindowRect = WindowRect(100, 50, 500, 350),
-        focused: Boolean = false, instance: Int = 0) = CompositorWindow(
+        focused: Boolean = false, instance: Int = 0,
+        contentWidth: Int = frame.width, contentHeight: Int = frame.height) = CompositorWindow(
         id, "pkg.$id", "Activity", "App $id", BridgeProtocol.WinState.LIVE,
-        BridgeProtocol.Presentation.FLOATING, frame, frame.width, frame.height, 160,
+        BridgeProtocol.Presentation.FLOATING, frame, contentWidth, contentHeight, 160,
         id, id, id, focused, 0L, false, geometryInstanceSlot = instance,
     )
 
-    @Test fun seedMapsTheCurrentFramesOneToOne() {
+    @Test fun seedUsesreferenceGridAndContentAspectRatherThanDesktopFrames() {
         val window = window(1, focused = true)
         val state = CanvasSessionState()
-        state.seed(listOf(window), viewport)
+        state.seed(listOf(window))
         val key = WorkspaceSnapshotPolicy.key(window)
         val tile = state.tiles.getValue(key)
-        assertEquals(375f, tile.centerX, .001f)
-        assertEquals(250f, tile.centerY, .001f)
-        assertEquals(500f, tile.width, .001f)
-        assertEquals(375f, tile.height, .001f)
-        val rect = CanvasGeometry.screenRect(tile, state.camera, viewport)
-        assertEquals(100f, rect.left, .01f)
-        assertEquals(50f, rect.top, .01f)
-        assertEquals(500f, rect.right, .01f)
-        assertEquals(350f, rect.bottom, .01f)
+        assertEquals(0f, tile.centerX, .001f)
+        assertEquals(0f, tile.centerY, .001f)
+        assertEquals(785f, tile.width, .001f)
+        assertEquals(588.75f, tile.height, .01f)
+        assertEquals(CanvasCamera.origin(), state.camera)
     }
 
-    @Test fun aNewWindowLandsBesideFocusWithoutMovingExistingTiles() {
+    @Test fun aNewWindowLandsOnTheNextFixedGridSlotWithoutMovingExistingTiles() {
         val first = window(1, focused = true)
         val second = window(2)
         val state = CanvasSessionState()
-        state.seed(listOf(first), viewport)
+        state.seed(listOf(first))
         state.syncWindows(listOf(first, second), viewport)
         val firstKey = WorkspaceSnapshotPolicy.key(first)
         val secondKey = WorkspaceSnapshotPolicy.key(second)
         val firstTile = state.tiles.getValue(firstKey)
         val newTile = state.tiles.getValue(secondKey)
-        assertTrue(newTile.left > firstTile.right)
-        assertTrue(newTile.centerY == firstTile.centerY)
-        assertTrue(newTile.centerX > firstTile.centerX)
-        assertTrue(newTile.centerX.isFinite())
+        assertEquals(0f, firstTile.centerX, .001f)
+        assertEquals(940f, newTile.centerX, .001f)
+        assertEquals(firstTile.centerY, newTile.centerY, .001f)
+        assertEquals(785f, newTile.width, .001f)
     }
 
-    @Test fun frameResizeChangesTileSizeButNotItsWorldCenter() {
+    @Test fun sourceAspectChangeResizesTheTileAroundItsCentreAndKeepsTheLongEdge() {
         val first = window(1, focused = true)
         val state = CanvasSessionState()
-        state.seed(listOf(first), viewport)
+        state.seed(listOf(first))
         val key = WorkspaceSnapshotPolicy.key(first)
         val old = state.tiles.getValue(key)
-        state.syncWindows(listOf(first.copy(frame = WindowRect(100, 50, 700, 550))), viewport)
+        state.syncWindows(listOf(window(1, focused = true, contentWidth = 600, contentHeight = 500)), viewport)
         val next = state.tiles.getValue(key)
         assertEquals(old.centerX, next.centerX, .001f)
         assertEquals(old.centerY, next.centerY, .001f)
-        assertTrue(next.width > old.width)
+        assertEquals(old.edge, next.edge, .001f)
         assertTrue(next.height > old.height)
     }
 
     @Test fun movingATileDoesNotMoveTheCamera() {
         val state = CanvasSessionState()
-        state.seed(listOf(window(1, focused = true)), viewport)
+        state.seed(listOf(window(1, focused = true)))
         val key = WorkspaceSnapshotPolicy.key(window(1))
         val camera = state.camera
         val before = state.tiles.getValue(key)
@@ -83,10 +77,10 @@ class CanvasSessionTest {
         assertEquals(before.centerY - 40f, state.tiles.getValue(key).centerY, .001f)
     }
 
-    @Test fun resyncingAfterRotationKeepsTheCameraAndWorldCenters() {
+    @Test fun resyncingAfterRotationKeepsTheCameraAndWorldCentres() {
         val first = window(1, focused = true)
         val state = CanvasSessionState()
-        state.seed(listOf(first), viewport)
+        state.seed(listOf(first))
         val key = WorkspaceSnapshotPolicy.key(first)
         val center = state.tiles.getValue(key).centerX
         val target = CanvasCamera(center, 500f, 1.4f)
@@ -101,7 +95,7 @@ class CanvasSessionTest {
     @Test fun savedWorkspaceKeepsTileWorldPositionsRatherThanDesktopFrames() {
         val first = window(1, focused = true)
         val state = CanvasSessionState()
-        state.seed(listOf(first), viewport)
+        state.seed(listOf(first))
         val key = WorkspaceSnapshotPolicy.key(first)
         state.moveTile(key, 100f, 50f)
         val scene = CompositorScene(canvasWidth = 1000, canvasHeight = 800, windows = listOf(first))
@@ -111,7 +105,7 @@ class CanvasSessionTest {
         assertEquals(CanvasAnchor.FREE.name, saved.anchor.name)
     }
 
-    @Test fun restoreAdoptsTilesCameraAndHistoryRules() {
+    @Test fun restoreAdoptsTilesCameraAndOnlyOneReturnView() {
         val first = window(1, focused = true)
         val key = WorkspaceSnapshotPolicy.key(first)
         val state = CanvasSessionState()
@@ -120,25 +114,20 @@ class CanvasSessionTest {
         state.adopt(CanvasCamera(900f, 700f, 2f), CanvasAnchor.FIT, CanvasAttention.READING, viewport)
         assertEquals(2f, state.camera.zoom, .001f)
 
-        for (i in 0 until 12) {
-            state.recordHistory("focus-$i")
-        }
-        assertEquals(CANVAS_MAX_HISTORY, state.history.size)
-        assertEquals("focus-11", state.history.last().focusKey)
-        state.pruneHistory(setOf("focus-11", "focus-12"))
+        state.recordHistory("first")
+        state.recordHistory("second")
         assertEquals(1, state.history.size)
-        assertEquals("focus-11", state.popHistory(setOf("focus-11"))?.focusKey)
-        assertNull(state.popHistory(setOf("focus-11")))
+        assertEquals("first", state.history.single().focusKey)
+        assertEquals("first", state.popHistory(setOf("first"))?.focusKey)
+        assertNull(state.popHistory(setOf("first")))
     }
 
-    @Test fun invalidHistoryFocusIsSkippedWithoutLosingTheCameraEntry() {
+    @Test fun returnViewStillRestoresTheCameraWhenItsFocusWindowDisappeared() {
         val state = CanvasSessionState()
-        state.seed(listOf(window(1, focused = true)), viewport)
+        state.seed(listOf(window(1, focused = true)))
         state.recordHistory("gone")
-        state.recordHistory("alive")
-        val entry = state.popHistory(setOf("alive"))
-        assertNotNull(entry)
-        assertEquals("alive", entry?.focusKey)
-        assertNull(state.popHistory(setOf("alive")))
+        state.pruneHistory(emptySet())
+        assertNull(state.history.single().focusKey)
+        assertEquals(CanvasCamera.origin(), state.popHistory(emptySet())?.camera)
     }
 }

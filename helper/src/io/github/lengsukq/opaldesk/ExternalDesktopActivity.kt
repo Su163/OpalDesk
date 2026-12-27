@@ -762,6 +762,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
+        if (io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(ev) { super.dispatchTouchEvent(it) }) return true
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

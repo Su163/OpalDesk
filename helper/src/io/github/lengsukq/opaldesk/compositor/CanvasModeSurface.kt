@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,9 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -39,19 +45,22 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.R
+import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
-import io.github.lengsukq.opaldesk.ui.DesktopMotionStyle
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalPalette
@@ -66,6 +75,7 @@ import kotlinx.coroutines.isActive
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** The interaction surface below windows. It only receives pointers that no window claimed. */
 @Composable
@@ -79,7 +89,8 @@ internal fun CanvasModeBackdrop(ui: WorkspaceUiState, viewport: CanvasViewport, 
                 detectTransformGestures(panZoomLock = false) { centroid, pan, zoom, _ ->
                     val current = state.camera
                     val zoomed = if (zoom != 1f) {
-                        CanvasGeometry.zoomAt(centroid, current.zoom * zoom, current, viewport)
+                        CanvasGeometry.zoomAt(centroid, current.zoom * zoom, current, viewport,
+                            state.minimumZoom)
                     } else current
                     state.direct(CanvasGeometry.panBy(zoomed, pan.x, pan.y, viewport))
                 }
@@ -99,7 +110,8 @@ internal fun CanvasModeBackdrop(ui: WorkspaceUiState, viewport: CanvasViewport, 
                         val current = state.camera
                         val next = when {
                             ctrl -> CanvasGeometry.zoomAt(change.position,
-                                current.zoom * exp(-change.scrollDelta.y * .13f), current, viewport)
+                                current.zoom * exp(-change.scrollDelta.y * .13f), current, viewport,
+                                state.minimumZoom)
                             shift -> CanvasGeometry.panBy(current, 0f, -change.scrollDelta.y * 48f, viewport)
                             else -> CanvasGeometry.panBy(current,
                                 -change.scrollDelta.x * 48f, -change.scrollDelta.y * 48f, viewport)
@@ -123,6 +135,7 @@ internal fun CanvasModeSurface(
 ) {
     val state = ui.canvas
     val density = LocalDensity.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val appearance = LocalDesktopChromeAppearance.current
     val systemMotionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val systemAnimatorsEnabled = remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
@@ -131,9 +144,10 @@ internal fun CanvasModeSurface(
     val validKeys = remember(scene.windows) { scene.windows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
     val visibleKeys = remember(scene.windows) { scene.visibleWindows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
     val visibleTiles = state.tiles.values.filter { it.key in visibleKeys }
-
-    fun motionTravel(style: DesktopMotionStyle): Int =
-        (style.duration(appearance) * systemMotionScale).toInt().coerceAtLeast(1)
+    var showSettings by remember { mutableStateOf(false) }
+    val focusActionLabel = stringResource(R.string.canvas_action_focus)
+    val originalActionLabel = stringResource(R.string.canvas_action_original)
+    val closeActionLabel = stringResource(R.string.canvas_action_close)
 
     fun focusOn(window: CompositorWindow) {
         val tile = state.tiles[WorkspaceSnapshotPolicy.key(window)] ?: return
@@ -141,8 +155,7 @@ internal fun CanvasModeSurface(
         state.recordHistory(focusKey)
         if (scene.focusedWindow?.windowId != window.windowId) WorkspaceWindowActions.focus(ui, window)
         if (animationsEnabled) {
-            state.animateTo(target, CanvasAnchor.FOCUS, motionTravel(DesktopMotionStyle.CANVAS_FOCUS),
-                CanvasAttention.READING)
+            state.animateTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
         } else {
             state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
         }
@@ -152,22 +165,18 @@ internal fun CanvasModeSurface(
         if (visibleTiles.isEmpty()) return
         val target = CanvasGeometry.fit(visibleTiles, viewport, fitPaddingPx) ?: return
         state.recordHistory(focusKey)
-        val nextAttention = if (target.zoom >= CanvasGeometry.OVERVIEW_EXIT_ZOOM) CanvasAttention.READING
-            else CanvasAttention.OVERVIEW
-        if (animationsEnabled) {
-            state.animateTo(target, CanvasAnchor.FIT, motionTravel(DesktopMotionStyle.CANVAS_FIT), nextAttention)
-        } else {
-            state.snapTo(target, CanvasAnchor.FIT, nextAttention)
-        }
+        state.allowZoomOutTo(target.zoom)
+        val nextAttention = CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, target.zoom)
+        if (animationsEnabled) state.animateTo(target, CanvasAnchor.FIT, nextAttention)
+        else state.snapTo(target, CanvasAnchor.FIT, nextAttention)
     }
 
     fun zoomBy(factor: Float) {
-        val target = CanvasGeometry.zoomAt(viewport.center, state.camera.zoom * factor, state.camera, viewport)
-        if (animationsEnabled) {
-            state.animateTo(target, CanvasAnchor.FREE, motionTravel(DesktopMotionStyle.CANVAS_ZOOM))
-        } else {
-            state.snapTo(target, CanvasAnchor.FREE, CanvasGeometry.attentionAfterZoom(state.attention, target.zoom))
-        }
+        val target = CanvasGeometry.zoomAt(viewport.center, state.camera.zoom * factor, state.camera, viewport,
+            state.minimumZoom)
+        if (animationsEnabled) state.animateTo(target, CanvasAnchor.FREE,
+            CanvasGeometry.attentionAfterZoom(state.attention, target.zoom))
+        else state.snapTo(target, CanvasAnchor.FREE, CanvasGeometry.attentionAfterZoom(state.attention, target.zoom))
     }
 
     fun goBack() {
@@ -178,8 +187,7 @@ internal fun CanvasModeSurface(
             }
         }
         if (animationsEnabled) {
-            state.animateTo(entry.camera, entry.anchor, motionTravel(DesktopMotionStyle.CANVAS_FOCUS),
-                entry.attention)
+            state.animateTo(entry.camera, entry.anchor, entry.attention)
         } else {
             state.snapTo(entry.camera, entry.anchor, entry.attention)
         }
@@ -195,8 +203,31 @@ internal fun CanvasModeSurface(
         if (hit != null) focusOn(hit)
     }
 
+    fun selectWindow(window: CompositorWindow) {
+        if (scene.focusedWindow?.windowId != window.windowId) WorkspaceWindowActions.focus(ui, window)
+    }
+
+    fun openWindowMenu(window: CompositorWindow, anchor: Offset) {
+        WorkspaceWindowActions.focus(ui, window)
+        val actions = buildList {
+            add(WindowHeaderAction(focusActionLabel, run = { focusOn(window) }))
+            if (state.hasHistory()) {
+                add(WindowHeaderAction(originalActionLabel, run = ::goBack))
+            }
+            add(WindowHeaderAction(closeActionLabel, dividerBefore = true,
+                icon = WindowMenuIcon.CLOSE,
+                run = { BridgeClient.sendWindowActionAsync(window.windowId, BridgeProtocol.WinAction.CLOSE) }))
+        }
+        ui.openWindowHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions, title = window.title))
+    }
+
     DisposableEffect(state) {
         onDispose { state.inputHeld = false }
+    }
+    DisposableEffect(ui.canvasRequested, viewport, touchSlop, state) {
+        val handler = if (ui.canvasRequested) CanvasPinchHandler(state, viewport, touchSlop) else null
+        CanvasPinchBridge.handler = handler
+        onDispose { if (CanvasPinchBridge.handler === handler) CanvasPinchBridge.handler = null }
     }
     SideEffect {
         CanvasShortcutBridge.handler = { keyCode ->
@@ -237,45 +268,20 @@ internal fun CanvasModeSurface(
         if (previousViewport == viewport) return@LaunchedEffect
         previousViewport = viewport
         if (!state.hasSeed || state.anchor == CanvasAnchor.FREE) return@LaunchedEffect
-        val tiles = state.tiles.values.filter { it.key in visibleKeys }
-        val target = when (state.anchor) {
-            CanvasAnchor.FIT -> CanvasGeometry.fit(tiles, viewport, fitPaddingPx)
-            CanvasAnchor.FOCUS -> focusKey?.let(state.tiles::get)
-                ?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
-            CanvasAnchor.FREE -> null
-        }
-        if (target == null) {
-            state.snapTo(state.camera, CanvasAnchor.FREE, state.attention)
-        } else {
-            val attention = if (state.anchor == CanvasAnchor.FOCUS) CanvasAttention.READING
-            else if (target.zoom >= CanvasGeometry.OVERVIEW_EXIT_ZOOM) CanvasAttention.READING else CanvasAttention.OVERVIEW
-            state.snapTo(target, state.anchor, attention)
-        }
+        resolveAnchor(state, state.anchor, focusKey, visibleTiles, viewport, fitPaddingPx)
     }
-    // A session can keep its camera while another mode temporarily changes the scene.
-    // Re-resolve FOCUS/FIT when Canvas becomes the active surface again, never during a frame.
     LaunchedEffect(state.hasSeed, ui.workspaceModeRevision) {
         if (!state.hasSeed || state.anchor == CanvasAnchor.FREE) return@LaunchedEffect
-        val tiles = state.tiles.values.filter { it.key in visibleKeys }
-        val target = when (state.anchor) {
-            CanvasAnchor.FIT -> CanvasGeometry.fit(tiles, viewport, fitPaddingPx)
-            CanvasAnchor.FOCUS -> focusKey?.let(state.tiles::get)
-                ?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
-            CanvasAnchor.FREE -> null
-        }
-        if (target == null) {
-            state.snapTo(state.camera, CanvasAnchor.FREE, state.attention)
-        } else {
-            val attention = if (state.anchor == CanvasAnchor.FOCUS) CanvasAttention.READING
-            else if (target.zoom >= CanvasGeometry.OVERVIEW_EXIT_ZOOM) CanvasAttention.READING else CanvasAttention.OVERVIEW
-            state.snapTo(target, state.anchor, attention)
-        }
+        resolveAnchor(state, state.anchor, focusKey, visibleTiles, viewport, fitPaddingPx)
     }
 
     val mapWidth = with(density) {
-        minOf(118.dp, (viewport.width.toDp() * .32f).coerceAtLeast(74.dp))
+        minOf(118.dp, (viewport.width.toDp() * .31f).coerceAtLeast(64.dp))
     }
-    val topDp = (topInsetDp + 8f).dp
+    val mapHeight = with(density) {
+        minOf(76.dp, (viewport.height.toDp() * .18f).coerceAtLeast(30.dp))
+    }
+    val top = (topInsetDp + 10f).dp
 
     Box(modifier.fillMaxSize()) {
         // Above windows only while they must not receive input. Tap/drag/pinch stay live here.
@@ -295,7 +301,8 @@ internal fun CanvasModeSurface(
                         detectTransformGestures(panZoomLock = false) { centroid, pan, zoom, _ ->
                             val current = state.camera
                             val zoomed = if (zoom != 1f) {
-                                CanvasGeometry.zoomAt(centroid, current.zoom * zoom, current, viewport)
+                                CanvasGeometry.zoomAt(centroid, current.zoom * zoom, current, viewport,
+                                    state.minimumZoom)
                             } else current
                             state.direct(CanvasGeometry.panBy(zoomed, pan.x, pan.y, viewport))
                         }
@@ -306,15 +313,18 @@ internal fun CanvasModeSurface(
             )
         }
 
-        Row(
-            Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = topDp).zIndex(2f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state.hasHistory()) {
-                CanvasHudIconButton(ChromeGlyph.BACK, stringResource(R.string.canvas_previous_view), onBack = ::goBack)
-            }
-            CanvasHudTextButton(ChromeGlyph.CANVAS, stringResource(R.string.canvas_fit_all), onClick = ::fitAll)
+        CanvasWindowOutline(scene, state, viewport, focusKey)
+
+        if (state.attention == CanvasAttention.READING && !state.navigating) {
+            CanvasWindowHandles(
+                ui = ui,
+                scene = scene,
+                state = state,
+                viewport = viewport,
+                visibleKeys = visibleKeys,
+                onFocus = ::selectWindow,
+                onMenu = ::openWindowMenu,
+            )
         }
 
         CanvasMinimap(
@@ -324,17 +334,16 @@ internal fun CanvasModeSurface(
             focusKey = focusKey,
             viewport = viewport,
             width = mapWidth,
-            topDp = topDp,
-            onZoomIn = { zoomBy(1.25f) },
-            onZoomOut = { zoomBy(.8f) },
+            height = mapHeight,
             onTapWorld = { world ->
                 state.grabCamera()
                 val target = CanvasCamera(world.x, world.y, state.camera.zoom)
-                if (animationsEnabled) state.animateTo(target, CanvasAnchor.FREE,
-                    motionTravel(DesktopMotionStyle.CANVAS_FOCUS)) else state.snapTo(target, CanvasAnchor.FREE,
+                if (animationsEnabled) state.animateTo(target, CanvasAnchor.FREE)
+                else state.snapTo(target, CanvasAnchor.FREE,
                     CanvasGeometry.attentionAfterZoom(state.attention, target.zoom))
             },
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = topDp).zIndex(2f),
+            onOpenSettings = { showSettings = true },
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = top).zIndex(2f),
         )
 
         if (scene.visibleWindows.isEmpty()) {
@@ -346,7 +355,7 @@ internal fun CanvasModeSurface(
             delay(6_000)
             showHint = false
         }
-        if (showHint && scene.visibleWindows.isNotEmpty()) {
+        if (showHint && scene.visibleWindows.isNotEmpty() && state.attention == CanvasAttention.READING) {
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).zIndex(2f)
                     .desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
@@ -357,72 +366,47 @@ internal fun CanvasModeSurface(
                     color = OpalPalette.TextSecondary, fontWeight = FontWeight.Medium)
             }
         }
-    }
-}
 
-/** Active only while a Canvas surface is composed; DesktopActivity asks before forwarding keys. */
-internal object CanvasShortcutBridge {
-    @Volatile
-    var handler: ((Int) -> Unit)? = null
-
-    fun handle(event: KeyEvent): Boolean {
-        val supported = event.keyCode == KeyEvent.KEYCODE_EQUALS ||
-            event.keyCode == KeyEvent.KEYCODE_MINUS || event.keyCode == KeyEvent.KEYCODE_0
-        if (!supported || !event.isCtrlPressed || !event.isAltPressed) return false
-        val action = handler ?: return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action(event.keyCode)
-        return true
-    }
-}
-
-private fun Modifier.canvasGrabOnDown(state: CanvasSessionState): Modifier = pointerInput(state) {
-    awaitPointerEventScope {
-        while (true) {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            state.grabCamera()
+        if (showSettings) {
+            CanvasSettingsPanel(
+                state = state,
+                currentWindow = scene.focusedWindow,
+                onDismiss = { showSettings = false },
+                onFitAll = { showSettings = false; fitAll() },
+                onFocusCurrent = { showSettings = false; scene.focusedWindow?.let(::focusOn) },
+                onZoomIn = { zoomBy(1.25f) },
+                onZoomOut = { zoomBy(.8f) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = top + 108.dp).zIndex(3f),
+            )
         }
     }
 }
 
-@Composable
-private fun CanvasHudIconButton(glyph: ChromeGlyph, description: String, onBack: () -> Unit) {
-    Box(
-        Modifier.desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
-            .desktopMotionClick(onClick = onBack)
-            .semantics { contentDescription = description }
-            .padding(10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        OpalGlyphIcon(glyph, tint = OpalPalette.TextPrimary, size = 15.dp)
+private fun resolveAnchor(
+    state: CanvasSessionState,
+    anchor: CanvasAnchor,
+    focusKey: String?,
+    visibleTiles: List<CanvasTile>,
+    viewport: CanvasViewport,
+    fitPaddingPx: Float,
+) {
+    val target = when (anchor) {
+        CanvasAnchor.FIT -> CanvasGeometry.fit(visibleTiles, viewport, fitPaddingPx)
+        CanvasAnchor.FOCUS -> focusKey?.let(state.tiles::get)
+            ?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
+        CanvasAnchor.FREE -> null
     }
+    if (target == null) {
+        state.snapTo(state.camera, CanvasAnchor.FREE, state.attention)
+        return
+    }
+    if (anchor == CanvasAnchor.FIT) state.allowZoomOutTo(target.zoom)
+    val attention = if (anchor == CanvasAnchor.FOCUS) CanvasAttention.READING
+    else CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, target.zoom)
+    state.snapTo(target, anchor, attention)
 }
 
-@Composable
-private fun CanvasHudTextButton(glyph: ChromeGlyph, text: String, onClick: () -> Unit) {
-    Row(
-        Modifier.desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
-            .desktopMotionClick(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        OpalGlyphIcon(glyph, tint = OpalPalette.AccentCyan, size = 13.dp)
-        OpalText(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = OpalPalette.TextPrimary)
-    }
-}
-
-@Composable
-private fun CanvasMiniButton(text: String, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.desktopMotionClick(onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 5.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        OpalText(text, fontSize = 15.sp, color = OpalPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-    }
-}
-
+/** Screen-space outline shared by every window, independent of the per-window content scale. */
 @Composable
 private fun CanvasEmptyState(onOpenApp: () -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -447,165 +431,26 @@ private fun CanvasEmptyState(onOpenApp: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-private data class CanvasMinimapProjection(
-    val bounds: Rect,
-    val scale: Float,
-    val offsetX: Float,
-    val offsetY: Float,
-) {
-    fun toMap(world: Offset): Offset {
-        val x = offsetX + (world.x - bounds.left) * scale
-        val y = offsetY + (world.y - bounds.top) * scale
-        return Offset(x, y)
-    }
+/** Active only while a Canvas surface is composed; DesktopActivity asks before forwarding keys. */
+internal object CanvasShortcutBridge {
+    @Volatile
+    var handler: ((Int) -> Unit)? = null
 
-    fun toWorld(point: Offset): Offset = Offset(
-        bounds.left + (point.x - offsetX) / scale,
-        bounds.top + (point.y - offsetY) / scale,
-    )
+    fun handle(event: KeyEvent): Boolean {
+        val supported = event.keyCode == KeyEvent.KEYCODE_EQUALS ||
+            event.keyCode == KeyEvent.KEYCODE_MINUS || event.keyCode == KeyEvent.KEYCODE_0
+        if (!supported || !event.isCtrlPressed || !event.isAltPressed) return false
+        val action = handler ?: return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action(event.keyCode)
+        return true
+    }
 }
 
-private fun minimapProjection(
-    tiles: List<CanvasTile>, camera: CanvasCamera, viewport: CanvasViewport, width: Float, height: Float,
-): CanvasMinimapProjection {
-    val scalePerWorld = viewport.basePx * camera.zoom
-    val halfW = viewport.width / (2f * scalePerWorld)
-    val halfH = viewport.height / (2f * scalePerWorld)
-    val view = Rect(camera.centerX - halfW, camera.centerY - halfH, camera.centerX + halfW, camera.centerY + halfH)
-    var left = view.left
-    var top = view.top
-    var right = view.right
-    var bottom = view.bottom
-    for (tile in tiles) {
-        if (!tile.valid) continue
-        left = min(left, tile.left)
-        top = min(top, tile.top)
-        right = max(right, tile.right)
-        bottom = max(bottom, tile.bottom)
-    }
-    val bounds = Rect(left, top, right, bottom)
-    val pad = 4f
-    val scale = min(
-        (width - pad * 2f).coerceAtLeast(1f) / (bounds.width.coerceAtLeast(1f)),
-        (height - pad * 2f).coerceAtLeast(1f) / (bounds.height.coerceAtLeast(1f)),
-    )
-    return CanvasMinimapProjection(
-        bounds = bounds,
-        scale = scale,
-        offsetX = pad + (width - pad * 2f - bounds.width * scale) * .5f - bounds.left * scale,
-        offsetY = pad + (height - pad * 2f - bounds.height * scale) * .5f - bounds.top * scale,
-    )
-}
-
-@Composable
-private fun CanvasMinimap(
-    state: CanvasSessionState,
-    tiles: List<CanvasTile>,
-    camera: CanvasCamera,
-    focusKey: String?,
-    viewport: CanvasViewport,
-    width: Dp,
-    topDp: Dp,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onTapWorld: (Offset) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val appearance = LocalDesktopChromeAppearance.current
-    val animationsEnabled = appearance.speed > 0
-    val accent = OpalPalette.AccentCyan
-    val muted = OpalPalette.TextSecondary
-    val mapHeight = if (state.minimapExpanded) 62.dp else 26.dp
-    val innerWidth = width - 12.dp
-    val density = LocalDensity.current
-    val widthPx = with(density) { innerWidth.toPx() }
-    val heightPx = with(density) { mapHeight.toPx() }
-    val zoomPercent = (state.camera.zoom * 100f).toInt()
-    Column(
-        modifier.width(width).desktopMenuGlass(OpalShapes.card, elevation = 8.dp, overWindow = true)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (state.minimapExpanded) {
-            Canvas(
-                Modifier.fillMaxWidth().height(mapHeight)
-                    .pointerInput(state, viewport, widthPx, heightPx, tiles) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var moved = false
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    if (!moved && (change.position - down.position).getDistance() >
-                                        viewConfiguration.touchSlop) moved = true
-                                    if (moved) {
-                                        state.grabCamera()
-                                        val current = minimapProjection(tiles, state.camera, viewport, widthPx, heightPx)
-                                        val world = current.toWorld(change.position)
-                                        state.direct(CanvasCamera(world.x, world.y, state.camera.zoom))
-                                        change.consume()
-                                    }
-                                }
-                            } finally {
-                                if (!moved) {
-                                    val current = minimapProjection(tiles, state.camera, viewport, widthPx, heightPx)
-                                    onTapWorld(current.toWorld(down.position))
-                                }
-                            }
-                        }
-                    },
-            ) {
-                val projection = minimapProjection(tiles, camera, viewport, widthPx, heightPx)
-                val radius = CornerRadius(2.dp.toPx())
-                for (tile in tiles) {
-                    if (!tile.valid) continue
-                    val a = projection.toMap(Offset(tile.left, tile.top))
-                    val b = projection.toMap(Offset(tile.right, tile.bottom))
-                    val color = if (tile.key == focusKey) accent else muted.copy(alpha = .55f)
-                    drawRoundRect(color = color, topLeft = a,
-                        size = Size((b.x - a.x).coerceAtLeast(2f), (b.y - a.y).coerceAtLeast(2f)),
-                        cornerRadius = radius)
-                }
-                val worldScale = viewport.basePx * camera.zoom
-                val halfW = viewport.width / (2f * worldScale)
-                val halfH = viewport.height / (2f * worldScale)
-                val v = Rect(camera.centerX - halfW, camera.centerY - halfH,
-                    camera.centerX + halfW, camera.centerY + halfH)
-                val a = projection.toMap(Offset(v.left, v.top))
-                val b = projection.toMap(Offset(v.right, v.bottom))
-                drawRoundRect(color = Color.White.copy(alpha = .92f), topLeft = a,
-                    size = Size((b.x - a.x).coerceAtLeast(4f), (b.y - a.y).coerceAtLeast(4f)),
-                    cornerRadius = CornerRadius(1.5.dp.toPx()), style = Stroke(width = 1.25.dp.toPx()))
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().desktopMotionClick { state.minimapExpanded = !state.minimapExpanded }
-                .padding(vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            OpalText(
-                if (state.minimapExpanded) {
-                    if (state.attention == CanvasAttention.OVERVIEW) stringResource(R.string.canvas_overview_hint)
-                    else stringResource(R.string.canvas_zoom_percent, zoomPercent)
-                } else stringResource(R.string.canvas_zoom_percent, zoomPercent),
-                modifier = Modifier.weight(1f),
-                fontSize = 10.sp,
-                color = if (state.attention == CanvasAttention.OVERVIEW) accent else OpalPalette.TextSecondary,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-            if (state.minimapExpanded) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CanvasMiniButton("\u2212", stringResource(R.string.canvas_zoom_out), onZoomOut)
-                    CanvasMiniButton("+", stringResource(R.string.canvas_zoom_in), onZoomIn)
-                    OpalGlyphIcon(ChromeGlyph.CHEVRON_DOWN, tint = OpalPalette.TextSecondary, size = 10.dp)
-                }
-            } else {
-                OpalGlyphIcon(ChromeGlyph.CHEVRON_UP, tint = OpalPalette.TextSecondary, size = 10.dp)
-            }
+private fun Modifier.canvasGrabOnDown(state: CanvasSessionState): Modifier = pointerInput(state) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            state.grabCamera()
         }
     }
 }

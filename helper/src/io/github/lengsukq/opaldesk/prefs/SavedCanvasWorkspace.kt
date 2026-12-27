@@ -30,7 +30,7 @@ internal object CanvasWorkspaceCodec {
     const val MAX_ABS_COORD = 1_000_000f
     const val MIN_TILE_EDGE = 1f
     const val MAX_TILE_EDGE = 500_000f
-    private const val MIN_ZOOM = .02f
+    private const val MIN_ZOOM = .06f
     private const val MAX_ZOOM = 5f
 
     private fun SavedCanvasTile.valid(): Boolean =

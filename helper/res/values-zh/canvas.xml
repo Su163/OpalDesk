@@ -11,4 +11,14 @@
     <string name="canvas_zoom_out">缩小视野</string>
     <string name="canvas_minimap_collapse">收起小地图</string>
     <string name="canvas_minimap_expand">展开小地图</string>
+    <string name="canvas_map_label">画布 ⋯</string>
+    <string name="canvas_settings_title">画布 · 视野</string>
+    <string name="canvas_bird_view">鸟瞰全局</string>
+    <string name="canvas_focus_current">精读当前窗口</string>
+    <string name="canvas_show_minimap">显示右上角小地图</string>
+    <string name="canvas_settings_shortcut">快捷键 Ctrl+Alt+= / − / 0</string>
+    <string name="canvas_action_focus">精读当前窗口</string>
+    <string name="canvas_action_original">原布局</string>
+    <string name="canvas_action_close">关闭窗口</string>
+    <string name="canvas_resize_window">调整窗口大小</string>
 </resources>

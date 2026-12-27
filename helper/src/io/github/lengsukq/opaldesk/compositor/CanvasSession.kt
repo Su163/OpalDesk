@@ -8,12 +8,13 @@ import io.github.lengsukq.opaldesk.prefs.SavedCanvasAnchor
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasCamera
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasTile
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasWorkspace
-import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
-import kotlin.math.abs
+import io.github.lengsukq.opaldesk.protocol.CompositorWindow
+import kotlin.math.min
 
 internal enum class CanvasAnchor { FREE, FOCUS, FIT }
 
+/** One level of navigation, matching "原布局" return view. */
 internal data class CanvasHistoryEntry(
     val camera: CanvasCamera,
     val anchor: CanvasAnchor,
@@ -21,18 +22,13 @@ internal data class CanvasHistoryEntry(
     val focusKey: String?,
 )
 
-internal const val CANVAS_FOCUS_TRAVEL_MS = 340
-internal const val CANVAS_FIT_TRAVEL_MS = 420
-internal const val CANVAS_ZOOM_TRAVEL_MS = 220
-internal const val CANVAS_MAX_HISTORY = 8
-
 /**
- * Camera, attention and history are UI-session state. Tile rectangles are derived from the
- * committed scene frames, so there is no second copy of window geometry to drift out of sync.
+ * world placement: a tile's display size is owned by the Canvas, not copied
+ * from the window frame. The scene frame only contributes the source aspect ratio and identity.
  */
 @Stable
 internal class CanvasSessionState {
-    var camera by mutableStateOf(CanvasCamera(500f, 500f, 1f))
+    var camera by mutableStateOf(CanvasCamera.origin())
         private set
     var anchor by mutableStateOf(CanvasAnchor.FREE)
         private set
@@ -43,33 +39,35 @@ internal class CanvasSessionState {
     var history by mutableStateOf<List<CanvasHistoryEntry>>(emptyList())
         private set
     var minimapExpanded by mutableStateOf(true)
+    var minimapVisible by mutableStateOf(true)
     var inputHeld by mutableStateOf(false)
     var hasSeed by mutableStateOf(false)
+        private set
+    var minimumZoom by mutableStateOf(CanvasGeometry.MIN_ZOOM)
         private set
     var tiles by mutableStateOf<Map<String, CanvasTile>>(emptyMap())
         private set
     private var motion = CanvasCameraMotion(camera)
-    private var travelMs = CANVAS_FOCUS_TRAVEL_MS.toFloat()
     private var afterFlight: CanvasAttention? = null
 
-    fun seed(windows: List<CompositorWindow>, viewport: CanvasViewport) {
-        tiles = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
-            .associate { window ->
-                val key = WorkspaceSnapshotPolicy.key(window)
-                key to viewport.tileFromFrame(key, window.frame)
-            }
-        val camera = CanvasCamera.identity(viewport)
+    fun seed(windows: List<CompositorWindow>) {
+        val ordered = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
+        tiles = ordered.mapIndexed { place, window ->
+            val key = WorkspaceSnapshotPolicy.key(window)
+            key to CanvasGeometry.tileAt(place, window.contentAspect(), key)
+        }.toMap()
+        camera = CanvasCamera.origin()
         hasSeed = true
         anchor = CanvasAnchor.FREE
         attention = CanvasAttention.READING
         history = emptyList()
         afterFlight = null
         navigating = false
+        minimumZoom = CanvasGeometry.MIN_ZOOM
         motion.snap(camera)
-        this.camera = camera
     }
 
-    /** Adopt saved tile positions, then add windows that appeared after the snapshot without losing them. */
+    /** Adopt saved tile positions, adding windows that appeared after the snapshot without losing them. */
     fun restoreTiles(saved: List<SavedCanvasTile>, windows: List<CompositorWindow>, viewport: CanvasViewport) {
         val byKey = windows.associateBy { WorkspaceSnapshotPolicy.key(it) }
         tiles = saved.asSequence().filter { it.key in byKey }.associate { savedTile ->
@@ -81,35 +79,23 @@ internal class CanvasSessionState {
     }
 
     /**
-     * Frame dims are the source of tile size; the world center belongs to Canvas so leaving
-     * the mode can keep the ordinary desktop geometry untouched. New windows land next to
-     * the focused tile (or at the camera center when nothing is focused).
+     * Three-column grid slots come from the reference. Existing tiles keep their saved centre and
+     * display size; only a changed source aspect changes their width/height around that centre.
      */
     fun syncWindows(windows: List<CompositorWindow>, viewport: CanvasViewport) {
         if (!hasSeed) return
         val byKey = windows.associateBy { WorkspaceSnapshotPolicy.key(it) }
         val next = tiles.filterKeys { it in byKey }.toMutableMap()
-        val focusedKey = windows.firstOrNull { it.focused }?.let { WorkspaceSnapshotPolicy.key(it) }
         for ((key, window) in byKey) {
-            val frameTile = viewport.tileFromFrame(key, window.frame)
             val old = next[key]
             if (old != null) {
-                if (abs(old.width - frameTile.width) > .01f || abs(old.height - frameTile.height) > .01f) {
-                    next[key] = old.copy(width = frameTile.width, height = frameTile.height)
-                }
+                val resized = CanvasGeometry.tileWithAspect(old, window.contentAspect())
+                if (resized != old) next[key] = resized
                 continue
             }
-            val anchor = focusedKey?.let(next::get)
-            val preferredCenter = if (anchor != null) {
-                androidx.compose.ui.geometry.Offset(
-                    anchor.right + CanvasGeometry.TILE_GAP + frameTile.width * .5f,
-                    anchor.centerY,
-                )
-            } else {
-                androidx.compose.ui.geometry.Offset(camera.centerX, camera.centerY)
-            }
-            val preferred = frameTile.copy(centerX = preferredCenter.x, centerY = preferredCenter.y)
-            next[key] = CanvasGeometry.placeWithoutOverlap(preferred, next.values.toList())
+            val center = CanvasGeometry.firstFreeGridCenter(next.values)
+            val (width, height) = CanvasGeometry.tileSize(CanvasGeometry.DEFAULT_TILE_EDGE, window.contentAspect())
+            next[key] = CanvasTile(key, center.x, center.y, width, height)
         }
         if (next != tiles) tiles = next
     }
@@ -117,7 +103,17 @@ internal class CanvasSessionState {
     fun moveTile(key: String, worldDx: Float, worldDy: Float) {
         val tile = tiles[key] ?: return
         if (!worldDx.isFinite() || !worldDy.isFinite()) return
+        anchor = CanvasAnchor.FREE
         tiles = tiles + (key to tile.movedBy(worldDx, worldDy))
+    }
+
+    fun resizeTile(key: String, worldDx: Float, worldDy: Float) {
+        val tile = tiles[key] ?: return
+        val next = CanvasGeometry.resizeFromDrag(tile, worldDx, worldDy)
+        if (next != tile) {
+            anchor = CanvasAnchor.FREE
+            tiles = tiles + (key to next)
+        }
     }
 
     /** Restore prefers the saved camera; a FOCUS/FIT anchor is resolved after the viewport exists. */
@@ -128,7 +124,8 @@ internal class CanvasSessionState {
         navigating = false
         history = emptyList()
         this.anchor = anchor
-        val usable = camera.takeIf { it.valid } ?: CanvasCamera.identity(viewport)
+        val usable = camera.takeIf { it.valid } ?: CanvasCamera.origin()
+        minimumZoom = min(CanvasGeometry.MIN_ZOOM, usable.zoom.coerceAtLeast(.0001f))
         motion.snap(usable)
         this.camera = usable
     }
@@ -153,10 +150,9 @@ internal class CanvasSessionState {
         attention = nextAttention
     }
 
-    fun animateTo(next: CanvasCamera, newAnchor: CanvasAnchor, travel: Int, nextAttention: CanvasAttention? = null) {
+    fun animateTo(next: CanvasCamera, newAnchor: CanvasAnchor, nextAttention: CanvasAttention? = null) {
         if (!next.valid) return
         anchor = newAnchor
-        travelMs = travel.coerceAtLeast(1).toFloat()
         afterFlight = nextAttention
         motion.retarget(next)
         navigating = true
@@ -165,7 +161,7 @@ internal class CanvasSessionState {
     /** Returns true while another frame is required. */
     fun advance(seconds: Float): Boolean {
         if (!navigating) return false
-        val moving = motion.advance(seconds, travelMs)
+        val moving = motion.advance(seconds)
         camera = motion.pose
         if (moving) return true
         navigating = false
@@ -193,30 +189,27 @@ internal class CanvasSessionState {
         afterFlight = null
     }
 
+    fun allowZoomOutTo(zoom: Float) {
+        if (!zoom.isFinite() || zoom <= 0f) return
+        minimumZoom = min(CanvasGeometry.MIN_ZOOM, zoom)
+    }
+
+    /** reference keeps only the view from before the most recent reading/navigation action. */
     fun recordHistory(focusKey: String?) {
-        val entry = CanvasHistoryEntry(camera, anchor, attention, focusKey)
-        val last = history.lastOrNull()
-        if (last != null && last.camera == entry.camera && last.focusKey == entry.focusKey) return
-        history = (history + entry).takeLast(CANVAS_MAX_HISTORY)
+        if (history.isNotEmpty()) return
+        history = listOf(CanvasHistoryEntry(camera, anchor, attention, focusKey))
     }
 
     fun pruneHistory(validKeys: Set<String>) {
-        val next = history.filter { entry -> entry.focusKey?.let { it in validKeys } ?: true }
-        if (next.size != history.size) history = next
+        val entry = history.lastOrNull() ?: return
+        val focus = entry.focusKey?.takeIf { it in validKeys }
+        if (focus != entry.focusKey) history = listOf(entry.copy(focusKey = focus))
     }
 
     fun popHistory(validKeys: Set<String>): CanvasHistoryEntry? {
-        var entry: CanvasHistoryEntry? = null
-        var remaining = history
-        while (remaining.isNotEmpty()) {
-            val candidate = remaining.last()
-            remaining = remaining.dropLast(1)
-            if (candidate.focusKey != null && candidate.focusKey !in validKeys) continue
-            entry = candidate
-            break
-        }
-        history = remaining
-        return entry
+        val entry = history.lastOrNull() ?: return null
+        history = history.dropLast(1)
+        return entry.copy(focusKey = entry.focusKey?.takeIf { it in validKeys })
     }
 
     fun clearHistory() {
@@ -232,19 +225,25 @@ internal class CanvasSessionState {
         navigating = false
         anchor = CanvasAnchor.FREE
         attention = CanvasAttention.READING
-        camera = CanvasCamera(500f, 500f, 1f)
+        minimumZoom = CanvasGeometry.MIN_ZOOM
+        camera = CanvasCamera.origin()
         motion.snap(camera)
         minimapExpanded = true
+        minimapVisible = true
     }
 
     fun hasHistory(): Boolean = history.isNotEmpty()
 }
 
+private fun CompositorWindow.contentAspect(): Float =
+    contentWidth.coerceAtLeast(1).toFloat() / contentHeight.coerceAtLeast(1).toFloat()
+
 internal fun CanvasSessionState.savedWorkspace(scene: CompositorScene, viewport: CanvasViewport): SavedCanvasWorkspace {
     val windows = scene.windows
     val savedTiles = windows.mapNotNull { window ->
         val key = WorkspaceSnapshotPolicy.key(window)
-        val tile = tiles[key] ?: viewport.tileFromFrame(key, window.frame)
+        val tile = tiles[key] ?: CanvasGeometry.tileAt(0, window.contentAspect(), key)
+            .copy(centerX = camera.centerX, centerY = camera.centerY)
         SavedCanvasTile(tile.key, tile.centerX, tile.centerY, tile.width, tile.height)
     }
     val zOrder = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })

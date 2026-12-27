@@ -10,7 +10,7 @@ import org.junit.Test
 
 class CanvasGeometryTest {
     private val viewport = CanvasViewport(0f, 0f, 1000f, 800f)
-    private val identity = CanvasCamera.identity(viewport)
+    private val identity = CanvasCamera.origin()
 
     @Test fun screenAndWorldRoundTripAtEveryZoom() {
         val screen = Offset(237f, 511f)
@@ -69,12 +69,12 @@ class CanvasGeometryTest {
         assertNotNull(fitted)
     }
 
-    @Test fun alignmentCentersTheTileAndNeverMagnifiesBeyondNative() {
+    @Test fun alignmentCentersTheTileWithreferenceFitFractions() {
         val small = CanvasTile("small", 4000f, -300f, 300f, 200f)
         val aligned = CanvasGeometry.alignedTo(small, viewport)!!
         assertEquals(small.centerX, aligned.centerX, .001f)
         assertEquals(small.centerY, aligned.centerY, .001f)
-        assertEquals(1f, aligned.zoom, .0001f)
+        assertTrue(aligned.zoom > 1f)
 
         val large = CanvasTile("large", 30f, 40f, 4000f, 2400f)
         val fit = CanvasGeometry.alignedTo(large, viewport)!!
@@ -84,25 +84,38 @@ class CanvasGeometryTest {
 
     @Test fun attentionUsesHysteresis() {
         assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .70f))
-        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .5f))
-        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .45f))
-        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .5f))
-        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .60f - .001f))
-        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .60f))
+        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .47f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, .46f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .53f))
+        assertEquals(CanvasAttention.OVERVIEW, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .54f - .001f))
+        assertEquals(CanvasAttention.READING, CanvasGeometry.attentionAfterZoom(CanvasAttention.OVERVIEW, .54f))
     }
 
-    @Test fun placementAvoidsExistingTilesAndKeepsTouchingMargin() {
-        val existing = listOf(CanvasTile("a", 500f, 500f, 400f, 300f))
-        val preferred = CanvasTile("b", 500f, 500f, 300f, 200f)
-        val placed = CanvasGeometry.placeWithoutOverlap(preferred, existing)
-        assertEquals("b", placed.key)
-        assertFalse(placed.overlaps(existing.single(), CanvasGeometry.TILE_GAP - .01f))
-        assertTrue(placed.centerX >= preferred.centerX)
+    @Test fun placementUsesTheFixedThreeColumnProjectGrid() {
+        assertEquals(Offset(0f, 0f), CanvasGeometry.gridCenter(0))
+        assertEquals(Offset(940f, 0f), CanvasGeometry.gridCenter(1))
+        assertEquals(Offset(-940f, 940f), CanvasGeometry.gridCenter(2))
+        val first = CanvasGeometry.tileAt(0, 1.6f, "a")
+        assertEquals(0f, first.centerX, .001f)
+        assertEquals(CanvasGeometry.DEFAULT_TILE_EDGE, first.width, .001f)
+        assertEquals("a", first.key)
+    }
+
+    @Test fun resizingKeepsTheOppositeCornerFixedAndClampsTheEdge() {
+        val tile = CanvasTile("a", 0f, 0f, 600f, 400f)
+        val grown = CanvasGeometry.resizeFromDrag(tile, 30f, 20f)
+        assertTrue(grown.width > tile.width)
+        assertEquals(tile.left, grown.left, .001f)
+        assertEquals(tile.top, grown.top, .001f)
+        val huge = CanvasGeometry.resizeFromDrag(tile, 100_000f, 100_000f)
+        assertEquals(CanvasGeometry.MAX_TILE_EDGE, huge.edge, .001f)
+        val tiny = CanvasGeometry.resizeFromDrag(tile, -100_000f, -100_000f)
+        assertEquals(CanvasGeometry.MIN_TILE_EDGE, tiny.edge, .001f)
     }
 
     @Test fun usableViewportKeepsMappingInsideItsOwnCenter() {
         val inset = CanvasViewport.of(1000, 800, left = 120f, top = 80f, right = 880f, bottom = 700f)
-        val camera = CanvasCamera.identity(inset)
+        val camera = CanvasCamera.origin()
         val screen = Offset(500f, 400f)
         val world = CanvasGeometry.screenToWorld(screen, camera, inset)
         val back = CanvasGeometry.worldToScreen(world, camera, inset)
@@ -113,7 +126,7 @@ class CanvasGeometryTest {
 
     @Test fun degenerateViewportStillProducesFiniteMapping() {
         val empty = CanvasViewport.of(0, 0)
-        val camera = CanvasCamera.identity(empty)
+        val camera = CanvasCamera.origin()
         val mapped = CanvasGeometry.worldToScreen(Offset.Zero, camera, empty)
         assertTrue(mapped.x.isFinite() && mapped.y.isFinite())
         assertEquals(0f, mapped.x, 1f)
