@@ -47,6 +47,22 @@ internal object CanvasCropGeometry {
         return normalized(left, top, right, bottom, if (aspectRatio > 0f && handle != MOVE) aspectRatio else 0f, crop)
     }
 
+    /** Fit a crop to a normalized aspect ratio (width / height after the source aspect is applied). */
+    fun fit(crop: SavedCanvasCrop, aspectRatio: Float): SavedCanvasCrop {
+        if (!aspectRatio.isFinite() || aspectRatio <= 0f) return crop
+        val maxHeight = minOf(1f, 1f / aspectRatio)
+        val minHeight = minOf(maxHeight, maxOf(MIN_EDGE, MIN_EDGE / aspectRatio))
+        val width = crop.right - crop.left
+        var height = (width / aspectRatio).coerceIn(minHeight, maxHeight)
+        val fittedWidth = (height * aspectRatio).coerceAtMost(1f)
+        height = (fittedWidth / aspectRatio).coerceIn(minHeight, maxHeight)
+        val centerX = (crop.left + crop.right) * .5f
+        val centerY = (crop.top + crop.bottom) * .5f
+        val left = (centerX - fittedWidth * .5f).coerceIn(0f, 1f - fittedWidth)
+        val top = (centerY - height * .5f).coerceIn(0f, 1f - height)
+        return SavedCanvasCrop(left, top, left + fittedWidth, top + height)
+    }
+
     private fun normalized(left: Float, top: Float, right: Float, bottom: Float,
         aspectRatio: Float, fallback: SavedCanvasCrop,
     ): SavedCanvasCrop {

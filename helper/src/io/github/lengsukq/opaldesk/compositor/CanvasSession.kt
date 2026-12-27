@@ -42,6 +42,7 @@ internal class CanvasSessionState {
     var minimapExpanded by mutableStateOf(true)
     var minimapVisible by mutableStateOf(true)
     var inputHeld by mutableStateOf(false)
+    var cropEditing by mutableStateOf(false)
     var hasSeed by mutableStateOf(false)
         private set
     var minimumZoom by mutableStateOf(CanvasGeometry.MIN_ZOOM)
@@ -238,6 +239,7 @@ internal class CanvasSessionState {
     fun reset() {
         hasSeed = false
         inputHeld = false
+        cropEditing = false
         tiles = emptyMap()
         crops = emptyMap()
         history = emptyList()

@@ -38,7 +38,7 @@ internal class CanvasPinchHandler(
     fun handle(event: MotionEvent, cancelCurrent: () -> Unit): Boolean {
         if (!capturing) {
             val begins = event.actionMasked == MotionEvent.ACTION_POINTER_DOWN &&
-                event.pointerCount == 2 && state.attention == CanvasAttention.READING
+                event.pointerCount == 2 && state.attention == CanvasAttention.READING && !state.cropEditing
             if (!begins) return false
             capturing = true
             state.grabCamera()

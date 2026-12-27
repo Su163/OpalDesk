@@ -21,4 +21,11 @@
     <string name="canvas_action_original">Original layout</string>
     <string name="canvas_action_close">Close window</string>
     <string name="canvas_resize_window">Resize window</string>
+    <string name="canvas_action_crop">Splice view</string>
+    <string name="canvas_action_restore_crop">Restore full window</string>
+    <string name="canvas_crop_title">Splice view</string>
+    <string name="canvas_crop_hint">Drag a corner or edge · draw outside to reselect</string>
+    <string name="canvas_crop_cancel">Cancel</string>
+    <string name="canvas_crop_done">Done</string>
+    <string name="canvas_crop_free">Free</string>
 </resources>

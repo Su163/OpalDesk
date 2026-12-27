@@ -31,4 +31,11 @@ class CanvasCropGeometryTest {
         assertEquals(crop.bottom - crop.top, moved.bottom - moved.top, .001f)
         assertTrue(moved.valid)
     }
+
+    @Test fun ratioFitKeepsTheSelectionCentredAndProducesTheRequestedAspect() {
+        val fitted = CanvasCropGeometry.fit(crop, 16f / 9f)
+        assertEquals(16f / 9f, (fitted.right - fitted.left) / (fitted.bottom - fitted.top), .001f)
+        assertEquals((crop.left + crop.right) * .5f, (fitted.left + fitted.right) * .5f, .001f)
+        assertTrue(fitted.valid)
+    }
 }

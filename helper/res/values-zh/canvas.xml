@@ -21,4 +21,11 @@
     <string name="canvas_action_original">原布局</string>
     <string name="canvas_action_close">关闭窗口</string>
     <string name="canvas_resize_window">调整窗口大小</string>
+    <string name="canvas_action_crop">拼装</string>
+    <string name="canvas_action_restore_crop">还原窗</string>
+    <string name="canvas_crop_title">拼装</string>
+    <string name="canvas_crop_hint">拖动角或边 · 框外重新框选</string>
+    <string name="canvas_crop_cancel">取消</string>
+    <string name="canvas_crop_done">完成</string>
+    <string name="canvas_crop_free">自由</string>
 </resources>
