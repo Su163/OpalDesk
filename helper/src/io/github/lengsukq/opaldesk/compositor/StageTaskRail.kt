@@ -37,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -106,11 +109,19 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
     val actionsPlan = StageRailActionLayout.resolve(rail)
     var manageAnchor by remember { mutableStateOf(Offset.Zero) }
     val originRef = remember { mutableStateOf(Offset.Zero) }
+    var trackOrigin by remember { mutableStateOf(Offset.Zero) }
+    val livePreviewRects = remember { mutableStateMapOf<Int, Rect>() }
     val reveal = ui.stage.railRevealed || ui.showAppDrawer || ui.stage.catalogDragging || draggingId != null || ui.stage.hoverId != null || ui.stage.menuGroupId != null
     val activeOverlaps = scene.visibleWindows.any { rail.overlaps(it.frame, density.density) }
     // A window may intentionally occupy the rail area. Keep a small edge handle
     // available rather than intercepting input over the application.
     val collapsed = (autoHideRail || activeOverlaps) && !reveal
+    LaunchedEffect(collapsed) {
+        if (collapsed) {
+            livePreviewRects.clear()
+            ui.stage.railWindowPoses.clear()
+        }
+    }
     // Sample the already-mounted textures rather than allocating a second VD/Surface.
     // Bound readbacks across all groups; stop sampling when the rail is hidden.
     val livePreviews = remember { mutableStateMapOf<Int, android.graphics.Bitmap>() }
@@ -192,9 +203,49 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
             inactive.forEachIndexed { index, group ->
                 key(group.id) {
                     val members = previewGroups.getValue(group.id)
-                    val hovered = ui.stage.hoverId == group.id || dragTargetId == group.id
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     var preview by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    val liveWindow = members.singleOrNull()?.takeIf { member ->
+                        member.isLive && group.previewMode != StagePreviewMode.SNAPSHOT &&
+                            scene.memoryPressure < 2 && rail.densityStyle != StageRailDensity.ICONS &&
+                            !collapsed && draggingId != group.id &&
+                            LiveWindowPreviewRegistry.hasRenderedSurface(member.windowId)
+                    }
+                    DisposableEffect(group.id) {
+                        onDispose {
+                            members.forEach { member ->
+                                livePreviewRects.remove(member.windowId)
+                                ui.stage.railWindowPoses.remove(member.windowId)
+                            }
+                        }
+                    }
+                    LaunchedEffect(liveWindow?.windowId, preview, rail.densityStyle, rail.edge) {
+                        members.forEach { member ->
+                            livePreviewRects.remove(member.windowId)
+                            ui.stage.railWindowPoses.remove(member.windowId)
+                        }
+                        val live = liveWindow ?: return@LaunchedEffect
+                        val coordinates = preview ?: return@LaunchedEffect
+                        val bounds = coordinates.boundsInRoot()
+                        val width = coordinates.size.width.toFloat()
+                        val height = coordinates.size.height.toFloat()
+                        val center = bounds.center
+                        val rect = Rect(center.x - width * .5f, center.y - height * .5f,
+                            center.x + width * .5f, center.y + height * .5f)
+                        val angle = when {
+                            rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
+                            rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
+                            rail.right -> -StagePerspective.SIDE_YAW_DEGREES
+                            else -> StagePerspective.SIDE_YAW_DEGREES
+                        }
+                        livePreviewRects[live.windowId] = rect
+                        ui.stage.railWindowPoses[live.windowId] = StageRailWindowPose(
+                            rect,
+                            rotationX = if (rail.horizontal) angle else 0f,
+                            rotationY = if (rail.horizontal) 0f else angle,
+                        )
+                    }
+                    val hovered = ui.stage.hoverId == group.id || dragTargetId == group.id
                     val canSelect = !collapsed && !ui.stage.catalogDragging && (draggingId == null || draggingId == group.id)
                     val canEdit = canSelect && !busy
                     val canvas = Rect(originRef.value, Size(canvasW.toFloat(), canvasH.toFloat()))
@@ -290,7 +341,8 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     StagePreviewTile(rail, group, name, members, livePreviews,
                         highlighted = hovered || ui.stage.menuGroupId == group.id || ui.stage.switchRequest?.groupId == group.id,
                         dragging = draggingId == group.id, lowMemory = scene.memoryPressure >= 2, modifier = tile,
-                        previewModifier = Modifier.onGloballyPositioned { preview = it })
+                        previewModifier = Modifier.onGloballyPositioned { preview = it },
+                        livePreview = liveWindow != null)
                 }
             }
         }
@@ -300,8 +352,24 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                 val distance = (1f - slide) * (rail.depthDp + 12f).dp.toPx()
                 if (rail.horizontal) translationY = if (rail.bottom) distance else -distance
                 else translationX = if (towardRight) distance else -distance
-            }.stageRailGlass(scene.memoryPressure >= 2)
-                .onGloballyPositioned { if (!collapsed) ui.stage.railBounds = it.boundsInRoot() }
+            }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    livePreviewRects.values.forEach { rect ->
+                        val left = rect.left - trackOrigin.x
+                        val top = rect.top - trackOrigin.y
+                        drawRect(
+                            color = androidx.compose.ui.graphics.Color.Black,
+                            topLeft = Offset(left, top),
+                            size = Size(rect.width, rect.height),
+                            blendMode = BlendMode.Clear,
+                        )
+                    }
+                }.stageRailGlass(scene.memoryPressure >= 2)
+                .onGloballyPositioned {
+                    trackOrigin = it.positionInRoot()
+                    if (!collapsed) ui.stage.railBounds = it.boundsInRoot()
+                }
             val showCollapse = (autoHideRail || activeOverlaps) && reveal && !ui.showAppDrawer && !ui.stage.catalogDragging
             val actions: @Composable () -> Unit = {
                 if (inactive.isNotEmpty()) {

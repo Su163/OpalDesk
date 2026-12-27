@@ -66,6 +66,7 @@ internal fun Modifier.stageRailGlass(lowMemory: Boolean): Modifier {
 internal fun StagePreviewTile(
     rail: StageRailPlan, group: StageTaskGroup, label: String, members: List<CompositorWindow>, previews: Map<Int, Bitmap>,
     highlighted: Boolean, dragging: Boolean, lowMemory: Boolean, modifier: Modifier, previewModifier: Modifier,
+    livePreview: Boolean = false,
 ) {
     val motion = LocalDesktopChromeAppearance.current
     val interactions = remember { MutableInteractionSource() }
@@ -117,7 +118,7 @@ internal fun StagePreviewTile(
         horizontalAlignment = Alignment.CenterHorizontally) {
         // No fixed-width gray frame behind a portrait image. Only the visible art starts a drag.
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            if (iconsOnly || primary == null || (shown.size == 1 && shots.first() == null)) {
+            if (iconsOnly || primary == null || (!livePreview && shown.size == 1 && shots.first() == null)) {
                 Box(previewModifier.size(minOf(layout.heightDp - layout.captionDp, 36f).dp), contentAlignment = Alignment.Center) {
                     if (icon != null) DesktopStyledAppIcon(icon, null, Modifier.size(28.dp),
                         preserveProfileBadge = primary?.isSecondaryProfile == true)
@@ -126,16 +127,18 @@ internal fun StagePreviewTile(
             } else {
                 // Only the cached art turns. Captions, hit targets, scroll and live surfaces stay level.
                 val art = Modifier.size(layout.previewWidthDp.dp, layout.previewHeightDp.dp)
-                    .stagePreviewDepth(rail.horizontal, tilt) { lift }
+                    .then(if (livePreview) Modifier else Modifier.stagePreviewDepth(rail.horizontal, tilt) { lift })
                     .then(previewModifier)
                 Row(art,
                     horizontalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
-                    StageThumbnail(primary, shots.first(), Modifier.weight(layout.primaryWeight).fillMaxHeight())
-                    if (shown.size > 1) {
-                        Column(Modifier.weight(layout.stackWeight).fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
-                            layout.stackHeights.forEachIndexed { index, weight ->
-                                StageThumbnail(shown[index + 1], shots[index + 1], Modifier.weight(weight).fillMaxWidth())
+                    if (!livePreview) {
+                        StageThumbnail(primary, shots.first(), Modifier.weight(layout.primaryWeight).fillMaxHeight())
+                        if (shown.size > 1) {
+                            Column(Modifier.weight(layout.stackWeight).fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
+                                layout.stackHeights.forEachIndexed { index, weight ->
+                                    StageThumbnail(shown[index + 1], shots[index + 1], Modifier.weight(weight).fillMaxWidth())
+                                }
                             }
                         }
                     }
@@ -146,7 +149,7 @@ internal fun StagePreviewTile(
         if (!iconsOnly) Row(Modifier.fillMaxWidth().height(layout.captionDp.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)) {
-            if (showBadge && icon != null && shots.firstOrNull() != null) {
+            if (showBadge && icon != null && (shots.firstOrNull() != null || livePreview)) {
                 StageGroupBadge(icon, primary?.isSecondaryProfile == true, compact = compactBadge)
             }
             OpalText(label, Modifier.weight(1f, fill = false), color = if (highlighted) accent else ink,

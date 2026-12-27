@@ -268,6 +268,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
             val secondary = card != null && !multitask.isMain(win.windowId)
             val pagedOut = multitask != null && card == null
             val canvasKey = WorkspaceSnapshotPolicy.key(win)
+            val railPreviewPose = ui.stage.railWindowPoses[win.windowId]
+                ?.takeIf { stagePreviewOnly && ui.workMode == WorkspaceMode.STAGE }
             val canvasView = if (ui.canvasRequested && fullscreenWin == null) {
                 CanvasWindowView(
                     session = ui.canvas,
@@ -279,7 +281,8 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     preview = ui.canvas.attention == CanvasAttention.OVERVIEW,
                 )
             } else null
-            CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry) {
+                CompositionLocalProvider(LocalWindowVisualGeometry provides visualGeometry,
+                    LocalStageRailWindowPose provides railPreviewPose) {
                 CompositorWindowFrameNode(
                     window = if (win.title == displayTitle) win else win.copy(title = displayTitle),
                     workspaceMode = ui.workMode,
@@ -360,11 +363,13 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         translationX = -canvasW * 3f
                         alpha = 0f
                     } else if (card != null) Modifier.zIndex(if (secondary) 1f else if (win.focused) 3f else 2f)
-                    else if (stagePreviewOnly) Modifier.zIndex(-1f).clearAndSetSemantics {}.graphicsLayer {
-                        // Nonzero scale/alpha keep the native texture attached and consuming frames,
-                        // without leaving a full-sized interactive window over the active group.
-                        scaleX = 0.001f; scaleY = 0.001f; alpha = 0.01f
-                    } else if (fullscreenWin != null) {
+                    else if (stagePreviewOnly) Modifier.then(
+                        if (railPreviewPose != null) Modifier.zIndex(1f).clearAndSetSemantics {}
+                        else Modifier.zIndex(-1f).clearAndSetSemantics {}.graphicsLayer {
+                            // Keep the native texture attached without showing a full-sized window.
+                            scaleX = 0.001f; scaleY = 0.001f; alpha = 0.01f
+                        },
+                    ) else if (fullscreenWin != null) {
                         if (win.windowId == fullscreenWin.windowId) Modifier.zIndex(FULLSCREEN_WINDOW_Z)
                         else Modifier.zIndex(-1f).clearAndSetSemantics {}
                     } else Modifier.zIndex(CompositorGeometry.effectiveZOrder(win, pinnedWindowIds).toFloat()),

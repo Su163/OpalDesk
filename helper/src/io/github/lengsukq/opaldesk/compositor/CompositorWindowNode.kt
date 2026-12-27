@@ -123,6 +123,7 @@ internal fun CompositorWindowFrameNode(
     }
     val density = LocalDensity.current
     val densityVal = density.density
+    val railPreview = LocalStageRailWindowPose.current
     val currentWin by rememberUpdatedState(window)
     val closeToken = WindowCloseMotion.token(window.windowId)
     val currentCloseToken by rememberUpdatedState(closeToken)
@@ -235,7 +236,7 @@ internal fun CompositorWindowFrameNode(
     val frameHeightDp = with(density) { activeFrame.height.coerceAtLeast(minEdge).toDp() }
     val chrome = LocalWorkspaceWindowChrome.current
     val barScale = chrome.contentScale(density)
-    val headerHeightPx = if (isFullscreen || managed || canvasMode) 0 else chrome.captionPx(density)
+    val headerHeightPx = if (isFullscreen || managed || canvasMode || railPreview != null) 0 else chrome.captionPx(density)
     val currentHeaderHeightPx by rememberUpdatedState(headerHeightPx)
     val managedChrome by rememberUpdatedState(managed)
     val previewChrome by rememberUpdatedState(multitaskPreview)
@@ -255,9 +256,8 @@ internal fun CompositorWindowFrameNode(
                 contentScales = contentScales.takeIf { managed },
                 softenFloatingClose = !managed && !isFullscreen && !window.isMaximized &&
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)
-            .then(if (stagePreviewRect != null && workspaceMode == WorkspaceMode.STAGE) {
-                Modifier.stageLinkedPreview(activeFrame, stagePreviewRect)
-            } else Modifier)
+            .then(stageWindowPreviewModifier(activeFrame, stagePreviewRect, railPreview,
+                workspaceMode == WorkspaceMode.STAGE))
             .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView) else Modifier)
             .onGloballyPositioned { frameCoords = it; visualGeometry?.update(window.windowId, it) }
             // Focus title chrome immediately. Live content is focused by the daemon before DOWN
@@ -348,7 +348,7 @@ internal fun CompositorWindowFrameNode(
         Column(
             modifier = columnModifier,
         ) {
-            if (!managed && !isFullscreen && !canvasPreview && !canvasMode) {
+            if (!managed && !isFullscreen && !canvasPreview && !canvasMode && railPreview == null) {
                 var titleCoords by remember(window.windowId) { mutableStateOf<LayoutCoordinates?>(null) }
                 var showHold by remember(window.windowId) { mutableStateOf(false) }
                 var cancelEpoch by remember(window.windowId) { mutableIntStateOf(0) }

@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -68,6 +69,7 @@ internal class StageSessionState {
     var pendingSplit by mutableStateOf<StageSplitSelection?>(null)
     val managedWindows = mutableSetOf<Int>()
     val dropTargets = mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
+    val railWindowPoses = mutableStateMapOf<Int, StageRailWindowPose>()
 
     fun forgetGroup(id: Int) {
         // Keep managedWindows and hiddenByStage: leaving Stage must still restore DeX.
