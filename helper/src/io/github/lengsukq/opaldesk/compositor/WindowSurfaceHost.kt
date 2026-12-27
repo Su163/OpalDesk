@@ -130,6 +130,8 @@ internal fun WindowSurfaceHost(
         }
     }
     var surfaceContainer by remember(window.windowId) { mutableStateOf<WindowSurfaceContainerView?>(null) }
+    val canvasInput = if (workspaceMode == WorkspaceMode.CANVAS && !window.isFullscreen && !previewOnly)
+        remember(window.windowId, renderGrant) { CanvasSurfaceInputRelay() } else null
     val diagnostics = remember(window.windowId) { WindowSurfaceDiagnostics() }
     val diagnosticSetup = WindowSurfaceDiagnosticSetup(workspaceMode, savedCropDp, topCropPreviewDp, cropTopDisplayPx)
     val currentDiagnosticSetup by rememberUpdatedState(diagnosticSetup)
@@ -191,9 +193,12 @@ internal fun WindowSurfaceHost(
             .fillMaxSize()
             .clipToBounds()
             .onGloballyPositioned { layout ->
-                visualGeometry?.updateContent(window.windowId, layout) { contentHeight ->
-                    if (!hasRenderedLiveFrame || currentWin.contentHeight != contentHeight) null
-                    else surfaceContainer.appliedCanvasGripCrop(layout.size, contentHeight, currentCropTopPx)
+                visualGeometry?.updateContent(window.windowId, layout) { target ->
+                    val container = surfaceContainer
+                    val crop = container.appliedCanvasGripCrop(layout.size, target.contentHeight, currentCropTopPx)
+                    if (canvasInput == null || canvasInput.busy || !hasRenderedLiveFrame || crop == null ||
+                        container == null || !target.sameCanvasContact(currentWin)) null
+                    else CanvasGripSurface(container.textureView, crop, container.textureView::dispatchTouchEvent)
                 }
             }
             .background(if (window.isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg)
@@ -461,6 +466,7 @@ internal fun WindowSurfaceHost(
                         }
                     },
                     update = { container ->
+                        container.onCanvasInputObscured = canvasInput?.let { relay -> { relay.cancel(); Unit } }
                         surfaceContainer = container
                         val remoteCursor = io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value.isRemoteCastDisplay
                         val desiredPointerIcon = if (remoteCursor) android.view.PointerIcon.getSystemIcon(
@@ -483,8 +489,9 @@ internal fun WindowSurfaceHost(
                         }
                     },
                 )
-                if (workspaceMode == WorkspaceMode.CANVAS && !window.isFullscreen && !previewOnly) {
-                    CanvasSurfaceInput(Modifier.matchParentSize()) { surfaceContainer?.textureView }
+                if (canvasInput != null) CanvasSurfaceInput(Modifier.matchParentSize(), canvasInput) {
+                    surfaceContainer?.takeIf { hasRenderedLiveFrame && !it.isResizeBridgeShowing &&
+                        it.resizeBridgeBitmap == null }?.textureView
                 }
             }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntSize
+import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
 import io.github.lengsukq.opaldesk.protocol.WindowRect
@@ -64,25 +65,34 @@ class CanvasVisualOcclusionTest {
         val registry = WindowVisualGeometryRegistry().apply { canvasProjectionActive = true }
         registry.update(back.windowId, node(100, 80, 400, 200))
         var applied: Int? = 20
-        registry.updateContent(back.windowId, node(110, 90, 380, 180)) { applied }
+        val token = Any()
+        registry.updateContent(back.windowId, node(110, 90, 380, 180)) { applied?.let { CanvasGripSurface(token, it) { false } } }
         val center = Offset(300f, 180f)
-        assertEquals(Offset(200f, 110f), registry.canvasContentPoint(back, center, listOf(back)))
+        fun assertRouted(expectedY: Float) {
+            val hit = requireNotNull(registry.canvasGripHit(back, center, listOf(back)))
+            // Final ordinary TextureView mapping must apply the live crop exactly once.
+            val x = CompositorGeometry.mapViewToDisplayCoord(hit.local.x, hit.width, back.contentWidth)
+            val y = mapViewYToDisplayY(hit.local.y, hit.height, back.contentHeight, hit.surface.cropPx)
+            assertEquals(200f, x, .0001f)
+            assertEquals(expectedY, y, .0001f)
+        }
+        assertRouted(110f)
         applied = 28 // A texture-only crop change need not cause a layout pass.
-        assertEquals(Offset(200f, 114f), registry.canvasContentPoint(back, center, listOf(back)))
+        assertRouted(114f)
         applied = 0
-        assertEquals(Offset(200f, 100f), registry.canvasContentPoint(back, center, listOf(back)))
-        assertNull(registry.canvasContentPoint(back, Offset(101f, 88f), listOf(back)))
-        assertNull(registry.canvasContentPoint(back, Offset(490f, 90f), listOf(back)))
+        assertRouted(100f)
+        assertNull(registry.canvasGripHit(back, Offset(101f, 88f), listOf(back)))
+        assertNull(registry.canvasGripHit(back, Offset(490f, 90f), listOf(back)))
         registry.update(front.windowId, node(295, 175, 20, 20))
-        assertNull(registry.canvasContentPoint(back, center, listOf(back, front)))
+        assertNull(registry.canvasGripHit(back, center, listOf(back, front)))
         applied = null // Frozen/transitioning or no current producer: no synthetic tap.
-        assertNull(registry.canvasContentPoint(back, center, listOf(back)))
+        assertNull(registry.canvasGripHit(back, center, listOf(back)))
     }
 
     private fun setup() = WindowVisualGeometryRegistry().apply {
         canvasProjectionActive = true
         update(back.windowId, node(100, 80, 400, 200))
-        updateContent(back.windowId, node(0, 90, 400, 200, 2f)) { 0 }
+        updateContent(back.windowId, node(0, 90, 400, 200, 2f))
     }
 
     private fun window(id: Int, z: Int, frame: WindowRect) = CompositorWindow(

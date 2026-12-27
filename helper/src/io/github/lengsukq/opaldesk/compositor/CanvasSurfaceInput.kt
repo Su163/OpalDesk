@@ -28,8 +28,7 @@ import kotlin.math.abs
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun CanvasSurfaceInput(modifier: Modifier, target: () -> View?) {
-    val relay = remember { CanvasSurfaceInputRelay() }
+internal fun CanvasSurfaceInput(modifier: Modifier, relay: CanvasSurfaceInputRelay, target: () -> View?) {
     val disallowIntercept = remember { RequestDisallowInterceptTouchEvent() }
     DisposableEffect(relay) { onDispose { relay.cancel() } }
     Box(modifier.onGloballyPositioned { relay.coordinates = it }
@@ -46,6 +45,14 @@ internal data class CanvasInputInverse(val xx: Float, val xy: Float, val yx: Flo
         fun inside(x: Float, y: Float, width: Int, height: Int): Boolean =
             RectInputMatrix.contains(x, y, 0f, 0f, width.toFloat(), height.toFloat())
 
+        fun from(node: LayoutCoordinates): CanvasInputInverse? {
+            if (!node.isAttached) return null
+            val w = node.size.width
+            val h = node.size.height
+            return from(w, h, node.localToRoot(Offset.Zero),
+                node.localToRoot(Offset(w.toFloat(), 0f)), node.localToRoot(Offset(0f, h.toFloat())))
+        }
+
         fun from(width: Int, height: Int, origin: Offset, endX: Offset, endY: Offset): CanvasInputInverse? {
             if (width <= 0 || height <= 0 || !origin.isFinite || !endX.isFinite || !endY.isFinite) return null
             val x = (endX - origin) / width.toFloat()
@@ -57,12 +64,14 @@ internal data class CanvasInputInverse(val xx: Float, val xy: Float, val yx: Flo
     }
 }
 
-private class CanvasSurfaceInputRelay {
+internal class CanvasSurfaceInputRelay {
     var coordinates: LayoutCoordinates? = null
     private val matrix = Matrix()
     private val values = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
     private var activeView: View? = null
     private var lastTouch: MotionEvent? = null
+
+    val busy: Boolean get() = activeView != null
 
     fun dispatch(view: View?, event: MotionEvent): Boolean {
         val action = event.actionMasked
@@ -134,8 +143,7 @@ private class CanvasSurfaceInputRelay {
         val height = view.height
         if (width <= 0 || height <= 0 || node.size.width != width || node.size.height != height) return null
         // Do not use boundsInRoot(): it gets clipped at the viewport, crop, or screen edge.
-        return CanvasInputInverse.from(width, height, node.localToRoot(Offset.Zero),
-            node.localToRoot(Offset(width.toFloat(), 0f)), node.localToRoot(Offset(0f, height.toFloat())))
+        return CanvasInputInverse.from(node)
     }
 }
 
@@ -144,7 +152,7 @@ internal fun WindowSurfaceContainerView?.appliedCanvasGripCrop(
     layoutSize: IntSize, contentHeight: Int, expectedCrop: Int,
 ): Int? {
     val view = this?.textureView ?: return null
-    if (!view.isAvailable || !view.isShown || resizeBridgeBitmap != null ||
+    if (!view.isAvailable || !view.isShown || isResizeBridgeShowing || resizeBridgeBitmap != null ||
         view.width != layoutSize.width || view.height != layoutSize.height) return null
     if (!view.hasCustomTopCropTransform) return 0.takeIf { expectedCrop == 0 }
     return view.lastAppliedCropPx.takeIf { it == expectedCrop && view.lastAppliedCropContentH == contentHeight &&

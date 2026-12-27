@@ -260,13 +260,11 @@ private fun CanvasHandle(
                         if (resize) state.finishCorner(base, commit = false)
                         pressed = false
                     }, commit = { if (resize) state.finishCorner(base, commit = true) },
-                        onConfirmedTap = { point, type, down, up ->
-                            if (resize && latestVisible) {
-                                val scene = BridgeClient.sceneFlow.value
-                                val target = scene.visibleWindows.firstOrNull { original.sameCanvasContact(it) }
-                                if (target != null) visualGeometry.canvasContentPoint(target, point, scene.visibleWindows)?.let {
-                                    sendWindowGripTap(target, it.x, it.y, type, down, up)
-                                }
+                        captureTap = if (!resize) null else { root, rawDown ->
+                            CanvasGripPending.capture(root, rawDown) { at ->
+                                val visible = BridgeClient.sceneFlow.value.visibleWindows
+                                val target = visible.firstOrNull { original.sameCanvasContact(it) }
+                                if (latestVisible && target != null) visualGeometry.canvasGripHit(target, at, visible) else null
                             }
                         })
                 }
@@ -288,7 +286,7 @@ private fun CanvasHandle(
     }
 }
 
-private fun CompositorWindow.sameCanvasContact(current: CompositorWindow): Boolean =
+internal fun CompositorWindow.sameCanvasContact(current: CompositorWindow): Boolean =
     isLive && current.isLive && taskVerified && current.taskVerified && windowId == current.windowId &&
         displayId == current.displayId && taskId == current.taskId && displayUniqueId == current.displayUniqueId &&
         surfaceGeneration == current.surfaceGeneration && contentWidth == current.contentWidth &&

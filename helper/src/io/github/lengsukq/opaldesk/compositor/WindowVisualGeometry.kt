@@ -17,19 +17,19 @@ internal val LocalWindowVisualGeometry = staticCompositionLocalOf<WindowVisualGe
 /** One instance per workspace host. Coordinates are read on demand, including the live GPU layer matrix. */
 internal class WindowVisualGeometryRegistry {
     private val nodes = mutableMapOf<Int, LayoutCoordinates>()
-    private data class Content(val layout: LayoutCoordinates, val appliedCrop: (Int) -> Int?)
+    private data class Content(val layout: LayoutCoordinates, val gripSurface: (CompositorWindow) -> CanvasGripSurface?)
     private val contentNodes = mutableMapOf<Int, Content>()
     var canvasOrigin = Offset.Zero
     var canvasProjectionActive = false
 
     fun update(id: Int, coordinates: LayoutCoordinates) { nodes[id] = coordinates }
     fun remove(id: Int) { nodes.remove(id); contentNodes.remove(id) }
-    fun updateContent(id: Int, coordinates: LayoutCoordinates, appliedCrop: (Int) -> Int?) {
-        contentNodes[id] = Content(coordinates, appliedCrop)
+    fun updateContent(id: Int, coordinates: LayoutCoordinates, gripSurface: (CompositorWindow) -> CanvasGripSurface? = { null }) {
+        contentNodes[id] = Content(coordinates, gripSurface)
     }
 
     /** A tap on the DeX grip still belongs to the visible app. Do not synthesize input in fit margins. */
-    fun canvasContentPoint(target: CompositorWindow, root: Offset, visible: List<CompositorWindow>): Offset? {
+    fun canvasGripHit(target: CompositorWindow, root: Offset, visible: List<CompositorWindow>): CanvasGripHit? {
         if (!canvasProjectionActive) return null
         val content = contentNodes[target.windowId] ?: return null
         val node = content.layout.takeIf { it.isAttached } ?: return null
@@ -37,9 +37,9 @@ internal class WindowVisualGeometryRegistry {
         val local = node.localPositionOf(node.findRootCoordinates(), root)
         if (!CanvasInputInverse.inside(local.x, local.y, node.size.width, node.size.height) ||
             isOccluded(target, local.x, local.y, visible, contentHeaderPx = 0)) return null
-        val crop = content.appliedCrop(target.contentHeight) ?: return null
-        return Offset(CompositorGeometry.mapViewToDisplayCoord(local.x, node.size.width, target.contentWidth),
-            mapViewYToDisplayY(local.y, node.size.height, target.contentHeight, crop))
+        val surface = content.gripSurface(target) ?: return null
+        val inverse = CanvasInputInverse.from(node) ?: return null
+        return CanvasGripHit(local, node.size.width, node.size.height, inverse, surface)
     }
 
     /** Use settled renderer geometry, never an estimated header height or animated logical frame. */

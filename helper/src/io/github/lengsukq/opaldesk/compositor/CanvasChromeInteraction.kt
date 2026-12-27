@@ -63,11 +63,14 @@ internal class CanvasContactDrag(private val down: Offset, private val slop: Flo
     }
 
     /** A missing release is a cancellation, even when nothing moved. UP may be the first sample past slop. */
-    fun end(release: Offset?, owner: CanvasContact) {
+    fun end(release: Offset?, owner: CanvasContact, confirmed: (() -> Unit)? = null) {
         if (ended) return
         if (release != null) {
             advance(release, owner.drag)
-            if (!dragging) owner.tap(release) else owner.commit()
+            if (!dragging) {
+                confirmed?.invoke()
+                owner.tap(release)
+            } else owner.commit()
         }
         ended = true
     }
@@ -78,7 +81,7 @@ internal class CanvasContact(
     val tap: (point: Offset) -> Unit,
     val finish: () -> Unit,
     val commit: () -> Unit = {},
-    val onConfirmedTap: ((Offset, PointerType, Long, Long) -> Unit)? = null,
+    val captureTap: ((Offset, MotionEvent) -> CanvasGripPending?)? = null,
 )
 
 /** One contact owns a chrome control. Cancellation, a second finger or losing ownership never generates a tap. */
@@ -94,11 +97,14 @@ internal suspend fun PointerInputScope.trackCanvasContacts(
         val owner = begin(start) ?: return@awaitEachGesture
         val dragSlop = if (down.type == PointerType.Mouse) maxOf(4f, 3f * density) else viewConfiguration.touchSlop
         val path = CanvasContactDrag(start, dragSlop)
+        val deferred = currentEvent.motionEvent?.let { owner.captureTap?.invoke(start, it) }
         down.consume()
         try {
             while (true) {
                 val event = awaitPointerEvent()
-                if (event.motionEvent?.actionMasked == MotionEvent.ACTION_CANCEL) break
+                val raw = event.motionEvent
+                if (raw != null && (raw.actionMasked == MotionEvent.ACTION_CANCEL || raw.pointerCount != 1 ||
+                    raw.flags and MotionEvent.FLAG_CANCELED != 0)) break
                 if (event.changes.any { it.id != down.id && (it.pressed || it.previousPressed) }) break
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (change.isConsumed) break
@@ -106,8 +112,7 @@ internal suspend fun PointerInputScope.trackCanvasContacts(
                 if (!point.usable()) break
                 if (!change.pressed) {
                     if (change.previousPressed && event.type == PointerEventType.Release) {
-                        path.end(point, owner)
-                        if (!path.dragging) owner.onConfirmedTap?.invoke(point, down.type, down.uptimeMillis, change.uptimeMillis)
+                        path.end(point, owner) { deferred?.release(point, event.motionEvent, viewConfiguration.longPressTimeoutMillis) }
                         change.consume()
                     }
                     break
@@ -116,6 +121,7 @@ internal suspend fun PointerInputScope.trackCanvasContacts(
                 change.consume()
             }
         } finally {
+            deferred?.close()
             path.end(null, owner)
             owner.finish()
         }

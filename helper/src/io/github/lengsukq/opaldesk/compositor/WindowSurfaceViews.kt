@@ -58,8 +58,12 @@ internal class WindowSurfaceContainerView(context: android.content.Context) : Fr
         bridgeOverlayView.layout(0, 0, w, h)
     }
 
+    // Only projected canvas tiles install a callback; do not keep an old contact behind a still.
+    var onCanvasInputObscured: (() -> Unit)? = null
+
     fun showResizeBridgeSync(bitmap: Bitmap, preserveAspect: Boolean = false) {
         if (bitmap.isRecycled) return
+        onCanvasInputObscured?.invoke()
         bridgeOverlayView.animate().cancel()
         val w = width
         val h = height
