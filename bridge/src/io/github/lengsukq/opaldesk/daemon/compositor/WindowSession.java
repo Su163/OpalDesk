@@ -49,6 +49,9 @@ public final class WindowSession {
     public boolean multitaskFrame;
     public boolean canvasFrame;
     CanvasReturnFit canvasReturnFit;
+    boolean canvasResizeInFlight;
+    /** Last verified dimensions remain visible during a fit; coordinates are unsafe until confirmed. */
+    public volatile boolean canvasGeometryUnconfirmed;
 
     boolean headerlessWorkspace() { return multitaskFrame || canvasFrame; }
 

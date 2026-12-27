@@ -26,6 +26,16 @@ public class CanvasFrameLeaseTest {
     private static class RefreshDriver extends CompositorEngineTest.RecordingDriver {
         int refreshes;
         Object refreshedSurface;
+        final java.util.ArrayDeque<Boolean> resizeAnswers = new java.util.ArrayDeque<>();
+        Runnable beforeResize;
+        int actualWidth, actualHeight;
+        @Override public boolean resizeAndVerify(Object handle, int width, int height, int dpi) {
+            if (beforeResize != null) beforeResize.run();
+            resizeVirtualDisplay(handle, width, height, dpi);
+            boolean verified = resizeAnswers.isEmpty() || resizeAnswers.removeFirst();
+            if (verified) { actualWidth = width; actualHeight = height; }
+            return verified;
+        }
         @Override public boolean refreshSurface(Object handle, Object surface, int width, int height, int dpi) {
             refreshes++;
             refreshedSurface = surface;
@@ -222,6 +232,79 @@ public class CanvasFrameLeaseTest {
         assertFalse(refresh(PRES_CANVAS_AREA));
         assertTrue(refresh(null)); // legacy works normally in its real owner
         assertEquals(1, driver.refreshes);
+    }
+
+    @Test public void failedNativeFitNeverPublishesOrClaimsUnverifiedDimensions() {
+        driver.beforeResize = () -> {
+            assertEquals(desktop, ws.frame);
+            assertEquals(desktopHeight, ws.contentHeight);
+            assertFalse(ws.canvasFrame);
+            assertTrue(ws.canvasGeometryUnconfirmed);
+        };
+        java.util.Collections.addAll(driver.resizeAnswers, false, false, true);
+        assertFalse(area(PRES_CANVAS_AREA, 1000, 500));
+        assertDesktopRestored();
+        assertEquals(desktop.width(), driver.actualWidth);
+        assertEquals(desktopHeight, driver.actualHeight);
+        assertFalse(ws.canvasGeometryUnconfirmed);
+        driver.beforeResize = null;
+        assertTrue(area(PRES_CANVAS_AREA, 1000, 500));
+        assertEquals(1000, ws.contentWidth);
+        assertEquals(500, ws.contentHeight);
+    }
+
+    @Test public void failedReturnRetainsLastVerifiedCanvasAndUncertainProducerFailsClosed() {
+        assertTrue(area(PRES_CANVAS_AREA, 600, 800));
+        IntRect lastCanvas = ws.frame;
+        java.util.Collections.addAll(driver.resizeAnswers, false, false, true);
+        assertFalse(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertTrue(ws.canvasFrame);
+        assertEquals(lastCanvas, ws.frame);
+        assertEquals(800, ws.contentHeight);
+        assertFalse(ws.canvasGeometryUnconfirmed);
+        java.util.Collections.addAll(driver.resizeAnswers, false, false, false, false);
+        assertFalse(area(PRES_CANVAS_AREA, 1200, 600));
+        assertEquals(lastCanvas, ws.frame);
+        assertEquals(600, ws.contentWidth);
+        assertTrue(ws.canvasGeometryUnconfirmed);
+        assertFalse(refresh(PRES_CANVAS_AREA));
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertDesktopRestored();
+        assertFalse(ws.canvasGeometryUnconfirmed);
+    }
+
+    @Test public void delayedNativeVerificationDoesNotHoldSceneLockOrPublishSpeculatively() throws Exception {
+        java.util.concurrent.CountDownLatch resizeEntered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch complete = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService workers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        int other = engine.openOrFocusWindow("com.example.other", "", 0, 0, 0, 0);
+        driver.beforeResize = () -> {
+            resizeEntered.countDown();
+            try { assertTrue(complete.await(5, java.util.concurrent.TimeUnit.SECONDS)); }
+            catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
+        };
+        try {
+            java.util.concurrent.Future<Boolean> resize = workers.submit(() -> area(PRES_CANVAS_AREA, 1000, 700));
+            assertTrue(resizeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            java.util.concurrent.Future<Boolean> sceneRead = workers.submit(() ->
+                    !engine.getWindowSnapshot(other).canvasFrame && engine.getWindowSnapshot(ws.windowId).frame.equals(desktop));
+            assertTrue(sceneRead.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            complete.countDown();
+            assertTrue(resize.get(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            complete.countDown();
+            workers.shutdownNow();
+        }
+    }
+
+    @Test public void confirmedButSupersededTaskCannotAcquireFrameAndRecoversPreviousDimensions() {
+        CanvasFrameTarget previous = currentTarget();
+        driver.beforeResize = () -> { driver.beforeResize = null; ws.taskId++; };
+        assertFalse(guarded(PRES_CANVAS_AREA, previous));
+        assertDesktopRestored();
+        assertEquals(desktop.width(), driver.actualWidth);
+        assertEquals(desktopHeight, driver.actualHeight);
+        assertFalse(ws.canvasGeometryUnconfirmed);
     }
 
     @Test public void invalidFrameAndMinimizedOrHibernatedTargetsAreRejected() {

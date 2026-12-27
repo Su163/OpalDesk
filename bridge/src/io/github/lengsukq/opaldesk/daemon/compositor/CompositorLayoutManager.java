@@ -223,23 +223,15 @@ final class CompositorLayoutManager {
                 ws.preStageRestoreFrame = ws.restoreFrame;
                 ws.preStagePresentation = ws.presentation;
             }
-            IntRect stage = WindowSnapGeometry.clampWindowFrame(
-                    new IntRect(left, top, right, bottom), canvasW, canvasH, canvasDpi,
-                    config.getTopBarReservedDp());
+            IntRect stage = clampTransientFrame(new IntRect(left, top, right, bottom));
             applyStageFrameLocked(ws, stage, WindowContract.PRES_FLOATING, outResizes);
             return;
         }
         boolean releasingCanvas = WindowContract.PRES_CANVAS_RESTORE.equals(nextPres);
         if (releasingCanvas || WindowContract.PRES_STAGE_RESTORE.equals(nextPres)) {
             if (ws.preStageFrame == null) return;
-            IntRect original = WindowSnapGeometry.clampWindowFrame(ws.preStageFrame,
-                    canvasW, canvasH, canvasDpi, config.getTopBarReservedDp());
+            IntRect original = restoredTransientFrame(ws);
             String originalPresentation = ws.preStagePresentation;
-            if (!WindowContract.PRES_FLOATING.equals(originalPresentation)) {
-                original = WindowSnapGeometry.computeSnapFrame(originalPresentation, canvasW, canvasH,
-                        canvasDpi, config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
-                        config.getDockReservedLeftDp(), config.getDockReservedRightDp());
-            }
             ws.restoreFrame = ws.preStageRestoreFrame;
             ws.preStageFrame = null;
             ws.preStageRestoreFrame = null;
@@ -291,6 +283,25 @@ final class CompositorLayoutManager {
             recordDisplaySpecLocked(ws, spec, now, outResizes);
         }
         rememberWindowBoundsLocked(ws);
+    }
+
+    private IntRect clampTransientFrame(IntRect frame) {
+        return WindowSnapGeometry.clampWindowFrame(frame, config.getCanvasWidth(), config.getCanvasHeight(),
+                config.getCanvasDpi(), config.getTopBarReservedDp());
+    }
+
+    private IntRect restoredTransientFrame(WindowSession ws) {
+        return WindowContract.PRES_FLOATING.equals(ws.preStagePresentation) ? clampTransientFrame(ws.preStageFrame)
+                : WindowSnapGeometry.computeSnapFrame(ws.preStagePresentation, config.getCanvasWidth(),
+                        config.getCanvasHeight(), config.getCanvasDpi(), config.getDockReservedBottomDp(),
+                        config.getTopBarReservedDp(), config.getDockReservedLeftDp(), config.getDockReservedRightDp());
+    }
+
+    int[] canvasFrameSpecLocked(WindowSession ws, IntRect requested, boolean entering) {
+        if (entering) return computeWindowSpecLocked(clampTransientFrame(requested), true, ws.pkg);
+        if (ws.preStageFrame != null && !WindowContract.PRES_FULLSCREEN.equals(ws.presentation))
+            return computeWindowSpecLocked(restoredTransientFrame(ws), false, ws.pkg);
+        return new int[] {ws.contentWidth, ws.contentHeight, ws.contentDpi};
     }
 
     private void applyStageFrameLocked(WindowSession ws, IntRect frame, String presentation,

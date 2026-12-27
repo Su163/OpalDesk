@@ -74,6 +74,10 @@ public final class VirtualDisplayPool {
             this.height = height;
             this.dpi = dpi;
         }
+
+        boolean matchesSpec(WindowSession ws) {
+            return width == ws.contentWidth && height == ws.contentHeight && dpi == ws.contentDpi;
+        }
     }
 
     static final class SurfaceRefreshRequest {
@@ -365,6 +369,15 @@ public final class VirtualDisplayPool {
     public synchronized boolean hasUnconfirmedResize(int windowId) {
         Lease lease = activeLeases.get(windowId);
         return lease != null && lease.appliedResizeRevision != lease.resizeRevision;
+    }
+
+    synchronized boolean isCurrentResize(ResizeRequest request) {
+        return request != null && activeLeases.get(request.lease.windowId) == request.lease
+                && request.lease.resizeRevision == request.revision;
+    }
+
+    synchronized boolean confirmedResize(ResizeRequest request) {
+        return isCurrentResize(request) && request.lease.appliedResizeRevision == request.revision;
     }
 
     /** Drop superseded work before entering the expensive platform resize path. */

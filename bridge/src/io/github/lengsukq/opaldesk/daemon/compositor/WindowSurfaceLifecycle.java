@@ -250,6 +250,8 @@ final class WindowSurfaceLifecycle {
             ws.contentWidth = cw;
             ws.contentHeight = ch;
             ws.contentDpi = dpi;
+            if (ws.canvasGeometryUnconfirmed && !self.vdPool.hasUnconfirmedResize(windowId))
+                ws.canvasGeometryUnconfirmed = false;
             if (ws.displayId != lease.displayId) {
                 String densitySource = ws.renderResolutionPinned ? "pinned_spec"
                         : reqDpi > 0 ? "caller" : useCommittedGeometry ? "committed_window"
@@ -371,7 +373,7 @@ final class WindowSurfaceLifecycle {
         VirtualDisplayPool.SurfaceRefreshRequest request;
         synchronized (self.lock) {
             WindowSession ws = self.sessionsById.get(id);
-            if (ws == null || !CanvasReturnFit.acceptsOwner(ws, owner) || !ws.isLive() || ws.isMinimized()
+            if (ws == null || ws.canvasGeometryUnconfirmed || !CanvasReturnFit.acceptsOwner(ws, owner) || !ws.isLive() || ws.isMinimized()
                     || ws.renderResolutionPinned || ws.pendingActivitySwitch
                     || WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
                     || display <= 0 || task <= 0 || generation <= 0

@@ -487,6 +487,7 @@ public final class CompositorEngine {
     }
 
     public boolean updateWindowFrame(int windowId, int left, int top, int right, int bottom, String presentation, CanvasFrameTarget target) {
+        if (CanvasFrameTarget.isRequired(presentation)) return CanvasFrameUpdates.apply(this, windowId, left, top, right, bottom, presentation, target);
         List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>(1);
         boolean enteredMultitask = false;
         synchronized (lock) {
@@ -498,19 +499,16 @@ public final class CompositorEngine {
             if (request == TransientFrameRequest.NO_CHANGE) return true;
             enteredMultitask = request == TransientFrameRequest.ENTER_MULTITASK;
             if (request == TransientFrameRequest.DESKTOP) ws.userAdjustedGeometry = true;
-            else if (!request.isCanvas()) {
+            else {
                 layoutManager.applyAppOrientationLocked(ws, AppOrientationPolicy.FREE, System.currentTimeMillis(), pending);
             }
             layoutManager.applyFrameUpdateLocked(sessionsById.values(), ws, left, top, right, bottom,
                     request.layoutOperation(presentation), pending);
             if (request == TransientFrameRequest.DESKTOP) ws.preAutoOrientationFrame = null;
-            // An explicit layout restore/snap wins over an earlier automatic orientation request.
             stateSeq.incrementAndGet();
         }
         flushPendingResizes(pending);
         notifySceneDirty();
-        // Entering a slot may not change display geometry, so no Android stack event is guaranteed.
-        // Request one coalesced observation outside the lock; repeated fits never schedule it.
         Runnable refresh = multitaskOrientationRefresh;
         if (enteredMultitask && refresh != null) {
             try { refresh.run(); }
@@ -549,6 +547,7 @@ public final class CompositorEngine {
         }
         if (request != null) {
             vdPool.applyResize(request);
+            CanvasFrameUpdates.confirmIfSettled(this, windowId, request);
         }
         return true;
     }
@@ -777,6 +776,7 @@ public final class CompositorEngine {
                 request = vdPool.reserveResize(req.windowId, req.width, req.height, req.dpi);
             }
             vdPool.applyResize(request);
+            CanvasFrameUpdates.confirmIfSettled(this, req.windowId, request);
         }
     }
 
