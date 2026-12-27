@@ -205,13 +205,13 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                     val members = previewGroups.getValue(group.id)
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     var preview by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    val liveWindow = members.singleOrNull()?.takeIf { member ->
-                        member.isLive && group.previewMode != StagePreviewMode.SNAPSHOT &&
-                            scene.memoryPressure < 2 && rail.densityStyle != StageRailDensity.ICONS &&
-                            !collapsed && draggingId != group.id &&
-                            !busy && ui.stage.switchRequest == null && ui.stage.ghosts.isEmpty() &&
-                            LiveWindowPreviewRegistry.hasRenderedSurface(member.windowId)
-                    }
+                    val liveMembers = members.take(3).takeIf { shown ->
+                        members.size <= 3 && shown.isNotEmpty() && shown.all { member ->
+                            member.isLive && LiveWindowPreviewRegistry.hasRenderedSurface(member.windowId)
+                        } && group.previewMode != StagePreviewMode.SNAPSHOT && scene.memoryPressure < 2 &&
+                            rail.densityStyle != StageRailDensity.ICONS && !collapsed && draggingId != group.id &&
+                            !busy && ui.stage.switchRequest == null && ui.stage.ghosts.isEmpty()
+                    }.orEmpty()
                     DisposableEffect(group.id) {
                         onDispose {
                             members.forEach { member ->
@@ -220,31 +220,11 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                             }
                         }
                     }
-                    LaunchedEffect(liveWindow?.windowId, preview, rail.densityStyle, rail.edge) {
+                    LaunchedEffect(liveMembers.map { it.windowId }, preview, rail.densityStyle, rail.edge) {
                         members.forEach { member ->
                             livePreviewRects.remove(member.windowId)
                             ui.stage.railWindowPoses.remove(member.windowId)
                         }
-                        val live = liveWindow ?: return@LaunchedEffect
-                        val coordinates = preview ?: return@LaunchedEffect
-                        val bounds = coordinates.boundsInRoot()
-                        val width = coordinates.size.width.toFloat()
-                        val height = coordinates.size.height.toFloat()
-                        val center = bounds.center
-                        val rect = Rect(center.x - width * .5f, center.y - height * .5f,
-                            center.x + width * .5f, center.y + height * .5f)
-                        val angle = when {
-                            rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
-                            rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
-                            rail.right -> -StagePerspective.SIDE_YAW_DEGREES
-                            else -> StagePerspective.SIDE_YAW_DEGREES
-                        }
-                        livePreviewRects[live.windowId] = rect
-                        ui.stage.railWindowPoses[live.windowId] = StageRailWindowPose(
-                            rect,
-                            rotationX = if (rail.horizontal) angle else 0f,
-                            rotationY = if (rail.horizontal) 0f else angle,
-                        )
                     }
                     val hovered = ui.stage.hoverId == group.id || dragTargetId == group.id
                     val canSelect = !collapsed && !ui.stage.catalogDragging && (draggingId == null || draggingId == group.id)
@@ -343,7 +323,23 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
                         highlighted = hovered || ui.stage.menuGroupId == group.id || ui.stage.switchRequest?.groupId == group.id,
                         dragging = draggingId == group.id, lowMemory = scene.memoryPressure >= 2, modifier = tile,
                         previewModifier = Modifier.onGloballyPositioned { preview = it },
-                        livePreview = liveWindow != null)
+                        livePreview = liveMembers.isNotEmpty(),
+                        onLiveSlotBounds = { windowId, bounds ->
+                            val angle = when {
+                                rail.bottom -> StagePerspective.HORIZONTAL_PITCH_DEGREES
+                                rail.horizontal -> -StagePerspective.HORIZONTAL_PITCH_DEGREES
+                                rail.right -> -StagePerspective.SIDE_YAW_DEGREES
+                                else -> StagePerspective.SIDE_YAW_DEGREES
+                            }
+                            livePreviewRects[windowId] = bounds
+                            if (liveMembers.any { it.windowId == windowId }) {
+                                ui.stage.railWindowPoses[windowId] = StageRailWindowPose(
+                                    bounds,
+                                    rotationX = if (rail.horizontal) angle else 0f,
+                                    rotationY = if (rail.horizontal) 0f else angle,
+                                )
+                            }
+                        })
                 }
             }
         }

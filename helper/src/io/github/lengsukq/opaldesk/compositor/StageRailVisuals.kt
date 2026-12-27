@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +70,7 @@ internal fun StagePreviewTile(
     rail: StageRailPlan, group: StageTaskGroup, label: String, members: List<CompositorWindow>, previews: Map<Int, Bitmap>,
     highlighted: Boolean, dragging: Boolean, lowMemory: Boolean, modifier: Modifier, previewModifier: Modifier,
     livePreview: Boolean = false,
+    onLiveSlotBounds: ((Int, Rect) -> Unit)? = null,
 ) {
     val motion = LocalDesktopChromeAppearance.current
     val interactions = remember { MutableInteractionSource() }
@@ -131,7 +135,21 @@ internal fun StagePreviewTile(
                     .then(previewModifier)
                 Row(art,
                     horizontalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
-                    if (!livePreview) {
+                    if (livePreview) {
+                        Box(Modifier.weight(layout.primaryWeight).fillMaxHeight().onGloballyPositioned {
+                            onLiveSlotBounds?.invoke(shown.first().windowId, it.boundsInRoot())
+                        })
+                        if (shown.size > 1) {
+                            Column(Modifier.weight(layout.stackWeight).fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(StageRailTileLayout.GAP_DP.dp)) {
+                                layout.stackHeights.forEachIndexed { index, weight ->
+                                    Box(Modifier.weight(weight).fillMaxWidth().onGloballyPositioned {
+                                        onLiveSlotBounds?.invoke(shown[index + 1].windowId, it.boundsInRoot())
+                                    })
+                                }
+                            }
+                        }
+                    } else {
                         StageThumbnail(primary, shots.first(), Modifier.weight(layout.primaryWeight).fillMaxHeight())
                         if (shown.size > 1) {
                             Column(Modifier.weight(layout.stackWeight).fillMaxHeight(),
