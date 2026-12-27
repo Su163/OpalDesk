@@ -60,3 +60,6 @@ scripts/watch-ci.sh
 # Verified ADB runtime staged from Google by the Windows build
 /windows/src-tauri/platform-tools/
 /windows/src-tauri/.adb-stage-*/
+
+# Local third-party reference checkout (comparison only, never shipped)
+/references/workbench-reference/
