@@ -16,6 +16,8 @@ public final class WindowContract {
     public static final String PRES_FLOATING = "FLOATING";
     public static final String PRES_STAGE_AREA = "STAGE_AREA";
     public static final String PRES_STAGE_RESTORE = "STAGE_RESTORE";
+    public static final String PRES_CANVAS_AREA = "CANVAS_AREA";
+    public static final String PRES_CANVAS_RESTORE = "CANVAS_RESTORE";
     public static final String PRES_MULTITASK_AREA = "MULTITASK_AREA";
     public static final String PRES_MULTITASK_RESTORE = "MULTITASK_RESTORE";
     public static final String PRES_MAXIMIZED = "MAXIMIZED";

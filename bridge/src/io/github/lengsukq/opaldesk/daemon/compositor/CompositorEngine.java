@@ -415,7 +415,8 @@ public final class CompositorEngine {
             }
             if (target == null || target.multitaskFrame || target.manualOrientationOverride || activityKey == null
                     || !activityKey.startsWith(target.pkg + "/")) return false;
-            if (!layoutManager.canFollowOrientationLocked(target)) {
+            boolean canvasYields = target.canvasFrame && AppOrientationPolicy.direction(request) != AppOrientationPolicy.FREE;
+            if (!canvasYields && !layoutManager.canFollowOrientationLocked(target)) {
                 System.out.println("OPALDESK_ORIENTATION_DEFER wid=" + target.windowId + " presentation=" + target.presentation);
                 return false;
             }
@@ -424,12 +425,14 @@ public final class CompositorEngine {
             if (!runtimeRequest && activityKey.equals(target.orientationActivityKey)) return false;
             int direction = AppOrientationPolicy.direction(request);
             if (activityKey.equals(target.orientationActivityKey) && target.orientationRequest == request) return false;
+            if (canvasYields) layoutManager.releaseCanvasLocked(sessionsById.values(), target, pending);
             target.orientationActivityKey = activityKey;
             target.orientationRequest = request;
             // Retain the latest app request for deliberate fullscreen/maximize actions,
             // but never reshape an explicitly chosen floating window.
-            if (target.userAdjustedGeometry && WindowContract.PRES_FLOATING.equals(target.presentation)) return false;
-            boolean resized = layoutManager.applyAppOrientationLocked(target, direction, System.currentTimeMillis(), pending);
+            boolean userGeometry = target.userAdjustedGeometry && WindowContract.PRES_FLOATING.equals(target.presentation);
+            if (userGeometry && !canvasYields) return false;
+            boolean resized = !userGeometry && layoutManager.canFollowOrientationLocked(target) && layoutManager.applyAppOrientationLocked(target, direction, System.currentTimeMillis(), pending);
             System.out.println("OPALDESK_ORIENTATION_REQUEST wid=" + target.windowId + " task=" + taskId
                     + " display=" + displayId + " request=" + request + " source=" + (runtimeRequest ? "runtime" : "manifest")
                     + " presentation=" + target.presentation + " resized=" + resized
@@ -463,9 +466,19 @@ public final class CompositorEngine {
     public void detachAllClientSurfaces() { detachAllClientSurfaces(false); }
 
     private void detachAllClientSurfaces(boolean recoveringHelper) {
-        WindowSurfaceLifecycle.detachAllClientSurfaces(this, recoveringHelper);
-        synchronized (lock) {
-            if (layoutManager.resetChromeLocked()) markDirtyAndNotifyLocked();
+        try {
+            WindowSurfaceLifecycle.detachAllClientSurfaces(this, recoveringHelper);
+        } finally {
+            List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>();
+            boolean dirty;
+            synchronized (lock) {
+                dirty = layoutManager.resetChromeLocked();
+                for (WindowSession ws : sessionsById.values())
+                    dirty |= layoutManager.releaseCanvasLocked(sessionsById.values(), ws, pending);
+                if (dirty) stateSeq.incrementAndGet();
+            }
+            flushPendingResizes(pending);
+            if (dirty) notifySceneDirty();
         }
     }
 
@@ -475,35 +488,18 @@ public final class CompositorEngine {
         synchronized (lock) {
             WindowSession ws = sessionsById.get(windowId);
             if (ws == null) return false;
-            // Same transient geometry implementation, disjoint owners. A late restore from one
-            // workspace cannot steal the other one's saved frame, even if ids are reused.
-            boolean fit = WindowContract.PRES_MULTITASK_AREA.equals(presentation);
-            boolean release = WindowContract.PRES_MULTITASK_RESTORE.equals(presentation);
-            if (release && !ws.multitaskFrame) return true;
-            if (fit && (!ws.isLive() || ws.isMinimized() || ws.isHibernated()
-                    || WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
-                    || (ws.preStageFrame != null && !ws.multitaskFrame))) return false;
-            boolean stage = WindowContract.PRES_STAGE_AREA.equals(presentation)
-                    || WindowContract.PRES_STAGE_RESTORE.equals(presentation);
-            if (stage && ws.multitaskFrame) return false;
-            // A fit queued immediately before true fullscreen no longer owns these bounds.
-            if (WindowContract.PRES_STAGE_AREA.equals(presentation)
-                    && WindowContract.PRES_FULLSCREEN.equals(ws.presentation)) return false;
-            if (fit || release) {
-                enteredMultitask = fit && !ws.multitaskFrame;
-                presentation = fit ? WindowContract.PRES_STAGE_AREA : WindowContract.PRES_STAGE_RESTORE;
-                ws.setMultitaskFrame(fit);
-                stage = true;
-            }
-            if (stage) {
+            TransientFrameRequest request = TransientFrameRequest.prepare(ws, presentation,
+                    (long) right - left, (long) bottom - top, config.hasAppRenderResolution(ws.pkg));
+            if (request == TransientFrameRequest.REJECTED) return false;
+            if (request == TransientFrameRequest.NO_CHANGE) return true;
+            enteredMultitask = request == TransientFrameRequest.ENTER_MULTITASK;
+            if (request == TransientFrameRequest.DESKTOP) ws.userAdjustedGeometry = true;
+            else if (!request.isCanvas()) {
                 layoutManager.applyAppOrientationLocked(ws, AppOrientationPolicy.FREE, System.currentTimeMillis(), pending);
-            } else {
-                ws.userAdjustedGeometry = true;
-                // Snap transitions preserve the original floating geometry, not a transient app fit.
             }
-            layoutManager.applyFrameUpdateLocked(
-                    sessionsById.values(), ws, left, top, right, bottom, presentation, pending);
-            if (!stage) ws.preAutoOrientationFrame = null;
+            layoutManager.applyFrameUpdateLocked(sessionsById.values(), ws, left, top, right, bottom,
+                    request.layoutOperation(presentation), pending);
+            if (request == TransientFrameRequest.DESKTOP) ws.preAutoOrientationFrame = null;
             // An explicit layout restore/snap wins over an earlier automatic orientation request.
             stateSeq.incrementAndGet();
         }
@@ -534,8 +530,8 @@ public final class CompositorEngine {
             dpi = (reqDpi > 0) ? DisplayGeometryUtil.clampDpi(reqDpi)
                     : (customDpi > 0 ? customDpi : io.github.lengsukq.opaldesk.input.DisplayTuningBounds.resolveResponsiveDpi(
                             layoutManager.responsiveWorkspaceDpiLocked(), config.resolveEffectiveWindowScalePct(ws.pkg)));
-            if (config.hasAppRenderResolution(ws.pkg)) {
-                int[] pinned = layoutManager.computeWindowSpecLocked(ws.frame, ws.multitaskFrame || WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
+            if (ws.canvasFrame || config.hasAppRenderResolution(ws.pkg)) {
+                int[] pinned = layoutManager.computeWindowSpecLocked(ws.frame, ws.headerlessWorkspace() || WindowContract.PRES_FULLSCREEN.equals(ws.presentation), ws.pkg);
                 cw = pinned[0]; ch = pinned[1]; dpi = pinned[2];
             }
             needResize = (cw != ws.contentWidth || ch != ws.contentHeight || dpi != ws.contentDpi);

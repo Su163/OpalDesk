@@ -47,6 +47,15 @@ public final class WindowSession {
     public String preStagePresentation;
     /** Owner discriminator for the shared transient geometry, not a second window session. */
     public boolean multitaskFrame;
+    public boolean canvasFrame;
+
+    boolean headerlessWorkspace() { return multitaskFrame || canvasFrame; }
+
+    boolean allowsCanvasReflow() {
+        return !renderResolutionPinned && !manualOrientationOverride && preAutoOrientationFrame == null
+                && (orientationRequest == Integer.MIN_VALUE || AppOrientationPolicy.direction(orientationRequest) == AppOrientationPolicy.FREE);
+    }
+
     long multitaskOrientationOwnerGeneration;
     MultitaskOrientationObservation multitaskOrientationObservation;
     String multitaskOrientationActivityKey = "";
@@ -179,7 +188,7 @@ public final class WindowSession {
     }
 
     public boolean isStageProtected() {
-        return stageParked || (!isMinimized() && preStageFrame != null && !multitaskFrame);
+        return stageParked || (!isMinimized() && preStageFrame != null && !headerlessWorkspace());
     }
 
     public boolean isHibernated() {
@@ -197,8 +206,10 @@ public final class WindowSession {
                 .put("stageParked", stageParked)
                 // Parking controls visibility. The active Stage window also owns a transient
                 // frame across renderer recreation, even though it was never parked.
-                .put("stageFrame", preStageFrame != null && !multitaskFrame)
+                .put("stageFrame", preStageFrame != null && !headerlessWorkspace())
                 .put("multitaskFrame", multitaskFrame)
+                .put("canvasFrame", canvasFrame)
+                .put("canvasResizeAllowed", allowsCanvasReflow())
                 .put("presentation", presentation)
                 .put("left", frame.left)
                 .put("top", frame.top)

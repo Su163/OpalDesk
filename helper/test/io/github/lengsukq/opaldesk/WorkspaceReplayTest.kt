@@ -49,6 +49,20 @@ class WorkspaceReplayTest {
         assertNull(read(scene().put("windows", JSONArray().put(window()).put(window()))))
     }
 
+    @Test fun optionalCanvasOwnershipMustBeExplicitAndExclusive() {
+        fun parse(w: JSONObject) = read(scene().put("activeVdCount", 1).put("windows", JSONArray().put(w)))
+        val old = requireNotNull(parse(window())).windows.single()
+        assertNull(old.canvasFrame)
+        assertFalse(old.canvasResizeAllowed)
+        val item = window().put("canvasFrame", true).put("canvasResizeAllowed", true)
+        val current = requireNotNull(parse(item)).windows.single()
+        assertEquals(true, current.canvasFrame)
+        assertTrue(current.canvasResizeAllowed)
+        assertNull(parse(item.put("stageFrame", true)))
+        assertNull(parse(item.put("stageFrame", false).put("multitaskFrame", true)))
+        assertNull(parse(item.put("multitaskFrame", false).put("canvasFrame", "false")))
+    }
+
     @Test fun ownershipAndDisplayIdentityCannotFallBackToTolerantDefaults() {
         fun withWindow(item: JSONObject) = read(scene().put("activeVdCount", 1).put("windows", JSONArray().put(item)))
         for (key in listOf("stageFrame", "multitaskFrame", "displayUniqueId")) {

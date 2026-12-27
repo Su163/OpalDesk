@@ -86,6 +86,7 @@ final class WindowActions {
                     self.markDirtyAndNotifyLocked();
                     return true;
                 case WindowContract.WIN_ACTION_STAGE_PARK:
+                    if (ws.canvasFrame) return false; // Stage must release the Canvas owner before parking it.
                     // Presentation-only: retain the same Surface, VD and running task.
                     if (ws.stageParked) return true;
                     if (ws.isMinimized()) return true;
@@ -115,6 +116,7 @@ final class WindowActions {
                     self.markDirtyAndNotifyLocked();
                     break;
                 case WindowContract.WIN_ACTION_TOGGLE_MAXIMIZE:
+                    self.layoutManager.releaseCanvasLocked(self.sessionsById.values(), ws, pendingResizes);
                     self.layoutManager.applyAppOrientationLocked(ws, AppOrientationPolicy.FREE, now, pendingResizes);
                     self.layoutManager.applyToggleMaximizeLocked(self.sessionsById.values(), ws, now, pendingResizes);
                     if (self.config.isFollowAppOrientation() && !ws.manualOrientationOverride && ws.orientationRequest != Integer.MIN_VALUE)
@@ -155,6 +157,7 @@ final class WindowActions {
                     self.markDirtyAndNotifyLocked();
                     break;
                 case WindowContract.WIN_ACTION_TOGGLE_ORIENTATION:
+                    self.layoutManager.releaseCanvasLocked(self.sessionsById.values(), ws, pendingResizes);
                     ws.manualOrientationOverride = true;
                     ws.userAdjustedGeometry = true;
                     ws.preAutoOrientationFrame = null;

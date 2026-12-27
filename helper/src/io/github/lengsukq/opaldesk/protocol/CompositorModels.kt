@@ -435,6 +435,9 @@ data class CompositorWindow(
     val multitaskFrame: Boolean? = null,
     val stageFrame: Boolean = false,
     val surfaceGeneration: Long = 0L,
+    // A missing ownership flag is an old daemon: never send it CANVAS_AREA / RESTORE.
+    val canvasFrame: Boolean? = null,
+    val canvasResizeAllowed: Boolean = false,
 ) {
     val isLive: Boolean get() = state == BridgeProtocol.WinState.LIVE && displayId > 0
     val isHibernated: Boolean get() = state == BridgeProtocol.WinState.HIBERNATED
@@ -525,6 +528,10 @@ object CompositorSceneParser {
                 // A display not bound yet has an explicit empty ID, never a missing field.
                 if (window.opt("stageFrame") !is Boolean || window.opt("multitaskFrame") !is Boolean ||
                     window.opt("displayUniqueId") !is String) return null
+                if (window.has("canvasFrame") && (window.opt("canvasFrame") !is Boolean ||
+                        window.opt("canvasResizeAllowed") !is Boolean)) return null
+                if (window.opt("canvasFrame") == true &&
+                    (window.optBoolean("multitaskFrame") || window.optBoolean("stageFrame"))) return null
                 if (id <= 0 || !seen.add(id) || user < 0 || slot !in 0..9999 || pkg.isBlank() ||
                     !identities.add(Triple(pkg, user, slot)) ||
                     window.opt("stageParked") !is Boolean || window.opt("focused") !is Boolean ||
@@ -588,6 +595,8 @@ object CompositorSceneParser {
                             stageParked = o.optBoolean("stageParked", false),
                             stageFrame = o.optBoolean("stageFrame", false),
                             multitaskFrame = o.opt("multitaskFrame") as? Boolean,
+                            canvasFrame = o.opt("canvasFrame") as? Boolean,
+                            canvasResizeAllowed = o.opt("canvasResizeAllowed") == true,
                             surfaceGeneration = o.optLong("surfaceGeneration", 0L),
                             renderResolutionPinned = o.optBoolean("renderResolutionPinned", false),
                             geometryInstanceSlot = o.optInt("geometryInstanceSlot", 0).coerceIn(0, 9999),

@@ -124,7 +124,7 @@ final class CompositorLayoutManager {
                 ws.preStageFrame == null && config.isFollowAppOrientation() && !ws.manualOrientationOverride) {
             return expandedSpecLocked(ws, ws.frame, AppOrientationPolicy.direction(ws.orientationRequest));
         }
-        return computeWindowSpecLocked(ws.frame, fullscreen || ws.multitaskFrame, ws.pkg);
+        return computeWindowSpecLocked(ws.frame, fullscreen || ws.headerlessWorkspace(), ws.pkg);
     }
 
     int responsiveWorkspaceDpiLocked() {
@@ -157,6 +157,8 @@ final class CompositorLayoutManager {
         long now = System.currentTimeMillis();
         boolean changed = false;
         for (WindowSession ws : sessions) {
+            if (ws.canvasFrame && config.hasAppRenderResolution(ws.pkg))
+                changed |= releaseCanvasLocked(sessions, ws, outResizes);
             int[] spec = currentSpecLocked(ws);
             if (spec[0] != ws.contentWidth || spec[1] != ws.contentHeight || spec[2] != ws.contentDpi
                     || ws.renderResolutionPinned != config.hasAppRenderResolution(ws.pkg)) {
@@ -177,6 +179,8 @@ final class CompositorLayoutManager {
         boolean changed = false;
         for (WindowSession ws : sessions) {
             if (!pkg.equals(ws.pkg)) continue;
+            if (ws.canvasFrame && config.hasAppRenderResolution(ws.pkg))
+                changed |= releaseCanvasLocked(sessions, ws, outResizes);
             int[] spec = currentSpecLocked(ws);
             if (spec[0] != ws.contentWidth || spec[1] != ws.contentHeight || spec[2] != ws.contentDpi
                     || ws.renderResolutionPinned != config.hasAppRenderResolution(ws.pkg)) {
@@ -188,6 +192,13 @@ final class CompositorLayoutManager {
             }
         }
         return changed;
+    }
+
+    boolean releaseCanvasLocked(Collection<WindowSession> sessions, WindowSession ws, List<PendingDisplayResize> pending) {
+        if (!ws.canvasFrame) return false;
+        ws.canvasFrame = false;
+        applyFrameUpdateLocked(sessions, ws, 0, 0, 0, 0, WindowContract.PRES_CANVAS_RESTORE, pending);
+        return true;
     }
 
     void applyFrameUpdateLocked(
@@ -217,7 +228,8 @@ final class CompositorLayoutManager {
             applyStageFrameLocked(ws, stage, WindowContract.PRES_FLOATING, outResizes);
             return;
         }
-        if (WindowContract.PRES_STAGE_RESTORE.equals(nextPres)) {
+        boolean releasingCanvas = WindowContract.PRES_CANVAS_RESTORE.equals(nextPres);
+        if (releasingCanvas || WindowContract.PRES_STAGE_RESTORE.equals(nextPres)) {
             if (ws.preStageFrame == null) return;
             IntRect original = WindowSnapGeometry.clampWindowFrame(ws.preStageFrame,
                     canvasW, canvasH, canvasDpi, config.getTopBarReservedDp());
@@ -239,7 +251,7 @@ final class CompositorLayoutManager {
                 return;
             }
             applyStageFrameLocked(ws, original, originalPresentation, outResizes);
-            rememberWindowBoundsLocked(ws);
+            if (!releasingCanvas) rememberWindowBoundsLocked(ws);
             return;
         }
         if (WindowContract.PRES_FLOATING.equals(ws.presentation)
@@ -282,7 +294,7 @@ final class CompositorLayoutManager {
         boolean fullscreen = WindowContract.PRES_FULLSCREEN.equals(presentation);
         ws.frame = frame;
         ws.presentation = presentation;
-        int[] spec = computeWindowSpecLocked(frame, fullscreen || ws.multitaskFrame, ws.pkg);
+        int[] spec = computeWindowSpecLocked(frame, fullscreen || ws.headerlessWorkspace(), ws.pkg);
         if (spec[0] != ws.contentWidth || spec[1] != ws.contentHeight || spec[2] != ws.contentDpi
                 || ws.renderResolutionPinned != config.hasAppRenderResolution(ws.pkg)) {
             recordDisplaySpecLocked(ws, spec, System.currentTimeMillis(), outResizes);
@@ -311,7 +323,7 @@ final class CompositorLayoutManager {
                     WindowContract.PRES_MAXIMIZED, canvasW, canvasH, canvasDpi, dockInsetDp, topBarInsetDp,
                     config.getDockReservedLeftDp(), config.getDockReservedRightDp());
         }
-        int[] spec = computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg);
+        int[] spec = computeWindowSpecLocked(ws.frame, ws.headerlessWorkspace(), ws.pkg);
         recordDisplaySpecLocked(ws, spec, now, outResizes);
         rememberWindowBoundsLocked(ws);
         focusWindowLocked(sessions, ws, now);
@@ -368,7 +380,7 @@ final class CompositorLayoutManager {
             ws.frame = candidate;
         }
         // No focus change and no persistent bounds write for automatic adjustments.
-        recordDisplaySpecLocked(ws, computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg), now, pending);
+        recordDisplaySpecLocked(ws, computeWindowSpecLocked(ws.frame, ws.headerlessWorkspace(), ws.pkg), now, pending);
         return true;
     }
 
@@ -390,7 +402,7 @@ final class CompositorLayoutManager {
         } else {
             restoreFromFullscreenLocked(ws, canvasW, canvasH, canvasDpi);
         }
-        int[] spec = computeWindowSpecLocked(ws.frame, enterFs || ws.multitaskFrame, ws.pkg);
+        int[] spec = computeWindowSpecLocked(ws.frame, enterFs || ws.headerlessWorkspace(), ws.pkg);
         recordDisplaySpecLocked(ws, spec, now, outResizes);
         focusWindowLocked(sessions, ws, now);
     }
@@ -405,7 +417,7 @@ final class CompositorLayoutManager {
         ws.presentation = WindowContract.PRES_FLOATING;
         ws.frame = computeRotatedWindowFrameLocked(ws.frame, toPortrait, canvasW, canvasH, canvasDpi);
         ws.restoreFrame = ws.frame;
-        int[] spec = computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg);
+        int[] spec = computeWindowSpecLocked(ws.frame, ws.headerlessWorkspace(), ws.pkg);
         recordDisplaySpecLocked(ws, spec, now, outResizes);
         rememberWindowBoundsLocked(ws);
         focusWindowLocked(sessions, ws, now);
@@ -620,7 +632,7 @@ final class CompositorLayoutManager {
                 snapPresentation, canvasW, canvasH, canvasDpi,
                 config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
                 config.getDockReservedLeftDp(), config.getDockReservedRightDp());
-        int[] spec = computeWindowSpecLocked(ws.frame, ws.multitaskFrame, ws.pkg);
+        int[] spec = computeWindowSpecLocked(ws.frame, ws.headerlessWorkspace(), ws.pkg);
         recordDisplaySpecLocked(ws, spec, System.currentTimeMillis(), outResizes);
         rememberWindowBoundsLocked(ws);
     }

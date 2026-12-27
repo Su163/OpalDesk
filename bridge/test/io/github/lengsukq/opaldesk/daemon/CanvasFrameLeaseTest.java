@@ -1,0 +1,147 @@
+package io.github.lengsukq.opaldesk.daemon;
+
+import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
+import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
+import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
+import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import java.io.File;
+
+import static io.github.lengsukq.opaldesk.daemon.ipc.BridgeProtocol.*;
+import static org.junit.Assert.*;
+
+public class CanvasFrameLeaseTest {
+    @Rule public TemporaryFolder tmp = new TemporaryFolder();
+    private static final String APP = "com.example.notes";
+    private CompositorEngine engine;
+    private DaemonConfig config;
+    private final CompositorEngineTest.RecordingDriver driver = new CompositorEngineTest.RecordingDriver();
+    private WindowSession ws;
+    private IntRect desktop;
+    private int desktopHeight;
+
+    @Before public void openApp() {
+        config = new DaemonConfig(new File(tmp.getRoot(), "canvas-frame.conf"));
+        config.updateRuntimeConfig(INPUT_BACKEND_AUTO, 4, 1920, 1200, 240);
+        config.updateDisplayPrefs(-1, -1, DisplayGeometryUtil.WINDOW_SUPERSAMPLE_NATIVE_1X);
+        engine = new CompositorEngine(config, new VirtualDisplayPool(driver, 4, false),
+                new CompositorEngineTest.FakeRuntime(), null);
+        int id = engine.openOrFocusWindow(APP, "", 0, 0, 0, 0);
+        engine.updateWindowFrame(id, 200, 160, 1000, 760, PRES_FLOATING);
+        assertTrue(engine.attachWindowSurface(id, new Object(), 0, 0, 0, 60f) > 0);
+        ws = engine.getWindowSnapshot(id);
+        ws.taskConfirmedDisplayId = ws.displayId;
+        desktop = ws.frame;
+        desktopHeight = ws.contentHeight;
+    }
+
+    private boolean area(String mode, int w, int h) {
+        return engine.updateWindowFrame(ws.windowId, 200, 160, 200 + w, 160 + h, mode);
+    }
+
+    private void assertDesktopRestored() {
+        assertFalse(ws.canvasFrame);
+        assertEquals(desktop, ws.frame);
+        assertEquals(desktop.width(), ws.contentWidth);
+        assertEquals(desktopHeight, ws.contentHeight);
+    }
+
+    @Test public void independentAxesReflowTheSameDisplayOncePerCommitAndRestoreDesktop() {
+        int display = ws.displayId, task = ws.taskId;
+        long surface = ws.surfaceGeneration;
+        assertTrue(area(PRES_CANVAS_AREA, 800, 600));
+        assertTrue(ws.canvasFrame);
+        assertFalse(ws.isStageProtected());
+        assertTrue(ws.toJson().contains("\"stageFrame\":false"));
+        assertEquals(600, ws.contentHeight);
+        int resizes = driver.resizeCount;
+        assertTrue(area(PRES_CANVAS_AREA, 1080, 600));
+        assertEquals(1080, ws.contentWidth);
+        assertEquals(600, ws.contentHeight);
+        assertTrue(area(PRES_CANVAS_AREA, 1080, 600));
+        assertEquals(resizes + 1, driver.resizeCount);
+        assertTrue(area(PRES_CANVAS_AREA, 1080, 820));
+        assertEquals(1080, ws.contentWidth);
+        assertEquals(820, ws.contentHeight);
+        assertEquals(resizes + 2, driver.resizeCount);
+        assertEquals(display, ws.displayId);
+        assertEquals(task, ws.taskId);
+        assertEquals(surface, ws.surfaceGeneration);
+        assertEquals(0, driver.releaseDisplayCount);
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertDesktopRestored();
+    }
+
+    @Test public void staleAndForeignOwnersCannotEraseOneAnothersGeometry() {
+        for (String owner : new String[]{PRES_STAGE_AREA, PRES_MULTITASK_AREA}) {
+            String restore = owner.equals(PRES_STAGE_AREA) ? PRES_STAGE_RESTORE : PRES_MULTITASK_RESTORE;
+            assertTrue(area(owner, 600, 900));
+            IntRect otherFrame = ws.frame;
+            assertFalse(area(PRES_CANVAS_AREA, 1200, 500));
+            assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+            assertEquals(otherFrame, ws.frame);
+            assertTrue(area(restore, 0, 0));
+            assertTrue(area(PRES_CANVAS_AREA, 1200, 500));
+            assertFalse(area(owner, 600, 900));
+            area(restore, 0, 0);
+            assertTrue(ws.canvasFrame);
+            assertFalse(engine.performWindowAction(ws.windowId, WIN_ACTION_STAGE_PARK, null));
+            assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+            assertDesktopRestored();
+        }
+    }
+
+    @Test public void fullscreenReleaseRestoresUnderlyingDesktopOnlyOnExit() {
+        assertTrue(area(PRES_CANVAS_AREA, 1300, 500));
+        assertTrue(engine.performWindowAction(ws.windowId, WIN_ACTION_TOGGLE_FULLSCREEN, null));
+        IntRect full = ws.frame;
+        assertFalse(area(PRES_CANVAS_AREA, 900, 600));
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertEquals(PRES_FULLSCREEN, ws.presentation);
+        assertEquals(full, ws.frame);
+        assertTrue(engine.performWindowAction(ws.windowId, WIN_ACTION_TOGGLE_FULLSCREEN, null));
+        assertDesktopRestored();
+    }
+
+    @Test public void rendererLossRestoresOnlyCanvasGeometryForAReplacementClient() {
+        assertTrue(area(PRES_CANVAS_AREA, 600, 850));
+        engine.detachAfterHelperDeath();
+        assertDesktopRestored();
+    }
+
+    @Test public void pinnedSourceAndLatePortraitRequestCannotBeResizedByCanvas() {
+        assertTrue(config.setAppRenderResolution(APP, 720, 1280));
+        assertFalse(area(PRES_CANVAS_AREA, 900, 600));
+        assertTrue(config.setAppRenderResolution(APP, 0, 0));
+        assertTrue(area(PRES_CANVAS_AREA, 900, 600));
+        assertTrue(engine.onAppOrientationRequested(ws.taskId, ws.displayId, APP + "/Portrait", 1, true));
+        assertDesktopRestored();
+        assertFalse(area(PRES_CANVAS_AREA, 900, 600));
+        assertTrue(ws.toJson().contains("\"canvasResizeAllowed\":false"));
+    }
+
+    @Test public void fixingRenderResolutionDuringDragWinsWithoutTouchingDesktopBounds() {
+        assertTrue(area(PRES_CANVAS_AREA, 1080, 700));
+        assertTrue(config.setAppRenderResolution(APP, 720, 1280));
+        engine.reapplyAppDpi(APP);
+        assertFalse(ws.canvasFrame);
+        assertEquals(desktop, ws.frame);
+        assertEquals(720, ws.contentWidth);
+        assertEquals(1280, ws.contentHeight);
+    }
+
+    @Test public void invalidFrameAndMinimizedOrHibernatedTargetsAreRejected() {
+        assertFalse(area(PRES_CANVAS_AREA, -1, 520));
+        assertFalse(area(PRES_CANVAS_AREA, 600, 0));
+        assertFalse(engine.updateWindowFrame(ws.windowId, Integer.MIN_VALUE, 0, Integer.MAX_VALUE, 500, PRES_CANVAS_AREA));
+        assertTrue(engine.performWindowAction(ws.windowId, WIN_ACTION_MINIMIZE, null));
+        assertFalse(area(PRES_CANVAS_AREA, 800, 600));
+        assertFalse(ws.canvasFrame);
+    }
+}
