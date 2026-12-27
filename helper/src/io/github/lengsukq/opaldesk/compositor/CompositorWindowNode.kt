@@ -702,7 +702,9 @@ internal fun CompositorWindowFrameNode(
 
             // One mounted surface; fixed render resolutions fit inside the window without stretching.
             val canvas = if (isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (managed) Modifier.clipToBounds() else Modifier).background(canvas),
+            Box(Modifier.weight(1f).fillMaxWidth()
+                .then(if (canvasView != null) Modifier.canvasWindowCrop(canvasView.crop) else Modifier)
+                .then(if (managed) Modifier.clipToBounds() else Modifier).background(canvas),
                 contentAlignment = Alignment.Center) {
                 val aspect = window.contentWidth.coerceAtLeast(1).toFloat() / window.contentHeight.coerceAtLeast(1)
                 // Presentation-only letterboxing. Keep the same keyed TextureView and map input

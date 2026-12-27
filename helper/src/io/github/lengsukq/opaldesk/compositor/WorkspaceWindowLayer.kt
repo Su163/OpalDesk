@@ -275,6 +275,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     viewport = canvasViewport,
                     sourceAspect = win.contentWidth.coerceAtLeast(1).toFloat() /
                         win.contentHeight.coerceAtLeast(1).toFloat(),
+                    crop = ui.canvas.crops[canvasKey],
                     preview = ui.canvas.attention == CanvasAttention.OVERVIEW,
                 )
             } else null

@@ -10,7 +10,7 @@ data class SavedCanvasCrop(
     val valid: Boolean
         get() = left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite() &&
             left >= 0f && top >= 0f && right <= 1f && bottom <= 1f &&
-            right - left >= .025f && bottom - top >= .025f
+            right - left >= .024f && bottom - top >= .024f
 
     fun aspectRatio(sourceAspect: Float): Float =
         sourceAspect * (right - left) / (bottom - top)
