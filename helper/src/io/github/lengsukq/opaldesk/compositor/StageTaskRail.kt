@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.graphics.graphicsLayer
@@ -22,7 +23,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
@@ -37,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -436,20 +434,47 @@ internal fun StageTaskRail(ui: WorkspaceUiState, scene: CompositorScene, connect
         }
         val dragged = draggingId?.let { id -> state.groups.firstOrNull { it.id == id } }
         if (dragged != null) {
-            val win = previewGroups[dragged.id]?.firstOrNull()
-            val bmp = win?.let { livePreviews[it.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(it.windowId) }
-            val width = 96.dp
-            val height = 64.dp
-            Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
-                val local = dragPosition - originRef.value
-                IntOffset((local.x - width.toPx()/2f).roundToInt(), (local.y - height.toPx()/2f).roundToInt())
-            }.size(width, height).zIndex(2f)
-                .clip(OpalShapes.compact).background(OpalPalette.GlassPopover)
-                .border(1.dp, OpalPalette.AccentBlue, OpalShapes.compact), contentAlignment = Alignment.Center) {
-                if (mergeTargeted) OpalText(label("松手合并", "Drop to merge"), fontSize = 11.sp,
-                    modifier = Modifier.padding(5.dp))
-                else if (bmp != null && !bmp.isRecycled) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize().clip(OpalShapes.compact), contentScale = ContentScale.Fit)
-                else OpalText(dragged.name, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
+            val members = previewGroups[dragged.id].orEmpty()
+            val shown = members.take(3)
+            val aspects = shown.map { member ->
+                val shot = livePreviews[member.windowId] ?: LiveWindowPreviewRegistry.getCachedPreview(member.windowId)
+                shot?.takeUnless { it.isRecycled }?.let { it.width.toFloat() / it.height } ?: run {
+                    member.contentWidth.coerceAtLeast(1).toFloat() / member.contentHeight.coerceAtLeast(1)
+                }
+            }
+            val layout = StageRailTileLayout.resolve(rail, aspects)
+            val width = layout.widthDp.dp
+            val height = layout.heightDp.dp
+            val dragName = if (members.size == 1) {
+                val member = members.single()
+                ui.allApps.firstOrNull { it.appKey == member.appKey }?.label ?: member.title.ifBlank { dragged.name }
+            } else dragged.name
+            StagePreviewTile(
+                rail, dragged, dragName, members, livePreviews,
+                highlighted = mergeTargeted, dragging = false, lowMemory = scene.memoryPressure >= 2,
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
+                    val local = dragPosition - originRef.value
+                    IntOffset(
+                        (local.x - width.toPx() / 2f).roundToInt(),
+                        (local.y - height.toPx() / 2f).roundToInt(),
+                    )
+                }.zIndex(2f),
+                previewModifier = Modifier,
+            )
+            if (mergeTargeted) {
+                Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
+                    val local = dragPosition - originRef.value
+                    IntOffset(
+                        (local.x - width.toPx() / 2f).roundToInt(),
+                        (local.y - height.toPx() / 2f).roundToInt(),
+                    )
+                }.size(width, height).zIndex(3f).clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)) {
+                        OpalText(label("松手合并", "Drop to merge"), fontSize = 11.sp)
+                    }
+                }
             }
         }
     }
