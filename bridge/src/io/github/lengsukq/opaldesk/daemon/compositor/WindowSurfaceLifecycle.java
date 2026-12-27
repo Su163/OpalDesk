@@ -366,12 +366,12 @@ final class WindowSurfaceLifecycle {
     }
 
     /** Reproject the existing, verified producer after its consumer accepted the committed fit. */
-    static boolean refreshMultitaskSurface(CompositorEngine self, int id, int display, int task, String unique,
-            long generation, int width, int height, int dpi) {
+    static boolean refreshFittedSurface(CompositorEngine self, int id, int display, int task, String unique,
+            long generation, int width, int height, int dpi, String owner) {
         VirtualDisplayPool.SurfaceRefreshRequest request;
         synchronized (self.lock) {
             WindowSession ws = self.sessionsById.get(id);
-            if (ws == null || !ws.multitaskFrame || !ws.isLive() || ws.isMinimized()
+            if (ws == null || !CanvasReturnFit.acceptsOwner(ws, owner) || !ws.isLive() || ws.isMinimized()
                     || ws.renderResolutionPinned || ws.pendingActivitySwitch
                     || WindowContract.PRES_FULLSCREEN.equals(ws.presentation)
                     || display <= 0 || task <= 0 || generation <= 0
@@ -381,6 +381,7 @@ final class WindowSurfaceLifecycle {
                     || height != ws.contentHeight || dpi != ws.contentDpi) return false;
             request = self.vdPool.reserveSurfaceRefresh(id, self.attachedSurfaces.get(id), display, unique,
                     width, height, dpi);
+            if (request != null && WindowContract.PRES_CANVAS_RESTORE.equals(owner)) ws.canvasReturnFit = null;
         }
         return self.vdPool.applySurfaceRefresh(request);
     }

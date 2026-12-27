@@ -216,6 +216,7 @@ final class CompositorLayoutManager {
 
         String nextPres = (presentation != null && !presentation.isEmpty())
                 ? presentation : WindowContract.PRES_FLOATING;
+        ws.canvasReturnFit = null;
         if (WindowContract.PRES_STAGE_AREA.equals(nextPres)) {
             if (ws.preStageFrame == null) {
                 ws.preStageFrame = ws.frame;
@@ -250,7 +251,10 @@ final class CompositorLayoutManager {
                 ws.preFullscreenPresentation = originalPresentation;
                 return;
             }
+            int oldWidth = ws.contentWidth, oldHeight = ws.contentHeight;
             applyStageFrameLocked(ws, original, originalPresentation, outResizes);
+            if (releasingCanvas && (ws.contentWidth != oldWidth || ws.contentHeight != oldHeight))
+                ws.canvasReturnFit = new CanvasReturnFit(ws);
             if (!releasingCanvas) rememberWindowBoundsLocked(ws);
             return;
         }

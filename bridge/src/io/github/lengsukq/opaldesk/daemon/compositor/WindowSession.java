@@ -48,6 +48,7 @@ public final class WindowSession {
     /** Owner discriminator for the shared transient geometry, not a second window session. */
     public boolean multitaskFrame;
     public boolean canvasFrame;
+    CanvasReturnFit canvasReturnFit;
 
     boolean headerlessWorkspace() { return multitaskFrame || canvasFrame; }
 
@@ -166,6 +167,7 @@ public final class WindowSession {
      * empty-display ticks accumulated while the display momentarily transitioned through STATE_OFF.
      */
     public void markResized(long nowMs) {
+        canvasReturnFit = null; // A later fit supersedes the brief desktop-return acknowledgement.
         this.lastResizeAtMs = nowMs;
         this.emptyDisplayTicks = 0;
         this.emptySinceMs = 0L;

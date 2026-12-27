@@ -782,7 +782,10 @@ public final class CompositorEngine {
 
     public boolean refreshMultitaskSurface(int id, int display, int task, String unique,
             long generation, int width, int height, int dpi) {
-        return WindowSurfaceLifecycle.refreshMultitaskSurface(this, id, display, task, unique, generation, width, height, dpi);
+        return refreshFittedSurface(id, display, task, unique, generation, width, height, dpi, null);
+    }
+    public boolean refreshFittedSurface(int id, int display, int task, String unique, long generation, int width, int height, int dpi, String owner) {
+        return WindowSurfaceLifecycle.refreshFittedSurface(this, id, display, task, unique, generation, width, height, dpi, owner);
     }
 
     void notifySceneDirty() {

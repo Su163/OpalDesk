@@ -21,7 +21,17 @@ public class CanvasFrameLeaseTest {
     private static final String APP = "com.example.notes";
     private CompositorEngine engine;
     private DaemonConfig config;
-    private final CompositorEngineTest.RecordingDriver driver = new CompositorEngineTest.RecordingDriver();
+    private final RefreshDriver driver = new RefreshDriver();
+    private final Object consumer = new Object();
+    private static class RefreshDriver extends CompositorEngineTest.RecordingDriver {
+        int refreshes;
+        Object refreshedSurface;
+        @Override public boolean refreshSurface(Object handle, Object surface, int width, int height, int dpi) {
+            refreshes++;
+            refreshedSurface = surface;
+            return true;
+        }
+    }
     private WindowSession ws;
     private IntRect desktop;
     private int desktopHeight;
@@ -34,7 +44,7 @@ public class CanvasFrameLeaseTest {
                 new CompositorEngineTest.FakeRuntime(), null);
         int id = engine.openOrFocusWindow(APP, "", 0, 0, 0, 0);
         engine.updateWindowFrame(id, 200, 160, 1000, 760, PRES_FLOATING);
-        assertTrue(engine.attachWindowSurface(id, new Object(), 0, 0, 0, 60f) > 0);
+        assertTrue(engine.attachWindowSurface(id, consumer, 0, 0, 0, 60f) > 0);
         ws = engine.getWindowSnapshot(id);
         ws.taskConfirmedDisplayId = ws.displayId;
         desktop = ws.frame;
@@ -166,6 +176,52 @@ public class CanvasFrameLeaseTest {
         assertTrue(ws.canvasFrame);
         assertTrue(guarded(PRES_CANVAS_RESTORE, currentTarget()));
         assertDesktopRestored();
+    }
+
+    private boolean refresh(String owner) {
+        return engine.refreshFittedSurface(ws.windowId, ws.displayId, ws.taskId, ws.vdUniqueId,
+                ws.surfaceGeneration, ws.contentWidth, ws.contentHeight, ws.contentDpi, owner);
+    }
+
+    @Test public void sameNativeProducerRefreshesOncePerResizeAndOnceForRealReturn() {
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        assertFalse(refresh(PRES_CANVAS_AREA));
+        assertTrue(area(PRES_CANVAS_AREA, 600, 850));
+        assertFalse(refresh(null)); // legacy stays restricted to multitask
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        assertTrue(refresh(PRES_CANVAS_AREA));
+        assertFalse(refresh(PRES_CANVAS_AREA));
+        assertTrue(area(PRES_CANVAS_AREA, 600, 750));
+        assertFalse(engine.refreshFittedSurface(ws.windowId, ws.displayId, ws.taskId, ws.vdUniqueId,
+                ws.surfaceGeneration, ws.contentWidth, 850, ws.contentDpi, PRES_CANVAS_AREA));
+        int resizes = driver.resizeCount;
+        assertTrue(refresh(PRES_CANVAS_AREA));
+        assertEquals(resizes, driver.resizeCount);
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertFalse(refresh(PRES_CANVAS_AREA));
+        assertTrue(refresh(PRES_CANVAS_RESTORE));
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        assertDesktopRestored();
+        assertEquals(3, driver.refreshes);
+        assertSame(consumer, driver.refreshedSurface);
+        assertEquals(0, driver.releaseDisplayCount);
+    }
+
+    @Test public void oldReturnReceiptCannotBeUsedByLateOrdinaryOrReplacementOwner() {
+        assertTrue(area(PRES_CANVAS_AREA, 600, 850));
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        ws.taskId++;
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        ws.taskId--;
+        assertTrue(area(PRES_FLOATING, 850, 650));
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        assertTrue(area(PRES_CANVAS_AREA, 700, 800));
+        assertTrue(area(PRES_CANVAS_RESTORE, 0, 0));
+        assertTrue(area(PRES_MULTITASK_AREA, 900, 600));
+        assertFalse(refresh(PRES_CANVAS_RESTORE));
+        assertFalse(refresh(PRES_CANVAS_AREA));
+        assertTrue(refresh(null)); // legacy works normally in its real owner
+        assertEquals(1, driver.refreshes);
     }
 
     @Test public void invalidFrameAndMinimizedOrHibernatedTargetsAreRejected() {
