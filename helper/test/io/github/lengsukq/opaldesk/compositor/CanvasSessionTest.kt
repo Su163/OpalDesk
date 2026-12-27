@@ -150,4 +150,59 @@ class CanvasSessionTest {
         assertNull(state.history.single().focusKey)
         assertEquals(CanvasCamera.origin(), state.popHistory(emptySet())?.camera)
     }
+    @Test fun cropEditIsTransientAndCancelRestoresExactCamera() {
+        val window = window(1, focused = true)
+        val scene = CompositorScene(windows = listOf(window))
+        val state = CanvasSessionState()
+        state.seed(listOf(window))
+        val key = WorkspaceSnapshotPolicy.key(window)
+        val crop = SavedCanvasCrop(.2f, .1f, .8f, .9f)
+        state.setCrop(key, crop, 4f / 3f)
+        val committedTile = state.tiles.getValue(key)
+        val camera = CanvasCamera(-450f, 100f, .85f)
+        state.snapTo(camera, CanvasAnchor.FREE, CanvasAttention.READING)
+        val edit = state.beginCropEdit(key, window.windowId, 4f / 3f, key)!!
+        assertEquals(crop, edit.initial)
+        assertNull(state.renderingCrop(key))
+        assertEquals(4f / 3f, state.renderingTile(key)!!.width / state.renderingTile(key)!!.height, .001f)
+        assertEquals(committedTile, state.tiles[key])
+        state.snapTo(CanvasCamera(100f, 200f, 2f), CanvasAnchor.FOCUS, CanvasAttention.READING)
+        val duringEdit = state.savedWorkspace(scene, viewport)
+        assertEquals(crop, duringEdit.tiles.single().crop)
+        assertEquals(camera.centerX, duringEdit.camera.centerX, .001f)
+        assertEquals(key, state.cancelCropEdit()!!.focusKey)
+        assertEquals(camera, state.camera)
+        assertEquals(CanvasAnchor.FREE, state.anchor)
+        assertEquals(crop, state.renderingCrop(key))
+        assertEquals(committedTile, state.renderingTile(key))
+    }
+
+    @Test fun applyCropCreatesReturnViewAtOriginalCameraAndRemovesEditingState() {
+        val window = window(1)
+        val state = CanvasSessionState()
+        state.seed(listOf(window))
+        val key = WorkspaceSnapshotPolicy.key(window)
+        val initial = CanvasCamera(10f, -60f, 1.2f)
+        state.snapTo(initial, CanvasAnchor.FREE, CanvasAttention.READING)
+        state.beginCropEdit(key, window.windowId, 4f / 3f, key)!!
+        state.snapTo(CanvasCamera(0f, 0f, 1f), CanvasAnchor.FOCUS, CanvasAttention.READING)
+        val crop = SavedCanvasCrop(.1f, .1f, .5f, .7f)
+        assertTrue(state.applyCropEdit(key, crop))
+        assertNull(state.cropEdit)
+        assertEquals(crop, state.renderingCrop(key))
+        assertEquals(initial, state.popHistory(setOf(key))!!.camera)
+    }
+
+    @Test fun editingRemovedWindowCannotApplyStaleCrop() {
+        val window = window(1)
+        val state = CanvasSessionState()
+        state.seed(listOf(window))
+        val key = WorkspaceSnapshotPolicy.key(window)
+        state.beginCropEdit(key, window.windowId, 4f / 3f, key)
+        state.syncWindows(emptyList(), viewport)
+        assertTrue(!state.applyCropEdit(key, SavedCanvasCrop(.1f, .1f, .5f, .7f)))
+        state.cancelCropEdit()
+        assertNull(state.cropEdit)
+        assertTrue(state.crops.isEmpty())
+    }
 }

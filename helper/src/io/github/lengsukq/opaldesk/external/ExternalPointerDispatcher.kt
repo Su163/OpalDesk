@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -174,7 +175,7 @@ class ExternalPointerDispatcher(
             0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
         )
         try {
-            target.dispatchGenericMotionEvent(ev)
+            CanvasScrollBridge.fromCompanion { target.dispatchGenericMotionEvent(ev) }
         } finally {
             ev.recycle()
         }

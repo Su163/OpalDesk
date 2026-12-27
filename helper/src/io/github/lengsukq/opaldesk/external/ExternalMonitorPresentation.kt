@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
+import io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge
+import io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge
 import io.github.lengsukq.opaldesk.gamepad.GamepadDesktopInput
 import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace
 import io.github.lengsukq.opaldesk.diagnostics.DisplayStabilityTrace.Phase
@@ -62,6 +64,7 @@ import io.github.lengsukq.opaldesk.ui.OpalImeFocusTracker
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.ui.OpalTheme
+import io.github.lengsukq.opaldesk.compositor.dispatchCanvasAndWorkspaceShortcut
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import io.github.lengsukq.opaldesk.ui.rememberNativeImeHostController
@@ -448,12 +451,14 @@ class ExternalMonitorPresentation(
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         if (offerGamepadMotion(ev)) return true
+        if (CanvasScrollBridge.handle(window?.decorView, ev)) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
+        if (CanvasPinchBridge.intercept(window?.decorView, ev) { super.dispatchTouchEvent(it) }) return true
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -464,8 +469,7 @@ class ExternalMonitorPresentation(
         if (event.action == KeyEvent.ACTION_DOWN)
             io.github.lengsukq.opaldesk.compositor.WorkspaceMemoryExit.input(DesktopSessionCoordinator.renderGrant(hostActivity))
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
-        if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
-        if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
+        if (dispatchCanvasAndWorkspaceShortcut(window?.decorView, event)) return true
         val isPhysicalKey = WorkstationKeyDispatcher.isPhysicalKeyboardEvent(event)
         val forwardImeSwitch = WorkstationKeyDispatcher.shouldForwardImeSwitchToWindow(
             localComposeTextFieldFocused = OpalImeFocusTracker.localComposeTextFieldFocused,

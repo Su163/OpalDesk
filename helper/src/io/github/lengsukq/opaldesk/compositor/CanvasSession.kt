@@ -23,6 +23,16 @@ internal data class CanvasHistoryEntry(
     val focusKey: String?,
 )
 
+/** Transient edit state is never written into the saved layout before Apply. */
+internal data class CanvasCropEdit(
+    val key: String,
+    val windowId: Int,
+    val fullTile: CanvasTile,
+    val sourceAspect: Float,
+    val previousView: CanvasHistoryEntry,
+    val initial: SavedCanvasCrop,
+)
+
 /**
  * Unbounded board placement: a tile's display size is owned by the Canvas, not copied
  * from the window frame. The scene frame only contributes the source aspect ratio and identity.
@@ -33,6 +43,9 @@ internal class CanvasSessionState {
         private set
     var anchor by mutableStateOf(CanvasAnchor.FREE)
         private set
+    var focusAnchorKey by mutableStateOf<String?>(null)
+        private set
+    val destination: CanvasCamera get() = motion.target
     var attention by mutableStateOf(CanvasAttention.READING)
         private set
     var navigating by mutableStateOf(false)
@@ -41,8 +54,13 @@ internal class CanvasSessionState {
         private set
     var minimapExpanded by mutableStateOf(true)
     var minimapVisible by mutableStateOf(true)
+    var settingsOpen by mutableStateOf(false)
     var inputHeld by mutableStateOf(false)
-    var cropEditing by mutableStateOf(false)
+    var cropEdit by mutableStateOf<CanvasCropEdit?>(null)
+        private set
+    val cropEditing: Boolean get() = cropEdit != null
+    var cropPreviewPose by mutableStateOf(CanvasCropPreviewPose())
+        private set
     var hasSeed by mutableStateOf(false)
         private set
     var minimumZoom by mutableStateOf(CanvasGeometry.MIN_ZOOM)
@@ -55,6 +73,7 @@ internal class CanvasSessionState {
     private var afterFlight: CanvasAttention? = null
 
     fun seed(windows: List<CompositorWindow>) {
+        clearCropEdit()
         val ordered = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
         tiles = ordered.mapIndexed { place, window ->
             val key = WorkspaceSnapshotPolicy.key(window)
@@ -64,6 +83,7 @@ internal class CanvasSessionState {
         camera = CanvasCamera.origin()
         hasSeed = true
         anchor = CanvasAnchor.FREE
+        focusAnchorKey = null
         attention = CanvasAttention.READING
         history = emptyList()
         afterFlight = null
@@ -114,6 +134,7 @@ internal class CanvasSessionState {
         val tile = tiles[key] ?: return
         if (!worldDx.isFinite() || !worldDy.isFinite()) return
         anchor = CanvasAnchor.FREE
+        focusAnchorKey = null
         tiles = tiles + (key to tile.movedBy(worldDx, worldDy))
     }
 
@@ -122,6 +143,7 @@ internal class CanvasSessionState {
         val next = CanvasGeometry.resizeFromDrag(tile, worldDx, worldDy)
         if (next != tile) {
             anchor = CanvasAnchor.FREE
+            focusAnchorKey = null
             tiles = tiles + (key to next)
         }
     }
@@ -136,18 +158,72 @@ internal class CanvasSessionState {
         crops = if (crop == null) crops - key else crops + (key to crop)
     }
 
+    fun renderingTile(key: String): CanvasTile? =
+        cropEdit?.takeIf { it.key == key }?.fullTile ?: tiles[key]
+
+    fun renderingCrop(key: String): SavedCanvasCrop? =
+        if (cropEdit?.key == key) null else crops[key]
+
+    fun beginCropEdit(key: String, windowId: Int, sourceAspect: Float, focusKey: String?): CanvasCropEdit? {
+        if (cropEdit != null || !sourceAspect.isFinite() || sourceAspect <= 0f) return null
+        val tile = tiles[key] ?: return null
+        val edit = CanvasCropEdit(
+            key, windowId, CanvasGeometry.tileWithAspect(tile, sourceAspect), sourceAspect,
+            CanvasHistoryEntry(camera, anchor, attention, if (anchor == CanvasAnchor.FOCUS) focusAnchorKey ?: focusKey else focusKey),
+            crops[key] ?: SavedCanvasCrop(.1f, .15f, .9f, .85f),
+        )
+        cropPreviewPose = CanvasCropPreviewPose()
+        cropEdit = edit
+        return edit
+    }
+
+    fun updateCropPreview(key: String, pose: CanvasCropPreviewPose) {
+        if (cropEdit?.key == key && pose.scale.isFinite() && pose.scale > 0f &&
+            pose.offsetX.isFinite() && pose.offsetY.isFinite()) cropPreviewPose = pose
+    }
+
+    /** Cancel only transient state. The previous tile and crop have remained committed. */
+    fun cancelCropEdit(animate: Boolean = false): CanvasHistoryEntry? {
+        val view = cropEdit?.previousView ?: return null
+        clearCropEdit()
+        markFocusAnchor(view.focusKey)
+        if (animate) animateTo(view.camera, view.anchor, view.attention)
+        else snapTo(view.camera, view.anchor, view.attention)
+        return view
+    }
+
+    fun applyCropEdit(key: String, draft: SavedCanvasCrop): Boolean {
+        val edit = cropEdit?.takeIf { it.key == key } ?: return false
+        if (!draft.valid || key !in tiles) return false
+        if (history.isEmpty()) history = listOf(edit.previousView)
+        setCrop(key, draft, edit.sourceAspect)
+        clearCropEdit()
+        return true
+    }
+
+    private fun clearCropEdit() {
+        cropEdit = null
+        cropPreviewPose = CanvasCropPreviewPose()
+    }
+
     /** Restore prefers the saved camera; a FOCUS/FIT anchor is resolved after the viewport exists. */
     fun adopt(camera: CanvasCamera, anchor: CanvasAnchor, attention: CanvasAttention, viewport: CanvasViewport) {
+        clearCropEdit()
         hasSeed = true
         this.attention = attention
         afterFlight = null
         navigating = false
         history = emptyList()
         this.anchor = anchor
+        focusAnchorKey = null
         val usable = camera.takeIf { it.valid } ?: CanvasCamera.origin()
         minimumZoom = min(CanvasGeometry.MIN_ZOOM, usable.zoom.coerceAtLeast(.0001f))
         motion.snap(usable)
         this.camera = usable
+    }
+
+    fun markFocusAnchor(key: String?) {
+        focusAnchorKey = key
     }
 
     fun direct(next: CanvasCamera, keepAnchor: Boolean = false) {
@@ -156,7 +232,10 @@ internal class CanvasSessionState {
         camera = next
         navigating = false
         afterFlight = null
-        if (!keepAnchor) anchor = CanvasAnchor.FREE
+        if (!keepAnchor) {
+            anchor = CanvasAnchor.FREE
+            focusAnchorKey = null
+        }
         attention = CanvasGeometry.attentionAfterZoom(attention, next.zoom)
     }
 
@@ -167,12 +246,14 @@ internal class CanvasSessionState {
         navigating = false
         afterFlight = null
         anchor = newAnchor
+        if (newAnchor != CanvasAnchor.FOCUS) focusAnchorKey = null
         attention = nextAttention
     }
 
     fun animateTo(next: CanvasCamera, newAnchor: CanvasAnchor, nextAttention: CanvasAttention? = null) {
         if (!next.valid) return
         anchor = newAnchor
+        if (newAnchor != CanvasAnchor.FOCUS) focusAnchorKey = null
         afterFlight = nextAttention
         motion.retarget(next)
         navigating = true
@@ -197,6 +278,7 @@ internal class CanvasSessionState {
         navigating = false
         afterFlight = null
         anchor = CanvasAnchor.FREE
+        focusAnchorKey = null
     }
 
     /** Used when system/app animations are disabled; the destination is the same target. */
@@ -217,7 +299,8 @@ internal class CanvasSessionState {
     /** Keep only the view from before the most recent reading/navigation action. */
     fun recordHistory(focusKey: String?) {
         if (history.isNotEmpty()) return
-        history = listOf(CanvasHistoryEntry(camera, anchor, attention, focusKey))
+        history = listOf(CanvasHistoryEntry(camera, anchor, attention,
+            if (anchor == CanvasAnchor.FOCUS) focusAnchorKey ?: focusKey else focusKey))
     }
 
     fun pruneHistory(validKeys: Set<String>) {
@@ -239,19 +322,21 @@ internal class CanvasSessionState {
     fun reset() {
         hasSeed = false
         inputHeld = false
-        cropEditing = false
+        clearCropEdit()
         tiles = emptyMap()
         crops = emptyMap()
         history = emptyList()
         afterFlight = null
         navigating = false
         anchor = CanvasAnchor.FREE
+        focusAnchorKey = null
         attention = CanvasAttention.READING
         minimumZoom = CanvasGeometry.MIN_ZOOM
         camera = CanvasCamera.origin()
         motion.snap(camera)
         minimapExpanded = true
         minimapVisible = true
+        settingsOpen = false
     }
 
     fun hasHistory(): Boolean = history.isNotEmpty()
@@ -270,7 +355,9 @@ internal fun CanvasSessionState.savedWorkspace(scene: CompositorScene, viewport:
     }
     val zOrder = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
         .map { WorkspaceSnapshotPolicy.key(it) }
-    val savedAnchor = when (anchor) {
+    val committedView = cropEdit?.previousView
+    val committedCamera = committedView?.camera ?: camera
+    val savedAnchor = when (committedView?.anchor ?: anchor) {
         CanvasAnchor.FREE -> SavedCanvasAnchor.FREE
         CanvasAnchor.FOCUS -> if (scene.focusedWindow != null) SavedCanvasAnchor.FOCUS else SavedCanvasAnchor.FREE
         CanvasAnchor.FIT -> SavedCanvasAnchor.FIT
@@ -278,7 +365,7 @@ internal fun CanvasSessionState.savedWorkspace(scene: CompositorScene, viewport:
     return SavedCanvasWorkspace(
         tiles = savedTiles,
         zOrder = zOrder,
-        camera = SavedCanvasCamera(camera.centerX, camera.centerY, camera.zoom),
+        camera = SavedCanvasCamera(committedCamera.centerX, committedCamera.centerY, committedCamera.zoom),
         anchor = savedAnchor,
     )
 }

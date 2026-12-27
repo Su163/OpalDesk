@@ -59,6 +59,7 @@ import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalStatusBadge
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.ui.OpalTheme
+import io.github.lengsukq.opaldesk.compositor.dispatchCanvasAndWorkspaceShortcut
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 
@@ -72,8 +73,10 @@ internal fun Window.dispatchExternalDesktopKeyEvent(
 ): Boolean {
     if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
     if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
-    if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
-    if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
+    // In controller mode the phone hosts the touchpad, not the canvas. The ComposeView fallback below
+    // handles local UI only, so resolve the active output's root here exactly once.
+    val canvasRoot = if (runningInPresentationMode) presentation?.takeIf { it.isShowing }?.window?.decorView else decorView
+    if (dispatchCanvasAndWorkspaceShortcut(canvasRoot, event)) return true
     if (settingsCaptionOwnsBack(event)) return superDispatch(event)
 
     val hostSoftImeVisible = directImeVisible || (presentation?.isImeActive == true)

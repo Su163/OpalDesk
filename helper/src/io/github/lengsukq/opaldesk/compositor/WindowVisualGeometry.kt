@@ -17,6 +17,7 @@ internal class WindowVisualGeometryRegistry {
     private val nodes = mutableMapOf<Int, LayoutCoordinates>()
     private val contentNodes = mutableMapOf<Int, LayoutCoordinates>()
     var canvasOrigin = Offset.Zero
+    var canvasProjectionActive = false
 
     fun update(id: Int, coordinates: LayoutCoordinates) { nodes[id] = coordinates }
     fun remove(id: Int) { nodes.remove(id); contentNodes.remove(id) }
@@ -64,25 +65,54 @@ internal class WindowVisualGeometryRegistry {
 
     fun isOccluded(target: CompositorWindow, localX: Float, localY: Float, visible: List<CompositorWindow>,
         contentHeaderPx: Int? = null): Boolean {
-        val contentNode = if (contentHeaderPx != null && target.renderResolutionPinned)
-            contentNodes[target.windowId]?.takeIf { it.isAttached } else null
-        // During a letterbox layout transition the surface origin is unknown. Fail closed
-        // rather than forward a native event to an incorrect underlying window.
-        if (contentHeaderPx != null && target.renderResolutionPinned && contentNode == null) return true
-        val node = contentNode ?: coordinates(target.windowId)
-        val point = node?.localToRoot(Offset(localX, localY - if (contentNode != null) (contentHeaderPx ?: 0) else 0))
-        if (point == null || !point.x.isFinite() || !point.y.isFinite()) {
-            if (contentHeaderPx != null && target.renderResolutionPinned) return true
-            return CompositorGeometry.isPointOccludedByHigherWindow(target, target.frame.left + localX, target.frame.top + localY, visible)
+        if (!localX.isFinite() || !localY.isFinite()) return true
+        val id = target.windowId
+        // Surface events are in source-local pixels. A normal (unpinned) canvas window
+        // can be cropped just as a pinned one can be letterboxed. Project from the layer
+        // where the point was measured; the outer frame does not include the crop matrix.
+        val contentPoint = contentHeaderPx?.let { header ->
+            contentNodes[id].project(Offset(localX, localY - header))
         }
+        val point = contentPoint ?: run {
+            if (contentHeaderPx != null && contentProjectionRequired(target)) return true
+            coordinates(id).project(Offset(localX, localY))
+        }
+        if (point == null) {
+            if (canvasProjectionActive) return true
+            return CompositorGeometry.isPointOccludedByHigherWindow(
+                target, target.frame.left + localX, target.frame.top + localY, visible,
+            )
+        }
+        // The transformed surface may extend beyond the visible tile's clipped bounds.
+        if (canvasProjectionActive && contentHeaderPx != null && bounds(id)?.contains(point) != true) return true
         val pinned = OpalWindowPinStore.currentIds()
         val targetZ = CompositorGeometry.effectiveZOrder(target, pinned)
         return visible.any { other ->
-            other.windowId != target.windowId &&
-                WindowVisualGeometryPolicy.isHigher(targetZ, target.focused, CompositorGeometry.effectiveZOrder(other, pinned), other.focused) &&
-                (bounds(other.windowId) ?: other.frame.toVisualRect().translate(canvasOrigin)).contains(point)
+            if (other.windowId == id) return@any false
+            val otherZ = CompositorGeometry.effectiveZOrder(other, pinned)
+            val higher = if (canvasProjectionActive) {
+                // Equal zIndex windows are placed in stable windowId order on the canvas.
+                otherZ > targetZ || (otherZ == targetZ && other.windowId > id)
+            } else WindowVisualGeometryPolicy.isHigher(targetZ, target.focused, otherZ, other.focused)
+            if (!higher) return@any false
+            val visualBounds = bounds(other.windowId)?.takeUnless { it.isEmpty }
+            if (visualBounds != null) visualBounds.contains(point)
+            else canvasProjectionActive || other.frame.toVisualRect().translate(canvasOrigin).contains(point)
         }
     }
+
+    private fun contentProjectionRequired(window: CompositorWindow): Boolean {
+        if (canvasProjectionActive || window.renderResolutionPinned) return true
+        val visual = bounds(window.windowId) ?: return false
+        val logical = window.frame.toVisualRect().translate(canvasOrigin)
+        return kotlin.math.abs(visual.left - logical.left) > 1f || kotlin.math.abs(visual.top - logical.top) > 1f ||
+            kotlin.math.abs(visual.right - logical.right) > 1f || kotlin.math.abs(visual.bottom - logical.bottom) > 1f
+    }
+}
+
+private fun LayoutCoordinates?.project(point: Offset): Offset? {
+    if (this == null || !isAttached || size.width < 1 || size.height < 1) return null
+    return localToRoot(point).takeIf { it.x.isFinite() && it.y.isFinite() }
 }
 
 internal object WindowVisualGeometryPolicy {

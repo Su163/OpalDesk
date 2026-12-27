@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge
 import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
 import io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor
 
@@ -149,7 +150,7 @@ internal class PrecisionMouseCapture(
             if (translatedAction == MotionEvent.ACTION_DOWN || translatedAction == MotionEvent.ACTION_MOVE ||
                 translatedAction == MotionEvent.ACTION_UP || translatedAction == MotionEvent.ACTION_CANCEL) {
                 view.dispatchTouchEvent(translated)
-            } else if (!view.dispatchGenericMotionEvent(translated)) {
+            } else if (!CanvasScrollBridge.handleViewLocal(view, translated) && !view.dispatchGenericMotionEvent(translated)) {
                 LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(translated)
             }
         } finally { translated.recycle() }

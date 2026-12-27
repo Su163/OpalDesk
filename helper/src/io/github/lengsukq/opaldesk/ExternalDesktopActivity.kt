@@ -754,7 +754,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     }
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         if (gamepadInput.motion(ev)) return true
-        if (io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(ev)) return true
+        if (io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(window.decorView, ev)) return true
         if (runningInPresentationMode && presentation?.offerGamepadMotion(ev) == true) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)
@@ -762,7 +762,7 @@ class ExternalDesktopActivity : ComponentActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.external.MouseCrossingController.cancelDwell()
-        if (io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(ev) { super.dispatchTouchEvent(it) }) return true
+        if (io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(window.decorView, ev) { super.dispatchTouchEvent(it) }) return true
         return super.dispatchTouchEvent(ev)
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

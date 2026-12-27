@@ -25,7 +25,7 @@
     <string name="canvas_action_adjust_crop">Adjust splice</string>
     <string name="canvas_action_restore_crop">Restore full window</string>
     <string name="canvas_crop_title">Splice view</string>
-    <string name="canvas_crop_hint">Drag a corner or edge · draw outside to reselect</string>
+    <string name="canvas_crop_hint">Drag an edge to crop. Use two fingers to move or zoom the picture.</string>
     <string name="canvas_crop_cancel">Cancel</string>
     <string name="canvas_crop_done">Done</string>
     <string name="canvas_crop_free">Free</string>

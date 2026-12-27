@@ -706,17 +706,19 @@ internal fun CompositorWindowFrameNode(
 
             // One mounted surface; fixed render resolutions fit inside the window without stretching.
             val canvas = if (isFullscreen) androidx.compose.ui.graphics.Color.Black else OpalPalette.WindowCanvasBg
+            val aspect = window.contentWidth.coerceAtLeast(1).toFloat() / window.contentHeight.coerceAtLeast(1)
+            // Presentation-only letterboxing. Keep the same keyed TextureView and map input
+            // from its actual content bounds even while the primary resize is settling.
+            val fitOrientation = (isFullscreen || window.isMaximized) &&
+                ((window.contentWidth > window.contentHeight) != (activeFrame.width > activeFrame.height - headerHeightPx))
+            val surfaceWindow = if ((managed || fitOrientation) && !window.renderResolutionPinned)
+                window.copy(renderResolutionPinned = true) else window
             Box(Modifier.weight(1f).fillMaxWidth()
-                .then(if (canvasView != null) Modifier.canvasWindowCrop(canvasView.crop) else Modifier)
+                .then(if (canvasView != null) Modifier.canvasWindowContent(canvasView, CanvasCropSourceBounds.fitted(
+                    activeFrame.width.toFloat(), activeFrame.height.toFloat(), canvasView.sourceAspect, surfaceWindow.renderResolutionPinned,
+                )) else Modifier)
                 .then(if (managed) Modifier.clipToBounds() else Modifier).background(canvas),
                 contentAlignment = Alignment.Center) {
-                val aspect = window.contentWidth.coerceAtLeast(1).toFloat() / window.contentHeight.coerceAtLeast(1)
-                // Presentation-only letterboxing. Keep the same keyed TextureView and map input
-                // from its actual content bounds even while the primary resize is settling.
-                val fitOrientation = (isFullscreen || window.isMaximized) &&
-                    ((window.contentWidth > window.contentHeight) != (activeFrame.width > activeFrame.height - headerHeightPx))
-                val surfaceWindow = if ((managed || fitOrientation) && !window.renderResolutionPinned)
-                    window.copy(renderResolutionPinned = true) else window
                 WindowSurfaceHost(
                     window = surfaceWindow,
                     workspaceMode = workspaceMode,

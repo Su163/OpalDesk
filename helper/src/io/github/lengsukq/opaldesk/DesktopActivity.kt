@@ -57,6 +57,7 @@ import io.github.lengsukq.opaldesk.ui.OpalImeFocusTracker
 import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.ui.OpalTheme
+import io.github.lengsukq.opaldesk.compositor.dispatchCanvasAndWorkspaceShortcut
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.ui.liquidGlassSurface
 import io.github.lengsukq.opaldesk.ui.rememberNativeImeHostController
@@ -523,9 +524,7 @@ class DesktopActivity : ComponentActivity() {
         if (BridgeClient.tryWakeHostScreenFromKeyEvent(event)) return true
         if (gamepadInput.key(event)) return true
         if (WorkstationKeyDispatcher.consumeDuplicateMouseBackKey(event)) return true
-        if (WorkstationKeyDispatcher.handleGlobalShortcut(event)) return true
-        if (io.github.lengsukq.opaldesk.compositor.CanvasShortcutBridge.handle(event)) return true
-        if (WorkstationKeyDispatcher.handleActiveSpotlightKeyEvent(event)) return true
+        if (dispatchCanvasAndWorkspaceShortcut(window.decorView, event)) return true
         if (window.settingsCaptionOwnsBack(event)) return super.dispatchKeyEvent(event)
 
         val isPhysicalKey = WorkstationKeyDispatcher.isPhysicalKeyboardEvent(event)
@@ -594,7 +593,7 @@ class DesktopActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent?): Boolean {
         if (gamepadInput.motion(ev)) return true
-        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(ev)) return true
+        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(window.decorView, ev)) return true
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         if (super.dispatchGenericMotionEvent(ev)) return true
         return io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(ev)
@@ -605,7 +604,7 @@ class DesktopActivity : ComponentActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         gamepadInput.yieldTouchMapping(ev)
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
-        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(ev) { super.dispatchTouchEvent(it) }) return true
+        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasPinchBridge.intercept(window.decorView, ev) { super.dispatchTouchEvent(it) }) return true
         try {
             if (mouseCancelRelay.dispatch(ev) { super.dispatchTouchEvent(ev) }) return true
         } catch (e: IllegalStateException) {

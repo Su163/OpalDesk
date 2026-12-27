@@ -2,9 +2,9 @@ package io.github.lengsukq.opaldesk.compositor
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
 import io.github.lengsukq.opaldesk.protocol.WindowRect
 
 /**
@@ -16,23 +16,43 @@ internal class CanvasWindowView(
     val key: String,
     val viewport: CanvasViewport,
     val sourceAspect: Float,
-    val crop: SavedCanvasCrop?,
     val preview: Boolean,
 )
 
-/** Crop is an inner view matrix: hit coordinates still map through the same full source view. */
-internal fun Modifier.canvasWindowCrop(crop: SavedCanvasCrop?): Modifier {
-    if (crop == null || !crop.valid) return this
-    return graphicsLayer {
-        val width = (crop.right - crop.left).coerceAtLeast(.0001f)
-        val height = (crop.bottom - crop.top).coerceAtLeast(.0001f)
+/**
+ * Normalize the visible source box before applying the display-only crop or editor preview.
+ * A pinned render resolution may have a centered letterbox in the committed layout. The
+ * world tile represents the source aspect (not those margins). Compose maps pointers back
+ * through this same layer and the existing live view remains mounted.
+ */
+internal fun Modifier.canvasWindowContent(view: CanvasWindowView, sourceBounds: Rect): Modifier =
+    graphicsLayer {
+        val sx = sourceBounds.width.coerceAtLeast(.0001f)
+        val sy = sourceBounds.height.coerceAtLeast(.0001f)
+        val edit = view.session.cropEdit?.takeIf { it.key == view.key }
+        val crop = view.session.renderingCrop(view.key)?.takeIf { it.valid }
+        val zoomX: Float
+        val zoomY: Float
+        val offsetX: Float
+        val offsetY: Float
+        if (edit != null) {
+            val preview = view.session.cropPreviewPose
+            zoomX = preview.scale
+            zoomY = preview.scale
+            offsetX = preview.offsetX
+            offsetY = preview.offsetY
+        } else {
+            zoomX = 1f / ((crop?.right ?: 1f) - (crop?.left ?: 0f)).coerceAtLeast(.0001f)
+            zoomY = 1f / ((crop?.bottom ?: 1f) - (crop?.top ?: 0f)).coerceAtLeast(.0001f)
+            offsetX = -(crop?.left ?: 0f) * zoomX
+            offsetY = -(crop?.top ?: 0f) * zoomY
+        }
         transformOrigin = TransformOrigin(0f, 0f)
-        scaleX = 1f / width
-        scaleY = 1f / height
-        translationX = -crop.left * size.width / width
-        translationY = -crop.top * size.height / height
+        scaleX = zoomX / sx
+        scaleY = zoomY / sy
+        translationX = (offsetX - sourceBounds.left * scaleX) * size.width
+        translationY = (offsetY - sourceBounds.top * scaleY) * size.height
     }
-}
 
 /**
  * Draw-only projection: the window keeps its committed frame as its Compose layout, while
@@ -41,7 +61,7 @@ internal fun Modifier.canvasWindowCrop(crop: SavedCanvasCrop?): Modifier {
  */
 internal fun Modifier.canvasWindowLayer(view: CanvasWindowView, frame: WindowRect): Modifier = graphicsLayer {
     val camera = view.session.camera
-    val tile = view.session.tiles[view.key]
+    val tile = view.session.renderingTile(view.key)
         ?: CanvasGeometry.tileAt(0, view.sourceAspect, view.key)
     val sourceWidth = size.width.coerceAtLeast(1f)
     val sourceHeight = size.height.coerceAtLeast(1f)

@@ -22,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,7 +45,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +60,7 @@ import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
 import io.github.lengsukq.opaldesk.protocol.CompositorWindow
+import io.github.lengsukq.opaldesk.protocol.OpalWindowPinStore
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.LocalDesktopChromeAppearance
@@ -96,32 +97,7 @@ internal fun CanvasModeBackdrop(ui: WorkspaceUiState, viewport: CanvasViewport, 
                     state.direct(CanvasGeometry.panBy(zoomed, pan.x, pan.y, viewport))
                 }
             }
-            .pointerInput(state, viewport) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type != PointerEventType.Scroll) continue
-                        val change = event.changes.firstOrNull {
-                            it.scrollDelta.x != 0f || it.scrollDelta.y != 0f
-                        } ?: continue
-                        val meta = event.motionEvent?.metaState ?: 0
-                        val ctrl = meta and KeyEvent.META_CTRL_ON != 0
-                        val shift = meta and KeyEvent.META_SHIFT_ON != 0
-                        state.grabCamera()
-                        val current = state.camera
-                        val next = when {
-                            ctrl -> CanvasGeometry.zoomAt(change.position,
-                                current.zoom * exp(-change.scrollDelta.y * .13f), current, viewport,
-                                state.minimumZoom)
-                            shift -> CanvasGeometry.panBy(current, -change.scrollDelta.y * 48f, 0f, viewport)
-                            else -> CanvasGeometry.panBy(current,
-                                -change.scrollDelta.x * 48f, -change.scrollDelta.y * 48f, viewport)
-                        }
-                        state.direct(next)
-                        change.consume()
-                    }
-                }
-            }
+            .canvasScrollInput(state, viewport)
     )
 }
 
@@ -133,11 +109,12 @@ internal fun CanvasModeSurface(
     fitPaddingPx: Float,
     topInsetDp: Float,
     bottomInsetDp: Float,
+    leftInsetDp: Float = 0f,
+    rightInsetDp: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val state = ui.canvas
     val density = LocalDensity.current
-    val touchSlop = LocalViewConfiguration.current.touchSlop
     val appearance = LocalDesktopChromeAppearance.current
     val systemMotionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val systemAnimatorsEnabled = remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
@@ -145,10 +122,13 @@ internal fun CanvasModeSurface(
     val focusKey = scene.focusedWindow?.let { WorkspaceSnapshotPolicy.key(it) }
     val validKeys = remember(scene.windows) { scene.windows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
     val visibleKeys = remember(scene.windows) { scene.visibleWindows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
-    val visibleTiles = state.tiles.values.filter { it.key in visibleKeys }
-    var showSettings by remember { mutableStateOf(false) }
-    var cropEditingWindowId by remember { mutableStateOf<Int?>(null) }
-    var cropEditPrevious by remember { mutableStateOf<SavedCanvasCrop?>(null) }
+    val pinnedWindowIds by OpalWindowPinStore.pinnedIdsFlow.collectAsState()
+    val visibleTiles = remember(state.tiles, scene.visibleWindows, pinnedWindowIds) {
+        canvasWindowsBackToFront(scene.visibleWindows, pinnedWindowIds)
+            .mapNotNull { state.tiles[WorkspaceSnapshotPolicy.key(it)] }
+    }
+    var mapAnchor by remember { mutableStateOf<Rect?>(null) }
+    val cropEdit = state.cropEdit
     val focusActionLabel = stringResource(R.string.canvas_action_focus)
     val originalActionLabel = stringResource(R.string.canvas_action_original)
     val closeActionLabel = stringResource(R.string.canvas_action_close)
@@ -160,6 +140,7 @@ internal fun CanvasModeSurface(
         val tile = state.tiles[WorkspaceSnapshotPolicy.key(window)] ?: return
         val target = CanvasGeometry.alignedTo(tile, viewport, fitPaddingPx) ?: return
         state.recordHistory(focusKey)
+        state.markFocusAnchor(tile.key)
         if (scene.focusedWindow?.windowId != window.windowId) WorkspaceWindowActions.focus(ui, window)
         if (animationsEnabled) {
             state.animateTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
@@ -193,16 +174,22 @@ internal fun CanvasModeSurface(
                 if (window.windowId != scene.focusedWindow?.windowId) WorkspaceWindowActions.focus(ui, window)
             }
         }
-        if (animationsEnabled) {
-            state.animateTo(entry.camera, entry.anchor, entry.attention)
-        } else {
-            state.snapTo(entry.camera, entry.anchor, entry.attention)
+        val restored = when (entry.anchor) {
+            CanvasAnchor.FOCUS -> entry.focusKey?.let(state.tiles::get)
+                ?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
+            CanvasAnchor.FIT -> CanvasGeometry.fit(visibleTiles, viewport, fitPaddingPx)
+            CanvasAnchor.FREE -> entry.camera
         }
+        state.markFocusAnchor(entry.focusKey)
+        val anchor = if (restored == null) CanvasAnchor.FREE else entry.anchor
+        val destination = restored ?: entry.camera
+        if (anchor == CanvasAnchor.FIT) state.allowZoomOutTo(destination.zoom)
+        if (animationsEnabled) state.animateTo(destination, anchor, entry.attention)
+        else state.snapTo(destination, anchor, entry.attention)
     }
 
     fun tapAt(position: Offset) {
-        val hit = scene.visibleWindows
-            .sortedByDescending { CompositorGeometry.effectiveZOrder(it, emptySet()) }
+        val hit = canvasWindowsBackToFront(scene.visibleWindows, pinnedWindowIds).asReversed()
             .firstOrNull { window ->
                 val tile = state.tiles[WorkspaceSnapshotPolicy.key(window)] ?: return@firstOrNull false
                 CanvasGeometry.screenRect(tile, state.camera, viewport).contains(position)
@@ -214,18 +201,33 @@ internal fun CanvasModeSurface(
         if (scene.focusedWindow?.windowId != window.windowId) WorkspaceWindowActions.focus(ui, window)
     }
 
-    fun beginCrop(window: CompositorWindow, existing: SavedCanvasCrop?) {
+    fun focusView(target: CanvasCamera, targetAnchor: CanvasAnchor = CanvasAnchor.FOCUS,
+        attention: CanvasAttention = CanvasAttention.READING) {
+        if (animationsEnabled) state.animateTo(target, targetAnchor, attention)
+        else state.snapTo(target, targetAnchor, attention)
+    }
+
+    fun cancelCrop() {
+        val previous = state.cancelCropEdit(animationsEnabled) ?: return
+        previous.focusKey?.let { key ->
+            scene.visibleWindows.firstOrNull { WorkspaceSnapshotPolicy.key(it) == key }?.let(::selectWindow)
+        }
+    }
+
+    fun beginCrop(window: CompositorWindow) {
         val key = WorkspaceSnapshotPolicy.key(window)
         val sourceAspect = window.contentWidth.coerceAtLeast(1).toFloat() /
             window.contentHeight.coerceAtLeast(1).toFloat()
-        if (existing != null) state.setCrop(key, null, sourceAspect)
-        cropEditPrevious = existing
-        val tile = state.tiles[key] ?: return
-        val target = CanvasGeometry.alignedTo(tile, viewport, fitPaddingPx) ?: return
-        state.recordHistory(focusKey)
-        state.cropEditing = true
-        cropEditingWindowId = window.windowId
-        state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
+        val edit = state.beginCropEdit(key, window.windowId, sourceAspect, focusKey) ?: return
+        val target = CanvasGeometry.alignedTo(edit.fullTile, viewport, fitPaddingPx)
+        if (target == null) {
+            state.cancelCropEdit()
+            return
+        }
+        selectWindow(window)
+        state.markFocusAnchor(key)
+        state.settingsOpen = false
+        focusView(target)
     }
 
     fun openWindowMenu(window: CompositorWindow, anchor: Offset) {
@@ -238,9 +240,9 @@ internal fun CanvasModeSurface(
             val key = WorkspaceSnapshotPolicy.key(window)
             val existingCrop = state.crops[key]
             if (existingCrop == null) {
-                add(WindowHeaderAction(cropActionLabel, run = { beginCrop(window, null) }))
+                add(WindowHeaderAction(cropActionLabel, run = { beginCrop(window) }))
             } else {
-                add(WindowHeaderAction(adjustCropActionLabel, run = { beginCrop(window, existingCrop) }))
+                add(WindowHeaderAction(adjustCropActionLabel, run = { beginCrop(window) }))
                 add(WindowHeaderAction(restoreCropActionLabel, run = {
                     state.setCrop(key, null, window.contentWidth.coerceAtLeast(1).toFloat() /
                         window.contentHeight.coerceAtLeast(1).toFloat())
@@ -255,32 +257,60 @@ internal fun CanvasModeSurface(
     }
 
     DisposableEffect(state) {
-        onDispose { state.inputHeld = false; state.cropEditing = false }
-    }
-    DisposableEffect(ui.canvasRequested, viewport, touchSlop, state) {
-        val handler = if (ui.canvasRequested) CanvasPinchHandler(state, viewport, touchSlop) else null
-        CanvasPinchBridge.handler = handler
-        onDispose { if (CanvasPinchBridge.handler === handler) CanvasPinchBridge.handler = null }
-    }
-    DisposableEffect(ui.canvasRequested, viewport, state) {
-        val scroll = if (ui.canvasRequested) CanvasScrollHandler(state, viewport) else null
-        val bridge: ((android.view.MotionEvent) -> Boolean)? = scroll?.let { handler ->
-            { event -> handler.handle(event) }
+        onDispose {
+            state.inputHeld = false
+            state.cancelCropEdit()
         }
-        CanvasScrollBridge.handler = bridge
-        onDispose { if (CanvasScrollBridge.handler === bridge) CanvasScrollBridge.handler = null }
     }
-    SideEffect {
-        CanvasShortcutBridge.handler = { keyCode ->
+
+    // A closed/replaced/rotated source cannot continue an editor on stale coordinates.
+    LaunchedEffect(scene.visibleWindows, cropEdit?.key, cropEdit?.windowId) {
+        val edit = state.cropEdit ?: return@LaunchedEffect
+        val matches = scene.visibleWindows.any {
+            it.windowId == edit.windowId && WorkspaceSnapshotPolicy.key(it) == edit.key &&
+                kotlin.math.abs(it.contentWidth.coerceAtLeast(1).toFloat() /
+                    it.contentHeight.coerceAtLeast(1) - edit.sourceAspect) < .001f
+        }
+        if (!matches) cancelCrop()
+    }
+    val latestDismissCanvas by rememberUpdatedState<() -> Boolean> {
+        when {
+            state.cropEditing -> {
+                cancelCrop()
+                true
+            }
+            state.settingsOpen -> {
+                state.settingsOpen = false
+                true
+            }
+            else -> false
+        }
+    }
+    DisposableEffect(ui, state) {
+        val dismiss: () -> Boolean = { latestDismissCanvas() }
+        ui.canvasOverlayDismiss = dismiss
+        onDispose {
+            if (ui.canvasOverlayDismiss === dismiss) ui.canvasOverlayDismiss = null
+            state.settingsOpen = false
+        }
+    }
+    val shortcutOwner = LocalView.current.rootView
+    val latestShortcut by rememberUpdatedState<(Int) -> Boolean> { keyCode ->
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) latestDismissCanvas()
+        else if (state.cropEditing || state.settingsOpen || ui.hasAnyOpenOverlay()) false
+        else {
             when (keyCode) {
-                KeyEvent.KEYCODE_EQUALS -> zoomBy(1.25f)
+                KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS -> zoomBy(1.25f)
                 KeyEvent.KEYCODE_MINUS -> zoomBy(.8f)
                 KeyEvent.KEYCODE_0 -> fitAll()
             }
+            true
         }
     }
-    DisposableEffect(ui) {
-        onDispose { CanvasShortcutBridge.handler = null }
+    DisposableEffect(shortcutOwner, state) {
+        val handler: (Int) -> Boolean = { latestShortcut(it) }
+        CanvasShortcutBridge.install(shortcutOwner, handler)
+        onDispose { CanvasShortcutBridge.remove(shortcutOwner, handler) }
     }
 
     // One frame clock for the whole camera. Only the draw layer reads the camera while it moves.
@@ -308,12 +338,17 @@ internal fun CanvasModeSurface(
     LaunchedEffect(viewport) {
         if (previousViewport == viewport) return@LaunchedEffect
         previousViewport = viewport
+        state.cropEdit?.let { edit ->
+            CanvasGeometry.alignedTo(edit.fullTile, viewport, fitPaddingPx)?.let { focusView(it) }
+            return@LaunchedEffect
+        }
         if (!state.hasSeed || state.anchor == CanvasAnchor.FREE) return@LaunchedEffect
-        resolveAnchor(state, state.anchor, focusKey, visibleTiles, viewport, fitPaddingPx)
+        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, visibleTiles, viewport, fitPaddingPx)
     }
-    LaunchedEffect(state.hasSeed, ui.workspaceModeRevision) {
-        if (!state.hasSeed || state.anchor == CanvasAnchor.FREE) return@LaunchedEffect
-        resolveAnchor(state, state.anchor, focusKey, visibleTiles, viewport, fitPaddingPx)
+    LaunchedEffect(state.hasSeed, ui.workspaceModeRevision, visibleTiles, state.focusAnchorKey, focusKey) {
+        if (!state.hasSeed || state.anchor == CanvasAnchor.FREE || state.cropEditing) return@LaunchedEffect
+        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, visibleTiles, viewport, fitPaddingPx,
+            animate = animationsEnabled)
     }
 
     val mapWidth = with(density) {
@@ -324,9 +359,11 @@ internal fun CanvasModeSurface(
     }
     val top = (topInsetDp + 10f).dp
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().canvasInputHost(state, viewport) { point ->
+        !state.settingsOpen && !ui.hasAnyOpenOverlay() && mapAnchor?.contains(point) != true
+    }) {
         // Above windows only while they must not receive input. Tap/drag/pinch stay live here.
-        if (state.attention == CanvasAttention.OVERVIEW || state.navigating || state.inputHeld) {
+        if (!state.cropEditing && (state.attention == CanvasAttention.OVERVIEW || state.navigating || state.inputHeld)) {
             Box(
                 Modifier.fillMaxSize().zIndex(1f)
                     .pointerInput(state) {
@@ -338,6 +375,7 @@ internal fun CanvasModeSurface(
                         }
                     }
                     .canvasGrabOnDown(state)
+                    .canvasScrollInput(state, viewport)
                     .pointerInput(state, viewport) {
                         detectTransformGestures(panZoomLock = false) { centroid, pan, zoom, _ ->
                             val current = state.camera
@@ -354,7 +392,7 @@ internal fun CanvasModeSurface(
             )
         }
 
-        if (cropEditingWindowId == null) {
+        if (!state.cropEditing) {
         CanvasWindowOutline(scene, state, viewport, focusKey)
 
         if (state.attention == CanvasAttention.READING && !state.navigating) {
@@ -371,8 +409,7 @@ internal fun CanvasModeSurface(
 
         CanvasMinimap(
             state = state,
-            tiles = state.tiles.values.toList(),
-            camera = state.camera,
+            tiles = visibleTiles,
             focusKey = focusKey,
             viewport = viewport,
             width = mapWidth,
@@ -384,8 +421,9 @@ internal fun CanvasModeSurface(
                 else state.snapTo(target, CanvasAnchor.FREE,
                     CanvasGeometry.attentionAfterZoom(state.attention, target.zoom))
             },
-            onOpenSettings = { showSettings = true },
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = top).zIndex(2f),
+            onOpenSettings = { state.settingsOpen = true },
+            onBoundsChanged = { mapAnchor = it },
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = (rightInsetDp + 10f).dp, top = top).zIndex(2f),
         )
         }
 
@@ -399,9 +437,9 @@ internal fun CanvasModeSurface(
             showHint = false
         }
         if (showHint && scene.visibleWindows.isNotEmpty() && state.attention == CanvasAttention.READING &&
-            cropEditingWindowId == null) {
+            !state.cropEditing) {
             Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).zIndex(2f)
+                Modifier.align(Alignment.BottomCenter).padding(bottom = (bottomInsetDp + 12f).dp).zIndex(2f)
                     .desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
                     .desktopMotionClick { showHint = false }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -411,59 +449,50 @@ internal fun CanvasModeSurface(
             }
         }
 
-        if (showSettings) {
+        if (state.settingsOpen && !state.cropEditing) {
             CanvasSettingsPanel(
                 state = state,
                 currentWindow = scene.focusedWindow,
-                onDismiss = { showSettings = false },
-                onFitAll = { showSettings = false; fitAll() },
-                onFocusCurrent = { showSettings = false; scene.focusedWindow?.let(::focusOn) },
+                onDismiss = { state.settingsOpen = false },
+                onFitAll = { state.settingsOpen = false; fitAll() },
+                onFocusCurrent = { state.settingsOpen = false; scene.focusedWindow?.let(::focusOn) },
                 onZoomIn = { zoomBy(1.25f) },
                 onZoomOut = { zoomBy(.8f) },
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = top + 108.dp).zIndex(3f),
+                anchorInRoot = mapAnchor,
+                topInsetDp = topInsetDp,
+                bottomInsetDp = bottomInsetDp,
             )
         }
 
-        val cropWindow = cropEditingWindowId?.let { id -> scene.windows.firstOrNull { it.windowId == id } }
-        val cropKey = cropWindow?.let(WorkspaceSnapshotPolicy::key)
-        val cropTile = cropKey?.let(state.tiles::get)
-        if (cropWindow != null && cropTile != null) {
-            val sourceAspect = cropWindow.contentWidth.coerceAtLeast(1).toFloat() /
-                cropWindow.contentHeight.coerceAtLeast(1).toFloat()
-            CanvasCropEditor(
-                windowTitle = cropWindow.title,
-                sourceAspect = sourceAspect,
-                tile = cropTile,
-                state = state,
-                viewport = viewport,
-                initial = cropEditPrevious ?: SavedCanvasCrop(.1f, .15f, .9f, .85f),
-                topInsetDp = topInsetDp,
-                bottomInsetDp = bottomInsetDp,
-                onCancel = {
-                    val window = cropWindow
-                    val previous = cropEditPrevious
-                    if (previous != null) {
-                        state.setCrop(cropKey, previous, window.contentWidth.coerceAtLeast(1).toFloat() /
-                            window.contentHeight.coerceAtLeast(1).toFloat())
-                        state.tiles[cropKey]?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
-                            ?.let { state.snapTo(it, CanvasAnchor.FOCUS, CanvasAttention.READING) }
-                    }
-                    state.cropEditing = false
-                    cropEditingWindowId = null
-                    cropEditPrevious = null
-                },
-                onApply = { draft ->
-                    state.setCrop(cropKey, draft, sourceAspect)
-                    state.cropEditing = false
-                    cropEditingWindowId = null
-                    cropEditPrevious = null
-                    state.tiles[cropKey]?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }?.let { target ->
-                        state.recordHistory(focusKey)
-                        state.snapTo(target, CanvasAnchor.FOCUS, CanvasAttention.READING)
-                    }
-                },
-            )
+        val cropWindow = cropEdit?.let { edit ->
+            scene.visibleWindows.firstOrNull { it.windowId == edit.windowId && WorkspaceSnapshotPolicy.key(it) == edit.key }
         }
+        if (cropWindow != null && cropEdit != null) {
+            key(cropEdit.key, cropEdit.windowId) {
+                CanvasCropEditor(
+                    windowTitle = cropWindow.title,
+                    sourceAspect = cropEdit.sourceAspect,
+                    tile = cropEdit.fullTile,
+                    state = state,
+                    viewport = viewport,
+                    initial = cropEdit.initial,
+                    topInsetDp = topInsetDp,
+                    bottomInsetDp = bottomInsetDp,
+                    leftInsetDp = leftInsetDp,
+                    rightInsetDp = rightInsetDp,
+                    onPreviewPoseChanged = { pose -> state.updateCropPreview(cropEdit.key, pose) },
+                    onCancel = ::cancelCrop,
+                    onApply = { draft ->
+                        if (state.applyCropEdit(cropEdit.key, draft)) {
+                            state.markFocusAnchor(cropEdit.key)
+                            state.tiles[cropEdit.key]?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
+                                ?.let { focusView(it) }
+                        }
+                    },
+                )
+            }
+        }
+
     }
 }
 
@@ -474,6 +503,7 @@ private fun resolveAnchor(
     visibleTiles: List<CanvasTile>,
     viewport: CanvasViewport,
     fitPaddingPx: Float,
+    animate: Boolean = false,
 ) {
     val target = when (anchor) {
         CanvasAnchor.FIT -> CanvasGeometry.fit(visibleTiles, viewport, fitPaddingPx)
@@ -488,7 +518,10 @@ private fun resolveAnchor(
     if (anchor == CanvasAnchor.FIT) state.allowZoomOutTo(target.zoom)
     val attention = if (anchor == CanvasAnchor.FOCUS) CanvasAttention.READING
     else CanvasGeometry.attentionAfterZoom(CanvasAttention.READING, target.zoom)
-    state.snapTo(target, anchor, attention)
+    if (anchor == CanvasAnchor.FOCUS) state.markFocusAnchor(focusKey)
+    if (state.destination == target) return
+    if (animate) state.animateTo(target, anchor, attention)
+    else state.snapTo(target, anchor, attention)
 }
 
 /** Screen-space outline shared by every window, independent of the per-window content scale. */
@@ -513,21 +546,6 @@ private fun CanvasEmptyState(onOpenApp: () -> Unit, modifier: Modifier = Modifie
             OpalText(stringResource(R.string.canvas_open_app), fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, color = OpalPalette.AccentBlue)
         }
-    }
-}
-
-/** Active only while a Canvas surface is composed; DesktopActivity asks before forwarding keys. */
-internal object CanvasShortcutBridge {
-    @Volatile
-    var handler: ((Int) -> Unit)? = null
-
-    fun handle(event: KeyEvent): Boolean {
-        val supported = event.keyCode == KeyEvent.KEYCODE_EQUALS ||
-            event.keyCode == KeyEvent.KEYCODE_MINUS || event.keyCode == KeyEvent.KEYCODE_0
-        if (!supported || !event.isCtrlPressed || !event.isAltPressed) return false
-        val action = handler ?: return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action(event.keyCode)
-        return true
     }
 }
 

@@ -207,6 +207,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         if (previousKnownIds != knownIds) previousKnownIds = knownIds
     }
     val visualGeometry = remember { WindowVisualGeometryRegistry() }
+    SideEffect { visualGeometry.canvasProjectionActive = ui.canvasRequested && fullscreenWin == null }
     val minimalChrome = LocalWorkspaceWindowChrome.current.minimal
     val headerGrant = LocalDesktopRenderGrant.current
     val minimalKeys = rememberMinimalWindowKeys(ui, headerGrant, minimalChrome && fullscreenWin == null)
@@ -277,7 +278,6 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     viewport = canvasViewport,
                     sourceAspect = win.contentWidth.coerceAtLeast(1).toFloat() /
                         win.contentHeight.coerceAtLeast(1).toFloat(),
-                    crop = ui.canvas.crops[canvasKey],
                     preview = ui.canvas.attention == CanvasAttention.OVERVIEW,
                 )
             } else null
@@ -372,6 +372,9 @@ internal fun BoxScope.WorkspaceWindowLayer(
                     ) else if (fullscreenWin != null) {
                         if (win.windowId == fullscreenWin.windowId) Modifier.zIndex(FULLSCREEN_WINDOW_Z)
                         else Modifier.zIndex(-1f).clearAndSetSemantics {}
+                    } else if (canvasView != null && ui.canvas.cropEdit?.windowId == win.windowId) {
+                        // Show the editable live source above overlapping/pinned tiles for this transaction.
+                        Modifier.zIndex(10_004f)
                     } else Modifier.zIndex(CompositorGeometry.effectiveZOrder(win, pinnedWindowIds).toFloat()),
                 )
             }
@@ -391,7 +394,9 @@ internal fun BoxScope.WorkspaceWindowLayer(
             ui = ui, scene = scene, viewport = canvasViewport,
             fitPaddingPx = canvasFitPaddingPx, topInsetDp = effectiveTopWorkInsetDp,
             bottomInsetDp = maxOf(effectiveDockInsetDp, dockEdgeInsets.bottom),
-            modifier = Modifier.fillMaxSize().zIndex(10_005f),
+            leftInsetDp = dockEdgeInsets.left,
+            rightInsetDp = dockEdgeInsets.right,
+            modifier = Modifier.fillMaxSize().zIndex(if (ui.canvasOverlayOpen()) 10_045f else 10_005f),
         )
     }
 
