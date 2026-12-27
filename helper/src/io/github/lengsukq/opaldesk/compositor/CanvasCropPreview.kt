@@ -101,4 +101,15 @@ internal object CanvasCropSourceBounds {
         val h = minOf(1f, outer / sourceAspect)
         return Rect((1f - w) * .5f, (1f - h) * .5f, (1f + w) * .5f, (1f + h) * .5f)
     }
+
+    /**
+     * Destination bounds for a Canvas source. Like DeX, a free-sized unpinned window fills its
+     * frame when the app cannot reflow. Only an explicit fixed resolution or a crop keeps the
+     * source aspect and its inert letterbox.
+     */
+    fun destination(
+        frameWidth: Float, frameHeight: Float, aspect: Float, freeSize: Boolean,
+        cropped: Boolean, sourceBounds: Rect,
+    ): Rect = fitted(frameWidth, frameHeight, aspect,
+        freeSize && (cropped || sourceBounds.width < 1f || sourceBounds.height < 1f))
 }

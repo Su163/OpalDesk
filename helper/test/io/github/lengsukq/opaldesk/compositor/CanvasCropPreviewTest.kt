@@ -91,6 +91,15 @@ class CanvasCropPreviewTest {
         assertRect(Rect(0f, 0f, 1f, 1f), CanvasCropSourceBounds.fitted(0f, 1000f, 1f, true))
     }
 
+    @Test fun freeCanvasDestinationFillsLikeDeXUnlessPinnedOrCropped() {
+        val full = Rect(0f, 0f, 1f, 1f)
+        val pinned = CanvasCropSourceBounds.fitted(1000f, 1000f, 9f / 16f, true)
+        assertRect(full, CanvasCropSourceBounds.destination(1000f, 1000f, 9f / 16f, true, false, full))
+        assertRect(pinned, CanvasCropSourceBounds.destination(1000f, 1000f, 9f / 16f, true, false, pinned))
+        assertRect(pinned, CanvasCropSourceBounds.destination(1000f, 1000f, 9f / 16f, true, true, full))
+        assertRect(full, CanvasCropSourceBounds.destination(1000f, 1000f, 9f / 16f, false, false, pinned))
+    }
+
     @Test fun ratioLockedHorizontalHandleChangesWidthAndKeepsTheOtherEdgeFixed() {
         val square = SavedCanvasCrop(.2f, .2f, .8f, .8f)
         val out = CanvasCropGeometry.drag(square, CanvasCropGeometry.RIGHT, .8f, .5f, .64f, .54f, 1f)
