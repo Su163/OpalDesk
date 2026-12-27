@@ -258,7 +258,7 @@ internal fun CompositorWindowFrameNode(
                     window.presentation == BridgeProtocol.Presentation.FLOATING && currentStageArea == null)
             .then(stageWindowPreviewModifier(activeFrame, stagePreviewRect, railPreview,
                 workspaceMode == WorkspaceMode.STAGE))
-            .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView) else Modifier)
+            .then(if (canvasView != null) Modifier.canvasWindowLayer(canvasView, activeFrame) else Modifier)
             .onGloballyPositioned { frameCoords = it; visualGeometry?.update(window.windowId, it) }
             // Focus title chrome immediately. Live content is focused by the daemon before DOWN
             // injection; hibernated content owns its WAKE click. Do not reorder their gesture

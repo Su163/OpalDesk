@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
+import io.github.lengsukq.opaldesk.protocol.WindowRect
 
 /**
  * Camera projection handed to a window node. The camera and tile map are read only inside
@@ -38,7 +39,7 @@ internal fun Modifier.canvasWindowCrop(crop: SavedCanvasCrop?): Modifier {
  * this layer maps its world center and scales around its center. No frame/Binder resize is
  * involved. Pointer coordinates flow through the same Compose graphics layer.
  */
-internal fun Modifier.canvasWindowLayer(view: CanvasWindowView): Modifier = graphicsLayer {
+internal fun Modifier.canvasWindowLayer(view: CanvasWindowView, frame: WindowRect): Modifier = graphicsLayer {
     val camera = view.session.camera
     val tile = view.session.tiles[view.key]
         ?: CanvasGeometry.tileAt(0, view.sourceAspect, view.key)
@@ -52,7 +53,7 @@ internal fun Modifier.canvasWindowLayer(view: CanvasWindowView): Modifier = grap
         val center = CanvasGeometry.worldToScreen(
             Offset(tile.centerX, tile.centerY), camera, view.viewport,
         )
-        translationX = center.x - (size.width * .5f)
-        translationY = center.y - (size.height * .5f)
+        translationX = center.x - (frame.left + frame.width * .5f)
+        translationY = center.y - (frame.top + frame.height * .5f)
     }
 }

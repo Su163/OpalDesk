@@ -390,6 +390,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
         CanvasModeSurface(
             ui = ui, scene = scene, viewport = canvasViewport,
             fitPaddingPx = canvasFitPaddingPx, topInsetDp = effectiveTopWorkInsetDp,
+            bottomInsetDp = maxOf(effectiveDockInsetDp, dockEdgeInsets.bottom),
             modifier = Modifier.fillMaxSize().zIndex(10_005f),
         )
     }

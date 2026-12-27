@@ -132,6 +132,7 @@ internal fun CanvasModeSurface(
     viewport: CanvasViewport,
     fitPaddingPx: Float,
     topInsetDp: Float,
+    bottomInsetDp: Float,
     modifier: Modifier = Modifier,
 ) {
     val state = ui.canvas
@@ -353,6 +354,7 @@ internal fun CanvasModeSurface(
             )
         }
 
+        if (cropEditingWindowId == null) {
         CanvasWindowOutline(scene, state, viewport, focusKey)
 
         if (state.attention == CanvasAttention.READING && !state.navigating) {
@@ -385,6 +387,7 @@ internal fun CanvasModeSurface(
             onOpenSettings = { showSettings = true },
             modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = top).zIndex(2f),
         )
+        }
 
         if (scene.visibleWindows.isEmpty()) {
             CanvasEmptyState(onOpenApp = { ui.toggleAppPicker() }, modifier = Modifier.align(Alignment.Center).zIndex(2f))
@@ -395,7 +398,8 @@ internal fun CanvasModeSurface(
             delay(6_000)
             showHint = false
         }
-        if (showHint && scene.visibleWindows.isNotEmpty() && state.attention == CanvasAttention.READING) {
+        if (showHint && scene.visibleWindows.isNotEmpty() && state.attention == CanvasAttention.READING &&
+            cropEditingWindowId == null) {
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).zIndex(2f)
                     .desktopMenuGlass(OpalShapes.capsule, elevation = 6.dp, overWindow = true)
@@ -434,6 +438,7 @@ internal fun CanvasModeSurface(
                 viewport = viewport,
                 initial = cropEditPrevious ?: SavedCanvasCrop(.1f, .15f, .9f, .85f),
                 topInsetDp = topInsetDp,
+                bottomInsetDp = bottomInsetDp,
                 onCancel = {
                     val window = cropWindow
                     val previous = cropEditPrevious

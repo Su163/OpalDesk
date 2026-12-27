@@ -48,6 +48,7 @@ internal fun CanvasCropEditor(
     viewport: CanvasViewport,
     initial: SavedCanvasCrop,
     topInsetDp: Float,
+    bottomInsetDp: Float,
     onCancel: () -> Unit,
     onApply: (SavedCanvasCrop) -> Unit,
     modifier: Modifier = Modifier,
@@ -139,7 +140,7 @@ internal fun CanvasCropEditor(
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Color(0xE6111419), RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = (bottomInsetDp + 10f).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
