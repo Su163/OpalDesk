@@ -43,7 +43,7 @@ internal data class WindowHeaderControls(
 internal fun buildWindowHeaderActions(
     label: (Int) -> String, controls: WindowHeaderControls, plan: WindowHeaderLayoutPlan?,
     pinned: Boolean, filled: Boolean, stage: Boolean, useStandard: (() -> Unit)? = null,
-    canvas: Boolean = false,
+    canvas: Boolean = false, currentPresentation: String? = null,
 ): List<WindowHeaderAction> = buildList {
     val callbacks = buildMap {
         put(WindowHeaderCommand.CLOSE, controls.close)
@@ -55,14 +55,18 @@ internal fun buildWindowHeaderActions(
     val commands = plan?.overflowCommands(callbacks.keys) ?: listOf(
         WindowHeaderCommand.BACK, WindowHeaderCommand.MINIMIZE, WindowHeaderCommand.FULLSCREEN, WindowHeaderCommand.DPI,
     ).filter { it in callbacks }
-    commands.forEach { add(WindowHeaderAction(label(it.labelRes), icon = it.icon, run = callbacks.getValue(it))) }
+    commands.filterNot { it == WindowHeaderCommand.CLOSE }.forEach {
+        add(WindowHeaderAction(label(it.labelRes), icon = it.icon, run = callbacks.getValue(it)))
+    }
     add(WindowHeaderAction(label(R.string.window_header_pin), selected = pinned, icon = WindowMenuIcon.PIN, run = controls.togglePin))
     if (!canvas) {
         // Snapping and maximizing belong to the one-screen desktop; Canvas expresses room with its camera.
-        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT) {
+        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_left), icon = WindowMenuIcon.SNAP_LEFT,
+            selected = !stage && currentPresentation == BridgeProtocol.Presentation.SNAP_LEFT) {
             controls.snap(BridgeProtocol.Presentation.SNAP_LEFT)
         })
-        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT) {
+        add(WindowHeaderAction(label(R.string.taskbar_ctx_snap_right), icon = WindowMenuIcon.SNAP_RIGHT,
+            selected = !stage && currentPresentation == BridgeProtocol.Presentation.SNAP_RIGHT) {
             controls.snap(BridgeProtocol.Presentation.SNAP_RIGHT)
         })
         add(WindowHeaderAction(label(if (filled) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize),
@@ -74,7 +78,7 @@ internal fun buildWindowHeaderActions(
     add(WindowHeaderAction(label(R.string.window_header_reload), dividerBefore = true,
         icon = WindowMenuIcon.RELOAD, run = controls.reload))
     useStandard?.let { add(WindowHeaderAction(label(R.string.window_minimal_standard), run = it)) }
-    if (plan == null) add(WindowHeaderAction(label(R.string.window_action_close), dividerBefore = true,
+    if (plan == null || WindowHeaderCommand.CLOSE in commands) add(WindowHeaderAction(label(R.string.window_action_close), dividerBefore = true,
         icon = WindowMenuIcon.CLOSE, run = controls.close))
 }
 

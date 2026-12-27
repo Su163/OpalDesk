@@ -116,6 +116,7 @@ internal fun CanvasModeSurface(
 ) {
     val state = ui.canvas
     val density = LocalDensity.current
+    val menuScope = rememberWorkspaceWindowMenuScope(ui)
     val appearance = LocalDesktopChromeAppearance.current
     val systemMotionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val systemAnimatorsEnabled = remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
@@ -237,6 +238,8 @@ internal fun CanvasModeSurface(
     }
 
     fun openWindowMenu(window: CompositorWindow, anchor: Offset) {
+        val valid = menuScope.guard(window, WorkspaceWindowMenuSurface.CANVAS)
+        if (!valid()) return
         WorkspaceWindowActions.focus(ui, window)
         val actions = buildList {
             add(WindowHeaderAction(focusActionLabel, run = { focusOn(window) }))
@@ -259,7 +262,7 @@ internal fun CanvasModeSurface(
                 icon = WindowMenuIcon.CLOSE,
                 run = { BridgeClient.sendWindowActionAsync(window.windowId, BridgeProtocol.WinAction.CLOSE) }))
         }
-        ui.openWindowHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions, title = window.title))
+        ui.openWindowHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions, valid = valid, title = window.title))
     }
 
     DisposableEffect(state) {

@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.lengsukq.opaldesk.l10n.packString
 import io.github.lengsukq.opaldesk.BridgeClient
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.WindowChromeStyle
@@ -389,7 +390,7 @@ internal fun CompositorWindowFrameNode(
                     },
                     sizeShortcuts = {
                         val guard = captionScope?.windowGuard(window)
-                        if (guard == null) emptyList() else windowSizeShortcutActions(ctx::getString, { presetLayout() }, guard) { frame, presentation ->
+                        if (guard == null) emptyList() else windowSizeShortcutActions({ ctx.packString(it) }, { presetLayout() }, guard) { frame, presentation ->
                             if (presentation == BridgeProtocol.Presentation.STAGE_AREA) {
                                 stageRestoreFrame = frame
                                 commitStageFrame(frame)
@@ -415,15 +416,15 @@ internal fun CompositorWindowFrameNode(
                         val at = anchor ?: coordinates.localToRoot(Offset(coordinates.size.width / 2f, coordinates.size.height.toFloat()))
                         val stillHere = scope.windowGuard(currentWin)
                         if (!stillHere()) false else {
-                            val actions = buildWindowHeaderActions(ctx::getString, controls.copy(close = { scope.close(window) }),
+                            val actions = buildWindowHeaderActions({ ctx.packString(it) }, controls.copy(close = { scope.close(window) }),
                                 null, id in pinnedIds, filled, stageWorkArea != null,
                                 useStandard = {
                                     if (!WindowChromeStyleStore.setCurrentStyle(ctx, WindowChromeStyle.STANDARD))
                                         android.widget.Toast.makeText(ctx, R.string.window_chrome_save_failed, android.widget.Toast.LENGTH_SHORT).show()
-                                }, canvas = currentCanvasView != null)
+                                }, canvas = currentCanvasView != null, currentPresentation = currentWin.presentation)
                                 .map { action -> action.copy(run = { if (stillHere()) action.run() }) }
                             onOpenHeaderMenu(WindowHeaderMenuRequest(id, at, actions, valid = stillHere,
-                                title = ctx.getString(R.string.window_minimal_settings)))
+                                title = ctx.packString(R.string.window_minimal_settings)))
                             true
                         }
                     }
@@ -695,9 +696,9 @@ internal fun CompositorWindowFrameNode(
                 } else if (plan != null) {
                     ClassicWindowCaption(with(density) { headerHeightPx.toDp() }, barScale, headerBg, titleDrag) {
                         StandardWindowHeaderControls(ctx, window, plan, appIcon, controls) { anchor ->
-                            val actions = buildWindowHeaderActions(ctx::getString, controls, plan, window.windowId in pinnedIds,
-                                filled, stageWorkArea != null, canvas = currentCanvasView != null)
-                            onOpenHeaderMenu(WindowHeaderMenuRequest(window.windowId, anchor, actions))
+                            val actions = buildWindowHeaderActions({ ctx.packString(it) }, controls, plan, window.windowId in pinnedIds,
+                                filled, stageWorkArea != null, canvas = currentCanvasView != null, currentPresentation = currentWin.presentation)
+                            onOpenHeaderMenu(classicWindowMenuRequest(window, anchor, actions, captionScope))
                         }
                     }
                 }

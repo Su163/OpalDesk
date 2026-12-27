@@ -1,5 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
+import android.content.res.Configuration
+import android.view.KeyEvent
 import io.github.lengsukq.opaldesk.ui.OpalShapes
 import io.github.lengsukq.opaldesk.ui.WindowBarScale
 import io.github.lengsukq.opaldesk.ui.windowBarHitSize
@@ -7,9 +9,12 @@ import io.github.lengsukq.opaldesk.ui.windowBarHitSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.animateColorAsState
@@ -23,11 +28,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.lengsukq.opaldesk.ui.desktopVerticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,12 +51,23 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalInputModeManager
 import io.github.lengsukq.opaldesk.ui.packStringResource as stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,7 +84,6 @@ import io.github.lengsukq.opaldesk.ui.OpalPalette
 import io.github.lengsukq.opaldesk.ui.ChromeGlyph
 import io.github.lengsukq.opaldesk.ui.OpalGlyphIcon
 import io.github.lengsukq.opaldesk.ui.OpalText
-import io.github.lengsukq.opaldesk.ui.desktopMotionClick
 import io.github.lengsukq.opaldesk.ui.desktopPanelEntrance
 import io.github.lengsukq.opaldesk.ui.desktopMenuGlass
 
@@ -177,19 +195,27 @@ internal fun HeaderMoreButton(
     val description = stringResource(R.string.window_header_more)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val tint = if (hovered) OpalPalette.TextPrimary else if (focused) OpalPalette.TextSecondary else OpalPalette.TextMuted
-    val fill by animateColorAsState(if (hovered) OpalPalette.ChipFill else Color.Transparent, DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "moreHover")
+    val pressed by interaction.collectIsPressedAsState()
+    val keyFocus by interaction.collectIsFocusedAsState()
+    val tint = if (keyFocus || pressed) OpalPalette.AccentBlue else if (hovered) OpalPalette.TextPrimary else if (focused) OpalPalette.TextSecondary else OpalPalette.TextMuted
+    val fill by animateColorAsState(when {
+        pressed -> OpalPalette.ChipActiveFill
+        hovered || keyFocus -> OpalPalette.ChipFill
+        else -> Color.Transparent
+    }, DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "moreHover")
+    val shape = RoundedCornerShape(7.dp)
     Box(
         modifier = Modifier
             .size(windowBarHitSize(26.dp))
             .onGloballyPositioned { coords ->
                 anchor = coords.positionInRoot() + Offset(coords.size.width / 2f, coords.size.height.toFloat())
             }
-            .clip(RoundedCornerShape(7.dp))
+            .clip(shape)
             .background(fill)
-            .hoverable(interaction)
+            .then(if (keyFocus) Modifier.border(1.dp, OpalPalette.AccentBlue, shape) else Modifier)
+            .pointerHoverIcon(PointerIcon.Hand)
             .semantics { contentDescription = description }
-            .desktopMotionClick { onOpen(anchor) },
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onOpen(anchor) },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(17.dp)) {
@@ -205,65 +231,106 @@ internal fun HeaderMoreButton(
 @Composable
 internal fun WindowHeaderMenu(
     request: WindowHeaderMenuRequest,
-    menuWidth: Dp,
-    maxHeight: Dp,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
+    onActivate: (Int) -> Unit,
 ) {
+    val actions = request.actions
+    val navigation = remember(actions) { WindowMenuNavigation(actions) }
+    val requesters = remember(actions) { List(actions.size) { FocusRequester() } }
+    var active by remember { mutableStateOf<Int?>(null) }
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(keyboard, navigation) {
+        if (keyboard && active == null) navigation.initial?.let { requesters[it].requestFocus() }
+    }
+    val rowHeight = if (LocalConfiguration.current.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH) 36.dp else 48.dp
+    val title = request.title ?: stringResource(R.string.window_header_more)
     Column(
-        modifier = modifier
-            .width(menuWidth)
-            .heightIn(max = maxHeight)
+        modifier = Modifier.fillMaxWidth()
             .desktopPanelEntrance(travelDp = 3f)
             .desktopMenuGlass(OpalShapes.card, elevation = 16.dp, overWindow = true)
+            .semantics { paneTitle = title }
             .pointerInput(Unit) { detectTapGestures {} }
+            .onPreviewKeyEvent { event ->
+                val key = event.nativeKeyEvent
+                if (key.isCtrlPressed || key.isAltPressed || key.isMetaPressed) return@onPreviewKeyEvent false
+                val target = when (key.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> navigation.step(active, backwards = true)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> navigation.step(active, backwards = false)
+                    KeyEvent.KEYCODE_TAB -> navigation.step(active, backwards = key.isShiftPressed)
+                    KeyEvent.KEYCODE_MOVE_HOME -> navigation.first
+                    KeyEvent.KEYCODE_MOVE_END -> navigation.last
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (target != null && key.action == KeyEvent.ACTION_DOWN && !key.isCanceled) requesters[target].requestFocus()
+                true
+            }
+            .focusGroup()
             .padding(6.dp)
             .desktopVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         request.title?.let {
-            OpalText(it, Modifier.padding(horizontal = 8.dp, vertical = 5.dp), fontSize = 12.sp,
+            OpalText(it, Modifier.padding(horizontal = 8.dp, vertical = 5.dp), fontSize = 12.sp, maxLines = 2,
                 fontWeight = FontWeight.SemiBold, color = OpalPalette.TextSecondary)
         }
-        request.actions.forEach { action ->
+        actions.forEachIndexed { index, action ->
             if (action.dividerBefore) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp)
                     .height(1.dp).background(OpalPalette.DividerColor))
             }
-            WindowMenuActionRow(action, onDismiss)
+            WindowMenuActionRow(action, rowHeight, Modifier.focusRequester(requesters[index])
+                .onFocusChanged { if (it.isFocused) active = index }) { onActivate(index) }
         }
     }
 }
 
 @Composable
-private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Unit) {
+private fun WindowMenuActionRow(action: WindowHeaderAction, minHeight: Dp, modifier: Modifier, onActivate: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val tint = if (!action.enabled) OpalPalette.TextMuted else if (action.selected) OpalPalette.AccentBlue else OpalPalette.TextSecondary
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val danger = action.icon == WindowMenuIcon.CLOSE
+    val pin = action.icon == WindowMenuIcon.PIN
+    val tint = when {
+        !action.enabled -> OpalPalette.TextMuted
+        danger -> OpalPalette.AccentDanger
+        action.selected -> OpalPalette.AccentBlue
+        else -> OpalPalette.TextSecondary
+    }
+    val accent = if (danger) OpalPalette.AccentDanger else OpalPalette.AccentBlue
     val fill by animateColorAsState(
         when {
-            action.selected -> OpalPalette.AccentBlue.copy(alpha = if (hovered) 0.20f else 0.12f)
-            hovered && action.enabled -> OpalPalette.ChipFill
+            !action.enabled -> Color.Transparent
+            pressed -> accent.copy(alpha = .22f)
+            action.selected -> accent.copy(alpha = if (hovered || focused) .18f else .12f)
+            hovered || focused -> OpalPalette.ChipFill
             else -> Color.Transparent
         },
-        DesktopMotionStyle.FOCUS.spec(LocalDesktopChromeAppearance.current), label = "windowMenuHover",
+        (if (pressed) DesktopMotionStyle.PRESS else DesktopMotionStyle.FOCUS).spec(LocalDesktopChromeAppearance.current),
+        label = "windowMenuInk",
     )
     Row(
-        modifier = Modifier.fillMaxWidth()
-            .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(8.dp))
+        modifier = modifier.fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(OpalShapes.compact)
             .background(fill)
-            .hoverable(interaction, enabled = action.enabled)
-            .desktopMotionClick(enabled = action.enabled) { onDismiss(); action.run() }
-            .padding(horizontal = 9.dp, vertical = 6.dp),
+            .then(if (focused) Modifier.border(1.dp, accent, OpalShapes.compact) else Modifier)
+            .pointerHoverIcon(if (action.enabled) PointerIcon.Hand else PointerIcon.Default)
+            .semantics {
+                if (pin) toggleableState = ToggleableState(action.selected)
+                else if (action.icon in menuSelectionIndicators) selected = action.selected
+            }
+            .clickable(enabled = action.enabled, interactionSource = interaction, indication = null,
+                role = if (pin) Role.Checkbox else Role.Button, onClick = onActivate)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         WindowMenuActionIcon(action.icon, tint)
-        OpalText(text = action.label, fontSize = 12.sp,
+        OpalText(text = action.label, fontSize = 13.sp,
             fontWeight = if (action.selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (!action.enabled || action.selected) tint else OpalPalette.TextPrimary,
-            modifier = Modifier.weight(1f), maxLines = 1)
+            color = if (!action.enabled || action.selected || danger) tint else OpalPalette.TextPrimary,
+            modifier = Modifier.weight(1f))
         Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
             if (action.selected) {
                 Canvas(Modifier.size(12.dp)) {
@@ -278,6 +345,9 @@ private fun WindowMenuActionRow(action: WindowHeaderAction, onDismiss: () -> Uni
         }
     }
 }
+
+private val menuSelectionIndicators = setOf(WindowMenuIcon.SNAP_LEFT, WindowMenuIcon.SNAP_RIGHT,
+    WindowMenuIcon.DESKTOP, WindowMenuIcon.TABLET, WindowMenuIcon.PHONE)
 
 @Composable
 private fun WindowMenuActionIcon(icon: WindowMenuIcon, tint: Color) {

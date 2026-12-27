@@ -499,11 +499,13 @@ internal fun BoxScope.WorkspaceWindowLayer(
     } else if (fullscreenWin != null && !suppressFullscreenExitOverlay) {
         // Unobtrusive top-center pull-down handle to exit fullscreen or return to desktop
         // (suppressed on remote cast displays where the outer receiver already owns the single top-center pill).
+        val menuScope = rememberWorkspaceWindowMenuScope(ui)
         FullscreenExitOverlay(
             windowTitle = rememberWindowAppTitle(fullscreenWin, appLabels[fullscreenWin.appKey]),
             imeActive = imeActive,
             onOpenMoreMenu = { anchor, actions ->
-                ui.openWindowHeaderMenu(WindowHeaderMenuRequest(fullscreenWin.windowId, anchor, actions))
+                val valid = menuScope.guard(fullscreenWin, WorkspaceWindowMenuSurface.FULLSCREEN)
+                if (valid()) ui.openWindowHeaderMenu(WindowHeaderMenuRequest(fullscreenWin.windowId, anchor, actions, valid = valid))
             },
             moreMenuOpen = ui.windowHeaderMenu?.windowId == fullscreenWin.windowId,
             onToggleSoftKeyboard = onToggleSoftKeyboard,
