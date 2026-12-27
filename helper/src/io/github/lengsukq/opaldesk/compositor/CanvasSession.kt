@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasAnchor
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasCamera
+import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasTile
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasWorkspace
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -47,6 +48,8 @@ internal class CanvasSessionState {
         private set
     var tiles by mutableStateOf<Map<String, CanvasTile>>(emptyMap())
         private set
+    var crops by mutableStateOf<Map<String, SavedCanvasCrop>>(emptyMap())
+        private set
     private var motion = CanvasCameraMotion(camera)
     private var afterFlight: CanvasAttention? = null
 
@@ -56,6 +59,7 @@ internal class CanvasSessionState {
             val key = WorkspaceSnapshotPolicy.key(window)
             key to CanvasGeometry.tileAt(place, window.contentAspect(), key)
         }.toMap()
+        crops = emptyMap()
         camera = CanvasCamera.origin()
         hasSeed = true
         anchor = CanvasAnchor.FREE
@@ -74,6 +78,8 @@ internal class CanvasSessionState {
             savedTile.key to CanvasTile(savedTile.key, savedTile.centerX, savedTile.centerY,
                 savedTile.width, savedTile.height)
         }
+        crops = saved.asSequence().filter { it.key in byKey && it.crop?.valid == true }
+            .associate { it.key to it.crop!! }
         hasSeed = true
         syncWindows(windows, viewport)
     }
@@ -86,18 +92,21 @@ internal class CanvasSessionState {
         if (!hasSeed) return
         val byKey = windows.associateBy { WorkspaceSnapshotPolicy.key(it) }
         val next = tiles.filterKeys { it in byKey }.toMutableMap()
+        val nextCrops = crops.filterKeys { it in byKey }
         for ((key, window) in byKey) {
+            val aspect = nextCrops[key]?.aspectRatio(window.contentAspect()) ?: window.contentAspect()
             val old = next[key]
             if (old != null) {
-                val resized = CanvasGeometry.tileWithAspect(old, window.contentAspect())
+                val resized = CanvasGeometry.tileWithAspect(old, aspect)
                 if (resized != old) next[key] = resized
                 continue
             }
             val center = CanvasGeometry.firstFreeGridCenter(next.values)
-            val (width, height) = CanvasGeometry.tileSize(CanvasGeometry.DEFAULT_TILE_EDGE, window.contentAspect())
+            val (width, height) = CanvasGeometry.tileSize(CanvasGeometry.DEFAULT_TILE_EDGE, aspect)
             next[key] = CanvasTile(key, center.x, center.y, width, height)
         }
         if (next != tiles) tiles = next
+        if (nextCrops != crops) crops = nextCrops
     }
 
     fun moveTile(key: String, worldDx: Float, worldDy: Float) {
@@ -114,6 +123,16 @@ internal class CanvasSessionState {
             anchor = CanvasAnchor.FREE
             tiles = tiles + (key to next)
         }
+    }
+
+    /** Crop is display-only; keep the tile's long edge and let its short edge follow the selection. */
+    fun setCrop(key: String, crop: SavedCanvasCrop?, sourceAspect: Float) {
+        val tile = tiles[key] ?: return
+        if (crop != null && !crop.valid) return
+        val aspect = crop?.aspectRatio(sourceAspect) ?: sourceAspect
+        val next = CanvasGeometry.tileWithAspect(tile, aspect)
+        if (next != tile) tiles = tiles + (key to next)
+        crops = if (crop == null) crops - key else crops + (key to crop)
     }
 
     /** Restore prefers the saved camera; a FOCUS/FIT anchor is resolved after the viewport exists. */
@@ -220,6 +239,7 @@ internal class CanvasSessionState {
         hasSeed = false
         inputHeld = false
         tiles = emptyMap()
+        crops = emptyMap()
         history = emptyList()
         afterFlight = null
         navigating = false
@@ -244,7 +264,7 @@ internal fun CanvasSessionState.savedWorkspace(scene: CompositorScene, viewport:
         val key = WorkspaceSnapshotPolicy.key(window)
         val tile = tiles[key] ?: CanvasGeometry.tileAt(0, window.contentAspect(), key)
             .copy(centerX = camera.centerX, centerY = camera.centerY)
-        SavedCanvasTile(tile.key, tile.centerX, tile.centerY, tile.width, tile.height)
+        SavedCanvasTile(tile.key, tile.centerX, tile.centerY, tile.width, tile.height, crops[key])
     }
     val zOrder = windows.sortedWith(compareBy<CompositorWindow> { it.zOrder }.thenBy { it.windowId })
         .map { WorkspaceSnapshotPolicy.key(it) }

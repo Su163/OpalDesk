@@ -18,7 +18,8 @@ class CanvasWorkspaceMemoryTest {
             focusKey = key,
             savedAtMs = 7,
             canvas = SavedCanvasWorkspace(
-                tiles = listOf(SavedCanvasTile(key, 500f, 400f, 640f, 360f)),
+                tiles = listOf(SavedCanvasTile(key, 500f, 400f, 640f, 360f,
+                    SavedCanvasCrop(.1f, .2f, .9f, .8f))),
                 zOrder = listOf(key),
                 camera = SavedCanvasCamera(620f, 430f, 1.35f),
                 anchor = anchor,
@@ -96,5 +97,14 @@ class CanvasWorkspaceMemoryTest {
         assertNull(checked.canvas)
         assertFalse(checked.windows.isEmpty())
         assertEquals(0, SavedCanvasWorkspace().tiles.size)
+    }
+
+    @Test fun invalidCropFallsBackToTheCompleteWindow() {
+        val canvas = SavedCanvasWorkspace(tiles = listOf(
+            SavedCanvasTile(key, 500f, 400f, 640f, 360f, SavedCanvasCrop(.8f, .2f, .2f, .8f)),
+        ))
+        val checked = requireNotNull(WorkspaceSnapshot(WorkspaceLaunchMode.CANVAS, listOf(window),
+            canvas = canvas).checked())
+        assertNull(checked.canvas?.tiles?.single()?.crop)
     }
 }

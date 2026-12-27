@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.compositor
 
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasAnchor
+import io.github.lengsukq.opaldesk.prefs.SavedCanvasCrop
 import io.github.lengsukq.opaldesk.prefs.SavedCanvasTile
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorScene
@@ -75,6 +76,25 @@ class CanvasSessionTest {
         assertEquals(camera, state.camera)
         assertEquals(before.centerX + 120f, state.tiles.getValue(key).centerX, .001f)
         assertEquals(before.centerY - 40f, state.tiles.getValue(key).centerY, .001f)
+    }
+
+    @Test fun cropChangesOnlyTheDisplayAspectAndPersistsWithTheTile() {
+        val first = window(1, focused = true)
+        val state = CanvasSessionState()
+        state.seed(listOf(first))
+        val key = WorkspaceSnapshotPolicy.key(first)
+        val old = state.tiles.getValue(key)
+        val crop = SavedCanvasCrop(.1f, .25f, .9f, .75f)
+        state.setCrop(key, crop, first.contentWidth.toFloat() / first.contentHeight)
+        val next = state.tiles.getValue(key)
+        assertEquals(old.centerX, next.centerX, .001f)
+        assertEquals(old.edge, next.edge, .001f)
+        assertTrue(next.width / next.height > old.width / old.height)
+        assertEquals(crop, state.crops[key])
+        val saved = state.savedWorkspace(CompositorScene(windows = listOf(first)), viewport)
+        assertEquals(crop, saved.tiles.single().crop)
+        state.setCrop(key, null, first.contentWidth.toFloat() / first.contentHeight)
+        assertNull(state.crops[key])
     }
 
     @Test fun resyncingAfterRotationKeepsTheCameraAndWorldCentres() {

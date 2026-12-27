@@ -1,12 +1,28 @@
 package io.github.lengsukq.opaldesk.prefs
 
 /** One window's portable world rectangle; identity is the same geometry key used by every mode. */
+data class SavedCanvasCrop(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 1f,
+    val bottom: Float = 1f,
+) {
+    val valid: Boolean
+        get() = left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite() &&
+            left >= 0f && top >= 0f && right <= 1f && bottom <= 1f &&
+            right - left >= .025f && bottom - top >= .025f
+
+    fun aspectRatio(sourceAspect: Float): Float =
+        sourceAspect * (right - left) / (bottom - top)
+}
+
 data class SavedCanvasTile(
     val key: String,
     val centerX: Float,
     val centerY: Float,
     val width: Float,
     val height: Float,
+    val crop: SavedCanvasCrop? = null,
 )
 
 data class SavedCanvasCamera(
@@ -45,7 +61,9 @@ internal object CanvasWorkspaceCodec {
      */
     fun sanitize(raw: SavedCanvasWorkspace, keys: Set<String>, focusKey: String?): SavedCanvasWorkspace? {
         if (raw.tiles.size > MAX_TILES) return null
-        val tiles = raw.tiles.asSequence().filter { it.key in keys && it.valid() }.distinctBy { it.key }.toList()
+        val tiles = raw.tiles.asSequence().filter { it.key in keys && it.valid() }.distinctBy { it.key }
+            .map { tile -> tile.takeUnless { it.crop?.valid == false } ?: tile.copy(crop = null) }
+            .toList()
         val tileKeys = tiles.mapTo(linkedSetOf()) { it.key }
         val ordered = raw.zOrder.asSequence().filter { it in tileKeys }.distinct().toList()
         val zOrder = ordered + tileKeys.filterNot { it in ordered }

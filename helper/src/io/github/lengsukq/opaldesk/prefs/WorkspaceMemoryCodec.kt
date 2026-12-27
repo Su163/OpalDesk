@@ -45,6 +45,10 @@ internal object WorkspaceMemoryCodec {
                 append(",\"cy\":").append(tile.centerY)
                 append(",\"w\":").append(tile.width)
                 append(",\"h\":").append(tile.height)
+                tile.crop?.let { crop ->
+                    append(",\"crop\":[").append(crop.left).append(',').append(crop.top)
+                        .append(',').append(crop.right).append(',').append(crop.bottom).append(']')
+                }
                 append('}')
             }
             append("],\"order\":").append(canvas.zOrder.joinToString(",", "[", "]") { MiniJson.quote(it) })
@@ -147,6 +151,14 @@ internal object WorkspaceMemoryCodec {
                 (row["cy"] as? Number)?.toFloat() ?: Float.NaN,
                 (row["w"] as? Number)?.toFloat() ?: Float.NaN,
                 (row["h"] as? Number)?.toFloat() ?: Float.NaN,
+                (row["crop"] as? List<*>)?.takeIf { it.size == 4 }?.let { values ->
+                    SavedCanvasCrop(
+                        (values[0] as? Number)?.toFloat() ?: Float.NaN,
+                        (values[1] as? Number)?.toFloat() ?: Float.NaN,
+                        (values[2] as? Number)?.toFloat() ?: Float.NaN,
+                        (values[3] as? Number)?.toFloat() ?: Float.NaN,
+                    )
+                },
             )
         }
         val defaults = SavedCanvasCamera()
