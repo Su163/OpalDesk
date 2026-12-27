@@ -22,6 +22,8 @@ import {
   shouldPreventDefaultForKeyEvent,
 } from './input_keymap.js';
 
+import { attachStageFileDrop } from './stage_file_drop.js';
+
 const COMPOSITION_DEDUP_WINDOW_MS = 120;
 const SAFARI_POST_COMP_ENTER_WINDOW_MS = 50;
 const PASTE_MODIFIER_CODES = ['ControlLeft', 'ControlRight', 'MetaLeft', 'MetaRight'];
@@ -536,18 +538,5 @@ export function attachInputEvents(controller) {
       });
     }
 
-    // Drag & Drop File Upload onto Canvas
-    add(controller.canvas, 'dragover', (e) => {
-      if (!controller.enabled) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-    });
-    add(controller.canvas, 'drop', (e) => {
-      if (!controller.enabled) return;
-      e.preventDefault();
-      const files = Array.from(e.dataTransfer?.files || []);
-      if (files.length > 0 && controller.onFileDrop) {
-        controller.onFileDrop(files);
-      }
-    });
+    controller.clearFileDrop = attachStageFileDrop(controller, add);
   }

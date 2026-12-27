@@ -410,23 +410,6 @@ function bindToolbarInteractions(app) {
     if (!app.desktop?.enabled || !$('stageToolbar').classList.contains('dimmed')) bumpToolbarVisibility(app);
   });
 
-  // Drag-drop visual cue
-  let dragDepth = 0;
-  $('canvasWrap').addEventListener('dragenter', (e) => {
-    if (!app.authenticated) return;
-    e.preventDefault();
-    dragDepth++;
-    $('dropOverlay').hidden = false;
-  });
-  $('canvasWrap').addEventListener('dragleave', () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) $('dropOverlay').hidden = true;
-  });
-  $('canvasWrap').addEventListener('drop', () => {
-    dragDepth = 0;
-    $('dropOverlay').hidden = true;
-  });
-
   // Backdrop-click dismiss for secondary modals
   $('lobbyAppsModalOverlay')?.addEventListener('click', (e) => {
     if (e.target === $('lobbyAppsModalOverlay')) $('closeLobbyAppsModalBtn')?.click();

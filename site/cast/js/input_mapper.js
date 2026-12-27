@@ -103,6 +103,8 @@ export class OpalInputController {
     onText,
     onImageClipboard,
     onFileDrop,
+    fileDropSurface = canvas,
+    fileDropOverlay = null,
     onUserGesture,
     onSoftKeyboardStateChange,
     isInputBlocked,
@@ -120,6 +122,9 @@ export class OpalInputController {
     this.onText = onText;
     this.onImageClipboard = onImageClipboard;
     this.onFileDrop = onFileDrop;
+    this.fileDropSurface = fileDropSurface;
+    this.fileDropOverlay = fileDropOverlay;
+    this.clearFileDrop = null;
     this.onUserGesture = onUserGesture || (() => {});
     this.onSoftKeyboardStateChange = onSoftKeyboardStateChange || (() => {});
     this.isInputBlocked = isInputBlocked || hasBlockingModalOpen;
@@ -332,6 +337,7 @@ export class OpalInputController {
   setEnabled(enabled) {
     const nextEnabled = Boolean(enabled);
     if (!nextEnabled) {
+      this.clearFileDrop?.();
       this.releaseAllInputs();
       this.enabled = false;
       this.dismissSoftKeyboard();
@@ -429,6 +435,8 @@ export class OpalInputController {
   }
 
   detach() {
+    this.clearFileDrop?.();
+    this.clearFileDrop = null;
     this.releaseAllInputs();
     for (const [el, type, fn, opts] of this.boundHandlers) {
       el.removeEventListener(type, fn, opts);

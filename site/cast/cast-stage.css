@@ -322,6 +322,8 @@
   background: rgba(5, 7, 13, 0.62);
   backdrop-filter: blur(8px);
 }
+/* A drag hint cannot own the hit-test target of the file drop it describes. */
+.drop-overlay { pointer-events: none; }
 .drop-card,
 .overlay-card {
   padding: 26px 28px;

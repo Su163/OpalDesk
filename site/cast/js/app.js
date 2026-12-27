@@ -219,6 +219,8 @@ class OpalCastWebApp extends CastAppEvents {
         this.sendOpalFrame(TYPE_INPUT_TEXT, FLAG_CLIPBOARD_IMAGE_PNG, encodeImageClipboardEvent(TEXT_MODE_COMMIT_PASTE, this.textSeq++, pngBytes));
         this.showToast(t('cast.clipboardImgSyncedToast'));
       },
+      fileDropSurface: $('canvasWrap'),
+      fileDropOverlay: $('dropOverlay'),
       onFileDrop: (files) => sendDroppedFiles(this, files),
       onUserGesture: () => this.audio.resumeFromGesture(),
       onSoftKeyboardStateChange: (open) => syncKeyboardUi(open),
