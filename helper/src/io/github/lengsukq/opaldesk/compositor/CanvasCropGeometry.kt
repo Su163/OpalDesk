@@ -28,23 +28,82 @@ internal object CanvasCropGeometry {
     fun drag(crop: SavedCanvasCrop, handle: Int, fromX: Float, fromY: Float, x: Float, y: Float,
         aspectRatio: Float = 0f,
     ): SavedCanvasCrop {
+        if (!crop.valid || !x.isFinite() || !y.isFinite() || !fromX.isFinite() || !fromY.isFinite()) return crop
         val dx = x - fromX
         val dy = y - fromY
-        if (handle == DRAW) {
-            return normalized(minOf(fromX, x), minOf(fromY, y), maxOf(fromX, x), maxOf(fromY, y), aspectRatio, crop)
-        }
         if (handle == MOVE) {
             return normalized(crop.left + dx, crop.top + dy, crop.right + dx, crop.bottom + dy, 0f, crop)
+        }
+        if (aspectRatio.isFinite() && aspectRatio > 0f) {
+            return dragLocked(crop, handle, fromX, fromY, dx, dy, aspectRatio)
+        }
+        if (handle == DRAW) {
+            return normalized(minOf(fromX, x), minOf(fromY, y), maxOf(fromX, x), maxOf(fromY, y), 0f, crop)
         }
         var left = crop.left
         var top = crop.top
         var right = crop.right
         var bottom = crop.bottom
-        if (handle and LEFT != 0) left = (left + dx).coerceIn(0f, right - MIN_EDGE)
-        if (handle and RIGHT != 0) right = (right + dx).coerceIn(left + MIN_EDGE, 1f)
-        if (handle and TOP != 0) top = (top + dy).coerceIn(0f, bottom - MIN_EDGE)
-        if (handle and BOTTOM != 0) bottom = (bottom + dy).coerceIn(top + MIN_EDGE, 1f)
-        return normalized(left, top, right, bottom, if (aspectRatio > 0f && handle != MOVE) aspectRatio else 0f, crop)
+        if (handle and LEFT != 0) left = (left + dx).coerceIn(0f, (right - MIN_EDGE).coerceAtLeast(0f))
+        if (handle and RIGHT != 0) right = (right + dx).coerceIn((left + MIN_EDGE).coerceAtMost(1f), 1f)
+        if (handle and TOP != 0) top = (top + dy).coerceIn(0f, (bottom - MIN_EDGE).coerceAtLeast(0f))
+        if (handle and BOTTOM != 0) bottom = (bottom + dy).coerceIn((top + MIN_EDGE).coerceAtMost(1f), 1f)
+        return normalized(left, top, right, bottom, 0f, crop)
+    }
+
+    /** Locked handles resize about the opposite corner, or opposite edge's midpoint. */
+    private fun dragLocked(
+        crop: SavedCanvasCrop, handle: Int, startX: Float, startY: Float,
+        dx: Float, dy: Float, aspect: Float,
+    ): SavedCanvasCrop {
+        val draw = handle == DRAW
+        val horizontal = when {
+            draw -> if (dx < 0f) -1 else 1
+            handle and LEFT != 0 -> -1
+            handle and RIGHT != 0 -> 1
+            else -> 0
+        }
+        val vertical = when {
+            draw -> if (dy < 0f) -1 else 1
+            handle and TOP != 0 -> -1
+            handle and BOTTOM != 0 -> 1
+            else -> 0
+        }
+        val ax = if (draw) startX.coerceIn(0f, 1f) else anchor(crop.left, crop.right, horizontal)
+        val ay = if (draw) startY.coerceIn(0f, 1f) else anchor(crop.top, crop.bottom, vertical)
+        val addX = horizontal * dx
+        val addY = vertical * dy * aspect
+        val delta = if (horizontal != 0 && (vertical == 0 || kotlin.math.abs(addX) >= kotlin.math.abs(addY)))
+            addX else addY
+        val wanted = (if (draw) 0f else crop.right - crop.left) + delta
+        val maxWidth = minOf(available(ax, horizontal), available(ay, vertical) * aspect)
+        val minWidth = maxOf(MIN_EDGE, MIN_EDGE * aspect)
+        if (maxWidth < minWidth) return crop
+        val w = wanted.coerceIn(minWidth, maxWidth)
+        val h = w / aspect
+        val x = edge(ax, w, horizontal)
+        val y = edge(ay, h, vertical)
+        val candidate = SavedCanvasCrop(x.coerceAtLeast(0f), y.coerceAtLeast(0f),
+            (x + w).coerceAtMost(1f), (y + h).coerceAtMost(1f))
+        return candidate.takeIf { it.valid } ?: crop
+    }
+
+    private fun anchor(a: Float, b: Float, direction: Int): Float = when (direction) {
+        -1 -> b
+        1 -> a
+        else -> (a + b) * .5f
+    }
+
+    private fun available(anchor: Float, direction: Int): Float = when (direction) {
+        -1 -> anchor
+        1 -> 1f - anchor
+        else -> 2f * minOf(anchor, 1f - anchor)
+    }
+
+    private fun edge(anchor: Float, length: Float, direction: Int): Float = when (direction) {
+        -1 -> anchor - length
+        1 -> anchor
+        else -> anchor - length * .5f
     }
 
     /** Fit a crop to a normalized aspect ratio (width / height after the source aspect is applied). */
