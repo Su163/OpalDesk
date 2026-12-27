@@ -752,9 +752,9 @@ class ExternalDesktopActivity : ComponentActivity() {
         afterDesktopRelease = null
         desktopSessionAdmitted = false
     }
-
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         if (gamepadInput.motion(ev)) return true
+        if (io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(ev)) return true
         if (runningInPresentationMode && presentation?.offerGamepadMotion(ev) == true) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)
         return super.dispatchGenericMotionEvent(ev)

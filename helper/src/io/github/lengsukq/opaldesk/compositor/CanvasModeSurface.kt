@@ -261,6 +261,14 @@ internal fun CanvasModeSurface(
         CanvasPinchBridge.handler = handler
         onDispose { if (CanvasPinchBridge.handler === handler) CanvasPinchBridge.handler = null }
     }
+    DisposableEffect(ui.canvasRequested, viewport, state) {
+        val scroll = if (ui.canvasRequested) CanvasScrollHandler(state, viewport) else null
+        val bridge: ((android.view.MotionEvent) -> Boolean)? = scroll?.let { handler ->
+            { event -> handler.handle(event) }
+        }
+        CanvasScrollBridge.handler = bridge
+        onDispose { if (CanvasScrollBridge.handler === bridge) CanvasScrollBridge.handler = null }
+    }
     SideEffect {
         CanvasShortcutBridge.handler = { keyCode ->
             when (keyCode) {

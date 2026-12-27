@@ -594,6 +594,7 @@ class DesktopActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent?): Boolean {
         if (gamepadInput.motion(ev)) return true
+        if (ev != null && io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge.handle(ev)) return true
         io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics.host(ev)
         if (super.dispatchGenericMotionEvent(ev)) return true
         return io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor.dispatchDesktopFallbackMouseGenericMotion(ev)
