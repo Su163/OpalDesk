@@ -489,17 +489,8 @@ public final class BridgeBinderService extends Binder {
                 if (reply != null) reply.writeInt(ok ? 1 : 0);
                 return true;
             }
-            case BridgeProtocol.TX_UPDATE_WINDOW_FRAME: {
-                int winId = data.readInt();
-                int left = data.readInt();
-                int top = data.readInt();
-                int right = data.readInt();
-                int bottom = data.readInt();
-                String pres = data.readString();
-                boolean ok = compositor.updateWindowFrame(winId, left, top, right, bottom, pres);
-                if (reply != null) reply.writeInt(ok ? 1 : 0);
-                return true;
-            }
+            case BridgeProtocol.TX_UPDATE_WINDOW_FRAME:
+                return WindowFrameTransactions.update(compositor, windowGrantGeneration, data, reply);
             case BridgeProtocol.TX_RESIZE_WINDOW_DISPLAY: {
                 int winId = data.readInt();
                 int cw = data.readInt();

@@ -1,5 +1,6 @@
 package io.github.lengsukq.opaldesk.daemon;
 
+import io.github.lengsukq.opaldesk.daemon.compositor.CanvasFrameTarget;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
 import io.github.lengsukq.opaldesk.daemon.compositor.WindowSession;
@@ -41,7 +42,16 @@ public class CanvasFrameLeaseTest {
     }
 
     private boolean area(String mode, int w, int h) {
-        return engine.updateWindowFrame(ws.windowId, 200, 160, 200 + w, 160 + h, mode);
+        CanvasFrameTarget target = CanvasFrameTarget.isRequired(mode) ? currentTarget() : null;
+        return engine.updateWindowFrame(ws.windowId, 200, 160, 200 + w, 160 + h, mode, target);
+    }
+
+    private CanvasFrameTarget currentTarget() {
+        return new CanvasFrameTarget(ws.displayId, ws.taskId, ws.vdUniqueId);
+    }
+
+    private boolean guarded(String mode, CanvasFrameTarget target) {
+        return engine.updateWindowFrame(ws.windowId, 200, 160, 1100, 800, mode, target);
     }
 
     private void assertDesktopRestored() {
@@ -136,10 +146,32 @@ public class CanvasFrameLeaseTest {
         assertEquals(1280, ws.contentHeight);
     }
 
+    @Test public void payloadCannotClaimAChangedTaskDisplayOrDisplayIdentity() {
+        assertFalse(guarded(PRES_CANVAS_AREA, null));
+        assertFalse(guarded(PRES_CANVAS_AREA, new CanvasFrameTarget(ws.displayId + 1, ws.taskId, ws.vdUniqueId)));
+        assertFalse(guarded(PRES_CANVAS_AREA, new CanvasFrameTarget(ws.displayId, ws.taskId + 1, ws.vdUniqueId)));
+        assertFalse(guarded(PRES_CANVAS_AREA, new CanvasFrameTarget(ws.displayId, ws.taskId, "previous-source")));
+        assertFalse(guarded(PRES_CANVAS_AREA, new CanvasFrameTarget(ws.displayId, ws.taskId, null)));
+        assertFalse(guarded(PRES_FLOATING, currentTarget()));
+        ws.taskConfirmedDisplayId = -1;
+        assertFalse(guarded(PRES_CANVAS_AREA, currentTarget()));
+        assertDesktopRestored();
+    }
+
+    @Test public void delayedRestoreCannotReleaseReplacementTargetsLease() {
+        CanvasFrameTarget previous = currentTarget();
+        assertTrue(guarded(PRES_CANVAS_AREA, previous));
+        ws.taskId++;
+        assertFalse(guarded(PRES_CANVAS_RESTORE, previous));
+        assertTrue(ws.canvasFrame);
+        assertTrue(guarded(PRES_CANVAS_RESTORE, currentTarget()));
+        assertDesktopRestored();
+    }
+
     @Test public void invalidFrameAndMinimizedOrHibernatedTargetsAreRejected() {
         assertFalse(area(PRES_CANVAS_AREA, -1, 520));
         assertFalse(area(PRES_CANVAS_AREA, 600, 0));
-        assertFalse(engine.updateWindowFrame(ws.windowId, Integer.MIN_VALUE, 0, Integer.MAX_VALUE, 500, PRES_CANVAS_AREA));
+        assertFalse(engine.updateWindowFrame(ws.windowId, Integer.MIN_VALUE, 0, Integer.MAX_VALUE, 500, PRES_CANVAS_AREA, currentTarget()));
         assertTrue(engine.performWindowAction(ws.windowId, WIN_ACTION_MINIMIZE, null));
         assertFalse(area(PRES_CANVAS_AREA, 800, 600));
         assertFalse(ws.canvasFrame);

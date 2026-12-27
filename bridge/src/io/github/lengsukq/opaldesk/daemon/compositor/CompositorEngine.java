@@ -483,11 +483,15 @@ public final class CompositorEngine {
     }
 
     public boolean updateWindowFrame(int windowId, int left, int top, int right, int bottom, String presentation) {
+        return updateWindowFrame(windowId, left, top, right, bottom, presentation, null);
+    }
+
+    public boolean updateWindowFrame(int windowId, int left, int top, int right, int bottom, String presentation, CanvasFrameTarget target) {
         List<CompositorLayoutManager.PendingDisplayResize> pending = new ArrayList<>(1);
         boolean enteredMultitask = false;
         synchronized (lock) {
             WindowSession ws = sessionsById.get(windowId);
-            if (ws == null) return false;
+            if (ws == null || !CanvasFrameTarget.admits(target, ws, presentation)) return false;
             TransientFrameRequest request = TransientFrameRequest.prepare(ws, presentation,
                     (long) right - left, (long) bottom - top, config.hasAppRenderResolution(ws.pkg));
             if (request == TransientFrameRequest.REJECTED) return false;
