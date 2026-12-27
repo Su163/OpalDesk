@@ -2,6 +2,9 @@ package io.github.lengsukq.opaldesk.daemon;
 
 import io.github.lengsukq.opaldesk.daemon.config.DaemonConfig;
 import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil;
+import io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.IntRect;
+import io.github.lengsukq.opaldesk.daemon.geometry.WindowSnapGeometry;
+import io.github.lengsukq.opaldesk.daemon.compositor.CanvasFrameTarget;
 import io.github.lengsukq.opaldesk.daemon.compositor.CompositorEngine;
 import io.github.lengsukq.opaldesk.daemon.compositor.DesktopOwnership;
 import io.github.lengsukq.opaldesk.daemon.compositor.VirtualDisplayPool;
@@ -250,6 +253,71 @@ public class WorkspaceReplayTest {
             assertEquals(333, window.frame.left, 1);
             assertTrue(replay.discard(gen, 1, id));
         }
+    }
+
+    private WindowSession coldCanvasReservation() {
+        ready();
+        // A 1x1 FLOATING reservation uses the normal initial geometry instead of carrying
+        // the fitted canvas tile into the desktop profile. Native Canvas acquires B separately.
+        int id = replay.create(gen, 1, engine.getStateSeq(), true, false, 1920, 1200, 240,
+                APP, "", 0, 0, false, PRES_FLOATING, 0, 0, 1, 1);
+        assertTrue(id > 0);
+        assertTrue(attach(id) > 0);
+        engine.reconcileWithSystemTasks();
+        WindowSession ws = engine.getWindowSnapshot(id);
+        assertEquals(ws.displayId, ws.taskConfirmedDisplayId);
+        return ws;
+    }
+
+    private void fitCanvasThenReturn(WindowSession ws, IntRect desktop, String presentation) {
+        assertEquals(desktop, ws.frame);
+        assertEquals(presentation, ws.presentation);
+        int display = ws.displayId, task = ws.taskId, width = ws.contentWidth, height = ws.contentHeight;
+        CanvasFrameTarget target = new CanvasFrameTarget(display, task, ws.vdUniqueId);
+        IntRect canvasTile = new IntRect(100, 160, 700, 960);
+        assertTrue(engine.updateWindowFrame(ws.windowId, canvasTile.left, canvasTile.top,
+                canvasTile.right, canvasTile.bottom, PRES_CANVAS_AREA, target));
+        assertEquals(canvasTile, ws.frame);
+        assertTrue(ws.canvasFrame);
+        assertTrue(engine.updateWindowFrame(ws.windowId, 0, 0, 0, 0, PRES_CANVAS_RESTORE, target));
+        assertEquals(desktop, ws.frame);
+        assertEquals(presentation, ws.presentation);
+        assertFalse(ws.canvasFrame);
+        assertEquals(width, ws.contentWidth);
+        assertEquals(height, ws.contentHeight);
+        assertEquals(display, ws.displayId);
+        assertEquals(task, ws.taskId);
+        assertEquals(1, runtime.starts);
+        assertEquals(0, driver.releaseDisplayCount);
+    }
+
+    @Test public void coldCanvasReservationPreservesRememberedDesktopGeometryAcrossNativeFit() {
+        IntRect desktop = new IntRect(332, 200, 1120, 900);
+        config.rememberWindowBounds(APP, desktop, 1920, 1200, PRES_FLOATING);
+        fitCanvasThenReturn(coldCanvasReservation(), desktop, PRES_FLOATING);
+        assertEquals(desktop, config.getSavedWindowBounds(APP).toCanvasRect(1920, 1200, 240, config.getTopBarReservedDp()));
+    }
+
+    @Test public void coldCanvasReservationUsesNormalDefaultWithoutRememberedDesktopGeometry() {
+        assertNull(config.getSavedWindowBounds(APP));
+        IntRect desktop = WindowSnapGeometry.computeInitialWindowFrame(0, 1920, 1200, 240,
+                config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
+                config.getDockReservedLeftDp(), config.getDockReservedRightDp(), config.getDefaultWindowPreset(),
+                DisplayGeometryUtil.dpToPx(DisplayGeometryUtil.WINDOW_CHROME_HEADER_DP, 240));
+        fitCanvasThenReturn(coldCanvasReservation(), desktop, PRES_FLOATING);
+        assertNull(config.getSavedWindowBounds(APP)); // Native fit must not remember its transient B.
+    }
+
+    @Test public void coldCanvasReservationRestoresRememberedSnapWithoutErasingFloatingRestore() {
+        IntRect floating = new IntRect(332, 200, 1120, 900);
+        config.rememberWindowBounds(APP, floating, 1920, 1200, PRES_SNAP_LEFT);
+        IntRect docked = WindowSnapGeometry.computeSnapFrame(PRES_SNAP_LEFT, 1920, 1200, 240,
+                config.getDockReservedBottomDp(), config.getTopBarReservedDp(),
+                config.getDockReservedLeftDp(), config.getDockReservedRightDp());
+        WindowSession ws = coldCanvasReservation();
+        fitCanvasThenReturn(ws, docked, PRES_SNAP_LEFT);
+        assertEquals(floating, ws.restoreFrame);
+        assertEquals(PRES_SNAP_LEFT, config.getSavedWindowBounds(APP).presentation);
     }
 
     @Test public void manualSupplementRetainsOldFocusAndCannotFocusAnExtraWindow() {
