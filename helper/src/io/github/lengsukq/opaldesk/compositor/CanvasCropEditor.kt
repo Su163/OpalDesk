@@ -74,9 +74,27 @@ internal fun CanvasCropEditor(
                 val handle = CanvasCropGeometry.hit(latestDraft, startX, startY,
                     slopX / r.width, slopY / r.height)
                 val before = latestDraft
+                var pinching = false
+                var lastSpan = 0f
                 while (true) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) break
+                    if (pressed.size >= 2) {
+                        pinching = true
+                        val span = (pressed[0].position - pressed[1].position).getDistance()
+                        if (lastSpan > 0f && span > 0f) {
+                            draft = CanvasCropGeometry.pinch(draft, span / lastSpan)
+                        }
+                        lastSpan = span
+                        pressed.forEach { it.consume() }
+                        continue
+                    }
+                    if (pinching) {
+                        pressed.forEach { it.consume() }
+                        continue
+                    }
+                    val change = pressed.first()
                     if (change.pressed) {
                         val rNow = latestRect
                         val x = ((change.position.x - rNow.left) / rNow.width).coerceIn(0f, 1f)

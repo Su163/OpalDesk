@@ -47,4 +47,12 @@ class CanvasCropGeometryTest {
         assertEquals(1f, snapped.right, .001f)
         assertEquals(.7f, snapped.bottom, .001f)
     }
+
+    @Test fun pinchShrinksAroundTheSameCentre() {
+        val pinched = CanvasCropGeometry.pinch(crop, 2f)
+        assertEquals((crop.left + crop.right) * .5f, (pinched.left + pinched.right) * .5f, .001f)
+        assertEquals(.3f, pinched.right - pinched.left, .001f)
+        assertEquals(.3f, pinched.bottom - pinched.top, .001f)
+        assertTrue(pinched.valid)
+    }
 }

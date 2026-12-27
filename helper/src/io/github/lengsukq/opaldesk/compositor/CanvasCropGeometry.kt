@@ -76,6 +76,21 @@ internal object CanvasCropGeometry {
         return SavedCanvasCrop(left, top, right, bottom)
     }
 
+    /** Spreading two fingers shrinks the selected region and zooms into the source image. */
+    fun pinch(crop: SavedCanvasCrop, spanFactor: Float): SavedCanvasCrop {
+        if (!spanFactor.isFinite() || spanFactor <= 0f) return crop
+        val width = (crop.right - crop.left).coerceAtLeast(MIN_EDGE)
+        val height = (crop.bottom - crop.top).coerceAtLeast(MIN_EDGE)
+        val targetWidth = (width / spanFactor).coerceIn(MIN_EDGE, 1f)
+        val targetHeight = (height / spanFactor).coerceIn(MIN_EDGE, 1f)
+        val centerX = (crop.left + crop.right) * .5f
+        val centerY = (crop.top + crop.bottom) * .5f
+        return normalized(
+            centerX - targetWidth * .5f, centerY - targetHeight * .5f,
+            centerX + targetWidth * .5f, centerY + targetHeight * .5f, 0f, crop,
+        )
+    }
+
     private fun normalized(left: Float, top: Float, right: Float, bottom: Float,
         aspectRatio: Float, fallback: SavedCanvasCrop,
     ): SavedCanvasCrop {
