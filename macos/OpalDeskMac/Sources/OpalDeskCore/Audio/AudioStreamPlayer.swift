@@ -14,13 +14,13 @@ public final class AudioStreamPlayer: @unchecked Sendable {
     private struct AtomicMetrics: Sendable {
         var isMuted: Bool = false
         var pendingBufferCount: Int = 0
-        var droppedPackets: UInt64 = 0
-        var decodedPackets: UInt64 = 0
         var playbackGeneration: UInt64 = 0
+        var diagnostics = AudioPlaybackDiagnostics()
     }
 
     private let audioQueue = DispatchQueue(label: "io.github.lengsukq.opaldesk.mac.audio-decode", qos: .userInteractive)
-    private let engine = AVAudioEngine()
+    private let engine: AVAudioEngine
+    private let routeReader: @Sendable (AVAudioOutputNode) -> AudioOutputRoute?
     private let playerNode = AVAudioPlayerNode()
     private let metrics = OSAllocatedUnfairLock(initialState: AtomicMetrics())
 
@@ -31,8 +31,18 @@ public final class AudioStreamPlayer: @unchecked Sendable {
     private var outputFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var configChangeObserver: NSObjectProtocol?
+    private var activeOutputRoute: AudioOutputRoute?
+    private var lastArrivalNs: UInt64?
+    private var diagnosticTimer: DispatchSourceTimer?
+    private static let diagnosticInterval = DispatchTimeInterval.seconds(5)
 
-    public init() {
+    public convenience init() {
+        self.init(engine: AVAudioEngine(), routeReader: AudioOutputRoute.read)
+    }
+
+    init(engine: AVAudioEngine, routeReader: @escaping @Sendable (AVAudioOutputNode) -> AudioOutputRoute?) {
+        self.engine = engine
+        self.routeReader = routeReader
         engine.attach(playerNode)
         configChangeObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
@@ -47,6 +57,7 @@ public final class AudioStreamPlayer: @unchecked Sendable {
     }
 
     deinit {
+        diagnosticTimer?.cancel()
         if let observer = configChangeObserver {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -79,14 +90,29 @@ public final class AudioStreamPlayer: @unchecked Sendable {
 
     public func enqueuePacket(_ payload: Data) {
         guard !payload.isEmpty else { return }
+        let arrivalNs = DispatchTime.now().uptimeNanoseconds
         audioQueue.async { [weak self] in
-            self?.decodeAndScheduleOnQueue(payload)
+            self?.decodeAndScheduleOnQueue(payload, arrivalNs: arrivalNs)
         }
     }
 
     public func stop() {
         audioQueue.async { [weak self] in
-            self?.stopOnQueue()
+            guard let self else { return }
+            self.stopOnQueue()
+            self.diagnosticTimer?.cancel()
+            self.diagnosticTimer = nil
+            self.emitDiagnosticSummaryOnQueue()
+            self.lastArrivalNs = nil
+        }
+    }
+
+    // A queue-ordered, non-destructive snapshot also lets the offline integration test inspect playback.
+    func diagnosticSnapshot() async -> AudioPlaybackDiagnostics {
+        await withCheckedContinuation { continuation in
+            audioQueue.async {
+                continuation.resume(returning: self.metrics.withLock { $0.diagnostics })
+            }
         }
     }
 
@@ -266,6 +292,7 @@ public final class AudioStreamPlayer: @unchecked Sendable {
         }
         isConfigured = false
         currentConfig = nil
+        activeOutputRoute = nil
         converter = nil
         inputFormat = nil
         outputFormat = nil
@@ -274,6 +301,7 @@ public final class AudioStreamPlayer: @unchecked Sendable {
     private func invalidateScheduledBuffers() {
         metrics.withLock {
             $0.playbackGeneration &+= 1
+            $0.diagnostics.discardedOnReset += UInt64($0.pendingBufferCount)
             $0.pendingBufferCount = 0
         }
     }
@@ -283,7 +311,27 @@ public final class AudioStreamPlayer: @unchecked Sendable {
         return format.sampleRate.isFinite && format.sampleRate > 0 && format.channelCount > 0
     }
 
+    private func beginDiagnosticsOnQueue() {
+        guard diagnosticTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: audioQueue)
+        timer.schedule(deadline: .now() + Self.diagnosticInterval, repeating: Self.diagnosticInterval, leeway: .milliseconds(250))
+        timer.setEventHandler { [weak self] in self?.emitDiagnosticSummaryOnQueue() }
+        diagnosticTimer = timer
+        timer.resume()
+    }
+
+    private func emitDiagnosticSummaryOnQueue() {
+        let summary: String? = metrics.withLock {
+            guard $0.diagnostics.hasActivity else { return nil }
+            let summary = $0.diagnostics.summary(pending: $0.pendingBufferCount, muted: $0.isMuted)
+            $0.diagnostics = AudioPlaybackDiagnostics(peakPending: $0.pendingBufferCount)
+            return summary
+        }
+        if let summary { OpalDeskLog.info("audio", summary) }
+    }
+
     private func configureOnQueue(_ config: AudioConfigPayload) {
+        beginDiagnosticsOnQueue()
         // Hosts can retransmit the identical AUDIO_CONFIG during a video resize.
         // Do not tear down a healthy audio graph or invalidate pending buffers for it.
         if isConfigured && engine.isRunning && currentConfig == config {
@@ -327,17 +375,34 @@ public final class AudioStreamPlayer: @unchecked Sendable {
         outputFormat = pipeline.outputFormat
         converter = pipeline.converter
         isConfigured = true
+        activeOutputRoute = routeReader(engine.outputNode)
         OpalDeskLog.info("audio", "Playback initialized")
     }
 
     private func handleConfigurationChangeOnQueue() {
+        guard currentConfig != nil else { return }
+        metrics.withLock { $0.diagnostics.notifications += 1 }
         if !isConfigured, let config = currentConfig, hasUsableOutput() {
+            metrics.withLock { $0.diagnostics.routeRebuilds += 1 }
             configureOnQueue(config)
+            if !isConfigured { metrics.withLock { $0.diagnostics.routeRebuildFailures += 1 } }
             return
         }
         guard isConfigured, let outFmt = outputFormat else { return }
-        OpalDeskLog.info("audio", "Playback audio route changed; reconnecting output graph")
 
+        // The system can deliver several notifications, including after our own graph reconfiguration.
+        // Inspect the current route on this serial queue, instead of stopping healthy playback again.
+        if AudioOutputRoute.canKeepPlayback(
+            previous: activeOutputRoute, current: routeReader(engine.outputNode),
+            engineRunning: engine.isRunning, playerPlaying: playerNode.isPlaying
+        ) {
+            metrics.withLock { $0.diagnostics.redundantNotifications += 1 }
+            return
+        }
+
+        metrics.withLock { $0.diagnostics.routeRebuilds += 1 }
+        OpalDeskLog.info("audio", "Playback audio route changed; reconnecting output graph")
+        activeOutputRoute = nil
         invalidateScheduledBuffers()
         playerNode.stop()
         if engine.isRunning {
@@ -345,6 +410,7 @@ public final class AudioStreamPlayer: @unchecked Sendable {
         }
         guard hasUsableOutput() else {
             OpalDeskLog.warn("audio", "Playback output unavailable after route change")
+            metrics.withLock { $0.diagnostics.routeRebuildFailures += 1 }
             isConfigured = false
             return
         }
@@ -357,21 +423,33 @@ public final class AudioStreamPlayer: @unchecked Sendable {
         do {
             engine.prepare()
             try engine.start()
-            guard engine.isRunning else { isConfigured = false; return }
+            guard engine.isRunning else {
+                metrics.withLock { $0.diagnostics.routeRebuildFailures += 1 }
+                isConfigured = false
+                return
+            }
             playerNode.play()
+            activeOutputRoute = routeReader(engine.outputNode)
         } catch {
             isConfigured = false
+            metrics.withLock { $0.diagnostics.routeRebuildFailures += 1 }
             OpalDeskLog.error("audio", "Failed to restart AVAudioEngine after audio route change: \(error.localizedDescription)")
         }
     }
 
-    private func decodeAndScheduleOnQueue(_ payload: Data) {
+    private func decodeAndScheduleOnQueue(_ payload: Data, arrivalNs: UInt64) {
+        let nowNs = DispatchTime.now().uptimeNanoseconds
+        metrics.withLock {
+            $0.diagnostics.recordArrival(arrivalNs, previous: lastArrivalNs, processingNs: nowNs)
+        }
+        lastArrivalNs = arrivalNs
         guard isConfigured,
               let config = currentConfig,
               let inFmt = inputFormat,
               let outFmt = outputFormat,
               let conv = converter
         else {
+            metrics.withLock { $0.diagnostics.unconfiguredDropped += 1 }
             return
         }
 
@@ -379,12 +457,13 @@ public final class AudioStreamPlayer: @unchecked Sendable {
 
         // Short-circuit before AAC/PCM decode when muted so we avoid wasted CPU work.
         if muted {
+            metrics.withLock { $0.diagnostics.mutedSkipped += 1 }
             return
         }
 
         // Overflow guard: drop excess packets when queue builds up so audio stays synced with live video.
         if pending >= Self.maxScheduledBuffers {
-            metrics.withLock { $0.droppedPackets += 1 }
+            metrics.withLock { $0.diagnostics.backlogDropped += 1 }
             return
         }
 
@@ -395,26 +474,34 @@ public final class AudioStreamPlayer: @unchecked Sendable {
             outputFormat: outFmt,
             converter: conv
         ) else {
+            metrics.withLock { $0.diagnostics.decodeFailed += 1 }
             return
         }
 
         if !engine.isRunning {
-            guard hasUsableOutput() else { return }
+            guard hasUsableOutput() else {
+                metrics.withLock { $0.diagnostics.outputDropped += 1 }
+                return
+            }
             do {
                 try engine.start()
             } catch {
+                metrics.withLock { $0.diagnostics.outputDropped += 1 }
                 OpalDeskLog.audio.error("Failed to restart AVAudioEngine for playback: \(error.localizedDescription, privacy: .public)")
                 return
             }
         }
-        guard engine.isRunning else { return }
+        guard engine.isRunning else {
+            metrics.withLock { $0.diagnostics.outputDropped += 1 }
+            return
+        }
         if !playerNode.isPlaying {
             playerNode.play()
         }
 
         let generation = metrics.withLock { s in
             s.pendingBufferCount += 1
-            s.decodedPackets += 1
+            s.diagnostics.recordSchedule(pending: s.pendingBufferCount)
             return s.playbackGeneration
         }
 
@@ -422,6 +509,7 @@ public final class AudioStreamPlayer: @unchecked Sendable {
             self?.metrics.withLock { s in
                 guard s.playbackGeneration == generation else { return }
                 s.pendingBufferCount = max(0, s.pendingBufferCount - 1)
+                s.diagnostics.recordCompletion(pending: s.pendingBufferCount, muted: s.isMuted)
             }
         }
     }
