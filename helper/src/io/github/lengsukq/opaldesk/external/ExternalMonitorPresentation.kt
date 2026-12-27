@@ -452,7 +452,7 @@ class ExternalMonitorPresentation(
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
-        if (cancelPrimaryMouseChord(ev) { super.dispatchTouchEvent(it) }) return true
+        if (cancelPrimaryMouseChord(ev) { dispatchTouchEvent(it) }) return true
         if (offerGamepadMotion(ev)) return true
         if (CanvasScrollBridge.handle(window?.decorView, ev)) return true
         io.github.lengsukq.opaldesk.external.MouseCrossingController.observe(window, ev)

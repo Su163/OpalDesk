@@ -7,6 +7,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import io.github.lengsukq.opaldesk.compositor.CanvasScrollBridge
+import io.github.lengsukq.opaldesk.compositor.cancelPrimaryMouseChord
 import io.github.lengsukq.opaldesk.prefs.MousePointerPrefs
 import io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor
 
@@ -116,6 +117,7 @@ internal class PrecisionMouseCapture(
             return true
         }
         val view = target() ?: run { release(); return true }
+        if (cancelPrimaryMouseChord(event) { cancelGesture(); true }) return true
         val config = MousePointerPrefs.config.value
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) {
