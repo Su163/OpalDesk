@@ -66,13 +66,35 @@ class CanvasNativeFrameHostTest {
 
     @Test fun acknowledgmentsDoNotTriggerAdditionalNativeResize() {
         val expected = commands().single().area!!
-        val owned = window.copy(canvasFrame = true, frame = expected)
+        val owned = window.copy(canvasFrame = true, frame = expected, contentWidth = expected.width, contentHeight = expected.height)
         assertTrue(commands(owned).isEmpty())
         val aligned = owned.copy(frame = expected.copy(right = expected.right - 1))
         assertTrue(commands(aligned).isEmpty())
         assertEquals(expected, commands(owned.copy(frame = window.frame)).single().area)
         assertNotEquals(commands().single(), commands(window.copy(taskId = 58)).single())
         assertNotEquals(commands().single(), commands(window.copy(displayUniqueId = "other")).single())
+    }
+
+    @Test fun rejectedFitsKeepSourceAspectAndDoNotRepeatForFocusCameraOrDuplicateSnapshots() {
+        val command = commands().single()
+        val b = requireNotNull(command.area)
+        // Actual A remains occupied if B was refused; a paper B rectangle is not an acknowledgement.
+        assertEquals(command, commands(window.copy(canvasFrame = true, frame = b)).single())
+        val doubled = window.copy(canvasFrame = true, frame = b, contentWidth = b.width * 2, contentHeight = b.height * 2)
+        assertTrue(commands(doubled).isEmpty())
+        val ledger = CanvasFrameAttempts()
+        assertEquals(listOf(command), ledger.pending(commands()))
+        ledger.finish(command)
+        assertTrue(ledger.pending(commands(window.copy(title = "changed", focused = false), tile.copy(centerX = -70f))).isEmpty())
+        assertTrue(ledger.pending(commands()).isEmpty())
+        val fresh = commands(t = tile.copy(height = tile.height + 90f))
+        assertEquals(fresh, ledger.pending(fresh))
+        val restore = commands(window.copy(canvasFrame = true), active = false)
+        assertEquals(restore, ledger.pending(restore))
+        ledger.finish(restore.single())
+        assertTrue(ledger.pending(restore).isEmpty())
+        assertTrue(ledger.pending(emptyList()).isEmpty())
+        assertEquals(restore, ledger.pending(restore)) // Different ownership epoch, not a periodic retry.
     }
 
     @Test fun releaseOnlyOurMarkerAndDoNotReflowTheSourceUnderAnEditor() {

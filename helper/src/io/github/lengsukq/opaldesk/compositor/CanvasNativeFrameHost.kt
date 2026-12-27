@@ -54,6 +54,18 @@ internal data class CanvasFrameCommand(
     val task: Int, val area: WindowRect?,
 )
 
+/** Keep a refusal sticky for this concrete identity and target, never for the user's next resize. */
+internal class CanvasFrameAttempts {
+    private val sent = mutableSetOf<CanvasFrameCommand>()
+
+    fun pending(commands: List<CanvasFrameCommand>): List<CanvasFrameCommand> {
+        sent.retainAll(commands.toSet())
+        return commands.filterNot(sent::contains)
+    }
+
+    fun finish(command: CanvasFrameCommand) { sent += command }
+}
+
 internal fun canvasFrameCommands(
     scene: CompositorScene, active: Boolean, tiles: Map<String, CanvasTile>, frozen: Set<String>, topInset: Int,
 ): List<CanvasFrameCommand> {
@@ -77,8 +89,14 @@ internal fun canvasFrameCommands(
     }.sortedWith(compareBy<CanvasFrameCommand> { it.area != null }.thenBy { it.id })
 }
 
-private fun CompositorWindow.confirmsCanvasFrame(area: WindowRect): Boolean =
-    canvasFrame == true && abs(frame.width - area.width) <= 1 && abs(frame.height - area.height) <= 1
+private fun CompositorWindow.confirmsCanvasFrame(area: WindowRect): Boolean {
+    if (canvasFrame != true || abs(frame.width - area.width) > 1 || abs(frame.height - area.height) > 1 ||
+        contentWidth <= 0 || contentHeight <= 0) return false
+    // Compare actual content, not just the compositor rectangle. Supersampling and even-pixel
+    // rounding preserve the ratio; a previous producer size from a rejected fit generally does not.
+    return abs(contentWidth.toLong() * area.height - contentHeight.toLong() * area.width) <=
+        2L * (area.width + area.height)
+}
 
 /**
  * One serial coroutine owns frame commands for the current render grant. It observes only committed
@@ -99,11 +117,9 @@ internal fun CanvasNativeFrameHost(
             val frozen = ui.canvas.crops.keys + listOfNotNull(ui.canvas.cropEdit?.key)
             return canvasFrameCommands(s, ui.canvasRequested, ui.canvas.committedTiles, frozen, latestInset)
         }
-        val attempted = mutableSetOf<CanvasFrameCommand>()
+        val attempts = CanvasFrameAttempts()
         snapshotFlow { plan(latestScene) }.collect { commands ->
-            attempted.retainAll(commands.toSet())
-            for (command in commands) {
-                if (command in attempted) continue
+            for (command in attempts.pending(commands)) {
                 fun current() = DesktopSessionCoordinator.isCurrent(grant) &&
                     command in plan(BridgeClient.sceneFlow.value)
                 if (!current()) continue
@@ -119,11 +135,12 @@ internal fun CanvasNativeFrameHost(
                         delay(150)
                         if (current()) ok = sendCanvasFrame(command, grant)
                     }
-                    attempted += command
+                    attempts.finish(command)
                     if (ok && before != null && DesktopSessionCoordinator.isCurrent(grant)) {
                         val owner = if (command.area != null) SurfaceFitOwner.CANVAS else SurfaceFitOwner.RETURN_FROM_CANVAS
                         val after = BridgeClient.sceneFlow.value.windows.firstOrNull { it.windowId == command.id }
-                        if (after != null && owner.changed(before, after)) {
+                        if (after != null && owner.changed(before, after) &&
+                            (command.area == null || after.confirmsCanvasFrame(command.area))) {
                             LiveWindowPreviewRegistry.refreshCommittedSurface(after, grant.generation, owner)
                         }
                     }
