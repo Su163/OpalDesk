@@ -12,6 +12,7 @@ import io.github.lengsukq.opaldesk.input.findMatchingMouseBinding
 import io.github.lengsukq.opaldesk.input.formatTriggerBadge
 import io.github.lengsukq.opaldesk.input.getReservedShortcutWarning
 import io.github.lengsukq.opaldesk.input.hasEnabledKeyBinding
+import io.github.lengsukq.opaldesk.input.isPrimaryMouseChord
 import io.github.lengsukq.opaldesk.input.isReservedSystemShortcut
 import io.github.lengsukq.opaldesk.input.normalizeAndroidMetaState
 import io.github.lengsukq.opaldesk.input.upsertInputBindingRule
@@ -291,5 +292,18 @@ class InputBindingModelsTest {
         assertTrue(LocalInputBindingExecutor.isDesktopFallbackMouseButton(InputBindingRule.MOUSE_BUTTON_BACK))
         assertTrue(LocalInputBindingExecutor.isDesktopFallbackMouseButton(InputBindingRule.MOUSE_BUTTON_FORWARD))
         assertTrue(LocalInputBindingExecutor.isDesktopFallbackMouseButton(0x20))
+
+        assertTrue(isPrimaryMouseChord(
+            InputBindingRule.MOUSE_BUTTON_PRIMARY or InputBindingRule.MOUSE_BUTTON_SECONDARY,
+            InputBindingRule.MOUSE_BUTTON_SECONDARY,
+        ))
+        assertTrue(isPrimaryMouseChord(InputBindingRule.MOUSE_BUTTON_PRIMARY, InputBindingRule.MOUSE_BUTTON_SECONDARY))
+        assertTrue(isPrimaryMouseChord(
+            InputBindingRule.MOUSE_BUTTON_PRIMARY or InputBindingRule.MOUSE_BUTTON_BACK,
+            InputBindingRule.MOUSE_BUTTON_BACK,
+        ))
+        assertFalse(isPrimaryMouseChord(InputBindingRule.MOUSE_BUTTON_SECONDARY, InputBindingRule.MOUSE_BUTTON_SECONDARY))
+        assertFalse(isPrimaryMouseChord(InputBindingRule.MOUSE_BUTTON_PRIMARY, InputBindingRule.MOUSE_BUTTON_PRIMARY))
+        assertFalse(isPrimaryMouseChord(0, 0))
     }
 }

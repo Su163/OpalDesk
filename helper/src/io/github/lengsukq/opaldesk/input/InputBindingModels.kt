@@ -239,6 +239,14 @@ fun extractMouseButtonCode(actionButton: Int, buttonState: Int, previousButtonSt
     return if (buttonState > 0) buttonState else 0
 }
 
+/**
+ * An auxiliary button pressed or released while a primary mouse contact is still down belongs
+ * to that contact's chord. It must not start a fresh mapped action, including right-click Back.
+ */
+fun isPrimaryMouseChord(buttonState: Int, actionButton: Int): Boolean =
+    actionButton != 0 && actionButton != InputBindingRule.MOUSE_BUTTON_PRIMARY &&
+        (buttonState and InputBindingRule.MOUSE_BUTTON_PRIMARY) != 0
+
 fun findMatchingInputBinding(
     rules: List<InputBindingRule>,
     triggerType: String,

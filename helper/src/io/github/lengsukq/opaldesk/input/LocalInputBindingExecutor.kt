@@ -191,6 +191,7 @@ object LocalInputBindingExecutor {
         }
         val btnCode = extractMouseButtonCode(ev.actionButton, ev.buttonState)
         if (!isDesktopFallbackMouseButton(btnCode)) return false
+        if (isPrimaryMouseChord(ev.buttonState, btnCode)) return true
         if (masked == MotionEvent.ACTION_BUTTON_PRESS) {
             val matched = findMatchingMouseBinding(
                 rules = GamepadBindingSuspension.available(BridgeClient.inputBindingsFlow.value),

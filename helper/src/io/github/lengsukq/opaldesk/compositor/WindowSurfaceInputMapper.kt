@@ -17,6 +17,7 @@ import io.github.lengsukq.opaldesk.input.LocalInputBindingExecutor
 import io.github.lengsukq.opaldesk.input.WindowMouseLifecycleDiagnostics
 import io.github.lengsukq.opaldesk.input.extractMouseButtonCode
 import io.github.lengsukq.opaldesk.input.findMatchingMouseBinding
+import io.github.lengsukq.opaldesk.input.isPrimaryMouseChord
 import io.github.lengsukq.opaldesk.input.normalizeAndroidMetaState
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
 import io.github.lengsukq.opaldesk.protocol.CompositorGeometry
@@ -325,6 +326,7 @@ internal fun handleGenericMotionForWindow(
                 executeWindowMouseBinding(rule, win, btnCode, ev.metaState)
             }
         ) return true
+        if (isPrimaryMouseChord(ev.buttonState, btnCode)) return true
         val nativeRightContact = btnCode == MotionEvent.BUTTON_SECONDARY &&
             hoverInputState.mappedMouseContact.ownsNativeRightClick(ev.deviceId, ev.downTime)
         if (masked == MotionEvent.ACTION_BUTTON_PRESS) {
