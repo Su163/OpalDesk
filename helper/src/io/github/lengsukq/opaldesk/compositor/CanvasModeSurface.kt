@@ -113,7 +113,7 @@ internal fun CanvasModeBackdrop(ui: WorkspaceUiState, viewport: CanvasViewport, 
                             ctrl -> CanvasGeometry.zoomAt(change.position,
                                 current.zoom * exp(-change.scrollDelta.y * .13f), current, viewport,
                                 state.minimumZoom)
-                            shift -> CanvasGeometry.panBy(current, 0f, -change.scrollDelta.y * 48f, viewport)
+                            shift -> CanvasGeometry.panBy(current, -change.scrollDelta.y * 48f, 0f, viewport)
                             else -> CanvasGeometry.panBy(current,
                                 -change.scrollDelta.x * 48f, -change.scrollDelta.y * 48f, viewport)
                         }

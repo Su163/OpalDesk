@@ -74,6 +74,7 @@ internal fun CanvasCropEditor(
                 val handle = CanvasCropGeometry.hit(latestDraft, startX, startY,
                     slopX / r.width, slopY / r.height)
                 val before = latestDraft
+                val dragAspect = if (selectedRatio > 0f) selectedRatio / sourceAspect else 0f
                 var pinching = false
                 var lastSpan = 0f
                 while (true) {
@@ -99,8 +100,9 @@ internal fun CanvasCropEditor(
                         val rNow = latestRect
                         val x = ((change.position.x - rNow.left) / rNow.width).coerceIn(0f, 1f)
                         val y = ((change.position.y - rNow.top) / rNow.height).coerceIn(0f, 1f)
-                        val dragged = CanvasCropGeometry.drag(before, handle, startX, startY, x, y)
-                        draft = if (snap) CanvasCropGeometry.snap(dragged, .025f) else dragged
+                        val dragged = CanvasCropGeometry.drag(before, handle, startX, startY, x, y, dragAspect)
+                        val snapped = if (snap) CanvasCropGeometry.snap(dragged, .025f) else dragged
+                        draft = if (dragAspect > 0f) CanvasCropGeometry.fit(snapped, dragAspect) else snapped
                         change.consume()
                     } else break
                 }

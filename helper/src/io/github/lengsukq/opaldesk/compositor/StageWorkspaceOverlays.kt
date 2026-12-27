@@ -55,9 +55,10 @@ internal fun StageWorkspaceOverlays(ui: WorkspaceUiState, scene: CompositorScene
                     StageLinkedDivider(boundary, onPreview = { preview ->
                         ui.stage.linkedPreview = preview
                     }) { desired ->
-                        if (ui.stage.groups?.active?.id == group.id && !ui.stage.busy)
+                        if (ui.stage.groups?.active?.id == group.id && !ui.stage.busy) {
                             ui.stage.frameRequest = StageLinkedFrameRequest(group.id, ui.stage.slotRevision, area,
                                 group.windows, frames, desired)
+                        } else ui.stage.linkedPreview = emptyMap()
                     }
                 }
             }

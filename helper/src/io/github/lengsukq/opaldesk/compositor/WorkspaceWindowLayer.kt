@@ -364,7 +364,7 @@ internal fun BoxScope.WorkspaceWindowLayer(
                         alpha = 0f
                     } else if (card != null) Modifier.zIndex(if (secondary) 1f else if (win.focused) 3f else 2f)
                     else if (stagePreviewOnly) Modifier.then(
-                        if (railPreviewPose != null) Modifier.zIndex(1f).clearAndSetSemantics {}
+                        if (railPreviewPose != null) Modifier.zIndex(10_000f).clearAndSetSemantics {}
                         else Modifier.zIndex(-1f).clearAndSetSemantics {}.graphicsLayer {
                             // Keep the native texture attached without showing a full-sized window.
                             scaleX = 0.001f; scaleY = 0.001f; alpha = 0.01f

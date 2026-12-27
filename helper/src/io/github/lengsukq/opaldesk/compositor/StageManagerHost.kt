@@ -440,9 +440,11 @@ internal fun StageManagerHost(
     val tilingRequest = ui.stage.tilingRequest
     val snapRequest = ui.stage.snapRequest
     LaunchedEffect(frameRequest, tilingRequest, snapRequest, busy, connected) {
-        if (ui.stage.busy || !connected || !ui.stageRequested || !StageLaunchController.isCurrent(ui.stage.slotRevision)) return@LaunchedEffect
-        val active = ui.stage.groups ?: return@LaunchedEffect
-        val area = stageWorkArea ?: return@LaunchedEffect
+        fun dropLinkedPreview() { if (frameRequest != null) ui.stage.linkedPreview = emptyMap() }
+        if (ui.stage.busy) return@LaunchedEffect
+        if (!connected || !ui.stageRequested || !StageLaunchController.isCurrent(ui.stage.slotRevision)) { dropLinkedPreview(); return@LaunchedEffect }
+        val active = ui.stage.groups ?: run { dropLinkedPreview(); return@LaunchedEffect }
+        val area = stageWorkArea ?: run { dropLinkedPreview(); return@LaunchedEffect }
         if (frameRequest == null && tilingRequest == null && snapRequest == null) return@LaunchedEffect
         ui.stage.frameRequest = null
         ui.stage.tilingRequest = null
@@ -450,10 +452,10 @@ internal fun StageManagerHost(
         val revision = ui.stage.slotRevision
         val snapshot = BridgeClient.sceneFlow.value
         if (snapRequest != null) {
-            val owner = active.groups.firstOrNull { snapRequest.windowId in it.windows } ?: return@LaunchedEffect
+            val owner = active.groups.firstOrNull { snapRequest.windowId in it.windows } ?: run { dropLinkedPreview(); return@LaunchedEffect }
             if (owner.id != active.activeId) {
                 transition(active, owner.id, explicit = true, afterSuccess = { ui.stage.snapRequest = snapRequest })
-                return@LaunchedEffect
+                dropLinkedPreview(); return@LaunchedEffect
             }
             if (snapshot.visibleWindows.none { it.windowId == snapRequest.windowId }) {
                 ui.stage.busy = true
@@ -467,12 +469,13 @@ internal fun StageManagerHost(
                         if (ok && ownsStage(active, revision) && BridgeClient.sceneFlow.value.visibleWindows.any { it.windowId == snapRequest.windowId }) ui.stage.snapRequest = snapRequest
                     } finally { ui.stage.busy = false }
                 }
-                return@LaunchedEffect
+                dropLinkedPreview(); return@LaunchedEffect
             }
         }
         val windows = snapshot.visibleWindows.filter { it.windowId in active.active.windows && !it.isFullscreen }
         val before = windows.associate { it.windowId to it.frame }
         if (frameRequest != null && !frameRequest.matches(active.activeId, ui.stage.slotRevision, area, active.active.windows, before)) {
+            dropLinkedPreview()
             Toast.makeText(ctx, label("布局已变化，请重试", "Layout changed; try again"), Toast.LENGTH_SHORT).show()
             return@LaunchedEffect
         }
@@ -481,8 +484,8 @@ internal fun StageManagerHost(
             ?: if (snapRequest == null && frameRequest == null && tilingRequest == WindowTilingLayout.SPLIT_4_GRID)
                 StageQuickLayoutPolicy.grid(active.activeId, windows.sortedByDescending { it.zOrder }.map { it.windowId }, area, gap)
             else null
-        if (snapRequest != null && snapPlan == null) return@LaunchedEffect
-        if (tilingRequest != null && !StageQuickLayoutPolicy.canApplyPreset(tilingRequest, windows.size)) return@LaunchedEffect
+        if (snapRequest != null && snapPlan == null) { dropLinkedPreview(); return@LaunchedEffect }
+        if (tilingRequest != null && !StageQuickLayoutPolicy.canApplyPreset(tilingRequest, windows.size)) { dropLinkedPreview(); return@LaunchedEffect }
         // A two-window preset with only one visible app previously returned the full
         // work area, making the split button appear to do nothing. Reuse split assist.
         val splitAssist = snapPlan?.assist ?: if (snapRequest == null && frameRequest == null && windows.size == 1 &&
@@ -496,7 +499,7 @@ internal fun StageManagerHost(
         val desired = snapPlan?.frames ?: frameRequest?.desired
             ?: splitAssist?.let { mapOf(it.anchorId to it.anchor) }
             ?: tilingRequest?.let { StageWorkspaceLayout.tiling(it, windows.sortedByDescending { win -> win.zOrder }.map { win -> win.windowId }, area, density.density) }.orEmpty()
-        if (desired.isEmpty()) return@LaunchedEffect
+        if (desired.isEmpty()) { dropLinkedPreview(); return@LaunchedEffect }
         ui.stage.busy = true
         if (frameRequest != null) ui.stage.linkedPreview = desired
         ui.stage.splitAssist = null
