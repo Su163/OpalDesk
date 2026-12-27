@@ -160,6 +160,13 @@ internal object CanvasGeometry {
         return CanvasCamera(tile.centerX, tile.centerY, zoom)
     }
 
+    fun anchorTarget(anchor: CanvasAnchor, key: String?, committed: List<CanvasTile>,
+        viewport: CanvasViewport, paddingPx: Float): CanvasCamera? = when (anchor) {
+        CanvasAnchor.FIT -> fit(committed, viewport, paddingPx)
+        CanvasAnchor.FOCUS -> committed.firstOrNull { it.key == key }?.let { alignedTo(it, viewport, paddingPx) }
+        CanvasAnchor.FREE -> null
+    }
+
     /** Fixed three-column project grid. Neighbours do not move when a slot is removed. */
     fun gridCenter(place: Int): Offset {
         val index = place.coerceAtLeast(0)

@@ -124,9 +124,14 @@ internal fun CanvasModeSurface(
     val validKeys = remember(scene.windows) { scene.windows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
     val visibleKeys = remember(scene.windows) { scene.visibleWindows.mapTo(hashSetOf()) { WorkspaceSnapshotPolicy.key(it) } }
     val pinnedWindowIds by OpalWindowPinStore.pinnedIdsFlow.collectAsState()
-    val visibleTiles = remember(state.tiles, scene.visibleWindows, pinnedWindowIds) {
-        canvasWindowsBackToFront(scene.visibleWindows, pinnedWindowIds)
-            .mapNotNull { state.tiles[WorkspaceSnapshotPolicy.key(it)] }
+    val visibleOrder = remember(scene.visibleWindows, pinnedWindowIds) {
+        canvasWindowsBackToFront(scene.visibleWindows, pinnedWindowIds).map(WorkspaceSnapshotPolicy::key)
+    }
+    val visibleTiles = remember(state.tiles, visibleOrder) { visibleOrder.mapNotNull(state.tiles::get) }
+    // A provisional corner drag affects the minimap, not the camera: retargeting a FOCUS anchor
+    // while the finger is down would hide its handle, canceling the drag before UP.
+    val anchorTiles = remember(state.committedTiles, visibleOrder) {
+        visibleOrder.mapNotNull(state.committedTiles::get)
     }
     var mapAnchor by remember { mutableStateOf<Rect?>(null) }
     val cropEdit = state.cropEdit
@@ -344,11 +349,11 @@ internal fun CanvasModeSurface(
             return@LaunchedEffect
         }
         if (!state.hasSeed || state.anchor == CanvasAnchor.FREE) return@LaunchedEffect
-        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, visibleTiles, viewport, fitPaddingPx)
+        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, anchorTiles, viewport, fitPaddingPx)
     }
-    LaunchedEffect(state.hasSeed, ui.workspaceModeRevision, visibleTiles, state.focusAnchorKey, focusKey) {
+    LaunchedEffect(state.hasSeed, ui.workspaceModeRevision, anchorTiles, state.focusAnchorKey, focusKey) {
         if (!state.hasSeed || state.anchor == CanvasAnchor.FREE || state.cropEditing) return@LaunchedEffect
-        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, visibleTiles, viewport, fitPaddingPx,
+        resolveAnchor(state, state.anchor, state.focusAnchorKey ?: focusKey, anchorTiles, viewport, fitPaddingPx,
             animate = animationsEnabled)
     }
 
@@ -507,12 +512,7 @@ private fun resolveAnchor(
     fitPaddingPx: Float,
     animate: Boolean = false,
 ) {
-    val target = when (anchor) {
-        CanvasAnchor.FIT -> CanvasGeometry.fit(visibleTiles, viewport, fitPaddingPx)
-        CanvasAnchor.FOCUS -> focusKey?.let(state.tiles::get)
-            ?.let { CanvasGeometry.alignedTo(it, viewport, fitPaddingPx) }
-        CanvasAnchor.FREE -> null
-    }
+    val target = CanvasGeometry.anchorTarget(anchor, focusKey, visibleTiles, viewport, fitPaddingPx)
     if (target == null) {
         state.snapTo(state.camera, CanvasAnchor.FREE, state.attention)
         return

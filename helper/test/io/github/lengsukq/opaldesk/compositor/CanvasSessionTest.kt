@@ -107,6 +107,28 @@ class CanvasSessionTest {
         assertEquals(crop, restored.crops[key])
     }
 
+    @Test fun focusedCameraDoesNotRetargetOrCancelAPreviewAndOnlyFinalResizeReleasesAnchor() {
+        val app = window(1)
+        val key = WorkspaceSnapshotPolicy.key(app)
+        val state = CanvasSessionState().apply { seed(listOf(app)) }
+        val base = state.tiles.getValue(key)
+        fun target() = CanvasGeometry.anchorTarget(state.anchor, key, state.committedTiles.values.toList(), viewport, 18f)
+        state.snapTo(CanvasGeometry.alignedTo(base, viewport, 18f)!!, CanvasAnchor.FOCUS, CanvasAttention.READING)
+        state.markFocusAnchor(key)
+        val before = target()
+        state.previewCorner(base, 100f, -40f)
+        assertEquals(before, target())
+        assertTrue(state.tiles[key] != state.committedTiles[key])
+        state.finishCorner(base, false)
+        assertEquals(before, target())
+        assertEquals(CanvasAnchor.FOCUS, state.anchor)
+        state.previewCorner(base, -54f, 70f)
+        state.finishCorner(base, true)
+        assertEquals(CanvasAnchor.FREE, state.anchor)
+        assertEquals(null, target())
+        assertEquals(base.height + 70f, state.committedTiles.getValue(key).height, 0f)
+    }
+
     @Test fun closingOrReplacingAWindowCannotCommitAStaleDrag() {
         val app = window(1)
         val state = CanvasSessionState().apply { seed(listOf(app)) }
