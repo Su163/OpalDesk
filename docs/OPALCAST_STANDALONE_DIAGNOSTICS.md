@@ -45,3 +45,38 @@ resize. Compare Auto with an explicit DPI and fixed compatibility resolution
 without changing other apps' or the phone's settings. For a suspected process
 restart, look for Android process/task lifecycle evidence rather than relying
 on Mac frames or the task configuration sample alone.
+
+## Wireless television A/V reports
+
+Reproduce with the same clip and active connection; collect both the OpalDesk
+host and Android OpalCast receiver diagnostic attachments. State whether sound
+comes from the television, phone, or a Bluetooth device, and whether the
+offset is constant or grows over time. For Android system wireless projection,
+compare the same clip with the phone's built-in cast function. The
+`avSync route=system_wireless_classified` transition describes a detected
+system external display, not a measured Miracast codec/session or remote playout;
+main-screen-only mirror routes may not expose an independent display at all.
+
+For OpalCast, the sender's `OPALDESK_DISPLAY_DIAG avSync role=sender`
+summarizes source encoder PTS dispatched, media queues and cumulative drops
+at most once every 15 seconds per sender. Reliable and UDP send paths are
+distinguished; `lease-managed` is a dispatch into the existing transport
+lease and may include frames discarded by its policy. It does not mean the
+frame reached the receiver. The Android receiver retains the latest 20
+`OpalCastAvSync` summaries for manual feedback even when logcat is unavailable.
+Its video and audio tracks sample independently, at most once every 15 seconds.
+The local rxSeq/epoch labels distinguish decoder/AudioTrack generations.
+
+Correlate nearby samples by the original wire PTS and reproduction time, not
+by subtracting one device's uptime or nanoTime from the other's. Audio encoder
+input is timestamped using host elapsedRealtimeNanos while video uses the
+encoder's presentation timestamp (with an elapsed-time fallback); do not
+assume identical capture domains or synchronized clocks. Receiver
+`surfaceReleasePtsUs` means a decoded buffer was submitted to its Surface;
+`surfaceCallbackPtsUs`/local nanotime are a best-effort Android framework
+frame-rendered observation (API 23+, optional), not television panel scanout.
+`playbackHeadFrames` and the optional AudioTrack timestamp are local track
+positions, not measurements of speaker/Bluetooth latency. The cumulative
+PCM write count resets on a successful flush; `-1` means unavailable.
+These observations do not calculate a measured lip-sync error or adjust
+the existing playback schedule, latency, media format, or wire protocol.

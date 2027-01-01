@@ -186,17 +186,11 @@ class OpalCastClient(
             false
         }
 
-        internal fun safeElapsedRealtimeNanos(): Long = try {
-            SystemClock.elapsedRealtimeNanos()
-        } catch (_: Throwable) {
-            System.nanoTime()
-        }
+        internal fun safeElapsedRealtimeNanos(): Long =
+            runCatching { SystemClock.elapsedRealtimeNanos() }.getOrElse { System.nanoTime() }
 
-        internal fun safeUptimeMillis(): Long = try {
-            SystemClock.uptimeMillis()
-        } catch (_: Throwable) {
-            System.nanoTime() / 1_000_000L
-        }
+        internal fun safeUptimeMillis(): Long =
+            runCatching { SystemClock.uptimeMillis() }.getOrElse { System.nanoTime() / 1_000_000L }
 
         val sharedSideBackDedup = InputGuardPolicy.SideBackKeyDeduplicator()
 
@@ -586,6 +580,7 @@ class OpalCastClient(
                 else -> AndroidApiCompat.resolvePreferredCastCodec(ReceiverPolicy.CODEC_PREF_AUTO)
             }
             val pipe = if (usbForward) io.github.lengsukq.opaldesk.net.UsbAdbForwardRoutes.open(host) else null
+            mediaDecoder.noteDiagnosticTransport(if (pipe != null) "adb" else "tls")
             usbPipe = pipe
             val tls = if (pipe == null) openTlsSocket() else null
             val ssl = tls?.first
@@ -738,6 +733,7 @@ class OpalCastClient(
                                 sendFeedback = { flags, data -> enqueue(OpalCastWireCodec.TYPE_PING, flags, data) },
                             )
                             udpReceiver = rx
+                            mediaDecoder.noteDiagnosticTransport("tls+udp-negotiated")
                             rx.start()
                         }
                     }

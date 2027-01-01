@@ -17,6 +17,19 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class DaemonLogBufferTest {
+    @Test
+    public void avSyncObservationsRetainLatestEightThroughLayoutAndLogFlood() {
+        for (int i = 1; i <= 10; i++) {
+            DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG avSync sample=" + i + " end");
+        }
+        for (int i = 0; i < 600; i++) {
+            DaemonLogBuffer.recordLine(false, "OPALDESK_DISPLAY_DIAG layout=" + i);
+            DaemonLogBuffer.recordLine(false, "noise=" + i);
+        }
+        String snapshot = DaemonLogBuffer.snapshotTail(200);
+        assertFalse(snapshot.contains("avSync sample=2 end"));
+        for (int i = 3; i <= 10; i++) assertTrue(snapshot.contains("avSync sample=" + i + " end"));
+    }
 
     @Before
     public void resetBuffer() {

@@ -1,6 +1,7 @@
 package io.github.lengsukq.opaldesk.external
 
 import io.github.lengsukq.opaldesk.BridgeClient
+import io.github.lengsukq.opaldesk.diagnostics.OpalLogStore
 import io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient
 import io.github.lengsukq.opaldesk.ui.WorkstationKeyDispatcher
 import io.github.lengsukq.opaldesk.protocol.RemoteStreamStatus
@@ -19,6 +20,21 @@ enum class ExternalDesktopMode {
     NONE,
     PRESENTATION,
     DIRECT_EXTENDED,
+}
+
+/** Classification only: the Android system wireless display owns its media clocks. */
+internal fun wirelessAvRouteObservation(previous: ExternalDesktopSession, next: ExternalDesktopSession): String? {
+    val wasWireless = previous.isPhysicalActive && previous.isWirelessDisplay && !previous.isRemoteCastDisplay
+    val isWireless = next.isPhysicalActive && next.isWirelessDisplay && !next.isRemoteCastDisplay
+    if (!wasWireless && !isWireless) return null
+    if (wasWireless && isWireless && previous.displayId == next.displayId && previous.mode == next.mode &&
+        previous.widthPx == next.widthPx && previous.heightPx == next.heightPx &&
+        previous.refreshRateHz == next.refreshRateHz) return null
+    val current = if (isWireless) next else previous
+    val phase = if (isWireless) "active" else "ended"
+    return "avSync route=system_wireless_classified phase=$phase mode=${current.mode} " +
+        "displayId=${current.displayId} size=${current.widthPx}x${current.heightPx} hz=${current.refreshRateHz} " +
+        "mediaClock=system_unobservable playout=unmeasured"
 }
 
 /**
@@ -216,6 +232,9 @@ object ExternalTrackpadBridge {
         }
         _ownershipFlow.value = OwnershipSnapshot(owner, session, previous.epoch + if (changed) 1L else 0L, sink)
         _sessionFlow.value = session
+        wirelessAvRouteObservation(previous.session, session)?.let {
+            runCatching { OpalLogStore.i("DisplayDiag", it) }
+        }
         if (changed) io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.onSessionChanged()
     }
 
@@ -225,6 +244,9 @@ object ExternalTrackpadBridge {
         if (previous.owner === owner) {
             _ownershipFlow.value = OwnershipSnapshot(epoch = previous.epoch + 1)
             _sessionFlow.value = ExternalDesktopSession()
+            wirelessAvRouteObservation(previous.session, _sessionFlow.value)?.let {
+                runCatching { OpalLogStore.i("DisplayDiag", it) }
+            }
             io.github.lengsukq.opaldesk.input.BetaPeripheralLockClient.onSessionChanged()
         }
     }

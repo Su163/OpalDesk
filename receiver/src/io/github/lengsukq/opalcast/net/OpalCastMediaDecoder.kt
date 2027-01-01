@@ -3,6 +3,7 @@ package io.github.lengsukq.opalcast.net
 import io.github.lengsukq.opaldesk.input.FrameRatePolicy
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.AudioTimestamp
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
@@ -10,6 +11,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import io.github.lengsukq.opalcast.compat.AndroidApiCompat
+import io.github.lengsukq.opalcast.diagnostics.AvSyncHistory
+import io.github.lengsukq.opalcast.diagnostics.AvSyncObservations
 import io.github.lengsukq.opalcast.policy.ReceiverPolicy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -132,6 +135,11 @@ internal class OpalCastMediaDecoder(
     @Volatile
     private var videoDrainThread: Thread? = null
     private val lastVideoDecodeErrLogMs = AtomicLong(0L)
+    private val avObservations = AvSyncObservations()
+    @Volatile private var videoObservation: AvSyncObservations.VideoTrack? = null
+    private var audioObservation: AvSyncObservations.AudioTrack? = null
+
+    fun noteDiagnosticTransport(value: String) { avObservations.transport = value }
     private val submittedOutputFrames = AtomicLong(0L)
     fun submittedFrameCount(): Long = submittedOutputFrames.get()
     fun activeCodecLabel(): String = when (videoMime) {
@@ -179,14 +187,16 @@ internal class OpalCastMediaDecoder(
 
     fun enqueueAudioFrame(payload: ByteArray, tsUs: Long) {
         if (payload.isEmpty()) return
+        avObservations.receivedAudioPtsUs = tsUs
         if (audioQueue.size >= 8) {
             while (audioQueue.size > 4) {
                 if (audioQueue.poll() == null) break
+                avObservations.audioQueueDrops.incrementAndGet()
             }
         }
         if (!audioQueue.offer(payload to tsUs)) {
-            audioQueue.poll()
-            audioQueue.offer(payload to tsUs)
+            if (audioQueue.poll() != null) avObservations.audioQueueDrops.incrementAndGet()
+            if (!audioQueue.offer(payload to tsUs)) avObservations.audioQueueDrops.incrementAndGet()
         }
     }
 
@@ -243,6 +253,7 @@ internal class OpalCastMediaDecoder(
         if (length <= 0 || length > payload.size) return
         if (videoMime == MIME_AV1 && av1FailureSent.get()) return
         synchronized(videoInputLock) {
+            val observation: AvSyncObservations.VideoTrack?
             val codec = synchronized(videoLock) {
                 if (!videoConfigured && pendingCsd != null) {
                     val now = SystemClock.uptimeMillis()
@@ -250,8 +261,10 @@ internal class OpalCastMediaDecoder(
                         configureVideoDecoderLocked(videoMime, remoteWidth, remoteHeight, pendingCsd!!)
                     }
                 }
+                observation = videoObservation
                 videoCodec
             } ?: return
+            observation?.receivedPtsUs = tsUs
 
             val isKey = (flags and FLAG_VIDEO_KEYFRAME) != 0
             if (awaitingInitialKeyFrame) {
@@ -276,6 +289,10 @@ internal class OpalCastMediaDecoder(
                         val mcFlags = if (isKey) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         if (videoMime == MIME_AV1) av1DecodeStats?.submit(tsUs, SystemClock.uptimeMillis())
                         codec.queueInputBuffer(inIdx, 0, length, tsUs, mcFlags)
+                        observation?.let {
+                            it.submittedPtsUs = tsUs
+                            it.submitted.incrementAndGet()
+                        }
                         lastQueuedVideoTsUs = tsUs
                     } else {
                         codec.queueInputBuffer(inIdx, 0, 0, tsUs, 0)
@@ -332,6 +349,7 @@ internal class OpalCastMediaDecoder(
                 val track = AndroidApiCompat.createAudioTrack(sampleRate, channels, trackBufBytes)
                 audioCodec = codec
                 audioTrack = track
+                audioObservation = avObservations.audioTrack(sampleRate, channels)
                 audioTrackPlaying = false
                 audioPrefillFrames = 0
             } catch (t: Throwable) {
@@ -390,6 +408,18 @@ internal class OpalCastMediaDecoder(
                     if (csd.isNotEmpty()) fmt.setByteBuffer("csd-0", ByteBuffer.wrap(csd))
                     codec.configure(fmt, surf, null, 0)
                     codec.start()
+                    val diagnosticCodecName = runCatching { codec.name }.getOrDefault("unknown")
+                    val observation = avObservations.videoTrack(mime, diagnosticCodecName, width, height, remoteFps)
+                    videoObservation = observation
+                    // Optional Android framework observation; failure must never disable decoding.
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        val callbackRegistered = runCatching {
+                            codec.setOnFrameRenderedListener({ _, pts, nanoTime ->
+                                observation.onRendered(pts, nanoTime)
+                            }, null)
+                        }.isSuccess
+                        observation.frameworkCallback = if (callbackRegistered) "registered" else "unavailable"
+                    }
                     av1DecodeStats = if (mime == MIME_AV1) io.github.lengsukq.opaldesk.net.Av1DecodeStats() else null
                     videoCodec = codec
                     if (mime == MIME_AV1) Log.i(TAG, "AV1 hardware decoder started: ${codec.name} ${width}x${height}@${remoteFps}")
@@ -400,7 +430,7 @@ internal class OpalCastMediaDecoder(
                     awaitingInitialKeyFrame = true
                     lastQueuedVideoTsUs = Long.MIN_VALUE
                     lastDecoderConfigureFailMs = 0L
-                    startVideoDrainThreadLocked(codec)
+                    startVideoDrainThreadLocked(codec, observation)
                     return
                 } catch (t: Throwable) {
                     lastErr = t
@@ -414,7 +444,7 @@ internal class OpalCastMediaDecoder(
         releaseVideoDecoderLocked()
     }
 
-    private fun startVideoDrainThreadLocked(codec: MediaCodec) {
+    private fun startVideoDrainThreadLocked(codec: MediaCodec, observation: AvSyncObservations.VideoTrack) {
         val isAv1Decoder = videoMime == MIME_AV1
         val stats = if (isAv1Decoder) av1DecodeStats else null
         videoDrainThread = Thread({
@@ -424,12 +454,17 @@ internal class OpalCastMediaDecoder(
                 try {
                     var latestIdx = codec.dequeueOutputBuffer(info, 12_000L)
                     if (latestIdx >= 0) {
+                        var latestPts = info.presentationTimeUs
+                        observation.outputs++
                         if (stats?.output(info.presentationTimeUs, SystemClock.uptimeMillis()) == true) {
                             Log.i(TAG, "AV1 decode codec=${codec.name} submitToOutput=${stats.decodeMs()}ms pending=${stats.pendingCount()}")
                         }
                         while (true) {
                             val nextIdx = codec.dequeueOutputBuffer(info, 0L)
                             if (nextIdx >= 0) {
+                                latestPts = info.presentationTimeUs
+                                observation.outputs++
+                                observation.superseded++
                                 stats?.output(info.presentationTimeUs, SystemClock.uptimeMillis())
                                 codec.releaseOutputBuffer(latestIdx, false)
                                 latestIdx = nextIdx
@@ -438,7 +473,9 @@ internal class OpalCastMediaDecoder(
                             }
                         }
                         codec.releaseOutputBuffer(latestIdx, true)
+                        observation.releasedPtsUs = latestPts
                         submittedOutputFrames.incrementAndGet()
+                        observation.sample(SystemClock.uptimeMillis())?.let(AvSyncHistory.recent::record)
                     }
                 } catch (_: Throwable) {
                     if (isAv1Decoder && videoCodec === codec) signalAv1Failure()
@@ -475,6 +512,7 @@ internal class OpalCastMediaDecoder(
                 try {
                     track.pause()
                     track.flush()
+                    audioObservation?.noteFlush()
                 } catch (_: Throwable) {
                 }
                 audioTrackPlaying = false
@@ -504,17 +542,18 @@ internal class OpalCastMediaDecoder(
                     if (outIdx >= 0) {
                         val outBuf = codec.getOutputBuffer(outIdx)
                         if (outBuf != null && info.size > 0) {
+                            audioObservation?.decodedPtsUs = info.presentationTimeUs
                             outBuf.position(info.offset)
                             outBuf.limit(info.offset + info.size)
                             if (!audioTrackPlaying) {
-                                writePcmBlocking(track, outBuf, info.size)
+                                writePcmBlocking(track, outBuf, info.size, info.presentationTimeUs)
                                 audioPrefillFrames++
                                 if (audioPrefillFrames >= AUDIO_PREFILL_FRAMES) {
                                     track.play()
                                     audioTrackPlaying = true
                                 }
                             } else {
-                                writePcmBlocking(track, outBuf, info.size)
+                                writePcmBlocking(track, outBuf, info.size, info.presentationTimeUs)
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
@@ -522,22 +561,37 @@ internal class OpalCastMediaDecoder(
                         break
                     }
                 }
+                sampleAudioPosition(track)
             } catch (_: Throwable) {
             }
         }
     }
 
-    private fun writePcmBlocking(track: AudioTrack, src: ByteBuffer, totalBytes: Int) {
+    private fun writePcmBlocking(track: AudioTrack, src: ByteBuffer, totalBytes: Int, ptsUs: Long) {
         var remaining = totalBytes
         while (remaining > 0 && isActive()) {
             val written = track.write(src, remaining, AudioTrack.WRITE_BLOCKING)
             if (written <= 0) break
             remaining -= written
         }
+        audioObservation?.noteWrite(ptsUs, totalBytes - remaining)
+    }
+
+    private fun sampleAudioPosition(track: AudioTrack) {
+        val observation = audioObservation ?: return
+        val nowMs = SystemClock.uptimeMillis()
+        if (!observation.shouldSample(nowMs)) return
+        val head = runCatching { track.playbackHeadPosition.toLong() and 0xffffffffL }.getOrDefault(-1L)
+        val stamp = runCatching {
+            AudioTimestamp().takeIf { track.getTimestamp(it) }
+        }.getOrNull()
+        AvSyncHistory.recent.record(observation.sample(nowMs, audioQueue.size, audioTrackPlaying, head,
+            stamp?.framePosition ?: -1L, stamp?.nanoTime ?: -1L))
     }
 
     private fun releaseVideoDecoderLocked() {
         videoConfigured = false
+        videoObservation = null
         val c = videoCodec
         videoCodec = null
         val t = videoDrainThread
@@ -551,6 +605,7 @@ internal class OpalCastMediaDecoder(
 
     private fun releaseAudioDecoderLocked() {
         audioQueue.clear()
+        audioObservation = null
         audioTrackPlaying = false
         audioPrefillFrames = 0
         val t = audioTrack

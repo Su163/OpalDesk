@@ -39,6 +39,18 @@ final class ClientSession {
         return (int) Math.max(WIFI_TCP_SEND_BUF_MIN_BYTES, Math.min(WIFI_TCP_SEND_BUF_MAX_BYTES, bytes));
     }
 
+    private void observeMediaSend(QueuedFrame frame, String route) {
+        avDiagnostics.observe(frame, route);
+        long nowMs = monotonicClockMs.getAsLong();
+        if (!avDiagnostics.due(nowMs)) return;
+        String sample;
+        synchronized (queueLock) {
+            sample = avDiagnostics.sample(nowMs, queuedVideoFrames, queuedAudioFrames,
+                    droppedVideoFrames, droppedAudioFrames);
+        }
+        System.out.println(sample);
+    }
+
     /** Scales soft congestion watermark (~100 ms), bounded to 16 frames even at high refresh rates. */
     static int resolveSoftCongestionWatermark(float targetFps) {
         float safeFps = (targetFps > 0f && !Float.isNaN(targetFps)) ? targetFps : 60f;
@@ -113,6 +125,7 @@ final class ClientSession {
     private final ArrayDeque<QueuedFrame> bulkQueue = new ArrayDeque<>();
     private int queuedVideoFrames = 0;
     private long droppedVideoFrames; // queueLock
+    private long droppedAudioFrames; // queueLock
     private int queuedAudioFrames = 0;
     private int softVideoWatermark = SOFT_CONGESTION_VIDEO_FRAMES;
     private int hardVideoWatermark = MAX_QUEUED_VIDEO_FRAMES;
@@ -121,6 +134,7 @@ final class ClientSession {
     private long lastSoftCongestionNotifyMs = 0L;
     private long lastHealthyNotifyMs = 0L;
     private final java.util.function.LongSupplier monotonicClockMs;
+    private final CastAvSendDiagnostics avDiagnostics;
 
     final CastSessionTrace trace;
     private volatile boolean desktopExitPending;
@@ -186,6 +200,7 @@ final class ClientSession {
             RemoteStreamServer.SessionListener listener,
             java.util.function.LongSupplier monotonicClockMs) {
         this.sessionId = sessionId;
+        this.avDiagnostics = new CastAvSendDiagnostics(sessionId);
         this.sinkType = sinkType;
         this.isAdbLocalSocket = isAdbLocalSocket;
         this.permanentTrust = permanentTrust;
@@ -477,6 +492,7 @@ final class ClientSession {
             QueuedFrame item = it.next();
             if (item.isAudio) {
                 it.remove();
+                droppedAudioFrames++;
                 queuedAudioFrames = Math.max(0, queuedAudioFrames - 1);
                 item.releaseBufferOnce();
                 return;
@@ -541,6 +557,7 @@ final class ClientSession {
                 try {
                     if (lease != null && (next.type == OpalCastProtocol.TYPE_VIDEO_CONFIG || next.isVideo)) {
                         lease.send(next);
+                        observeMediaSend(next, "lease-managed");
                         continue;
                     }
                     if (next.type == OpalCastProtocol.TYPE_VIDEO_CONFIG || next.isKeyFrame) {
@@ -565,6 +582,9 @@ final class ClientSession {
                         if (shouldFlush) {
                             frameWriter.flush();
                         }
+                    }
+                    if (next.isVideo || next.isAudio || next.type == OpalCastProtocol.TYPE_VIDEO_CONFIG) {
+                        observeMediaSend(next, sentOverUdp ? "udp" : isAdbLocalSocket ? "adb" : "reliable");
                     }
                 } finally {
                     next.releaseBufferOnce();

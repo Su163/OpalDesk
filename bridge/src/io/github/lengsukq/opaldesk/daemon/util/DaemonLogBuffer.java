@@ -31,6 +31,7 @@ public final class DaemonLogBuffer {
     public static final int MAX_DISPLAY_DIAGNOSTIC_LINES = 100;
     public static final String CAST_END_MARKER = "OPALDESK_CAST_END ";
     private static final int MAX_CAST_END_LINES = 8;
+    private static final int MAX_AV_SYNC_LINES = 8;
     private static final int MAX_HOST_POWER_LINES = 32;
     private static final int MAX_PREVIOUS_POWER_LINES = 8;
     public static final int MAX_PREV_CRASH_LINES = 48;
@@ -58,6 +59,7 @@ public final class DaemonLogBuffer {
     private static final ArrayDeque<String> RING = new ArrayDeque<>(DEFAULT_MAX_LINES);
     private static final ArrayDeque<String> DISPLAY_DIAGNOSTICS = new ArrayDeque<>(MAX_DISPLAY_DIAGNOSTIC_LINES);
     private static final ArrayDeque<String> CAST_ENDS = new ArrayDeque<>(MAX_CAST_END_LINES);
+    private static final ArrayDeque<String> AV_SYNC = new ArrayDeque<>(MAX_AV_SYNC_LINES);
     private static final ArrayDeque<String> HOST_POWER = new ArrayDeque<>(MAX_HOST_POWER_LINES);
     private static final List<String> PREVIOUS_POWER = new ArrayList<>(MAX_PREVIOUS_POWER_LINES);
     private static final List<StickyEntry> STICKY_HEADERS = new ArrayList<>(MAX_STICKY_LINES);
@@ -108,6 +110,9 @@ public final class DaemonLogBuffer {
             if (clean.startsWith(CAST_END_MARKER)) {
                 while (CAST_ENDS.size() >= MAX_CAST_END_LINES) CAST_ENDS.pollFirst();
                 CAST_ENDS.addLast(entry);
+            } else if (clean.startsWith("OPALDESK_DISPLAY_DIAG avSync ")) {
+                while (AV_SYNC.size() >= MAX_AV_SYNC_LINES) AV_SYNC.pollFirst();
+                AV_SYNC.addLast(entry);
             } else if (isHostPowerDiagnostic(clean)) {
                 while (HOST_POWER.size() >= MAX_HOST_POWER_LINES) HOST_POWER.pollFirst();
                 HOST_POWER.addLast(entry);
@@ -299,6 +304,7 @@ public final class DaemonLogBuffer {
             stickyCopy = STICKY_HEADERS.isEmpty() ? null : new ArrayList<>(STICKY_HEADERS);
             prevCopy = PREV_CRASH_LINES.isEmpty() ? null : new ArrayList<>(PREV_CRASH_LINES);
             displayCopy = new ArrayList<>(DISPLAY_DIAGNOSTICS);
+            displayCopy.addAll(AV_SYNC);
             // The shared diagnostic budget is taken from the end; keep cast failures through layout churn.
             // Reserve power transitions independently of high-frequency layout and cast logs.
             int powerBudget = Math.min(MAX_HOST_POWER_LINES, limit / 4);
@@ -442,6 +448,7 @@ public final class DaemonLogBuffer {
             RING.clear();
             DISPLAY_DIAGNOSTICS.clear();
             CAST_ENDS.clear();
+            AV_SYNC.clear();
             HOST_POWER.clear();
             PREVIOUS_POWER.clear();
             STICKY_HEADERS.clear();

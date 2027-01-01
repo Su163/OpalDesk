@@ -136,6 +136,7 @@ class SentryFeedbackTest {
             add("09:00:00.001 I/Daemon: OPALDESK_VD_INSET_DIAG displayId=5 source=provider_view status=1")
             add("09:00:00.002 I/Daemon: OPALDESK_DISPLAY_DIAG stage=launch_route route=reparent_attempt display=4")
             add("09:00:00.003 I/Daemon: OPALDESK_DISPLAY_DIAG stage=user_reload display=4 forceStopRequested=true")
+            add("[DISPLAY_DIAG] 09:00:00.004 I/Daemon: OPALDESK_DISPLAY_DIAG avSync role=sender dispatchedVideoPtsUs=2000000")
             for (i in 1..350) add("09:01:00.000 I/Daemon: noise-$i")
         }
         val report = DiagnosticSanitizer.buildSanitizedReportText(
@@ -151,6 +152,7 @@ class SentryFeedbackTest {
         assertTrue(diagnostics.contains("source=provider_view status=1"))
         assertTrue(diagnostics.contains("stage=launch_route route=reparent_attempt"))
         assertTrue(diagnostics.contains("stage=user_reload display=4 forceStopRequested=true"))
+        assertTrue(diagnostics.contains("avSync role=sender dispatchedVideoPtsUs=2000000"))
         assertFalse(diagnostics.contains("noise-350"))
     }
 
