@@ -92,6 +92,8 @@ internal fun OpalCompositorWorkspace(
 
     val status by BridgeClient.statusFlow.collectAsState()
     val scene by BridgeClient.sceneFlow.collectAsState()
+    WindowProtectionReapplier()
+    WindowAdmissionDialogHost()
     val pendingPairing by BridgeClient.pendingPairingFlow.collectAsState()
     val extSession by ExternalTrackpadBridge.sessionFlow.collectAsState()
     val phoneTrackpadVisible by ExternalTrackpadBridge.phoneTrackpadVisibleFlow.collectAsState()

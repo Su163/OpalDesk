@@ -83,6 +83,7 @@ final class WindowActions {
                         ws.minimizedAtMs = 0L;
                     }
                     self.layoutManager.focusWindowLocked(self.sessionsById.values(), ws, now);
+                    if (action == WindowContract.WIN_ACTION_FOCUS) ws.lastInteractionAtMs = now;
                     self.markDirtyAndNotifyLocked();
                     return true;
                 case WindowContract.WIN_ACTION_STAGE_PARK:

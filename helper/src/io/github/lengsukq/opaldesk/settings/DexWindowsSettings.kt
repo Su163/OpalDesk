@@ -28,6 +28,7 @@ import io.github.lengsukq.opaldesk.ui.OpalSwitchRow
 import io.github.lengsukq.opaldesk.ui.OpalText
 import io.github.lengsukq.opaldesk.compositor.WorkspaceMode
 import io.github.lengsukq.opaldesk.compositor.WorkspaceUiState
+import io.github.lengsukq.opaldesk.compositor.WindowResourceManagerDialog
 import io.github.lengsukq.opaldesk.prefs.WorkspaceLaunchMode
 import io.github.lengsukq.opaldesk.prefs.StageModePrefs
 import io.github.lengsukq.opaldesk.prefs.StageBarVisibility
@@ -158,6 +159,7 @@ private fun WindowResourceSettings(bridge: BridgeClient, isZh: Boolean) {
         settingId = SettingId.RESOURCES, title = SettingId.RESOURCES.title(isZh),
         subtitle = packText("ui.dex_windows_settings.profile_arg1_up_to_arg2.4b979434", "Profile {arg1} · Up to {arg2} active windows, memory & scheduling", "槽位 {arg1} · 最多 {arg2} 个活跃窗口，内存与资源调度", isZh, mapOf("arg1" to io.github.lengsukq.opaldesk.l10n.packArgument(profileState.activeSlotId + 1), "arg2" to io.github.lengsukq.opaldesk.l10n.packArgument(effectiveQuota))),
     ) {
+        val resourceManagerOpen = remember { mutableStateOf(false) }
         val scene by bridge.sceneFlow.collectAsState()
         OpalText(text = SettingId.WINDOW_QUOTA.title(isZh), modifier = Modifier.settingSearchHighlight(SettingId.WINDOW_QUOTA), fontSize = 12.5.sp, color = OpalPalette.TextSecondary)
         val quotaOptions = listOf(4, 6, 8, 10)
@@ -195,6 +197,11 @@ private fun WindowResourceSettings(bridge: BridgeClient, isZh: Boolean) {
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
         OpalText(text = packText("ui.dex_windows_settings.extra_reclamation_applies_only_to.1545dd7a", "Extra reclamation applies only to long-minimized windows. Performance disables the soft budget.", "仅对长时间最小化的窗口进行额外回收；性能优先关闭软预算。", isZh),
             fontSize = 11.sp, color = OpalPalette.TextSecondary)
+        OpalButton(
+            label = if (isZh) "管理后台窗口与保护" else "Manage background windows & protection",
+            onClick = { resourceManagerOpen.value = true }, compact = true, filled = false,
+        )
+        if (resourceManagerOpen.value) WindowResourceManagerDialog { resourceManagerOpen.value = false }
     }
 }
 

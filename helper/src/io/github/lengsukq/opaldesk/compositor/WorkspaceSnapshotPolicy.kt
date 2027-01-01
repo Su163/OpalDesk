@@ -49,6 +49,20 @@ internal object WorkspaceSnapshotPolicy {
             WorkspaceLaunchMode.CANVAS -> snapshot.windows
         }
         val sorted = entries.sortedBy { it.zOrder }.filter(::launchable)
+        val tabs = if (snapshot.mode == WorkspaceLaunchMode.MULTITASK) {
+            snapshot.paneTabs?.let { PaneTabCodec.decode("{\"paneTabs\":$it}") }
+        } else null
+        if (tabs != null && tabs.allEntries.isNotEmpty()) {
+            // Only a committed selected page may be started automatically. Ungrouped previews
+            // keep the R1 rule, while every grouped non-selected tab stays dormant until clicked.
+            val grouped = tabs.groupedEntries.associateBy { it.key }
+            val byKey = sorted.associateBy { it.geometryMemoryKey }
+            val selected = tabs.selectedEntries.mapNotNull { entry ->
+                byKey[entry.key]?.takeIf(::launchable) ?: entry.toSavedWindow().takeIf(::launchable)
+            }
+            val ungrouped = sorted.filterNot { it.geometryMemoryKey in grouped }
+            return (selected + ungrouped).distinctBy { it.geometryMemoryKey }
+        }
         if (snapshot.mode == WorkspaceLaunchMode.CANVAS) {
             val order = snapshot.canvas?.zOrder.orEmpty().withIndex().associate { (index, key) -> key to index }
             return sorted.sortedBy { order[it.geometryMemoryKey] ?: Int.MAX_VALUE }
@@ -80,7 +94,8 @@ internal object WorkspaceSnapshotPolicy {
     fun capture(scene: CompositorScene, mode: WorkspaceLaunchMode, stage: SavedStageWorkspace? = null,
         preset: MultitaskPreset? = null, layout: MultitaskLayout? = null,
         dormant: List<SavedLayoutWindow> = emptyList(),
-        canvas: SavedCanvasWorkspace? = null): WorkspaceSnapshot? {
+        canvas: SavedCanvasWorkspace? = null,
+        paneTabs: PaneTabState? = null): WorkspaceSnapshot? {
         if (!stable(scene, mode)) return null
         if (mode == WorkspaceLaunchMode.STAGE)
             return WorkspaceSnapshot(mode, stage = stage, savedAtMs = 0).checked()
@@ -101,7 +116,8 @@ internal object WorkspaceSnapshotPolicy {
             preset = if (multi) layout?.custom?.key() ?: (preset ?: MultitaskPreset.AUTO).name else null,
             page = layout?.page ?: 0, pageAnchor = anchor, savedAtMs = 0,
             splitPermille = layout?.splitPermille ?: 0,
-            canvas = canvas?.takeIf { canvasMode }).checked()
+            canvas = canvas?.takeIf { canvasMode },
+            paneTabs = paneTabs?.takeIf { multi }?.let(PaneTabCodec::encodeValue)).checked()
     }
 
     fun restoreOrder(snapshot: WorkspaceSnapshot, scene: CompositorScene): List<Int> {

@@ -128,6 +128,27 @@ public final class WindowSession {
     }
 
     public long lastActiveAtMs = 0L;
+    /** R2 retention facts. User protections are runtime bindings, never persisted by the daemon. */
+    public boolean temporaryProtected;
+    public boolean appProtected;
+    public String zoneId = "";
+    public String reclaimReason = "";
+    public long reclaimSeq = 0L;
+    /** Updated only by a real user interaction, never by restore/prewarm/geometry callbacks. */
+    public long lastInteractionAtMs = 0L;
+    /** Recomputed for the scene: most recently used open background window per zone (auto mode). */
+    public boolean dynamicRetained;
+
+    public boolean isManualProtected() { return temporaryProtected || appProtected; }
+
+    public String protectionSource() {
+        if (temporaryProtected && appProtected) return "BOTH";
+        if (temporaryProtected) return "TEMPORARY";
+        if (appProtected) return "LONG_TERM";
+        return "NONE";
+    }
+
+    public int retentionPriority() { return isManualProtected() ? 2 : (dynamicRetained ? 1 : 0); }
     public long lastLaunchAtMs = 0L;
     public long lastResizeAtMs = 0L;
     public long minimizedAtMs = 0L;
@@ -252,7 +273,16 @@ public final class WindowSession {
                 .put("zOrder", zOrder)
                 .put("focused", focused)
                 .put("snapshotVer", snapshotVersion)
-                .put("hasSnapshot", hibernatedSnapshotBytes != null && hibernatedSnapshotBytes.length > 0);
+                .put("hasSnapshot", hibernatedSnapshotBytes != null && hibernatedSnapshotBytes.length > 0)
+                .put("manualProtected", isManualProtected())
+                .put("temporaryProtected", temporaryProtected)
+                .put("appProtected", appProtected)
+                .put("retentionPriority", retentionPriority())
+                .put("protectionSource", protectionSource())
+                .put("reclaimReason", reclaimReason != null ? reclaimReason : "")
+                .put("reclaimSeq", reclaimSeq)
+                .put("lastInteractionAtMs", lastInteractionAtMs)
+                .put("zoneId", zoneId != null ? zoneId : "");
         if (!profileType.isEmpty()) {
             b.put("profileType", profileType);
         }

@@ -394,6 +394,7 @@ final class CompositorTaskReconciler {
             for (WindowSession ws : sessionsById.values()) {
                 if (!Boolean.TRUE.equals(movedToHostDisplay.get(ws.windowId))
                         && ws.helperReattachDeadlineMs <= now && ws.isMinimized() && !ws.stageParked
+                        && !ws.isManualProtected()
                         && ws.displayId > 0
                         && ws.minimizedAtMs > 0L
                         && (now - ws.minimizedAtMs) >= MINIMIZED_VD_IDLE_RELEASE_MS) {
@@ -412,6 +413,7 @@ final class CompositorTaskReconciler {
                         }
                     }
                     vdPool.releaseLease(ws.windowId);
+                    ws.reclaimReason = "IDLE_45S";
                     ws.displayId = -1;
                     ws.taskConfirmedDisplayId = -1;
                     ws.vdUniqueId = "";

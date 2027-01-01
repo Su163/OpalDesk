@@ -115,6 +115,12 @@ internal data class MultitaskOriginal(val fit: MultitaskFit, val frame: WindowRe
 internal class MultitaskState {
     var order by mutableStateOf(emptyList<Int>())
     var page by mutableIntStateOf(0)
+    /** Two-pane tabs survive layout changes; pendingSwitch is session-only and never captured. */
+    var paneTabs by mutableStateOf(PaneTabState())
+    /** Slots whose tab group was already seeded from their main window; never auto-restored after a clear. */
+    var paneTabSeededSlots by mutableStateOf(emptySet<PaneTabSlot>())
+    /** True while a tab switch or bring-to-main drive is waiting for the target window. */
+    var paneTabSwitching by mutableStateOf(false)
     var overrideKey by mutableStateOf<String?>(null)
     var restoredSplitPermille by mutableStateOf<Int?>(null)
     var link by mutableStateOf<PaneLink?>(null)
@@ -280,7 +286,12 @@ internal fun rememberMultitaskLayout(
             state.page = layout.page
             state.lastMainFocus = layout.primary
         }
-        if (capacity <= 1 || requested?.id == scene.focusedWindow?.windowId) state.pendingMainTarget = null
+        // A pane-tab switch owns its activation until it commits or rolls back: clearing it as
+        // soon as the target focuses would let the next reconcile drop the explicit main index
+        // (especially in stacked layouts) before the first frame is ready.
+        if (capacity <= 1 || requested?.id == scene.focusedWindow?.windowId && !state.paneTabSwitching) {
+            state.pendingMainTarget = null
+        }
         val drag = state.drag
         if (drag != null && (drag.layout != layout ||
                 drag.owner?.ownsSource(state.modeGeneration, profile, scene) == false ||
@@ -292,7 +303,7 @@ internal fun rememberMultitaskLayout(
     LaunchedEffect(requested) {
         if (requested != null) {
             delay(1500)
-            if (state.pendingMainTarget == requested) state.pendingMainTarget = null
+            if (state.pendingMainTarget == requested && !state.paneTabSwitching) state.pendingMainTarget = null
         }
     }
     key(grant) { MultitaskFrameEffect(ui, scene, connected, layout, grant) }

@@ -249,6 +249,7 @@ fun TaskbarContextMenuPopover(
             ContextMenuRow(stringResource(if (window.isMaximized) R.string.taskbar_ctx_restore_size else R.string.taskbar_ctx_maximize), enabled = windowActionsEnabled) {
                 invokeDockMenuAction(actionAllowed, onDismiss, onMaximize)
             }
+            RetentionMenuRows(window, windowActionsEnabled)
         }
         Box(
             modifier = Modifier

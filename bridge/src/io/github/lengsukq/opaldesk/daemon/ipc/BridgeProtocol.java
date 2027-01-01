@@ -15,7 +15,7 @@ import io.github.lengsukq.opaldesk.daemon.stream.TlsBindScope;
  * standard Android {@code WINDOWING_MODE_FULLSCREEN (1)} inside an isolated {@code VirtualDisplay}.
  */
 public final class BridgeProtocol {
-    public static final int PROTOCOL_VERSION = 4;
+    public static final int PROTOCOL_VERSION = 5;
     public static final int TRACKPAD_TOUCH_SWIPE = InputContract.TRACKPAD_TOUCH_SWIPE;
 
     // ---- Binder, LocalSocket & Helper IPC identifiers ----
@@ -187,6 +187,8 @@ public final class BridgeProtocol {
     public static final int TX_MOUSE_CROSSING_GLOBAL = 136;
     public static final int TX_PINNED_SHORTCUTS = 137;
     public static final int TX_OPEN_PINNED_SHORTCUT = 138;
+    public static final int TX_SET_WINDOW_PROTECTION = 139;
+    public static final int TX_RELEASE_LOCKED_WINDOW = 140;
     public static final int PINNED_SHORTCUTS_OP_LIST = 1;
     public static final int PINNED_SHORTCUTS_OP_ICON = 2;
     // Transaction 60 retired: old independent-window parcel layout.
@@ -267,6 +269,20 @@ public final class BridgeProtocol {
 
     // ---- Standard AOSP Windowing Mode (the ONLY mode used per isolated VirtualDisplay) ----
     public static final int WINDOWING_MODE_FULLSCREEN = TaskLaunchPolicy.WINDOWING_MODE_FULLSCREEN;
+
+    /**
+     * Retention commands carried by {@link #TX_SET_WINDOW_PROTECTION} and
+     * {@link #TX_RELEASE_LOCKED_WINDOW}. They are authorization-neutral instructions:
+     * the Binder layer and the engine still verify the live window binding and state.
+     */
+    public static final class RetentionCommand {
+        private RetentionCommand() {}
+        public static final int SET_TEMPORARY = 1;
+        public static final int CLEAR_TEMPORARY = 2;
+        public static final int SET_LONG_TERM = 3;
+        public static final int CLEAR_LONG_TERM = 4;
+        public static final int RELEASE_AFTER_CONSENT = 5;
+    }
 
     // ---- VirtualDisplay Flag Bitmasks (AOSP DisplayManager constants) ----
     /** VIRTUAL_DISPLAY_FLAG_PUBLIC (1<<0) | VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY (1<<3) */

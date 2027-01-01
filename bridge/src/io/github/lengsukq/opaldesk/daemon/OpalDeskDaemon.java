@@ -547,7 +547,9 @@ public final class OpalDeskDaemon implements Runnable {
                         } catch (Exception ignored) { protect = true; }
                         compositor.updateMemoryPressure(available, total, protect);
                     } catch (Exception ignored) {
-                        // Unavailable telemetry must not alter the existing hard-quota policy.
+                        // Unavailable telemetry is unknown, not normal/zero pressure. Stop
+                        // pressure-driven reclaim while the hard quota still applies.
+                        compositor.retention.invalidateMemorySample();
                     }
                 });
             }

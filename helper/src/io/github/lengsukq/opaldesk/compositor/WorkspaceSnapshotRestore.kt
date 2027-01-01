@@ -101,6 +101,9 @@ private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, own
     val plan = multiPlan(snapshot, owner, density, ids, page, focus) ?: return
     state.order = ids
     state.applyPreset(plan.custom?.key() ?: snapshot.preset?.takeIf(MultitaskLayoutBook::isBuiltin) ?: MultitaskPreset.AUTO.name)
+    state.paneTabs = snapshot.paneTabs
+        ?.let { PaneTabCodec.decode("{\"paneTabs\":$it}") }
+        ?.copy(pendingSwitch = null) ?: PaneTabState()
     if (state.requestedPreset.isStacked) state.restoredSplitPermille = snapshot.splitPermille
     state.page = plan.page
     state.lastMainFocus = plan.primary

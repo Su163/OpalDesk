@@ -771,6 +771,9 @@ public final class BridgeBinderService extends Binder {
             case BridgeProtocol.TX_PINNED_SHORTCUTS:
             case BridgeProtocol.TX_OPEN_PINNED_SHORTCUT:
                 return PinnedShortcutTransactions.dispatch(this, code, data, reply);
+            case BridgeProtocol.TX_SET_WINDOW_PROTECTION:
+            case BridgeProtocol.TX_RELEASE_LOCKED_WINDOW:
+                return RetentionTransactions.dispatch(this, code, data, reply);
             default:
                 return super.onTransact(code, data, reply, flags);
         }

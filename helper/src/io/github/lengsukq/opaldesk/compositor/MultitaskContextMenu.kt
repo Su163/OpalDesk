@@ -118,6 +118,7 @@ internal fun MultitaskContextMenu(
                 OpalText(label, maxLines = 1, color = OpalPalette.TextSecondary,
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
+            RetentionMenuRows(window, enabled = stillTargets(scene))
             PlacementRow(ChromeGlyph.MAXIMIZE, if (id == null) packText("ui.multitask_context_menu.open_in_main_area.79d83cc1", "Open in main area", "在主区打开", zh)
                 else packText("ui.multitask_context_menu.focus_in_main_area.06ba0c99", "Focus in main area", "切换到主区", zh),
                 modifier = Modifier.focusRequester(firstFocus)) { place() }

@@ -69,6 +69,8 @@ enum BridgeTransactionPolicy {
             case TX_MOUSE_CROSSING_GLOBAL:
             case TX_VIRTUAL_GAMEPAD:
             case TX_REMOTE_INPUT_HIT_MAP:
+            case TX_SET_WINDOW_PROTECTION:
+            case TX_RELEASE_LOCKED_WINDOW:
                 return WINDOW;
             case TX_SET_COMPOSITE_POINTER_SHUNT:
             case TX_INJECT_COMPOSITE_POINTER_EVENT:

@@ -26,9 +26,26 @@ final class CompositorSceneSerializer {
             VirtualDisplayPool vdPool,
             boolean comboKbdOuter,
             long chromeRendererGeneration,
-            int compactHeaderPx) {
+            int compactHeaderPx,
+            long protectionRevision,
+            long reclaimSeq,
+            boolean memorySampleKnown) {
         List<WindowSession> sorted = new ArrayList<>(sessions);
         sorted.sort(Comparator.comparingInt(w -> w.zOrder));
+        for (WindowSession ws : sorted) ws.dynamicRetained = false;
+        if (vdPool.getResourceMode() == 0) {
+            Map<String, WindowSession> recentByZone = new LinkedHashMap<>();
+            for (WindowSession ws : sorted) {
+                if (ws.zoneId == null || ws.zoneId.isEmpty() || ws.displayId <= 0 || ws.focused) continue;
+                if (!ws.isMinimized() || ws.stageParked || ws.isManualProtected()) continue;
+                WindowSession previous = recentByZone.get(ws.zoneId);
+                long when = ws.lastInteractionAtMs > 0 ? ws.lastInteractionAtMs : ws.lastActiveAtMs;
+                long prev = previous == null ? Long.MIN_VALUE
+                        : (previous.lastInteractionAtMs > 0 ? previous.lastInteractionAtMs : previous.lastActiveAtMs);
+                if (previous == null || when > prev) recentByZone.put(ws.zoneId, ws);
+            }
+            for (WindowSession ws : recentByZone.values()) ws.dynamicRetained = true;
+        }
         SimpleJson.ArrayBuilder arr = new SimpleJson.ArrayBuilder();
         for (WindowSession ws : sorted) {
             arr.addRaw(ws.toJson());
@@ -46,6 +63,10 @@ final class CompositorSceneSerializer {
                 .put("resourceProtected", vdPool.isProtectedActivity())
                 .put("reclaimedCount", vdPool.getReclaimedCount())
                 .put("quotaRecoveryCount", vdPool.getQuotaRecoveryCount())
+                .put("retentionKnown", true)
+                .put("memorySampleKnown", memorySampleKnown)
+                .put("protectionRevision", protectionRevision)
+                .put("reclaimSeq", reclaimSeq)
                 .put("comboKbdOuter", comboKbdOuter)
                 .put("chromeRendererGeneration", chromeRendererGeneration)
                 .put("compactHeaderPx", compactHeaderPx)

@@ -176,6 +176,7 @@ public final class CompositorEngine {
     private volatile IntConsumer backReconcileScheduler;
     private volatile java.util.function.BooleanSupplier comboKeyboardOuterSupplier;
     private volatile Runnable multitaskOrientationRefresh;
+    public final RetentionController retention;
 
     public CompositorEngine(
             DaemonConfig config,
@@ -186,6 +187,7 @@ public final class CompositorEngine {
         this.vdPool = vdPool;
         this.runtimeBridge = runtimeBridge;
         this.onSceneDirty = onSceneDirty;
+        this.retention = new RetentionController(this);
         this.layoutManager = new CompositorLayoutManager(config, runtimeBridge);
         this.taskReconciler = new CompositorTaskReconciler(
                 lock, config, vdPool, runtimeBridge, sessionsById, attachedSurfaces,
@@ -709,7 +711,8 @@ public final class CompositorEngine {
             boolean comboKbdOuter = comboSup != null && comboSup.getAsBoolean();
             return CompositorSceneSerializer.toSceneJson(
                     sessionsById.values(), stateSeq.get(), config, vdPool, comboKbdOuter,
-                    layoutManager.chromeRendererGenerationLocked(), layoutManager.compactHeaderPxLocked());
+                    layoutManager.chromeRendererGenerationLocked(), layoutManager.compactHeaderPxLocked(),
+                    retention.getProtectionRevision(), retention.getReclaimSeq(), vdPool.isMemorySampleKnown());
         }
     }
 
@@ -729,6 +732,8 @@ public final class CompositorEngine {
         Object surf = attachedSurfaces.remove(victim.windowId);
         if (surf != null) runtimeBridge.releaseSurfaceHandle(surf);
         if (oldDisplayId > 0) runtimeBridge.onDisplayReleased(oldDisplayId);
+        if (victim.reclaimReason == null || victim.reclaimReason.isEmpty()) victim.reclaimReason = "AUTO_RECLAIM";
+        retention.onWindowEvicted(victim);
     }
 
     WindowSession findByPackageAndUserLocked(String pkg, int userId) {

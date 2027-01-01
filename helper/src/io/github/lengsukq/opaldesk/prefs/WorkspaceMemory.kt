@@ -2,6 +2,7 @@ package io.github.lengsukq.opaldesk.prefs
 
 import io.github.lengsukq.opaldesk.protocol.AppProfileKey
 import io.github.lengsukq.opaldesk.protocol.BridgeProtocol
+import io.github.lengsukq.opaldesk.compositor.PaneTabCodec
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -18,6 +19,12 @@ data class WorkspaceSnapshot(
     val savedAtMs: Long = System.currentTimeMillis(),
     val splitPermille: Int = 0,
     val canvas: SavedCanvasWorkspace? = null,
+    /**
+     * Optional value half of the two-pane tab JSON (groups, preview rail and committed selection).
+     * Absent for R1 snapshots. It is kept as raw JSON here so the public workspace model does not
+     * expose a compositor-internal type; WorkspaceMemoryCodec validates it before accepting it.
+     */
+    val paneTabs: String? = null,
 ) {
     val members: List<SavedLayoutWindow> get() = stage?.groups?.flatMap { it.windows } ?: windows
     internal fun checked(): WorkspaceSnapshot? {
@@ -35,6 +42,9 @@ data class WorkspaceSnapshot(
         if (multi && (order.size > keys.size || order.distinct().size != order.size || order.any { it !in keys })) return null
         val safeFocus = focusKey?.takeIf { it in keys }
         val canvasData = canvas?.let { CanvasWorkspaceCodec.sanitize(it, keys, safeFocus) }
+        val paneTabsData = if (multi && paneTabs != null) {
+            PaneTabCodec.decode("{\"paneTabs\":$paneTabs}")?.let(PaneTabCodec::encodeValue)
+        } else null
         val groups = stageData?.groups?.map { group ->
             group.copy(focusAppKey = group.focusAppKey?.takeIf { focus ->
                 group.windows.any { AppProfileKey.format(it.pkg, it.userId) == focus }
@@ -50,6 +60,7 @@ data class WorkspaceSnapshot(
             splitPermille = if (multi) MultitaskLayoutBook.splitOrAuto(splitPermille) else 0,
             page = if (multi) page.coerceIn(0, StageWorkspaceCodec.MAX_WINDOWS - 1) else 0,
             pageAnchor = pageAnchor?.takeIf { multi && it in keys },
+            paneTabs = paneTabsData,
             savedAtMs = savedAtMs.coerceAtLeast(0L),
         )
     }

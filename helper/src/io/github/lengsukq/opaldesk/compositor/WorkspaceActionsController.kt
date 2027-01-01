@@ -108,11 +108,23 @@ internal fun launchNewWorkspaceApp(
     userId: Int,
     shortcutId: String = "",
     label: String = pkg,
+    promptQuota: Boolean = true,
     stillAllowed: () -> Boolean = { true },
 ) {
     if (!stillAllowed() || !desktopProfileAvailable(ctx, userId)) return
     if (ui.stageRequested) {
         StageLaunchPolicy.enqueue(ui, InstalledAppEntry(pkg, cls, label, userId, shortcutId = shortcutId))
+        return
+    }
+    if (promptQuota && needsQuotaChoice(BridgeClient.sceneFlow.value)) {
+        val shown = WindowAdmissionGate.show(label, pkg) {
+            launchNewWorkspaceApp(ctx, scope, ui, pkg, cls, userId, shortcutId, label,
+                promptQuota = false, stillAllowed = stillAllowed)
+        }
+        if (shown) {
+            ui.dismissAllPopovers()
+        }
+        // A choice is already open: never stack or silently bypass it with a second launch.
         return
     }
     AppPrefs.recordAppLaunch(ctx, AppProfileKey.format(pkg, userId, shortcutId))

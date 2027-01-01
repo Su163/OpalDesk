@@ -180,6 +180,8 @@ internal fun MultitaskModeSurface(
             }
         }
         LinkControls(ui, layout, scene)
+        // Dual-main tab bars are overlays inside the two main panes; other layouts never compose them.
+        PaneTabHost(ui, scene, layout, appLabels)
         if (ui.multitask.pickerOpen) {
             MultitaskPresetPicker(ui, layout, presetLabels, availablePresets) { ui.multitask.pickerOpen = false }
         }

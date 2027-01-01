@@ -7,6 +7,7 @@ import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.int
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.long
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.obj
 import io.github.lengsukq.opaldesk.prefs.ProfileConfigCodec.str
+import io.github.lengsukq.opaldesk.compositor.PaneTabCodec
 
 /** The file and each entry are bounded. An invalid record is never an implicit request to launch an app. */
 internal object WorkspaceMemoryCodec {
@@ -35,6 +36,7 @@ internal object WorkspaceMemoryCodec {
             field("anchor", value.pageAnchor)
             append(",\"page\":").append(value.page)
             append(",\"order\":").append(value.order.joinToString(",", "[", "]") { MiniJson.quote(it) })
+            value.paneTabs?.let { append(",\"paneTabs\":").append(it) }
         }
         value.canvas?.let { canvas ->
             append(",\"canvas\":{\"tiles\":[")
@@ -130,6 +132,24 @@ internal object WorkspaceMemoryCodec {
             require(groups.sumOf { requireNotNull((it as? Map<*, *>)?.arr("windows")).size } == stage?.windowCount)
         }
         val canvas = obj.canvas()
+        val paneTabs = (obj["paneTabs"] as? Map<*, *>)?.let { raw ->
+            // Re-quote through the validated codec input, never concatenate persisted text into
+            // another JSON document without a parse boundary.
+            val keys = listOf("groups", "rail", "selection")
+            if (keys.none { raw.containsKey(it) }) null else buildString {
+                append('{')
+                var first = true
+                fun put(name: String, value: Any?) {
+                    if (!first) append(',')
+                    first = false
+                    append(MiniJson.quote(name)).append(':').append(stringifyJson(value))
+                }
+                put("groups", raw["groups"])
+                put("rail", raw["rail"])
+                put("selection", raw["selection"])
+                append('}')
+            }.let { PaneTabCodec.decode("{\"paneTabs\":$it}")?.let(PaneTabCodec::encodeValue) }
+        }
         return requireNotNull(WorkspaceSnapshot(
             mode, windows, stage, MultitaskGrid.preferredStoredGrid(obj["preset"] as? String,
                 obj["orientedPreset"] as? String)?.key() ?: (obj["preset"] as? String),
@@ -137,7 +157,20 @@ internal object WorkspaceMemoryCodec {
             obj["focus"] as? String, obj.int("page", 0), obj["anchor"] as? String, obj.long("savedAt", 0),
             splitPermille = obj.int("splitPermille", 0),
             canvas = canvas,
+            paneTabs = paneTabs,
         ).checked())
+    }
+
+    private fun stringifyJson(value: Any?): String = when (value) {
+        null -> "null"
+        is Boolean -> value.toString()
+        is Number -> value.toString()
+        is String -> MiniJson.quote(value)
+        is List<*> -> value.joinToString(",", "[", "]") { stringifyJson(it) }
+        is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (k, v) ->
+            MiniJson.quote(k.toString()) + ":" + stringifyJson(v)
+        }
+        else -> "null"
     }
 
     private fun Map<*, *>.canvas(): SavedCanvasWorkspace? {

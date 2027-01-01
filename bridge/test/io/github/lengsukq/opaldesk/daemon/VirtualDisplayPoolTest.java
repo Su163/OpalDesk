@@ -55,6 +55,42 @@ public class VirtualDisplayPoolTest {
         assertTrue(pool.isProtectedActivity());
     }
 
+    @Test
+    public void manuallyProtectedBackgroundIsNeverReleasedByCapacityOrPressure() {
+        FakeDisplayDriver driver = new FakeDisplayDriver();
+        VirtualDisplayPool pool = new VirtualDisplayPool(driver, 2, false);
+        WindowSession protectedWindow = makeSession(1, 501, 1000L,
+                BridgeProtocol.STATE_MINIMIZED, false);
+        protectedWindow.temporaryProtected = true;
+        protectedWindow.minimizedAtMs = System.currentTimeMillis() - 120_000L;
+        WindowSession focused = makeSession(2, 502, 2000L, BridgeProtocol.STATE_LIVE, true);
+        WindowSession incoming = makeSession(3, 503, 3000L, BridgeProtocol.STATE_LIVE, false);
+        List<WindowSession> all = Arrays.asList(protectedWindow, focused, incoming);
+        assertNotNull(pool.acquireOrBind(protectedWindow, "s1", 800, 560, 200, 60f, all, null));
+        assertNotNull(pool.acquireOrBind(focused, "s2", 800, 560, 200, 60f, all, null));
+        pool.updateMemoryPressure(100000, 4000000);
+        assertTrue(!pool.reclaimUnderPressure(all, null));
+        assertNull(pool.acquireOrBind(incoming, "s3", 800, 560, 200, 60f, all, null));
+        assertNotNull(pool.getLease(protectedWindow.windowId));
+        assertNotNull(pool.getLease(focused.windowId));
+        assertEquals(2, pool.getActiveCount());
+    }
+
+    @Test
+    public void genericCreationFailureDoesNotLowerCeilingOrReleaseAnotherWindow() {
+        FakeDisplayDriver driver = new FakeDisplayDriver();
+        VirtualDisplayPool pool = new VirtualDisplayPool(driver, 4, false);
+        WindowSession first = makeSession(1, 501, 1000L, BridgeProtocol.STATE_LIVE, true);
+        WindowSession second = makeSession(2, 502, 2000L, BridgeProtocol.STATE_LIVE, false);
+        List<WindowSession> all = Arrays.asList(first, second);
+        assertNotNull(pool.acquireOrBind(first, "s1", 800, 560, 200, 60f, all, null));
+        driver.failNextCreate = true;
+        assertNull(pool.acquireOrBind(second, "s2", 800, 560, 200, 60f, all, null));
+        assertNotNull(pool.getLease(first.windowId));
+        assertEquals(4, pool.getEffectiveMaxDisplays());
+        assertEquals(1, pool.getActiveCount());
+    }
+
     private static final class FakeDisplayDriver implements VirtualDisplayPool.DisplayDriver {
         final AtomicInteger nextDisplayId = new AtomicInteger(100);
         final List<Integer> releasedDisplayIds = new ArrayList<>();
@@ -106,6 +142,11 @@ public class VirtualDisplayPoolTest {
         @Override
         public byte[] captureTaskSnapshotBytes(int taskId) {
             return ("snap-task-" + taskId).getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public boolean creationFailureMeansQuota() {
+            return hardOemLimit != Integer.MAX_VALUE;
         }
     }
 

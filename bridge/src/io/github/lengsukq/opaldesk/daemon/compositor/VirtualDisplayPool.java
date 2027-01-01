@@ -59,6 +59,9 @@ public final class VirtualDisplayPool {
         void releaseVirtualDisplay(Object handle, int displayId);
 
         byte[] captureTaskSnapshotBytes(int taskId);
+
+        /** Only an explicit, typed quota signal may lower the learned ceiling. Default: unknown. */
+        default boolean creationFailureMeansQuota() { return false; }
     }
 
     /** A resize belongs to the specific lease and revision reserved by the caller. */
@@ -147,6 +150,8 @@ public final class VirtualDisplayPool {
     private long quotaRecoveryCount;
     private boolean protectedActivity;
     private long activityHoldUntilNanos;
+    private boolean memorySampleKnown;
+    private long lastValidMemorySampleAtMs;
 
     public synchronized void holdProtectedActivity(int durationMs) {
         long deadline = System.nanoTime() + Math.max(0, Math.min(60_000, durationMs)) * 1_000_000L;
@@ -167,6 +172,7 @@ public final class VirtualDisplayPool {
 
     private boolean reclaimSoftLocked(int protectedId, Collection<WindowSession> sessions,
             EvictionListener listener, boolean admission) {
+        if (!isMemorySampleKnown()) return false;
         if (isProtectedActivity() || getResourceMode() == 1 || getSoftBudget() >= getEffectiveMaxDisplays()) return false;
         int count = activeLeases.size();
         if (admission ? count < getSoftBudget() : count <= getSoftBudget()) return false;
@@ -176,6 +182,7 @@ public final class VirtualDisplayPool {
         java.util.List<WindowSession> candidates = new java.util.ArrayList<>();
         if (sessions != null) for (WindowSession ws : sessions) {
             if (ws != null && ws.isMinimized() && !ws.isStageProtected() && !ws.focused && ws.minimizedAtMs > 0
+                    && !ws.isManualProtected()
                     && nowMs - ws.minimizedAtMs >= 30_000L) candidates.add(ws);
         }
         if (!evictOldestBackgroundLocked(protectedId, candidates, listener)) return false;
@@ -184,10 +191,18 @@ public final class VirtualDisplayPool {
         return true;
     }
     public synchronized boolean updateMemoryPressure(long availableKb, long totalKb) {
+        if (availableKb < 0 || totalKb <= 0) { memorySampleKnown = false; return false; }
+        memorySampleKnown = true;
+        lastValidMemorySampleAtMs = System.currentTimeMillis();
         int previous = pressurePolicy.getLevel();
         pressurePolicy.update(availableKb, totalKb);
         return previous != pressurePolicy.getLevel();
     }
+    public synchronized boolean isMemorySampleKnown() {
+        return memorySampleKnown
+                && System.currentTimeMillis() - lastValidMemorySampleAtMs <= 30_000L;
+    }
+    public synchronized void invalidateMemorySample() { memorySampleKnown = false; }
 
     public synchronized void setResourceMode(int mode) { pressurePolicy.setMode(mode); }
     public synchronized int getResourceMode() { return pressurePolicy.getMode(); }
@@ -287,7 +302,8 @@ public final class VirtualDisplayPool {
             dynamicRuntimeCeiling = Math.min(configuredMaxDisplays, activeLeases.size() + 1);
             quotaRecoveryCount++;
         }
-        if (created == null && target.replay == null && activeLeases.size() >= 2) {
+        if (created == null && target.replay == null && activeLeases.size() >= 2
+                && driver.creationFailureMeansQuota()) {
             dynamicRuntimeCeiling = activeLeases.size();
             lastQuotaProbeNanos = System.nanoTime();
             System.err.println("OPALDESK_VD_QUOTA_ADAPT wid=" + target.windowId
@@ -515,7 +531,7 @@ public final class VirtualDisplayPool {
         long nowMs = System.currentTimeMillis();
         for (WindowSession ws : candidates) {
             if (ws == null || ws.windowId == protectedWindowId || ws.isStageProtected()
-                    || ws.isHelperRecoveryProtected(nowMs)) continue;
+                    || ws.isHelperRecoveryProtected(nowMs) || ws.isManualProtected() || ws.focused) continue;
             if (!activeLeases.containsKey(ws.windowId)) continue;
             if (victim == null || compareEvictionPriority(ws, victim) < 0) {
                 victim = ws;

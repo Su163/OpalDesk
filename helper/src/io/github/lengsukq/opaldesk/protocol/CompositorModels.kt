@@ -442,6 +442,16 @@ data class CompositorWindow(
     val canvasResizeAllowed: Boolean = false,
     val shortcutId: String = "",
     val ownedDesktopResize: Boolean = false,
+    // R2 retention facts. Null/blank means an older daemon or an unavailable observation.
+    val manualProtected: Boolean? = null,
+    val temporaryProtected: Boolean? = null,
+    val appProtected: Boolean? = null,
+    val retentionPriority: Int = 0,
+    val protectionSource: String = "",
+    val reclaimReason: String = "",
+    val reclaimSeq: Long = 0L,
+    val lastInteractionAtMs: Long = 0L,
+    val zoneId: String = "",
 ) {
     val isLive: Boolean get() = state == BridgeProtocol.WinState.LIVE && displayId > 0
     val isHibernated: Boolean get() = state == BridgeProtocol.WinState.HIBERNATED
@@ -451,6 +461,7 @@ data class CompositorWindow(
     val isSecondaryProfile: Boolean get() = userId > 0
     val isPinnedShortcut: Boolean get() = shortcutId.isNotEmpty()
     val appKey: String get() = AppProfileKey.format(pkg, userId, shortcutId)
+    val dynamicRetained: Boolean get() = retentionPriority == 1
 }
 
 data class CompositorScene(
@@ -468,6 +479,11 @@ data class CompositorScene(
     val resourceProtected: Boolean = false,
     val reclaimedCount: Long = 0,
     val quotaRecoveryCount: Long = 0,
+    // Absent in R1 scenes. False is a confirmed observation, null is unknown.
+    val memorySampleKnown: Boolean? = null,
+    val retentionKnown: Boolean? = null,
+    val protectionRevision: Long = 0L,
+    val reclaimSeq: Long = 0L,
     val chromeRendererGeneration: Long = 0,
     val compactHeaderPx: Int = 0,
 ) {
@@ -617,6 +633,15 @@ object CompositorSceneParser {
                             ),
                             shortcutId = o.optString("shortcutId", ""),
                             ownedDesktopResize = o.opt("ownedDesktopResize") == true,
+                            manualProtected = (o.opt("manualProtected") as? Boolean),
+                            temporaryProtected = (o.opt("temporaryProtected") as? Boolean),
+                            appProtected = (o.opt("appProtected") as? Boolean),
+                            retentionPriority = o.optInt("retentionPriority", 0).coerceIn(0, 2),
+                            protectionSource = o.optString("protectionSource", ""),
+                            reclaimReason = o.optString("reclaimReason", ""),
+                            reclaimSeq = o.optLong("reclaimSeq", 0L).coerceAtLeast(0L),
+                            lastInteractionAtMs = o.optLong("lastInteractionAtMs", 0L).coerceAtLeast(0L),
+                            zoneId = o.optString("zoneId", ""),
                         ),
                     )
                 }
@@ -637,6 +662,10 @@ object CompositorSceneParser {
                 resourceProtected = root.optBoolean("resourceProtected", false),
                 reclaimedCount = root.optLong("reclaimedCount", 0),
                 quotaRecoveryCount = root.optLong("quotaRecoveryCount", 0),
+                memorySampleKnown = (root.opt("memorySampleKnown") as? Boolean),
+                retentionKnown = (root.opt("retentionKnown") as? Boolean),
+                protectionRevision = root.optLong("protectionRevision", root.optLong("retentionRevision", 0L)).coerceAtLeast(0L),
+                reclaimSeq = root.optLong("reclaimSeq", 0L).coerceAtLeast(0L),
                 chromeRendererGeneration = root.optLong("chromeRendererGeneration", 0L),
                 compactHeaderPx = root.optInt("compactHeaderPx", 0).coerceAtLeast(0),
             )

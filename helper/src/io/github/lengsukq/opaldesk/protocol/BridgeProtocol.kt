@@ -11,7 +11,7 @@ import android.util.Log
  * and caller UID / Binder descriptor trust verification.
  */
 object BridgeProtocol {
-    const val PROTOCOL_VERSION = 4
+    const val PROTOCOL_VERSION = 5
     const val PINNED_SHORTCUT_CONFLICT = -7
     // Only used in token-scoped host trackpad gesture packets; never sent as a mouse button.
     const val TRACKPAD_TOUCH_SWIPE = 0x40000000
@@ -169,6 +169,8 @@ object BridgeProtocol {
         const val MOUSE_CROSSING_GLOBAL = 136
         const val PINNED_SHORTCUTS = 137
         const val OPEN_PINNED_SHORTCUT = 138
+        const val SET_WINDOW_PROTECTION = 139
+        const val RELEASE_LOCKED_WINDOW = 140
         // Transaction 60 retired: old independent-window parcel layout.
         const val OPEN_INDEPENDENT_WINDOW = 69
         const val HOLD_RESOURCE_RECLAIM = 61
@@ -347,6 +349,15 @@ object BridgeProtocol {
         const val RELOAD_APP = 10
         const val TOGGLE_FULLSCREEN = 11
         const val TOGGLE_ORIENTATION = 12
+    }
+
+    /** Commands for the two R2 retention transactions; never persisted. */
+    object RetentionCommand {
+        const val SET_TEMPORARY = 1
+        const val CLEAR_TEMPORARY = 2
+        const val SET_LONG_TERM = 3
+        const val CLEAR_LONG_TERM = 4
+        const val RELEASE_AFTER_CONSENT = 5
     }
 
     object InputBackend {

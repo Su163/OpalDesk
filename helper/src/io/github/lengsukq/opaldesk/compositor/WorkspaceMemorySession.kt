@@ -187,7 +187,8 @@ internal class WorkspaceMemorySession(val ui: WorkspaceUiState) {
             ui.canvas.savedWorkspace(scene, CanvasViewport.of(owner.width, owner.height))
         } else null
         return WorkspaceSnapshotPolicy.capture(scene, mode, stage, ui.multitask.requestedPreset, layout,
-            dormant[key()].orEmpty(), canvas)
+            dormant[key()].orEmpty(), canvas,
+            ui.multitask.paneTabs.takeIf { !it.isEmpty })
     }
 
     fun recordClose(ids: Set<Int>, allWindows: Boolean) {

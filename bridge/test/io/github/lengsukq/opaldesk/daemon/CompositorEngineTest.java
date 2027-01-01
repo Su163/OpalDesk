@@ -366,6 +366,34 @@ public class CompositorEngineTest {
         assertEquals(720, cfg.getAppRenderResolution(pkg)[1]);
     }
 
+    @Test public void protectionBindingsAreWindowScopedAndConsentReleasesOnlyOneBackgroundWindow() {
+        DaemonConfig cfg = new DaemonConfig(new File(tmpDir.getRoot(), "retention-protection.conf"));
+        CompositorEngine engine = new CompositorEngine(cfg,
+                new VirtualDisplayPool(new RecordingDriver(), 4, false), new FakeRuntime(), null);
+        int first = engine.openOrFocusWindow("com.example.protected", "", 0, 0, 0, 0);
+        WindowSession a = engine.getWindowSnapshot(first);
+        a.displayId = 1;
+        a.state = BridgeProtocol.STATE_MINIMIZED;
+        a.focused = false;
+
+        assertTrue(engine.retention.setTemporaryProtection(first, true));
+        assertTrue(a.temporaryProtected);
+        assertFalse(a.appProtected);
+        assertTrue(engine.retention.setAppLongTermProtection("com.example.protected", 0, first));
+        assertTrue(a.appProtected);
+        assertTrue(a.temporaryProtected);
+
+        long revision = engine.retention.getProtectionRevision();
+        assertFalse("A stale revision cannot release anything",
+                engine.retention.releaseUserConfirmedYield(first, revision - 1));
+        assertTrue(engine.retention.releaseUserConfirmedYield(first, revision));
+        assertEquals(-1, a.displayId);
+        assertEquals("USER_CONFIRMED", a.reclaimReason);
+        assertTrue(a.reclaimSeq > 0L);
+        assertTrue(engine.retention.clearAppLongTermProtection("com.example.protected", 0));
+        assertFalse(a.appProtected);
+    }
+
     @Rule
     public TemporaryFolder tmpDir = new TemporaryFolder();
 
