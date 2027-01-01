@@ -68,8 +68,8 @@ android {
         applicationId = "io.github.lengsukq.opaldesk"
         minSdk = 30
         targetSdk = 37
-        versionCode = 10047
-        versionName = "1.0.47"
+        versionCode = 10048
+        versionName = "1.0.48"
         providers.gradleProperty("gameStreamPreviewVersion").orNull?.let { versionName = it }
         buildConfigField("String", "RESOURCE_PACK_PUBLIC_ANCHOR", escapeBuildConfigString(providers.gradleProperty("opalResourcePackPublicAnchor").orNull.orEmpty()))
         buildConfigField("String", "RESOURCE_PACK_CATALOG_ORIGIN", escapeBuildConfigString(providers.gradleProperty("opalResourcePackOrigin").orNull.orEmpty()))
