@@ -62,6 +62,7 @@ data class DiagnosticEnvironmentSnapshot(
     val networkSummary: String = "",
     val floatingOverlaySummary: String = "",
     val wiredMouseSummary: String = "",
+    val bootSessionSummary: String = "",
 )
 
 /**
@@ -282,6 +283,7 @@ object OpalLogFilter {
                     "floating=${env.floatingOverlaySummary.ifBlank { "none" }}",
             )
         }
+        if (env.bootSessionSummary.isNotBlank()) appendLine("系统启动观察: ${env.bootSessionSummary}")
         if (env.wiredMouseSummary.isNotBlank()) appendLine("有线鼠标设置: ${env.wiredMouseSummary}")
         if (scene.windows.isNotEmpty()) {
             appendLine("--- 当前窗口列表 (${scene.windows.size}) ---")
@@ -355,6 +357,9 @@ object OpalLogStore {
     private var lastUploadedDisplayLines: Set<String> = emptySet()
 
     @Volatile
+    private var bootSessionSummary: String = "sinceLastAppStart=pending"
+
+    @Volatile
     private var logFile: File? = null
 
     @Volatile
@@ -424,6 +429,7 @@ object OpalLogStore {
             networkSummary = networkSummary,
             floatingOverlaySummary = floatingSummary,
             wiredMouseSummary = runCatching { MouseCrossingController.diagnosticSummary(appCtx) }.getOrDefault(""),
+            bootSessionSummary = bootSessionSummary,
         )
     }
 
@@ -445,6 +451,7 @@ object OpalLogStore {
                 loadTailFromDisk(target, helperEpoch)
                 startupHelperLogReadFinished = true
                 loadDaemonTailFromDisk(daemonTarget, daemonEpoch)
+                bootSessionSummary = BootSessionEvidence.captureAtStartup(ctx.applicationContext)
             }
         }
     }
