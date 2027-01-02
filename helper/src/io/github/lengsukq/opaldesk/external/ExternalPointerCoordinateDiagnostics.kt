@@ -28,6 +28,8 @@ internal class ExternalPointerCoordinateDiagnostics {
             val device = event.device ?: return
             if (device.isVirtual || device.name.startsWith("OpalDesk Virtual")) return
             val relative = path == "capture" || event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+            val data = sampledPointerMotion(relative, event.x, event.y,
+                event.getAxisValue(MotionEvent.AXIS_RELATIVE_X), event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y))
             val region = if (relative) "relative" else
                 "${coordinateRegion(event.x, view.width)},${coordinateRegion(event.y, view.height)}"
             OpalLogStore.i(
@@ -38,7 +40,9 @@ internal class ExternalPointerCoordinateDiagnostics {
                     " axisY=${range(device, event, MotionEvent.AXIS_Y)}" +
                     " deltaX=${range(device, event, MotionEvent.AXIS_RELATIVE_X)}" +
                     " deltaY=${range(device, event, MotionEvent.AXIS_RELATIVE_Y)}" +
-                    " surface=${view.width}x${view.height} displaySize=${session.widthPx}x${session.heightPx} region=$region",
+                    " surface=${view.width}x${view.height} displaySize=${session.widthPx}x${session.heightPx} region=$region" +
+                    " hostFocused=${view.hasWindowFocus()} hostCaptured=${view.hasPointerCapture()} " +
+                    "buttonsHeld=${event.buttonState != 0} motion=$data",
             )
         }
     }
@@ -64,6 +68,16 @@ internal class ExternalPointerSampleGate {
 }
 
 // Only a coarse region is retained; no exact touch coordinates, device name, or descriptor.
+internal fun sampledPointerMotion(relative: Boolean, x: Float, y: Float, dx: Float, dy: Float): String {
+    fun moving(a: Float, b: Float) = a.isFinite() && b.isFinite() && (a != 0f || b != 0f)
+    return when {
+        moving(dx, dy) -> "relative_axes"
+        relative && moving(x, y) -> "relative_xy"
+        relative -> "relative_zero"
+        else -> "absolute"
+    }
+}
+
 internal fun coordinateRegion(position: Float, extent: Int): String = when {
     extent <= 0 || !position.isFinite() -> "unknown"
     position < 0f || position >= extent -> "outside"

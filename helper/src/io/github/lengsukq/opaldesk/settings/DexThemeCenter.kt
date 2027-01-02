@@ -184,7 +184,13 @@ internal fun DexThemeWallpaperSection(isZh: Boolean, onPickCustomWallpaper: () -
             actionLabel = packText("ui.dex_theme_center.choose.dffdf901", "Choose", "选择", isZh), onClick = onPickCustomWallpaper)
         if (customPath.isNotBlank()) {
             custom?.let { Image(it, null, Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
-            DexSettingsActionRow(title = if (video != null) { packText("ui.dex_theme_center.video_wallpaper_active.c086abdd", "Video wallpaper active", "动态视频壁纸使用中", isZh) } else { packText("ui.dex_theme_center.custom_wallpaper_active.203fdcbd", "Custom wallpaper active", "自定义壁纸使用中", isZh) }, subtitle = "", actionLabel = if (isZh) "恢复默认" else "Clear",
+            DexSettingsActionRow(title = if (video != null) {
+                packText("ui.dex_theme_center.video_wallpaper_selected", "Video wallpaper selected", "已选择动态壁纸", isZh)
+            } else { packText("ui.dex_theme_center.custom_wallpaper_active.203fdcbd", "Custom wallpaper active", "自定义壁纸使用中", isZh) },
+                subtitle = if (video != null) packText("ui.dex_theme_center.video_wallpaper_pause_hint",
+                    "Battery Saver pauses playback and shows the still image. Turn it off to resume.",
+                    "开启系统省电模式时只显示静态封面；关闭省电模式后可恢复播放。", isZh) else "",
+                actionLabel = if (isZh) "恢复默认" else "Clear",
                 accent = OpalPalette.AccentAmber, onClick = { AppPrefs.clearCustomWallpaper(ctx) })
         }
     }

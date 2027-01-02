@@ -2,12 +2,20 @@ package io.github.lengsukq.opaldesk
 
 import io.github.lengsukq.opaldesk.external.ExternalPointerSampleGate
 import io.github.lengsukq.opaldesk.external.coordinateRegion
+import io.github.lengsukq.opaldesk.external.sampledPointerMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExternalPointerCoordinateDiagnosticsTest {
+    @Test fun sampledMotionNeverMistakesAbsoluteCoordinatesForRelativeData() {
+        assertEquals("absolute", sampledPointerMotion(false, 150f, 70f, 0f, 0f))
+        assertEquals("relative_xy", sampledPointerMotion(true, -2f, 0f, 0f, 0f))
+        assertEquals("relative_axes", sampledPointerMotion(false, 150f, 70f, 0f, -2f))
+        assertEquals("relative_zero", sampledPointerMotion(true, Float.NaN, 1f, 0f, 0f))
+    }
+
     @Test
     fun diagnosticSamplesThrottleMotionAndEdgesIndependently() {
         val gate = ExternalPointerSampleGate()
