@@ -207,8 +207,11 @@ fun ConsoleDisplaySettingsTab(
                         active = true,
                         iconKind = 0,
                         onClick = {
+                            if (!ProfileConfigStore.resetActiveResolutionToAuto(ctx, activeSlot.id, profileState.loadRevision)) {
+                                Toast.makeText(ctx, R.string.local_canvas_save_failed, Toast.LENGTH_SHORT).show()
+                                return@DashboardBentoTile
+                            }
                             AppPrefs.setExternalUiScale(ctx, 1.25f)
-                            ProfileConfigStore.resetSlotResolutionToAuto(ctx, activeSlot.id)
                             AppPrefs.setTrackpadSensitivity(ctx, AppPrefs.DEFAULT_TRACKPAD_SENSITIVITY)
 
                             BridgeClient.updateDisplayPrefsAsync(targetFps = 0, windowDpiScalePct = 100)

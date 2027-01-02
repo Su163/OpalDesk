@@ -45,6 +45,33 @@ class LocalCanvasViewportTest {
         assertNull(LocalCanvasResolutionPrefs.parse(1921, 1200))
     }
 
+    @Test fun smartAutoAdaptResetsOnlyTheCurrentSlotAndKeepsItsExternalSavedPreset() {
+        val old = ProfileConfigStore.stateFlow.value
+        try {
+            ProfileConfigStore.loadSlot(null, 0)
+            val localRevision = ProfileConfigStore.stateFlow.value.loadRevision
+            assertTrue(LocalCanvasResolutionPrefs.save(null, localRevision, spec))
+            ProfileConfigStore.loadSlot(null, 1)
+            val ext = ProfileConfigStore.persistSlotResolutionConfig(null, 1, CustomResolutionSpec(1280, 720, 60),
+                autoCustomResolutionEnabled = true, externalNative1To1 = true)
+            assertFalse(ProfileConfigStore.resetActiveResolutionToAuto(null, 0, localRevision))
+            assertTrue(ProfileConfigStore.resetActiveResolutionToAuto(null, 1, ProfileConfigStore.stateFlow.value.loadRevision))
+            var current = ProfileConfigStore.stateFlow.value
+            assertFalse(current.activeSavedSlot.autoCustomResolutionEnabled)
+            assertFalse(current.activeSavedSlot.externalNative1To1)
+            assertEquals(ext.customResolution, current.activeSavedSlot.customResolution)
+            assertEquals(spec, current.slots[0].localCanvasResolution)
+            ProfileConfigStore.loadSlot(null, 0)
+            assertTrue(ProfileConfigStore.resetActiveResolutionToAuto(null, 0, ProfileConfigStore.stateFlow.value.loadRevision))
+            current = ProfileConfigStore.stateFlow.value
+            assertNull(current.workingConfig.localCanvasResolution)
+            assertNull(current.activeSavedSlot.localCanvasResolution)
+            assertEquals(ext.customResolution, current.slots[1].customResolution)
+        } finally {
+            synchronized(ProfileConfigStore.lock) { ProfileConfigStore.publishImport(old) }
+        }
+    }
+
     @Test fun localApplyAndRestoreRespectStaleSlotOwnerAndKeepRemotePreset() {
         val old = ProfileConfigStore.stateFlow.value
         try {

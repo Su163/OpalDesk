@@ -615,15 +615,15 @@ object ProfileConfigStore {
         }
     }
 
-    fun resetSlotResolutionToAuto(
-        ctx: Context?,
-        slotId: Int = _stateFlow.value.activeSlotId,
-    ): WorkspaceProfileConfig = persistSlotResolutionConfig(
-        ctx = ctx,
-        slotId = slotId,
-        autoCustomResolutionEnabled = false,
-        externalNative1To1 = false,
-    )
+    /** Existing explicit-slot editor; it may target an inactive external profile. */
+    fun resetSlotResolutionToAuto(ctx: Context?, slotId: Int = _stateFlow.value.activeSlotId): WorkspaceProfileConfig =
+        persistSlotResolutionConfig(ctx = ctx, slotId = slotId, autoCustomResolutionEnabled = false, externalNative1To1 = false)
+
+    internal fun resetActiveResolutionToAuto(ctx: Context?, slot: Int, revision: Long): Boolean =
+        editActiveResolution(ctx, slot, revision) { config ->
+            if (config.isLocalOnlySlot) config.withoutPhysicalOutput().copy(localCanvasResolution = null)
+            else config.copy(autoCustomResolutionEnabled = false, externalNative1To1 = false)
+        }
 
     fun setWorkingMaxVdCount(maxVd: Int): WorkspaceProfileConfig =
         updateWorkingConfig { it.copy(maxVdCount = maxVd.coerceIn(2, 12)) }

@@ -16,17 +16,25 @@ internal object LocalCanvasResolutionPrefs {
     /** Reject a delayed click from a replaced profile. Reset is explicit; invalid input is never reset. */
     fun save(context: Context?, revision: Long, spec: CustomResolutionSpec?): Boolean {
         val normalized = if (spec != null) parse(spec.width, spec.height) ?: return false else null
-        val store = ProfileConfigStore
-        store.hydrate(context)
-        synchronized(store.lock) {
-            val state = store.stateFlow.value
-            if (state.activeSlotId != 0 || state.loadRevision != revision) return false
-            val slots = state.slots.map { if (it.isLocalOnlySlot) it.copy(localCanvasResolution = normalized) else it }
-            store.persistSlotsLocked(context, state.copy(slots = slots,
-                workingConfig = state.workingConfig.copy(localCanvasResolution = normalized))) {
-                check(store.stateFlow.value.activeSlotId == 0 && store.stateFlow.value.loadRevision == revision)
+        return ProfileConfigStore.editActiveResolution(context, 0, revision) { it.copy(localCanvasResolution = normalized) }
+    }
+}
+
+/** Saved and unsaved slot fields stay separate. Publish only after the atomic file write succeeds. */
+internal fun ProfileConfigStore.editActiveResolution(context: Context?, slot: Int, revision: Long,
+    edit: (WorkspaceProfileConfig) -> WorkspaceProfileConfig): Boolean {
+    hydrate(context)
+    synchronized(lock) {
+        val state = stateFlow.value
+        if (state.activeSlotId != slot || state.workingConfig.id != slot || state.loadRevision != revision) return false
+        val slots = state.slots.map { if (it.id == slot) edit(it) else it }
+        return try {
+            persistSlotsLocked(context, state.copy(slots = slots, workingConfig = edit(state.workingConfig))) {
+                check(stateFlow.value.activeSlotId == slot && stateFlow.value.loadRevision == revision)
             }
-            return true
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 }
