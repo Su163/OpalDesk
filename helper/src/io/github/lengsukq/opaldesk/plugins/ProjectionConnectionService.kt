@@ -95,6 +95,7 @@ class ProjectionConnectionService : Service() {
         private val diagnosticGate = CarInputDiagnosticGate()
         private var offsetX = 0
         private var offsetY = 0
+        private var touchBasis = CarTouchBasisMode.AUTO
         private var transport:ProjectionTransport? = null
         private var callback:ConnectivityManager.NetworkCallback? = null
         private var receiver:BroadcastReceiver? = null
@@ -142,6 +143,7 @@ class ProjectionConnectionService : Service() {
                         val values = settings.associate { it.id to it.value }
                         offsetX = values["offset_x"]?.toIntOrNull() ?: 0
                         offsetY = values["offset_y"]?.toIntOrNull() ?: 0
+                        touchBasis = CarTouchBasisMode.parse(values["touch_basis"])
                         result.initialize(applicationContext,this@Attempt,values)
                         result
                     }
@@ -286,7 +288,7 @@ class ProjectionConnectionService : Service() {
             val control = BridgeClient.project(id,version,width,height,fps,media,dpi) { accepted = it } ?: return null
             val geometry = CarGeometry(width,height,fps,accepted,densityUnsupported = accepted != dpi)
             if (!CarTouchSession.open(touchOwner,CarTouchPreferences(applicationContext),geometry,
-                    calibrationKey,offsetX,offsetY) { !closed.get() }) {
+                    calibrationKey,offsetX,offsetY,rawAvailable=version >= 2019,mode=touchBasis) { !closed.get() }) {
                 control.close()
                 return null
             }
@@ -294,6 +296,10 @@ class ProjectionConnectionService : Service() {
         }
         override fun mapReceiverTouch(action:Int,x:Int,y:Int,x2:Int,y2:Int):IntArray =
             if (id == Id.ICCOA && !closed.get()) CarTouchSession.route(touchOwner,action,x,y,x2,y2) else intArrayOf()
+
+        override fun mapReceiverTouchRaw(action:Int,x:Int,y:Int,x2:Int,y2:Int,sourceWidth:Int,sourceHeight:Int):IntArray =
+            if (id == Id.ICCOA && version >= 2019 && !closed.get())
+                CarTouchSession.routeRaw(touchOwner,action,x,y,x2,y2,sourceWidth,sourceHeight) else intArrayOf()
 
         override fun reportReceiverInputDiagnostics(summary:String) {
             if (id == Id.ICCOA && !closed.get() && diagnosticGate.accept(summary,SystemClock.elapsedRealtime()))

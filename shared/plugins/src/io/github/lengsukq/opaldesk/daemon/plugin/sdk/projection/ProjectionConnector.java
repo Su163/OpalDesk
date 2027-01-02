@@ -27,6 +27,11 @@ public interface ProjectionConnector extends AutoCloseable {
                 String calibrationKey, ParcelFileDescriptor media) { return project(width, height, fps, media); }
         /** Receiver touch in encoded output pixels; empty consumes event. Absent contact is (-1,-1). */
         default int[] mapReceiverTouch(int action, int x, int y, int x2, int y2) { return new int[]{x,y,x2,y2}; }
+        /** Optional raw receiver touch mapping. Null means this SDK extension is not implemented;
+         * an empty array intentionally consumes the event. Coordinates are raw receiver pixels,
+         * bounded by 0..8191. Zero source dimensions mean unknown. */
+        default int[] mapReceiverTouchRaw(int action, int x, int y, int x2, int y2,
+                int sourceWidth, int sourceHeight) { return null; }
         /** Optional strictly bounded aggregate diagnostic. No coordinates, identity, or input contents. */
         default void reportReceiverInputDiagnostics(String summary) {}
     }

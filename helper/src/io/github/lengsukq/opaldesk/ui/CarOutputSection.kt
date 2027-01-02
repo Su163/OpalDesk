@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal val customCarDimensions = setOf("resolution_width","resolution_height")
-internal val carOutputFields = customCarDimensions + setOf("resolution_mode","resolution_dpi","fps")
+internal val carOutputFields = customCarDimensions + setOf("resolution_mode","resolution_dpi","fps","touch_basis")
 internal fun invalidCarOutputField(id:String, text:String, zh:Boolean):String? {
     if (id !in customCarDimensions && id != "resolution_dpi") return null
     val v = text.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toIntOrNull()
@@ -64,21 +64,31 @@ internal fun invalidCarOutputField(id:String, text:String, zh:Boolean):String? {
                 "Requested size not advertised. Using a supported receiver mode.")
             if (g.densityUnsupported) CarHint(if (zh) "引擎仍是旧版，本次使用默认 DPI。重新激活引擎并重连可启用自定义 DPI。" else
                 "The running engine is older. Default DPI is in use. Reactivate it and reconnect for custom DPI.")
+            if (status.sourceWidth > 0 && status.sourceHeight > 0) {
+                CarHint((if (zh) "车机报告的触控尺寸：" else "Reported touch dimensions: ") + "${status.sourceWidth}×${status.sourceHeight}")
+            }
             val step = status.step
             if (step >= 0) {
                 CarHint(if (zh) "请在车机屏幕点按靶心（${step+1}/5），不是在手机上点。" else "Tap the target on the car screen (${step+1}/5), not on the phone.")
                 OpalButton(label=if (zh) "取消校准" else "Cancel calibration",compact=true,onClick={ CarTouchSession.stop(status.owner) })
             } else {
                 val message = when (status.result) {
-                    CarCalibrationResult.RETRY -> if (zh) "已放弃不一致的校准，原设置未改变。请重试。" else "Inconsistent points; previous settings kept. Try again."
+                    CarCalibrationResult.RETRY -> carCalibrationFailure(status.reason,zh)
                     CarCalibrationResult.CANCELLED -> if (zh) "已取消，原设置未改变。" else "Cancelled. Previous settings kept."
                     else -> if (!status.calibrated) "" else if (zh) "已验证触控校准" else "Touch calibration verified"
                 }
                 if (message.isNotEmpty()) CarHint(message)
+                if (status.awaitingResult) {
+                    CarHint(if (zh) "校准结果仍显示在车机上；请在手机上返回桌面或重试。" else "The result remains on the car display. Return to the desktop or try again on the phone.")
+                    OpalButton(label=if (zh) "返回桌面" else "Return to desktop",compact=true,enabled=phone,
+                        onClick={CarTouchSession.dismissResult(status.owner)})
+                }
                 CarHint(if (zh) (if (status.persistent) "驻车后校准；仅对这台车机和当前分辨率生效。" else "驻车后校准；没有持久配对身份，仅本次连接生效。")
                     else if (status.persistent) "Calibrate while parked. Saved for this receiver and output size only."
                     else "Calibrate while parked. Without a persistent pairing identity the result lasts for this session only.")
-                OpalButton(label=if (zh) "校准车机触控" else "Calibrate car touch",compact=true,enabled=phone && status.attached,
+                OpalButton(label=if (status.result == CarCalibrationResult.RETRY) {
+                    if (zh) "重新校准" else "Try calibration again"
+                } else if (zh) "校准车机触控" else "Calibrate car touch",compact=true,enabled=phone && status.attached,
                     onClick={ CarTouchSession.start(status.owner) })
                 if (status.calibrated) OpalButton(label=if (zh) "移除此校准" else "Remove this calibration",compact=true,filled=false,
                     enabled=phone,onClick={ CarTouchSession.reset(status.owner) })
@@ -88,6 +98,14 @@ internal fun invalidCarOutputField(id:String, text:String, zh:Boolean):String? {
             else "Only the receiver-negotiated size is confirmed. Other sizes are not forced. Smooth reduces frame rate and bitrate without stretching. Reconnect to apply changes.")
         RegisteredPluginSettings("iccoa",version,false,true,zh,null,carOutputOnly=true)
     }
+}
+
+internal fun carCalibrationFailure(reason:CarCalibrationReason,zh:Boolean):String = when(reason) {
+    CarCalibrationReason.CORNERS -> if (zh) "四角触点几何异常，未保存。请依次点按靶心。" else "Corner geometry is invalid. Calibration not saved. Tap each target."
+    CarCalibrationReason.CORNER_RESIDUAL -> if (zh) "四点拟合误差过大，未保存。请重试。" else "Corner fit error is too large. Calibration not saved. Try again."
+    CarCalibrationReason.VERIFICATION -> if (zh) "第五点验证未通过，未保存。请重试。" else "The fifth point did not verify. Calibration not saved. Try again."
+    CarCalibrationReason.BASIS_CHANGED -> if (zh) "车机触控尺寸在校准期间发生变化，未保存。" else "Receiver touch dimensions changed; calibration not saved."
+    else -> if (zh) "校准未通过，原设置未改变。请重试。" else "Calibration failed; previous settings kept. Try again."
 }
 
 @Composable private fun CarHint(text:String) {
