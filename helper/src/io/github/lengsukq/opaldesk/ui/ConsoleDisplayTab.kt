@@ -331,25 +331,26 @@ fun ConsoleDisplaySettingsTab(
             if (page == DisplayPage.RESOLUTION) {
                 // 4. Collapsible: Custom Resolution & Refresh Rate
                 val resolutionSummary = when {
+                    activeSlot.isLocalOnlySlot -> formatSlotResolutionSummary(activeSlot, compact = true)
                     extDisplay != null -> formatCompactResolutionBadge(extDisplay.width, extDisplay.height, extDisplay.refreshRateHz)
                     remote.connected -> formatCompactResolutionBadge(
                         remote.width,
                         remote.height,
                         (remote.fpsX100 / 100f).roundToInt().coerceAtLeast(24),
                     )
-                    activeSlot.isLocalOnlySlot -> formatSlotResolutionSummary(activeSlot, compact = true)
                     slotAutoCustomResEnabled && slotCustomRes != null ->
                         formatCompactResolutionBadge(slotCustomRes.width, slotCustomRes.height, slotCustomRes.fps)
                     slotNative1To1Enabled -> stringResource(R.string.slot_res_native_1to1)
                     else -> stringResource(R.string.display_res_adaptive_edid)
                 }
                 OpalCollapsibleSectionCard(
-                    title = stringResource(R.string.display_res_section_title),
-                    subtitle = stringResource(R.string.display_res_section_sub),
+                    title = stringResource(if (activeSlot.isLocalOnlySlot) R.string.local_canvas_title else R.string.display_res_section_title),
+                    subtitle = stringResource(if (activeSlot.isLocalOnlySlot) R.string.local_canvas_explain else R.string.display_res_section_sub),
                     sectionKey = Keys.CUSTOM_RESOLUTION,
                     controller = navController,
                     summaryText = resolutionSummary,
-                    summaryAccent = if (extDisplay != null || remote.connected || slotAutoCustomResEnabled || slotNative1To1Enabled) {
+                    summaryAccent = if (activeSlot.localCanvasResolution != null || extDisplay != null ||
+                        remote.connected || slotAutoCustomResEnabled || slotNative1To1Enabled) {
                         OpalPalette.AccentCyan
                     } else {
                         OpalPalette.TextSecondary

@@ -20,6 +20,8 @@ internal class LocalCanvasFrame(context: Context, private val renderer: View) : 
         renderer.pivotY = 0f
     }
 
+    fun rendererPoint(x: Float, y: Float) = applied?.rendererPoint(x, y)
+
     fun bind(spec: CustomResolutionSpec?) {
         if (spec == requested) return
         requested = spec

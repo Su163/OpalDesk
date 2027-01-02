@@ -29,7 +29,9 @@ class TwinPaneDividerTest {
     }
 
     @Test fun collapseToOneAndSmallScreensNeverExposeADeadDividerOrChangeLegacyGrid() {
-        assertNull(plan(MultitaskPreset.TWIN, 700, 1).twinDivider)
+        val oneMain = plan(MultitaskPreset.TWIN, 700, 1)
+        assertNull(oneMain.twinDivider)
+        assertEquals(plan(MultitaskPreset.TWIN, 700, 2).slots[2], oneMain.newAppRail)
         assertNull(plan(MultitaskPreset.TWIN, 700, width = 480).twinDivider)
         assertNull(plan(MultitaskPreset.GRID4, 700).twinDivider)
         val fallback = plan(MultitaskPreset.STACKED, 600, width = 1920, height = 330)

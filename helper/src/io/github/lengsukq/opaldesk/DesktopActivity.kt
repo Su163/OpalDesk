@@ -8,6 +8,8 @@ import io.github.lengsukq.opaldesk.compositor.systemAllowsPlaybackRotation
 import io.github.lengsukq.opaldesk.prefs.AppPrefs
 import io.github.lengsukq.opaldesk.prefs.DisplayAndInputPrefs
 import io.github.lengsukq.opaldesk.prefs.LocalDesktopOrientation
+import io.github.lengsukq.opaldesk.prefs.ProfileConfigStore
+import io.github.lengsukq.opaldesk.external.LocalCanvasFrame
 import android.os.Bundle
 import android.view.Display
 import android.view.KeyEvent
@@ -223,7 +225,10 @@ class DesktopActivity : ComponentActivity() {
             resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels,
             targetViewProvider = { composeView },
         )
-        val localViewport = io.github.lengsukq.opaldesk.external.LocalCanvasFrame(this, composeView)
+        ProfileConfigStore.hydrate(this)
+        val localViewport = LocalCanvasFrame(this, composeView).apply {
+            bind(ProfileConfigStore.stateFlow.value.activeSavedSlot.takeIf { it.isLocalOnlySlot }?.localCanvasResolution)
+        }
         val root = HardwareMouseDetectingFrameLayout(this,
             shouldSuppressSystemPointerIcon = { pointer.showVirtualCursorState.value },
             onHardwareMouseSeen = { pointer.hideCursor() },
@@ -237,7 +242,7 @@ class DesktopActivity : ComponentActivity() {
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         composeView.setContent {
             OpalTheme {
-                val profiles by io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.collectAsState()
+                val profiles by ProfileConfigStore.stateFlow.collectAsState()
                 val localSpec = profiles.activeSavedSlot.takeIf { it.isLocalOnlySlot }?.localCanvasResolution
                 LaunchedEffect(localSpec) { localViewport.bind(localSpec) }
                 val imeController = rememberNativeImeHostController()

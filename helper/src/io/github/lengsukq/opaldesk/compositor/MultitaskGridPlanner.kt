@@ -82,8 +82,9 @@ internal object MultitaskGridPlanner {
         val mains = order.take(main.size)
         fill(slots, mains, area, main, byColumn = false)
         // Resize only the two live mains; the preview rail is independent.
-        val twin = if (custom == null && preset.isTwin && mains.size == 2 && main.columns == 2)
+        val twinPlan = if (custom == null && preset.isTwin && main.columns == 2)
             TwinPaneDivider.create(area, minW, density, splitPermille) else null
+        val twin = twinPlan?.takeIf { mains.size == 2 }
         if (twin != null) {
             slots[mains[0]] = area.copy(right = twin.boundary)
             slots[mains[1]] = area.copy(left = twin.boundary)
@@ -96,6 +97,7 @@ internal object MultitaskGridPlanner {
         }
         val target = when {
             visible || order.isEmpty() -> null
+            twinPlan != null && mains.size == 1 -> area.copy(left = twinPlan.boundary)
             mains.size < main.size -> {
                 val future = mutableMapOf<Int, WindowRect>()
                 fill(future, mains + Int.MAX_VALUE, body, main, byColumn = false)

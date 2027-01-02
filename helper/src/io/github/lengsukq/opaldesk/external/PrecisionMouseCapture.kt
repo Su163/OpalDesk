@@ -59,9 +59,14 @@ internal class PrecisionMouseCapture(
         if (view.width <= 0 || view.height <= 0) return
         val hostPos = IntArray(2)
         val targetPos = IntArray(2)
+        val canvas = view.parent as? LocalCanvasFrame
         host.getLocationInWindow(hostPos)
-        view.getLocationInWindow(targetPos)
-        pointer.seedCursor(event.x + hostPos[0] - targetPos[0], event.y + hostPos[1] - targetPos[1])
+        (canvas ?: view).getLocationInWindow(targetPos)
+        val x = event.x + hostPos[0] - targetPos[0]
+        val y = event.y + hostPos[1] - targetPos[1]
+        // Never acquire pointer capture in a local letterbox or seed it in unscaled panel pixels.
+        val seed = if (canvas == null) x to y else canvas.rendererPoint(x, y) ?: return
+        pointer.seedCursor(seed.first, seed.second)
         attempted = true
         PrecisionMouseStatus.publish(statusToken, PrecisionCaptureStatus.REQUESTING)
         host.removeCallbacks(captureTimeout)

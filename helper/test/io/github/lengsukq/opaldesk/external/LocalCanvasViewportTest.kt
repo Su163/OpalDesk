@@ -18,8 +18,12 @@ class LocalCanvasViewportTest {
             assertTrue(kotlin.math.min(fit.left, fit.top) < .001f)
             val x = 1641f
             val y = 1132f
-            assertEquals(x, ((x * fit.scale + fit.left) - fit.left) / fit.scale, .001f)
-            assertEquals(y, ((y * fit.scale + fit.top) - fit.top) / fit.scale, .001f)
+            val mapped = requireNotNull(fit.rendererPoint(x * fit.scale + fit.left, y * fit.scale + fit.top))
+            assertEquals(x, mapped.first, .001f)
+            assertEquals(y, mapped.second, .001f)
+            assertNull(fit.rendererPoint(fit.left - 1f, fit.top))
+            assertNull(fit.rendererPoint(fit.left, fit.top - 1f))
+            assertNull(fit.rendererPoint(Float.NaN, fit.top))
             assertEquals(LocalCanvasViewport(w, h, 1f, 0f, 0f), LocalCanvasViewport.fit(w, h, null))
         }
     }
