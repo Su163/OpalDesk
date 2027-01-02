@@ -62,6 +62,8 @@ internal fun invalidCarOutputField(id:String, text:String, zh:Boolean):String? {
             CarHint((if (zh) "本次车机输出：" else "Current output: ") + "${g.width}×${g.height} · ${g.fps} FPS · $density")
             if (connection.detail.contains("resolution_fallback")) CarHint(if (zh) "车机未提供所选尺寸，已使用其支持的档位。" else
                 "Requested size not advertised. Using a supported receiver mode.")
+            if (g.densityUnsupported) CarHint(if (zh) "引擎仍是旧版，本次使用默认 DPI。重新激活引擎并重连可启用自定义 DPI。" else
+                "The running engine is older. Default DPI is in use. Reactivate it and reconnect for custom DPI.")
             val step = status.step
             if (step >= 0) {
                 CarHint(if (zh) "请在车机屏幕点按靶心（${step+1}/5），不是在手机上点。" else "Tap the target on the car screen (${step+1}/5), not on the phone.")

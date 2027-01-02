@@ -82,6 +82,11 @@ final class OfficialPluginTransactions {
 
     static void writeState(Parcel data, Parcel reply) {
         int bytes = data.dataAvail();
+        if (bytes == 12 && data.readInt() == OfficialPluginStatus.FORMAT &&
+                data.readInt() == OfficialPluginStatus.CAR_DENSITY_CAPABILITY && data.readInt() == 1) {
+            reply.writeInt(OfficialPluginStatus.CAR_DENSITY_CAPABILITY);
+            return;
+        }
         if ((bytes == 4 || bytes == 8) && data.readInt() == OfficialPluginStatus.FORMAT) {
             boolean includeChannel = bytes == 8 && data.readInt() == OfficialPluginStatus.CHANNEL_CAPABILITY;
             var states = new EnumMap<Id, OfficialPluginStatus>(Id.class);

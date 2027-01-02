@@ -282,8 +282,10 @@ class ProjectionConnectionService : Service() {
                                        media:ParcelFileDescriptor):ParcelFileDescriptor? {
             if (closed.get() || id != Id.ICCOA || version < 2018 || (dpi != 0 && dpi !in 80..640) ||
                 width !in 2..8192 || height !in 2..8192 || fps !in 1..240) return null
-            val control = BridgeClient.project(id,version,width,height,fps,media,dpi) ?: return null
-            if (!CarTouchSession.open(touchOwner,CarTouchPreferences(applicationContext),CarGeometry(width,height,fps,dpi),
+            var accepted = 0
+            val control = BridgeClient.project(id,version,width,height,fps,media,dpi) { accepted = it } ?: return null
+            val geometry = CarGeometry(width,height,fps,accepted,densityUnsupported = accepted != dpi)
+            if (!CarTouchSession.open(touchOwner,CarTouchPreferences(applicationContext),geometry,
                     calibrationKey,offsetX,offsetY) { !closed.get() }) {
                 control.close()
                 return null

@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 
 /** Normalized inside the encoded picture, not handset dp or the child app's viewport. */
 internal data class CarPoint(val x: Double, val y: Double)
-internal data class CarGeometry(val width: Int, val height: Int, val fps: Int, val dpi: Int) {
+internal data class CarGeometry(val width: Int, val height: Int, val fps: Int, val dpi: Int, val densityUnsupported:Boolean = false) {
     fun accepts(x: Int, y: Int) = x in 0 until width && y in 0 until height
     fun normalized(x: Int, y: Int) = CarPoint(x.toDouble() / (width - 1), y.toDouble() / (height - 1))
     fun pixels(p: CarPoint) = (p.x * (width - 1)).roundToInt().coerceIn(0,width-1) to

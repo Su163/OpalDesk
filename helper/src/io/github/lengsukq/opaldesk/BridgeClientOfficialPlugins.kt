@@ -166,8 +166,17 @@ internal fun BridgeClient.connectorBytes(id:Id, version:Long):ByteArray {
 }
 
 internal fun BridgeClient.project(id:Id, version:Long, width:Int, height:Int, fps:Int,
-                                  media:ParcelFileDescriptor, configuredDpi:Int = 0):ParcelFileDescriptor? {
+                                  media:ParcelFileDescriptor, configuredDpi:Int = 0,
+                                  densityAccepted:(Int)->Unit = {}):ParcelFileDescriptor? {
     val svc = getService() ?: return null
+    // An upgraded UI may still be talking to yesterday's daemon. Probe before starting;
+    // never retry a rejected START or bypass a provider rejection.
+    val supportsDensity = configuredDpi != 0 && transact(svc,BridgeProtocol.Tx.OFFICIAL_PLUGIN_STATE,false,{
+        it.writeInt(OfficialPluginStatus.FORMAT)
+        it.writeInt(OfficialPluginStatus.CAR_DENSITY_CAPABILITY)
+        it.writeInt(1)
+    }) { it.dataAvail() == 4 && it.readInt() == OfficialPluginStatus.CAR_DENSITY_CAPABILITY } == true
+    val dpi = if (supportsDensity) configuredDpi else 0
     val pair = ParcelFileDescriptor.createSocketPair()
     val started = pair[1].use { control ->
         transact(svc, BridgeProtocol.Tx.PROJECTION_START,false,{
@@ -178,10 +187,10 @@ internal fun BridgeClient.project(id:Id, version:Long, width:Int, height:Int, fp
             it.writeInt(fps)
             it.writeFileDescriptor(media.fileDescriptor)
             it.writeFileDescriptor(control.fileDescriptor)
-            if (configuredDpi != 0) it.writeInt(configuredDpi)
+            if (dpi != 0) it.writeInt(dpi)
         }) { it.readInt() == 1 }
     }
-    if (started == true) return pair[0]
+    if (started == true) { densityAccepted(dpi); return pair[0] }
     pair[0].close()
     return null
 }

@@ -15,6 +15,7 @@ import java.util.Map;
 public final class OfficialPluginStatus {
     public static final int FORMAT = 0x4f505301; // OPS1
     public static final int CHANNEL_CAPABILITY = 0x43484e31; // CHN1
+    public static final int CAR_DENSITY_CAPABILITY = 0x43445031; // CDP1
     public static final int MAX_BYTES = 1024;
     private static final int MAX_ENTRIES = 16;
     public static final OfficialPluginStatus ABSENT = new OfficialPluginStatus(0, false, false, false);
