@@ -52,11 +52,13 @@ internal fun rememberWorkspaceSystemTrayInfo(ctx: Context): SystemTrayInfo {
     fun clock() = TopBarClockFormatter.format(currentAppearance, Date(), ctx.resources.configuration.locales[0] ?: Locale.getDefault(), android.text.format.DateFormat.is24HourFormat(ctx))
 
     val refreshRequests = remember(ctx) { Channel<Unit>(Channel.CONFLATED) }
+    val fieldEvidence = remember(ctx) { io.github.lengsukq.opaldesk.diagnostics.ExternalSessionEvidence() }
     fun refreshNow() { refreshRequests.trySend(Unit) }
 
     LaunchedEffect(ctx, refreshRequests) {
         for (request in refreshRequests) {
             val snapshot = withContext(Dispatchers.IO) {
+                fieldEvidence.observe(ctx.applicationContext)
                 querySystemTrayStatus(ctx.applicationContext, "", "")
             }
             val (time, date) = clock()

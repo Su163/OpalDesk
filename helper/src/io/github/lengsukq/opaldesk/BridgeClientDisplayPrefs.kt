@@ -296,8 +296,10 @@ internal fun BridgeClient.setHostScreenPowerAsyncImpl(
             return@execute
         }
         val start = android.os.SystemClock.elapsedRealtime()
+        val output = io.github.lengsukq.opaldesk.external.ExternalTrackpadBridge.sessionFlow.value
         OpalLogStore.i("ScreenPower", "request on=$screenOn source=$source wakeKey=$wakeKey keyRepeat=$keyRepeat daemon=${svc != null}" +
             " previouslyOff=${_statusFlow.value.hostScreenOff} mode=${_statusFlow.value.hostBlackoutMode} cast=${_remoteStatusFlow.value.connected}" +
+            " output=${output.mode} display=${output.displayId} systemWireless=${output.isWirelessDisplay} remoteDisplay=${output.isRemoteCastDisplay}" +
             " uid=${_statusFlow.value.daemonUid} rootEnhanced=${_statusFlow.value.rootEnhanced}" +
             " lastActivationAttempt=${AdbBootstrap.lastActivationAttemptLabel()} uptimeMs=${android.os.SystemClock.uptimeMillis()}")
         if (!screenOn && !ProfileConfigStore.workingConfig.displayPreferences.pseudoBlackout) {

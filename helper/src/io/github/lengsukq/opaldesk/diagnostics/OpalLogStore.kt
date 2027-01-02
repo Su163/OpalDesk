@@ -390,7 +390,8 @@ object OpalLogStore {
             val ext = ExternalTrackpadBridge.sessionFlow.value
             if (ext.isActive) {
                 "${ext.mode}(d=${ext.displayId} ${ext.widthPx}x${ext.heightPx}@${ext.refreshRateHz}Hz " +
-                    "wireless=${ext.isWirelessDisplay} cast=${ext.isRemoteCastDisplay})"
+                    "wireless=${ext.isWirelessDisplay} cast=${ext.isRemoteCastDisplay} " +
+                    ExternalSessionEvidence.androidOutput(appCtx, ext.displayId) + ")"
             } else {
                 "none"
             }
@@ -404,7 +405,8 @@ object OpalLogStore {
             val wifiConn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             val ethConn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
             val localNetPerm = OpalPeerDiscovery.hasLocalNetworkPermission(appCtx)
-            "wifiEnabled=$wifiEnabled wifiConn=$wifiConn eth=$ethConn localNetPerm=$localNetPerm"
+            "wifiEnabled=$wifiEnabled wifiConn=$wifiConn eth=$ethConn localNetPerm=$localNetPerm " +
+                "defaultTransport=${ExternalSessionEvidence.networkKinds(caps)}"
         }.getOrDefault("")
 
         val floatingSummary = runCatching {

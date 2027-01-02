@@ -39,10 +39,17 @@ final class PhysicalModeVerifier {
     static final class Result {
         final State state;
         final Sample observed;
+        final int checks, longestMatch;
 
         Result(State state, Sample observed) {
+            this(state, observed, 0, 0);
+        }
+
+        Result(State state, Sample observed, int checks, int longestMatch) {
             this.state = state;
             this.observed = observed;
+            this.checks = checks;
+            this.longestMatch = longestMatch;
         }
     }
 
@@ -51,15 +58,16 @@ final class PhysicalModeVerifier {
         Sample active = readActive.get();
         if (!target.sameTarget(active)) return new Result(State.TARGET_LOST, null);
         if (!request.getAsBoolean()) return new Result(State.REJECTED, active);
-        int matches = 0;
+        int matches = 0, longestMatch = 0;
         for (int i = 0; i < SAMPLES; i++) {
             if (i > 0) waitForUpdate.run();
             active = readActive.get();
-            if (!target.sameTarget(active)) return new Result(State.TARGET_LOST, null);
+            if (!target.sameTarget(active)) return new Result(State.TARGET_LOST, null, i + 1, longestMatch);
             matches = target.sameMode(active) ? matches + 1 : 0;
-            if (matches >= STABLE_SAMPLES) return new Result(State.CONFIRMED, active);
+            longestMatch = Math.max(matches, longestMatch);
+            if (matches >= STABLE_SAMPLES) return new Result(State.CONFIRMED, active, i + 1, longestMatch);
         }
-        return new Result(State.NOT_OBSERVED, active);
+        return new Result(State.NOT_OBSERVED, active, SAMPLES, longestMatch);
     }
 
     private PhysicalModeVerifier() {}

@@ -43,7 +43,8 @@ final class ExternalPhysicalModeRequest {
             }
         }
         System.out.println("OPALDESK_EXT_MODE_VERIFY id=" + id + " path=" + path + " requestHz=" + requestedHz + " selected=" + target.modeLabel()
-                + " active=" + (result.observed == null ? "unknown" : result.observed.modeLabel()) + " outcome=" + result.state + " rollback=" + rollback);
+                + " active=" + (result.observed == null ? "unknown" : result.observed.modeLabel()) + " outcome=" + result.state
+                + " checks=" + result.checks + " longestMatch=" + result.longestMatch + " rollback=" + rollback);
         switch (result.state) {
             case CONFIRMED: return DisplayModeOutcome.PHYSICAL_CONFIRMED;
             case RATE_UNAVAILABLE:

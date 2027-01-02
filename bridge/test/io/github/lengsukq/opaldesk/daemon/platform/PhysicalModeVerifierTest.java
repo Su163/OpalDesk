@@ -13,12 +13,23 @@ public class PhysicalModeVerifierTest {
     private static final PhysicalModeVerifier.Sample OLD = mode(27, "monitor-A", 3840, 2160, 30);
     private static final PhysicalModeVerifier.Sample HD = mode(27, "monitor-A", 1920, 1080, 60);
 
+    @Test public void oneTransientMatchingReadDoesNotConfirmTheOutput() {
+        AtomicInteger reads = new AtomicInteger();
+        PhysicalModeVerifier.Result r = PhysicalModeVerifier.apply(HD, 60,
+                () -> reads.incrementAndGet() == 3 ? HD : OLD, () -> true, () -> {});
+        assertEquals(PhysicalModeVerifier.State.NOT_OBSERVED, r.state);
+        assertEquals(1, r.longestMatch);
+        assertEquals(16, r.checks);
+    }
+
     @Test public void firmwareAcknowledgesButStaysAt4k30() {
         AtomicInteger requests = new AtomicInteger(), waits = new AtomicInteger();
         PhysicalModeVerifier.Result result = PhysicalModeVerifier.apply(HD, 60, () -> OLD,
                 () -> requests.incrementAndGet() == 1, waits::incrementAndGet);
         assertEquals(PhysicalModeVerifier.State.NOT_OBSERVED, result.state);
         assertSame(OLD, result.observed);
+        assertEquals(16, result.checks);
+        assertEquals(0, result.longestMatch);
         assertEquals(1, requests.get());
         assertEquals(15, waits.get());
     }
