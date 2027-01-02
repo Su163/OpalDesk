@@ -35,7 +35,7 @@ internal class ExternalSessionEvidence {
         @Suppress("DEPRECATION")
         fun androidOutput(context: Context, displayId: Int): String = runCatching {
             val d = context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
-            if (d == null || !d.isValid) return "androidMode=unavailable"
+            if (d == null || !d.isValid) return@runCatching "androidMode=unavailable"
             val mode = d.mode
             val logical = Point().also(d::getRealSize)
             "androidMode=${mode.physicalWidth}x${mode.physicalHeight}@${mode.refreshRate.roundToInt()} " +
