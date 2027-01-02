@@ -17,6 +17,7 @@ import { TransferTaskStore, taskRoute } from './transfer_task_store.js';
 import { TransferConcurrency } from './transfer_concurrency.js';
 import { NativeFileWorkspaceHub } from './native_file_workspace.js';
 import { t } from './i18n.js';
+import { recordFileEvent } from './file_feedback_evidence.js';
 import {
   renderDirectOpenSelect,
   renderStatusBanner,
@@ -531,6 +532,7 @@ export class OpalFileBrowserController extends FileBrowserOperations {
 
   open(initialTab = 'files', initialPath = '', route = this.app.companion.getFileRoute()) {
     if (!route?.isOnline()) {
+      recordFileEvent(this.app, 'no_route');
       this.app.showToast(t('fm.needConnectToast'));
       return;
     }
@@ -549,6 +551,7 @@ export class OpalFileBrowserController extends FileBrowserOperations {
     const overlay = this.el('fileManagerOverlay');
     if (!overlay) return;
     overlay.hidden = false;
+    recordFileEvent(this.app, 'overlay_open');
     if (initialPath) {
       this.currentPath = normalizeRemotePath(initialPath);
     }
@@ -558,7 +561,10 @@ export class OpalFileBrowserController extends FileBrowserOperations {
 
   close() {
     const overlay = this.el('fileManagerOverlay');
-    if (overlay) overlay.hidden = true;
+    if (overlay && !overlay.hidden) {
+      overlay.hidden = true;
+      recordFileEvent(this.app, 'overlay_closed');
+    }
     if (this.el('fmPreviewOverlay')) this.el('fmPreviewOverlay').hidden = true;
     if (this.scope && this.scope.contains(document.activeElement)) document.activeElement.blur();
   }

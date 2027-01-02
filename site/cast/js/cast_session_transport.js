@@ -20,19 +20,14 @@ import {
   decodeFrame,
   DISPLAY_MODE_DEX,
   DISPLAY_MODE_MIRROR,
-  encodeFileTransferChunk,
   encodeHello,
   encodePingPong,
   encodeResizeConfig,
   encodeSystemAction,
-  FILE_FLAG_DATA,
-  FILE_FLAG_END,
-  FILE_FLAG_START,
   SESSION_ROLE_DESKTOP,
   SESSION_ROLE_STANDALONE_APP,
   shouldRequestSessionAudio,
   SYS_DISCONNECT,
-  TYPE_FILE_TRANSFER_CHUNK,
   TYPE_HELLO,
   TYPE_PING,
   TYPE_RESIZE_CONFIG,
@@ -45,7 +40,6 @@ import {
 import { readCastReceiverGeometry, rememberReceiverGeometry, sameReceiverGeometry } from './cast_receiver_geometry.js';
 import {
   detectBrowserName,
-  FILE_CHUNK_SIZE,
   isSafariBrowser,
 } from './cast_storage.js';
 import { flushPendingCustomAdbPath } from './cast_desktop_discovery.js';
@@ -558,53 +552,7 @@ export function applyLiveResizeConfig(app, {
   }
 }
 
-export async function sendDroppedFiles(app, files) {
-  const socket = app.ws;
-  const isCurrent = () => Boolean(socket && app.ws === socket &&
-    app.authenticated && socket.readyState === WebSocket.OPEN);
-  for (const file of files) {
-    if (!isCurrent()) return;
-    const transferId = app.transferSeq++;
-    const canSlice = typeof file.slice === 'function' && Number.isFinite(Number(file.size));
-    const fallbackBuf = canSlice ? null : new Uint8Array(await file.arrayBuffer());
-    const totalSize = canSlice ? Math.max(0, Math.round(Number(file.size))) : fallbackBuf.byteLength;
-    app.showToast(t('cast.fileSendingToast', { name: file.name, mb: (totalSize / 1024 / 1024).toFixed(2) }));
-
-    let offset = 0;
-    let isFirst = true;
-    while (offset < totalSize || isFirst) {
-      const end = Math.min(totalSize, offset + FILE_CHUNK_SIZE);
-      const slice = canSlice
-        ? (end > offset ? new Uint8Array(await file.slice(offset, end).arrayBuffer()) : new Uint8Array(0))
-        : fallbackBuf.subarray(offset, end);
-      let flags = FILE_FLAG_DATA;
-      if (isFirst) flags |= FILE_FLAG_START;
-      if (end >= totalSize) flags |= FILE_FLAG_END;
-      if (!isCurrent()) {
-        app.showToast(t('cast.fileFailToast', { error: t('cast.errDisconnected') }));
-        return;
-      }
-      const sent = app.sendOpalFrame(
-        TYPE_FILE_TRANSFER_CHUNK,
-        0,
-        encodeFileTransferChunk(transferId, flags, {
-          fileName: file.name,
-          totalSize,
-          data: slice,
-        })
-      );
-      if (!sent) {
-        app.showToast(t('cast.fileFailToast', { error: t('cast.errDisconnected') }));
-        return;
-      }
-      isFirst = false;
-      offset = end;
-      while (isCurrent() && socket.bufferedAmount > 2 * 1024 * 1024) {
-        await new Promise((r) => setTimeout(r, 30));
-      }
-    }
-  }
-}
+export { sendDroppedFiles } from './stage_file_transfer.js';
 
 export function disconnectCast(app, reasonMessage = '', { notifyHost = true, observed = 'local_disconnect', closeEvent } = {}) {
   app.castTrace?.end(observed, app.video?.hasRenderedFrame, closeEvent);

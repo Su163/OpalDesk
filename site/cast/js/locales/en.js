@@ -193,6 +193,7 @@ export default Object.freeze({
   'cast.inputBlockedToast': 'Cross-screen input blocked: on Xiaomi/HyperOS, enable "USB debugging (Security settings)" in Developer Options and reconnect.',
   'cast.fileSentToast': 'File delivered to phone: {path}',
   'cast.fileFailToast': 'File transfer failed: {error}',
+  'fm.localReadFailed': 'Cannot read the local file. Select it again.',
   'cast.fileSendingToast': 'Sending {name} ({mb} MB)…',
   'cast.clipboardSyncedToast': 'Synced phone clipboard',
   'cast.clipboardReceivedToast': 'Received phone clipboard text',

@@ -1,4 +1,5 @@
 import { mountBitrateControls } from './bitrate_controls.js';
+import { recordFileEvent } from './file_feedback_evidence.js';
 import { refreshNativeTrayLanguage } from './native_tray_language.js';
 /**
  * OpalDesk Web Cast Receiver & LAN Activation Entry Orchestrator.
@@ -226,6 +227,7 @@ class OpalCastWebApp extends CastAppEvents {
       fileDropSurface: $('canvasWrap'),
       fileDropOverlay: $('dropOverlay'),
       onFileDrop: (files) => sendDroppedFiles(this, files),
+      onFileDropState: state => recordFileEvent(this, state),
       onUserGesture: () => this.audio.resumeFromGesture(),
       onSoftKeyboardStateChange: (open) => syncKeyboardUi(open),
     });

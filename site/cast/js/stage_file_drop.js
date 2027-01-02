@@ -46,12 +46,13 @@ export function attachStageFileDrop(controller, add) {
     clear();
   }
   function drop(event) {
-    const accepted = active && canSend();
+    const allowed = canSend();
+    const accepted = active && allowed;
     // Disarm before transferring: a duplicate drop must not send a second copy.
     clear();
     if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (!accepted) return;
+    if (!accepted) { controller.onFileDropState?.(allowed ? 'drop_disarmed' : 'drop_blocked'); return; }
     const files = Array.from(event.dataTransfer.files || []);
     if (files.length > 0) controller.onFileDrop(files);
   }

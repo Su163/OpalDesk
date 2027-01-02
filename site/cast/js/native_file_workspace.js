@@ -1,5 +1,6 @@
 import { normalizeRemotePath, joinRemotePath, getParentRemotePath } from './file_browser_client.js';
 import { hexBytes } from './stream_sha256.js';
+import { recordFileEvent } from './file_feedback_evidence.js';
 import { isRemoteEntryName } from './file_action_dialog.js';
 
 const MAX_FILE = 4 * 1024 ** 3;
@@ -95,8 +96,10 @@ export class NativeFileWorkspaceHub {
     entry.lastSeen = Date.now();
     try {
       await this.app.desktop.invoke('open_device_files_window',{fingerprint,channel:entry.token,title:route.name || 'Files'});
+      recordFileEvent(this.app, 'native_open');
       return true;
     } catch {
+      recordFileEvent(this.app, 'native_failed');
       this.close(fingerprint,entry);
       return false;
     }
@@ -110,7 +113,7 @@ export class NativeFileWorkspaceHub {
   async receive(fingerprint,entry,message) {
     if (this.windows.get(fingerprint) !== entry || entry.closed || !message) return;
     entry.lastSeen = Date.now();
-    if (message.op === 'close') { this.close(fingerprint,entry); return; }
+    if (message.op === 'close') { recordFileEvent(this.app, 'native_closed'); this.close(fingerprint,entry); return; }
     if (!Number.isSafeInteger(message.id) || message.id < 1) return;
     const reply = value => {
       if (!entry.closed) entry.channel.postMessage({id:message.id,...value});

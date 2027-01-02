@@ -1,4 +1,6 @@
 import { fileWorkspaceChannel } from './native_file_workspace.js';
+import { bindNativeFileExit } from './native_file_exit.js';
+import { OpalDesktopBridge } from './desktop_bridge.js';
 import { DEFAULT_REMOTE_ROOT, getParentRemotePath, buildPathBreadcrumbs, formatBytes } from './file_browser_client.js';
 import { t, applyDocumentI18n, onLocaleChange, watchLanguageResources } from './i18n.js';
 import { inferApkFormat } from './protocol.js';
@@ -226,6 +228,12 @@ async function ping() {
   }
   finally {pingRunning=false;}
 }
+const desktop = new OpalDesktopBridge();
+bindNativeFileExit({
+  doc: document, button: $('closeFileWindow'),
+  closeWindow: () => desktop.enabled ? desktop.closeCurrentWindow() : window.close(),
+  onError: () => status(t('common.unknownError'), 'error'),
+});
 $('up').onclick=()=>void navigate(getParentRemotePath(path));
 $('refresh').onclick=()=>void navigate(path);
 $('mkdir').onclick=async()=>{

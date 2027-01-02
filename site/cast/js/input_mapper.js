@@ -105,6 +105,7 @@ export class OpalInputController {
     onText,
     onImageClipboard,
     onFileDrop,
+    onFileDropState,
     fileDropSurface = canvas,
     fileDropOverlay = null,
     onUserGesture,
@@ -124,6 +125,7 @@ export class OpalInputController {
     this.onText = onText;
     this.onImageClipboard = onImageClipboard;
     this.onFileDrop = onFileDrop;
+    this.onFileDropState = onFileDropState;
     this.fileDropSurface = fileDropSurface;
     this.fileDropOverlay = fileDropOverlay;
     this.clearFileDrop = null;

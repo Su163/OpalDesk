@@ -193,6 +193,7 @@ export default Object.freeze({
   'cast.inputBlockedToast': '手机端拦截了跨屏操控：小米/HyperOS 请在手机「开发者选项」开启「USB 调试（安全设置）」后重连',
   'cast.fileSentToast': '文件已送达手机: {path}',
   'cast.fileFailToast': '文件传输失败: {error}',
+  'fm.localReadFailed': '无法读取本地文件，请重新选择。',
   'cast.fileSendingToast': '正在发送 {name} ({mb} MB)…',
   'cast.clipboardSyncedToast': '已同步手机剪贴板内容',
   'cast.clipboardReceivedToast': '收到手机剪贴板文本',
