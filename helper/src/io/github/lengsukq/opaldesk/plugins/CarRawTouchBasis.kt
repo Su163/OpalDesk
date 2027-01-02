@@ -14,6 +14,11 @@ internal data class CarRawTouchBasis(val width: Int, val height: Int, val output
     val declaredHeight = height.takeIf { it > 0 } ?: output.height
     val reference = output.copy(width = maxOf(declaredWidth, output.width), height = maxOf(declaredHeight, output.height))
     fun accepts(x: Int, y: Int) = reference.accepts(x,y)
+    fun acceptsUnverified(x:Int,y:Int,mode:CarTouchBasisMode):Boolean {
+        val width = if (mode == CarTouchBasisMode.VIDEO) output.width else declaredWidth
+        val height = if (mode == CarTouchBasisMode.VIDEO) output.height else declaredHeight
+        return x in 0 until width && y in 0 until height
+    }
     fun key(legacy: String?, mode: CarTouchBasisMode) =
         legacy?.let { "$it:raw:$width:$height:${mode.setting}" }
     fun mapUnverified(x: Int, y: Int, mode: CarTouchBasisMode): Pair<Int,Int> {

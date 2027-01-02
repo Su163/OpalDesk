@@ -8,7 +8,8 @@ internal data class CarTouchStatus(val owner: Long = 0, val geometry: CarGeometr
     val attached: Boolean = false, val actualDpi: Int = 0, val calibrated: Boolean = false,
     val persistent: Boolean = false, val step: Int = -1, val result: CarCalibrationResult = CarCalibrationResult.NONE,
     val awaitingResult: Boolean = false, val reason: CarCalibrationReason = CarCalibrationReason.NONE,
-    val sourceWidth: Int = 0, val sourceHeight: Int = 0, val mode: CarTouchBasisMode = CarTouchBasisMode.AUTO)
+    val sourceWidth: Int = 0, val sourceHeight: Int = 0, val mode: CarTouchBasisMode = CarTouchBasisMode.AUTO,
+    val legacyCalibrationStored: Boolean = false)
 
 /** One authenticated helper connection owns receiver input. Ordinary phone/mouse input never enters here. */
 internal object CarTouchSession : CarTouchController({ OpalLogStore.i("ProjectionInput",it) })
@@ -48,7 +49,8 @@ internal open class CarTouchController(private val diagnostic:(String)->Unit = {
         rawEnabled = rawAvailable; this.mode = mode
         clearCapture()
         dx = offsetX.coerceIn(-100,100); dy = offsetY.coerceIn(-100,100)
-        mutableStatus.value = CarTouchStatus(owner,g,calibrated=usesLegacyFit(),persistent=entry != null,mode=mode)
+        mutableStatus.value = CarTouchStatus(owner,g,calibrated=usesLegacyFit(),persistent=entry != null,mode=mode,
+            legacyCalibrationStored=rawEnabled && matrix != null)
         diagnostic("car_output ${g.width}x${g.height}@${g.fps} dpi=${g.dpi} calibrated=${usesLegacyFit()}")
         return true
     }
@@ -91,7 +93,7 @@ internal open class CarTouchController(private val diagnostic:(String)->Unit = {
         if (s.owner != owner || s.step >= 0) return
         rawBasis?.key(entry,mode)?.let { store?.write(it,null) }
         rawMatrix = null
-        if (!rawEnabled || mode == CarTouchBasisMode.AUTO) {
+        if (!rawEnabled) {
             entry?.let { store?.write(it,null) }
             matrix = null
         }
@@ -125,12 +127,14 @@ internal open class CarTouchController(private val diagnostic:(String)->Unit = {
         if (kind == 1 || kind == 3) rawGesture = false
         if (captureIfNeeded(g,basis,action,x,y,x2,y2)) return consumed
         if (!basis.accepts(x,y) || !validSecond(x2,y2,basis.reference)) return consumed
+        if (rawMatrix == null && (!basis.acceptsUnverified(x,y,mode) ||
+                (x2 >= 0 && !basis.acceptsUnverified(x2,y2,mode)))) return consumed
         return transform(x,y,x2,y2) { px,py ->
             val raw = rawMatrix
             if (raw != null) g.pixels(raw.apply(basis.reference.normalized(px,py)))
             else {
                 val (mappedX,mappedY) = basis.mapUnverified(px,py,mode)
-                applyLegacy(g,mappedX,mappedY,matrix.takeIf { mode == CarTouchBasisMode.AUTO })
+                applyLegacy(g,mappedX,mappedY,null)
             }
         }
     }
@@ -181,7 +185,7 @@ internal open class CarTouchController(private val diagnostic:(String)->Unit = {
     }
 
     private fun clearCapture() { capture = null; captureBasis = null; presentedStep = -1 }
-    private fun usesLegacyFit() = matrix != null && (!rawEnabled || mode == CarTouchBasisMode.AUTO)
+    private fun usesLegacyFit() = matrix != null && !rawEnabled
     private fun validSecond(x:Int,y:Int,geometry:CarGeometry) = (x == -1 && y == -1) || geometry.accepts(x,y)
     private fun transform(x:Int,y:Int,x2:Int,y2:Int,map:(Int,Int)->Pair<Int,Int>):IntArray {
         val (a,b) = map(x,y)

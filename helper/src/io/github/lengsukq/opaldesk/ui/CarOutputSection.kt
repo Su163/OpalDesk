@@ -64,6 +64,9 @@ internal fun invalidCarOutputField(id:String, text:String, zh:Boolean):String? {
                 "Requested size not advertised. Using a supported receiver mode.")
             if (g.densityUnsupported) CarHint(if (zh) "引擎仍是旧版，本次使用默认 DPI。重新激活引擎并重连可启用自定义 DPI。" else
                 "The running engine is older. Default DPI is in use. Reactivate it and reconnect for custom DPI.")
+            if (status.legacyCalibrationStored && !status.calibrated) {
+                CarHint(if (zh) "旧版本校准已保留；本版需要验证新的原始触控基准。" else "Previous calibration is retained for legacy versions. Verify the new raw touch basis.")
+            }
             if (status.sourceWidth > 0 && status.sourceHeight > 0) {
                 CarHint((if (zh) "车机报告的触控尺寸：" else "Reported touch dimensions: ") + "${status.sourceWidth}×${status.sourceHeight}")
             }

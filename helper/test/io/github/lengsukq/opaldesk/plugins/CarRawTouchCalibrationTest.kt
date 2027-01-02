@@ -100,6 +100,28 @@ class CarRawTouchCalibrationTest {
         assertFalse(c.status.value.calibrated)
         assertEquals(1,values.size)
     }
+    @Test fun legacyFitRetainedButNotAppliedToAnUnknownRawBasisAndOverflowCannotClickEdge() {
+        val legacy=c.ticket()
+        c.open(legacy,store,g,id,0,0){true}
+        c.rendered(legacy,true,160);c.start(legacy)
+        (CarTouchFit.targets+CarTouchFit.check).forEachIndexed { i,p ->
+            c.presented(legacy,i)
+            val (x,y)=g.pixels(CarPoint(p.x*.8+.1,p.y*.8+.1))
+            c.route(legacy,0,x,y,-1,-1);c.route(legacy,1,x,y,-1,-1)
+        }
+        val previous = values.toMap()
+        c.end(legacy)
+        val owner=open()
+        assertTrue(c.status.value.legacyCalibrationStored)
+        assertFalse(c.status.value.calibrated)
+        assertArrayEquals(intArrayOf(1292,584,-1,-1),tap(owner,960 to 444)[0])
+        assertTrue(tap(owner,2420 to 1040).all { it.isEmpty() })
+        c.end(owner)
+        val manual=open(CarTouchBasisMode.VIDEO)
+        assertArrayEquals(intArrayOf(2432,1032,-1,-1),tap(manual,2420 to 1040)[0])
+        assertEquals(previous,values)
+    }
+
     @Test fun rawDiagnosticsUseSeparateRateGateAndNeverAcceptCoordinates() {
         val d=CarInputDiagnosticGate()
         val raw="iccoa_raw n8 rx1 ry2 vx0 vy0 clip2 short2 moved1"
