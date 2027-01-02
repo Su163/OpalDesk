@@ -120,7 +120,10 @@ class CarTouchCalibrationTest {
         assertFalse(d.accept("$sample x=350 y=490",0));assertFalse(d.accept("$sample $identity",0))
         val basis="iccoa_basis sw1920 sh720 vw2560 vh1184"
         assertTrue(d.accept(basis,0)); assertFalse(d.accept(basis,8000))
-        assertFalse(d.accept("iccoa_basis sw0 sh300 vw2560 vh1184",10000))
+        assertTrue(d.accept("iccoa_basis sw0 sh300 vw2560 vh1184",0))
+        assertTrue(d.accept("iccoa_basis sw1600 sh0 vw2560 vh1184",0))
+        assertTrue(d.accept("iccoa_basis sw0 sh0 vw2560 vh1184",0))
+        assertFalse(d.accept("iccoa_basis sw20 sh30 vw2560 vh1184",10000))
         assertFalse(d.accept("iccoa_basis sw0 sh0 vw0 vh1184",10000))
         assertTrue(d.accept(sample,0));assertFalse(d.accept(sample,4999));assertTrue(d.accept(sample,5000))
         assertFalse(d.accept(sample.replace("222","9999999"),11000))

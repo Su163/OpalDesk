@@ -114,15 +114,14 @@ internal open class CarTouchController(private val diagnostic:(String)->Unit = {
 internal class CarInputDiagnosticGate {
     private var last:Long? = null
     private val seenBases = mutableSetOf<String>()
-    private var lastBasis:Long? = null
+
     @Synchronized fun accept(summary:String, now:Long):Boolean {
         if (summary.length > 130) return false
         if (summary.startsWith("iccoa_basis ")) {
-            if (seenBases.size >= 4 || summary in seenBases || lastBasis?.let { now-it < 500 } == true) return false
+            if (seenBases.size >= 4 || summary in seenBases) return false
             val dims = basis.matchEntire(summary)?.groupValues?.drop(1)?.map { it.toInt() } ?: return false
-            if (!(dims[0] == 0 && dims[1] == 0 || dims.take(2).all { it in 1..8192 }) ||
-                !dims.drop(2).all { it in 2..8192 }) return false
-            seenBases += summary; lastBasis = now; return true
+            if (!dims.take(2).all { it in 0..8192 } || !dims.drop(2).all { it in 2..8192 }) return false
+            seenBases += summary; return true
         }
         if (!format.matches(summary) || last?.let { now - it < 5000 } == true) return false
         last = now; return true
