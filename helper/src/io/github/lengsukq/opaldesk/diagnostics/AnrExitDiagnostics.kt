@@ -131,7 +131,7 @@ object AnrExitDiagnostics {
                     rssKb = exit.rss,
                     historySummary = history.drop(index).take(3).joinToString(" | "),
                     processScope = when (exit.processName) {
-                        null, "" -> "unknown"
+                        "" -> "unknown"
                         ctx.packageName -> "main"
                         else -> "other"
                     },
