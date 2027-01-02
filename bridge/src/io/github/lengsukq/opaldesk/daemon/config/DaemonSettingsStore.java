@@ -215,6 +215,7 @@ final class DaemonSettingsStore {
                 if (parts.length >= 22) {
                     self.keepCastUnlocked = "1".equals(parts[21].trim());
                 }
+                self.castAudioOnPhone = parts.length >= 23 && "1".equals(parts[22].trim());
             }
         } catch (IOException | NumberFormatException e) {
             System.err.println("OPALDESK_CONF_LOAD_WARN: " + e.getMessage());
@@ -237,7 +238,8 @@ final class DaemonSettingsStore {
                         + self.resourceMode + "," + self.castAudioBitrate + "," + (self.pseudoBlackoutPreferred ? 1 : 0)
                         + "," + self.defaultWindowPreset + "," + (self.followAppOrientation ? 1 : 0)
                         + "," + (self.mouseTouchCompatibility ? 1 : 0)
-                        + "," + (self.keepCastUnlocked ? 1 : 0) + "\n";
+                        + "," + (self.keepCastUnlocked ? 1 : 0)
+                        + "," + (self.castAudioOnPhone ? 1 : 0) + "\n";
             }
             try {
                 AtomicFiles.writeAtomicUtf8(self.confFile, content, AtomicFiles.MODE_OWNER_RW);

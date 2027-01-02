@@ -98,7 +98,11 @@ final class CastSessionControl {
             return Boolean.TRUE.equals(self.projectionSessions.launch(owner,
                     () -> {
                         var resources = self.reserveProjectionDesktop(false);
-                        if (resources != null) resources.useProjectionDensity(dpi);
+                        if (resources != null) {
+                            resources.useProjectionDensity(dpi);
+                            // ICCOA's optional AAC channel can stop independently of its video stream.
+                            if (id == Id.ICCOA) resources.enableLocalAudioDestination();
+                        }
                         return resources;
                     },
                     resources -> {

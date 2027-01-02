@@ -270,6 +270,8 @@ public final class DaemonConfig {
     boolean remoteMicEnabled = false;
     boolean remoteCameraEnabled = false;
     int audioRouteMode = AUDIO_ROUTE_SPLIT_BY_APP;
+    // Volatile: the AAC dispatch callback can drop stale frames without taking the config lock.
+    volatile boolean castAudioOnPhone;
     int castAudioBitrate = CastAudioBitrate.DEFAULT;
     boolean pseudoBlackoutPreferred;
     boolean keepCastUnlocked;
@@ -694,6 +696,17 @@ public final class DaemonConfig {
             this.audioRouteMode = clamped;
         }
         saveMainConf();
+    }
+
+    public boolean isCastAudioOnPhone() { return castAudioOnPhone; }
+
+    public boolean setCastAudioOnPhone(boolean keepLocal) {
+        synchronized (lock) {
+            if (castAudioOnPhone == keepLocal) return false;
+            castAudioOnPhone = keepLocal;
+        }
+        saveMainConf();
+        return true;
     }
 
     public boolean isForcePhoneSpeaker() {

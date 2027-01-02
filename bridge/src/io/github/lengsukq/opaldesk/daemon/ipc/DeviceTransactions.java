@@ -533,7 +533,7 @@ final class DeviceTransactions {
                 int mode = data.readInt();
                 self.config.setAudioRouteMode(mode);
                 if (self.remoteBridge != null) {
-                    self.remoteBridge.applyAudioRouteMode(self.config.getAudioRouteMode());
+                    self.remoteBridge.applyAudioPreferences(false);
                 }
                 if (reply != null) reply.writeInt(1);
                 return true;

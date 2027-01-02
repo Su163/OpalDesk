@@ -403,6 +403,15 @@ public final class BridgeBinderService extends Binder {
                 if (reply != null) reply.writeInt(1);
                 return true;
             }
+            case BridgeProtocol.TX_SET_CAST_AUDIO_DESTINATION: {
+                int value = data.readInt();
+                boolean valid = value == 0 || value == 1;
+                if (valid && config.setCastAudioOnPhone(value == 1) && remoteBridge != null) {
+                    remoteBridge.applyAudioPreferences(true);
+                }
+                if (reply != null) reply.writeInt(valid ? 1 : 0);
+                return true;
+            }
             case BridgeProtocol.TX_SET_CAST_AUDIO_BITRATE: {
                 config.setCastAudioBitrate(data.readInt());
                 if (reply != null) reply.writeInt(1);

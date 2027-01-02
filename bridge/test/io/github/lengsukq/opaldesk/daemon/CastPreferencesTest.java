@@ -45,7 +45,8 @@ public class CastPreferencesTest {
         assertFalse(config.isKeepCastUnlocked());
         config.saveMainConf();
         String[] fields = new String(Files.readAllBytes(main.toPath()), StandardCharsets.UTF_8).trim().split(",");
-        assertEquals(22, fields.length);
+        assertEquals(23, fields.length);
+        assertEquals("0", fields[22]);
         Files.write(main.toPath(), String.join(",", java.util.Arrays.copyOf(fields, 16)).getBytes(StandardCharsets.UTF_8));
         DaemonConfig legacy = new DaemonConfig(main);
         legacy.loadAll();
@@ -55,6 +56,9 @@ public class CastPreferencesTest {
         assertEquals(256_000, legacy.getCastAudioBitrate());
         assertFalse(legacy.isPseudoBlackoutPreferred());
         assertFalse(legacy.isKeepCastUnlocked());
+        assertFalse(legacy.isCastAudioOnPhone());
+        assertTrue(legacy.setCastAudioOnPhone(true));
+        assertFalse(legacy.setCastAudioOnPhone(true));
         legacy.setCastAudioBitrate(320_000);
         legacy.setPseudoBlackoutPreferred(true);
         legacy.setKeepCastUnlocked(true);
@@ -65,5 +69,7 @@ public class CastPreferencesTest {
         assertTrue(restored.isPseudoBlackoutPreferred());
         assertTrue(restored.isMouseTouchCompatibility());
         assertTrue(restored.isKeepCastUnlocked());
+        assertTrue(restored.isCastAudioOnPhone());
+        assertEquals(DaemonConfig.AUDIO_ROUTE_SPLIT_BY_APP, restored.getAudioRouteMode());
     }
 }

@@ -51,6 +51,12 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
     private int configuredDpi;
     void useProjectionDensity(int dpi) { configuredDpi = dpi; }
     private ProjectionPcmLease pcmLease;
+    private boolean supportsLocalAudioDestination;
+    final void enableLocalAudioDestination() { supportsLocalAudioDestination = true; }
+
+    private boolean forwardsAac() {
+        return !supportsLocalAudioDestination || !config.isCastAudioOnPhone();
+    }
     private java.util.function.Supplier<? extends java.util.Collection<Integer>> audioUids;
     private boolean deviceAudioGranted;
 
@@ -124,10 +130,10 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
         var capture = io.github.lengsukq.opaldesk.daemon.audio.AudioStreamCapturer.forAppOnlyAac(services.context,
                 new io.github.lengsukq.opaldesk.daemon.audio.AudioStreamCapturer.AudioListener() {
                     public void onAudioConfig(int sampleRate, int channels, byte[] asc, long pts) {}
-                    public void onAudioFrame(byte[] bytes, long pts) { listener.frame(bytes, pts); }
+                    public void onAudioFrame(byte[] bytes, long pts) { if (forwardsAac()) listener.frame(bytes, pts); }
                     public void onAudioStateChanged(boolean active) { listener.active(active); }
                 });
-        pcmLease = new ProjectionPcmLease(capture, () -> false, audioUids);
+        pcmLease = new ProjectionPcmLease(capture, () -> false, audioUids, this::forwardsAac);
         return pcmLease;
     }
 

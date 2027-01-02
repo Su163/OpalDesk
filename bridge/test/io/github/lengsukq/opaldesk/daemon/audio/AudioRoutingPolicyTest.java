@@ -53,6 +53,16 @@ public class AudioRoutingPolicyTest {
         assertEquals(10, AudioRoutingPolicy.selectAudioOwnerSessionId(20, -1, standaloneRemaining));
     }
 
+    @Test public void localDestinationHasNoRemoteOwnerAndReturningRequiresLiveOptIn() {
+        var sessions = List.of(new AudioRoutingPolicy.AudioSessionCandidate(12, true, true),
+                new AudioRoutingPolicy.AudioSessionCandidate(11, false, true));
+        assertEquals(-1, AudioRoutingPolicy.selectAudioOwnerSessionId(12, 11, sessions, true));
+        assertEquals(11, AudioRoutingPolicy.selectAudioOwnerSessionId(-1, 11, sessions, false));
+        assertEquals(-1, AudioRoutingPolicy.selectAudioOwnerSessionId(11, 11, List.of(), false));
+        assertEquals(-1, AudioRoutingPolicy.selectAudioOwnerSessionId(11, 11,
+                List.of(new AudioRoutingPolicy.AudioSessionCandidate(11, false, false)), false));
+    }
+
     @Test
     public void returnsNegativeOneWhenAllSessionsMuteOrDisconnect() {
         List<AudioRoutingPolicy.AudioSessionCandidate> allMuted = Arrays.asList(

@@ -753,9 +753,10 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
         CastCompanionEvents.onCompositorWindowsChanged(this);
     }
 
-    public void applyAudioRouteMode(int mode) {
+    public void applyAudioPreferences(boolean destinationChanged) {
         projectionSessions.refreshAudioScope();
-        mediaDevices.applyAudioRouteMode(mode);
+        if (destinationChanged) mediaDevices.reconcileAudioOwner();
+        else mediaDevices.applyAudioRouteMode(config.getAudioRouteMode());
     }
 
     public void applyRemoteMediaPolicy(boolean micEnabled, boolean cameraEnabled) {

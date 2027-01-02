@@ -59,6 +59,57 @@ public class ProjectionPcmLeaseTest {
         lease.revoke();
         assertFalse(lease.start(false, null));
     }
+    @Test public void videoOnlyHandshakeRequiresANewConnectionBeforeAacCanStart() {
+        var capture = new Capture();
+        var downlink = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var lease = new ProjectionPcmLease(capture, () -> false, () -> List.of(15432), downlink::get);
+        assertFalse(lease.startGranted());
+        assertFalse(lease.isActive());
+        assertEquals(0, capture.starts);
+        downlink.set(true);
+        lease.refreshScope();
+        assertFalse(lease.startGranted());
+        assertFalse(lease.isActive());
+        assertEquals(0, capture.starts);
+        lease.revoke();
+        // New connection: re-negotiate audio, same route and app grant.
+        lease = new ProjectionPcmLease(capture, () -> false, () -> List.of(15432), downlink::get);
+        assertTrue(lease.startGranted());
+        assertTrue(lease.isActive());
+        assertTrue(lease.isSplitPolicyActive());
+        assertEquals(java.util.Set.of(15432), capture.applied);
+        downlink.set(false);
+        lease.refreshScope();
+        lease.refreshScope();
+        assertFalse(lease.isActive());
+        assertEquals(2, capture.stops); // prior lease revoked and current capture suspended
+        lease.stop(); // pause while local: later output change must not restart this session
+        downlink.set(true);
+        lease.refreshScope();
+        assertFalse(lease.isActive());
+        assertEquals(1, capture.starts);
+    }
+
+    @Test public void releasedOrPausedLeaseCannotResurrectAfterLocalRouteSwitch() {
+        var capture = new Capture();
+        var downlink = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var lease = new ProjectionPcmLease(capture, () -> false, () -> List.of(15432, 15433), downlink::get);
+        assertTrue(lease.start(true, List.of(15432)));
+        downlink.set(false);
+        lease.refreshScope();
+        lease.updateTargetUids(List.of(15433, 18888));
+        downlink.set(true);
+        lease.refreshScope();
+        assertEquals(java.util.Set.of(15433), capture.applied);
+        downlink.set(false);
+        lease.refreshScope();
+        lease.revoke();
+        downlink.set(true);
+        lease.refreshScope();
+        assertFalse(lease.startGranted());
+        assertEquals(2, capture.starts);
+    }
+
     @Test public void failedPolicyReadStopsRatherThanFallingBackToDeviceAudio() {
         var capture = new Capture();
         var lease = new ProjectionPcmLease(capture, () -> false, () -> { throw new IllegalStateException(); });

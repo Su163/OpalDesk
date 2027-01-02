@@ -124,6 +124,7 @@ enum BridgeTransactionPolicy {
             case TX_SET_REMOTE_MEDIA_CONFIG:
             case TX_SET_AUDIO_ROUTE_MODE:
             case TX_SET_CAST_AUDIO_BITRATE:
+            case TX_SET_CAST_AUDIO_DESTINATION:
             case TX_SET_PSEUDO_BLACKOUT_MODE:
             case TX_SET_KEEP_CAST_UNLOCKED:
             case TX_HOST_BLACKOUT_DISMISSED:

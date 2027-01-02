@@ -101,6 +101,7 @@ object BridgeProtocol {
         const val SET_REMOTE_MEDIA_CONFIG = 43
         const val SET_AUDIO_ROUTE_MODE = 44
         const val SET_CAST_AUDIO_BITRATE = 80
+        const val SET_CAST_AUDIO_DESTINATION = 141
         const val SET_PSEUDO_BLACKOUT_MODE = 81
         const val HOST_BLACKOUT_DISMISSED = 82
         // 83/84 retired: old parcel layout.

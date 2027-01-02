@@ -113,6 +113,7 @@ public final class BridgeProtocol {
     public static final int TX_SET_REMOTE_MEDIA_CONFIG = 43;
     public static final int TX_SET_AUDIO_ROUTE_MODE = 44;
     public static final int TX_SET_CAST_AUDIO_BITRATE = 80;
+    public static final int TX_SET_CAST_AUDIO_DESTINATION = 141;
     public static final int TX_SET_PSEUDO_BLACKOUT_MODE = 81;
     public static final int TX_HOST_BLACKOUT_DISMISSED = 82;
     // 83/84 retired: old parcel layout. Never reuse those transaction IDs.

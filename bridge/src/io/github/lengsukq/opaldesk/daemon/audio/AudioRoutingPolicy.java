@@ -71,7 +71,13 @@ public final class AudioRoutingPolicy {
             int currentOwnerSessionId,
             int desktopSessionId,
             Collection<AudioSessionCandidate> candidates) {
-        if (candidates == null || candidates.isEmpty()) {
+        return selectAudioOwnerSessionId(currentOwnerSessionId, desktopSessionId, candidates, false);
+    }
+
+    /** No remote owner while the current slot leaves playback on Android's media route. */
+    public static int selectAudioOwnerSessionId(int currentOwnerSessionId, int desktopSessionId,
+            Collection<AudioSessionCandidate> candidates, boolean keepOnPhone) {
+        if (keepOnPhone || candidates == null || candidates.isEmpty()) {
             return -1;
         }
         int stickyOwner = -1;

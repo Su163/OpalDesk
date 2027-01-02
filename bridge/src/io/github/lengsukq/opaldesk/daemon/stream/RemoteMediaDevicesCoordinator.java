@@ -143,7 +143,7 @@ final class RemoteMediaDevicesCoordinator {
                 existingCap = this.audioCapturer;
             }
             int nextOwner = AudioRoutingPolicy.selectAudioOwnerSessionId(
-                    prevOwner, desktopSessionIdSupplier.getAsInt(), candidates);
+                    prevOwner, desktopSessionIdSupplier.getAsInt(), candidates, config.isCastAudioOnPhone());
             if (nextOwner <= 0) {
                 stopAudioUnderOpLock();
                 return;
@@ -201,7 +201,7 @@ final class RemoteMediaDevicesCoordinator {
                     if (audioCapturer != holder[0]) return;
                     targetSid = audioOwnerSessionId;
                 }
-                if (targetSid > 0) {
+                if (targetSid > 0 && !config.isCastAudioOnPhone()) {
                     server.sendAudioFrame(targetSid, aacAu, tsUs);
                 }
             }
