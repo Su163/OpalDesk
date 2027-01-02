@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Negotiated WFD video stream and RTP/TCP target parameters from the head unit. */
 internal data class IccoaVideoConfig(
     val host: String, val width: Int = 2764, val height: Int = 1426,
-    val fps: Int = 30, val rtpPort: Int = 19000
+    val fps: Int = 30, val rtpPort: Int = 19000,
+    val dpi: Int = 0
 )
 
 /** Phone is the WFD source; HU opens RTSP to :7236 and later listens for RTP/TCP. */
@@ -214,7 +215,8 @@ internal class IccoaRtsp(
             Regex("display=(\\d+):(\\d+);dpi=(\\d+);fps=(\\d+)").find(text)?.groupValues?.let {
                 val width = it[1].toInt(); val height = it[2].toInt(); val fps = it[4].toInt()
                 require(width in 320..4096 && height in 240..2160 && fps in 1..120) { "Unsupported car display" }
-                config = config.copy(width = width, height = height, fps = fps.coerceAtMost(60))
+                val dpi = it[3].toIntOrNull()?.takeIf { density -> density in 80..640 } ?: 0
+                config = config.copy(width = width, height = height, fps = fps.coerceAtMost(60), dpi = dpi)
             }
             Regex("RTP/AVP/TCP;[^\\r\\n]*?\\s(\\d+)\\s+\\d+\\s+mode=play", RegexOption.IGNORE_CASE)
                 .find(text)?.groupValues?.get(1)?.toInt()?.let { require(it in 1..65535); config = config.copy(rtpPort = it) }

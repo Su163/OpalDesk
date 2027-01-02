@@ -9,7 +9,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class CarlinkSession(
     private val link:CarlinkLink,
     private val media:Media,
-    private val failed: (String) -> Unit
+    private val failed: (String) -> Unit,
+    reportInput: (String) -> Unit = {}
 ) : Closeable {
     interface Media {
         fun start(config:IccoaVideoConfig, rtp:Socket):Boolean
@@ -36,6 +37,13 @@ internal class CarlinkSession(
     @Volatile private var paused = false
     private var sound = false
     private val contacts = CarlinkTouchSequence()
+    private val delivery = CarlinkInputDelivery(deliver = { command ->
+        if (!paused && !stopped.get()) when (command) {
+            is CarlinkInput.Touch -> media.touch(command.value)
+            is CarlinkInput.Key -> media.key(command.value)
+            CarlinkInput.Cancel -> media.cancel()
+        }
+    }, failure = { if (!stopped.get()) failed("input_delivery") }, report = reportInput)
 
     private fun worker(stage:String, action:()->Unit) {
         pool.execute {
@@ -51,6 +59,7 @@ internal class CarlinkSession(
             if (link.stalled() || (since != 0L && System.nanoTime()-since > 5_000_000_000L))
                 failed("write_timeout")
         },1,1,TimeUnit.SECONDS)
+        timer.scheduleAtFixedRate({ runCatching { delivery.report() } },5,5,TimeUnit.SECONDS)
         val listeners = mutableMapOf<Int,()->Socket>()
         authenticate(link,auth) { cipher ->
             key = cipher
@@ -145,23 +154,29 @@ internal class CarlinkSession(
     @Synchronized private fun pause() {
         if (config == null || paused) return
         paused = true
-        contacts.reset()
+        synchronized(contacts) { contacts.reset(); delivery.reset() }
         media.pause()
         audio.pause()
         updateAudio()
     }
-    @Synchronized private fun cancelInput() {
+    private fun cancelInput() = synchronized(contacts) {
         contacts.reset()
-        media.cancel()
+        if (!paused && !stopped.get()) delivery.enqueue(CarlinkInput.Cancel)
     }
 
-    @Synchronized private fun dispatchInput(event: org.json.JSONObject) {
-        val video = config ?: return
-        if (paused || stopped.get()) return
+    private fun dispatchInput(event: org.json.JSONObject) = synchronized(contacts) {
+        val video = config ?: return@synchronized
+        if (paused || stopped.get()) return@synchronized
         if (event.optInt("type") == 1) {
+            delivery.observeBasis(event.optInt("width",0),event.optInt("height",0),video)
             val touch = contacts.next(event, video)
-            if (touch != null) media.touch(touch) else cancelInput()
-        } else if (event.optInt("action") == 0) media.key(event.optInt("keycode"))
+            if (touch != null) delivery.enqueue(CarlinkInput.Touch(touch))
+            else {
+                delivery.invalidPacket()
+                cancelInput()
+            }
+        } else if (event.optInt("action") == 0 && event.optInt("keycode") > 0)
+            delivery.enqueue(CarlinkInput.Key(event.optInt("keycode")))
     }
 
     private fun input(socket:Socket) {
@@ -173,6 +188,7 @@ internal class CarlinkSession(
         if (!stopped.compareAndSet(false,true)) return
         trust.cancel()
         timer.shutdownNow()
+        delivery.close()
         pool.shutdownNow()
         player?.close()
         link.close()

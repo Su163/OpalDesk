@@ -299,7 +299,7 @@ class IccoaMediaTest {
             assertTrue(read().headers["session"]!!.startsWith("1"))
             send("PLAY rtsp://localhost/wfd1.0 RTSP/1.0\r\nCSeq: 22\r\nSession: 1\r\n\r\n")
             read()
-            assertEquals(IccoaVideoConfig("127.0.0.1", 1920, 720, 30, 23456), played.get(3, TimeUnit.SECONDS))
+            assertEquals(IccoaVideoConfig("127.0.0.1", 1920, 720, 30, 23456, dpi=200), played.get(3, TimeUnit.SECONDS))
             send("TEARDOWN rtsp://localhost/wfd1.0 RTSP/1.0\r\nCSeq: 23\r\n\r\n")
             read(); worker.join(3000)
             assertFalse(worker.isAlive)

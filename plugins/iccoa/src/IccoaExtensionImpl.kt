@@ -21,6 +21,22 @@ class IccoaExtensionImpl : ProjectionProvider {
             "30", listOf(Choice("30","30","30"), Choice("60","60","60")),0,0,0),
         Option("bitrate", Kind.SLIDER, "最高码率 (Mbps)", "Bitrate limit (Mbps)", "", "",
             "8", emptyList(), 2, 30, 1),
+        Option(RESOLUTION_MODE, Kind.SELECT, "输出分辨率", "Output resolution",
+            "重连后生效。当前 ICCOA 协商仅支持车机通告尺寸；流畅降低帧率和码率。",
+            "Reconnect to apply. Current ICCOA negotiation retains receiver dimensions; Smooth caps FPS and bitrate.",
+            "auto", listOf(Choice("auto", "自动（车机协商）", "Auto (negotiated)"),
+                Choice("quality", "清晰", "Quality"), Choice("smooth", "流畅", "Smooth"),
+                Choice("custom", "自定义", "Custom")), 0, 0, 0),
+        Option(RESOLUTION_WIDTH, Kind.INPUT, "自定义宽度", "Custom width",
+            "像素；若与车机协商尺寸不符，将回落到协商尺寸", "Pixels; unsupported requests fall back to negotiated size.",
+            "1920", emptyList(), 0, 4, 0),
+        Option(RESOLUTION_HEIGHT, Kind.INPUT, "自定义高度", "Custom height",
+            "像素；若与车机协商尺寸不符，将回落", "Pixels; unsupported requests fall back to negotiated size.",
+            "1080", emptyList(), 0, 4, 0),
+        Option(RESOLUTION_DPI, Kind.INPUT, "输出 DPI", "Output DPI",
+            "0=自动（车机协商），80–640自定义。需支持此项的主端，重连生效。",
+            "0=receiver DPI, 80–640 custom. Requires a compatible host; reconnect to apply.",
+            "0", emptyList(), 0, 3, 0),
         Option(REMOTE_CCCD, Kind.SWITCH, "写入车机蓝牙通知配置（CCCD）", "Write receiver Bluetooth notification settings (CCCD)",
             "默认关闭。仅在输入配对码后一直收不到车机网络信息时尝试开启，重新连接生效。",
             "Off by default. Try enabling if no network offer arrives after pairing. Reconnect to apply.",
@@ -35,7 +51,8 @@ class IccoaExtensionImpl : ProjectionProvider {
         media: ParcelFileDescriptor, control: ParcelFileDescriptor, settings: Map<String,String>,
         drained: Consumer<ProjectionSession>): ProjectionProvider.Session {
         val video = ProjectionResources.VideoProfile(profile.width, profile.height,
-            minOf(profile.fps, settings["fps"]?.toInt() ?: 30), (settings["bitrate"]?.toInt() ?: 8) * 1000,
+            minOf(profile.fps, (settings["fps"]?.toIntOrNull() ?: 30).coerceIn(1,60)),
+            IccoaDisplayPlan.bitrate(settings) * 1000,
             ProjectionResources.VideoProfile.H264)
         return DesktopSession(resources, video, media, control, settings, drained)
     }
@@ -65,7 +82,7 @@ private class DesktopSession(
     private val videoClock = TrackClock()
     private val audioClock = TrackClock()
     private val workers = Executors.newScheduledThreadPool(3)
-    private val touch = TouchTarget(host, settings)
+    private val touch = TouchTarget(host)
     @Volatile private var playing = false
     @Volatile private var config: ByteArray? = null
     @Volatile private var writingSince = 0L
@@ -185,9 +202,7 @@ private class DesktopSession(
     }
 }
 
-private class TouchTarget(private val host: ProjectionResources, settings: Map<String,String>) {
-    private val dx = settings["offset_x"]?.toInt() ?: 0
-    private val dy = settings["offset_y"]?.toInt() ?: 0
+private class TouchTarget(private val host: ProjectionResources) {
     private var downTime = 0L
     private var last: CarTouch? = null
     private var first = 0
@@ -213,8 +228,8 @@ private class TouchTarget(private val host: ProjectionResources, settings: Map<S
             toolType = MotionEvent.TOOL_TYPE_FINGER
         } }
         val points = Array(count) { i -> MotionEvent.PointerCoords().apply {
-            x = ((if(i==0) t.x else t.x2)+dx).coerceIn(0,host.width()-1).toFloat()
-            y = ((if(i==0) t.y else t.y2)+dy).coerceIn(0,host.height()-1).toFloat()
+            x = (if(i==0) t.x else t.x2).coerceIn(0,host.width()-1).toFloat()
+            y = (if(i==0) t.y else t.y2).coerceIn(0,host.height()-1).toFloat()
             pressure = t.pressureFor(i); size = 0.1f
         } }
         val event = MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),t.action or (t.index shl 8),

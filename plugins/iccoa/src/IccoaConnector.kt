@@ -26,6 +26,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 class IccoaConnector : ProjectionConnector {
     private lateinit var context:Context
     private lateinit var host:ProjectionConnector.Host
+    private lateinit var hostBridge:IccoaHostBridge
+    private var displaySettings: Map<String,String> = emptyMap()
+    @Volatile private var displayPlan: IccoaDisplayPlan? = null
+    @Volatile private var touchBasis: IccoaVideoConfig? = null
+    @Volatile private var calibrationKey = ""
+    private val touchGate = CarlinkProjectedTouchGate(
+        map = { event -> displayPlan?.let { hostBridge.touch(event,it.width,it.height) } },
+        send = { event -> send(Commands.TOUCH,event.action,event.x,event.y,event.x2,event.y2,event.index) },
+        sendCancel = { send(Commands.CANCEL) },
+    )
     private lateinit var profile:IccoaClientProfile
     private lateinit var pairs:ProjectionPairStore
     private var writeCccd = false
@@ -58,6 +68,8 @@ class IccoaConnector : ProjectionConnector {
     override fun initialize(context:Context, host:ProjectionConnector.Host, settings:Map<String,String>) {
         this.context = context
         this.host = host
+        displaySettings = settings.toMap()
+        hostBridge = IccoaHostBridge(host, displaySettings)
         writeCccd = remoteSubscription(settings)
         profile = IccoaClientProfile.load(context)
         pairs = ProjectionPairStore(context,"iccoa")
@@ -387,7 +399,7 @@ class IccoaConnector : ProjectionConnector {
         }
     }
     private fun begin(link:CarlinkLink, secret:String?) {
-        val session = own(CarlinkSession(link,endpoint,::fail))
+        val session = own(CarlinkSession(link,endpoint,::fail) { summary -> hostBridge.report(summary) })
         state(State.AUTHENTICATING,timeout=30)
         val identity = remembered?.phone ?: IccoaAuth.newKeyPair()
         val auth = IccoaAuth(secret,profile.id,Build.MODEL,identity,remembered?.car,link.usb)
@@ -397,12 +409,16 @@ class IccoaConnector : ProjectionConnector {
                 try { pairs.save(selected,record) } finally { record.fill(0) }
             }
         }) {
+            calibrationKey = calibrationIdentity(auth.verifiedCarIdentity, profile.id)
             state(State.NEGOTIATING,timeout=50)
         }
     }
 
     private val endpoint = object:CarlinkSession.Media {
         override fun start(config:IccoaVideoConfig,rtp:Socket):Boolean {
+            val plan = IccoaDisplayPlan.select(config, displaySettings)
+            touchBasis = config
+            displayPlan = plan
             val target = if (joined.get()) {
                 ParcelFileDescriptor.fromSocket(rtp)
             } else {
@@ -414,23 +430,34 @@ class IccoaConnector : ProjectionConnector {
                 pair[1]
             }
             val channel = target.use {
-                own(checkNotNull(host.project(config.width,config.height,config.fps,it)))
+                own(checkNotNull(hostBridge.project(plan,calibrationKey,it)))
             }
             val ack = FileInputStream(channel.fileDescriptor)
             val result = ack.read()
             check(result in 1..2)
             wire = DataOutputStream(FileOutputStream(channel.fileDescriptor))
             task("desktop_closed") { ack.read(); fail("desktop_closed") }
-            geometry = "${config.width} × ${config.height}"
+            val zh = context.resources.configuration.locales[0].language == "zh"
+            val notice = if (plan.notice == IccoaResolutionNotice.RECEIVER_LIMIT)
+                if (zh) " · 车机分辨率限制 (resolution_fallback)" else " · receiver size limit (resolution_fallback)" else ""
+            geometry = "${plan.width} × ${plan.height} · ${plan.fps} fps$notice"
             state(State.STREAMING,geometry)
             return result == 2
         }
-        override fun pause() { send(Commands.PAUSE); state(State.PAUSED) }
+        override fun pause() { cancelProjectedTouch(); send(Commands.PAUSE); state(State.PAUSED) }
         override fun resume() { send(Commands.RESUME); state(State.STREAMING,geometry) }
         override fun idr() = send(Commands.IDR)
         override fun key(code:Int) = send(Commands.KEY,code)
-        override fun cancel() = send(Commands.CANCEL)
-        override fun touch(event:CarTouch) = with(event) { send(Commands.TOUCH,action,x,y,x2,y2,index) }
+        override fun cancel() = cancelProjectedTouch()
+        override fun touch(event:CarTouch) = deliverProjectedTouch(event)
+    }
+
+    private fun cancelProjectedTouch() = touchGate.cancel()
+
+    private fun deliverProjectedTouch(event: CarTouch) {
+        val basis = touchBasis ?: return
+        val plan = displayPlan ?: return
+        touchGate.apply(plan.touch(event,basis))
     }
 
     private fun send(command:Int,vararg values:Int) {
