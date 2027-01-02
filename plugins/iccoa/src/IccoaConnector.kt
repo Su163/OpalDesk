@@ -42,6 +42,7 @@ class IccoaConnector : ProjectionConnector {
     @Volatile private var scanCycle: CarlinkScanCycle? = null
     @Volatile private var phase = State.CLOSED
     @Volatile private var gatt:BluetoothGatt? = null
+    @Volatile private var bootstrap: CarlinkGattTable.Complete<BluetoothGattCharacteristic>? = null
     @Volatile private var pin:String? = null
     @Volatile private var wire:DataOutputStream? = null
     @Volatile private var geometry = ""
@@ -156,6 +157,7 @@ class IccoaConnector : ProjectionConnector {
     private fun openGatt() {
         val device = requireNotNull(devices[selected])
         val old = gatt
+        bootstrap = null
         gatt = null
         if (old != null) {
             runCatching { old.disconnect() }
@@ -180,15 +182,29 @@ class IccoaConnector : ProjectionConnector {
         override fun onMtuChanged(g:BluetoothGatt, mtu:Int, status:Int) = guarded("ble_mtu") {
             if (g === gatt) setup.mtuComplete()
         }
+        override fun onServiceChanged(g: BluetoothGatt) = guarded("ble_services") {
+            if (g === gatt) setup.databaseChanged()
+        }
         override fun onServicesDiscovered(g:BluetoothGatt,status:Int) = guarded("not_carlink") {
-            if (g !== gatt || !setup.servicesReady()) return@guarded
-            if (status != BluetoothGatt.GATT_SUCCESS) return@guarded fail("ble_service_status_${diagnosticGattStatus(status)}")
-            val svc = g.getService(CARLINK_SERVICE)
-            if (svc == null) {
-                return@guarded fail(missingCarlinkService(candidates.advertised(selected), g.services.size))
+            if (g !== gatt) return@guarded
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                setup.servicesReady("ble_service_status_${diagnosticGattStatus(status)}")
+                return@guarded
             }
-            if (svc.getCharacteristic(client) == null) return@guarded fail("ble_client_missing")
-            val reply = svc.getCharacteristic(server) ?: return@guarded fail("ble_reply_missing")
+            val services = g.services
+            val matching = services.filter { it.uuid == CARLINK_SERVICE }.map {
+                CarlinkGattEndpoints(it.getCharacteristic(client), it.getCharacteristic(server))
+            }
+            val table = resolveCarlinkGatt(candidates.advertised(selected), services.size, matching,
+                canWrite = { it.properties and CLIENT_WRITE_PROPERTIES != 0 },
+                canSubscribe = { it.properties and SERVER_UPDATE_PROPERTIES != 0 })
+            if (table is CarlinkGattTable.Missing) {
+                setup.servicesReady(table.reason, table.mayRetry)
+                return@guarded
+            }
+            if (table !is CarlinkGattTable.Complete || !setup.servicesReady()) return@guarded
+            bootstrap = table
+            val reply = table.server
             if (!g.setCharacteristicNotification(reply, true)) return@guarded fail("ble_notify_local")
             val descriptor = reply.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))
             bleDiagnostics.subscription(writeCccd, descriptor != null)
@@ -208,7 +224,7 @@ class IccoaConnector : ProjectionConnector {
         }
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) =
             guarded("ble_subscribe") {
-                if (g !== gatt || descriptor.characteristic.uuid != server) return@guarded
+                if (g !== gatt || !descriptor.characteristic.matches(bootstrap?.server)) return@guarded
                 if (setup.subscribed()) {
                     if (status != BluetoothGatt.GATT_SUCCESS) return@guarded fail("ble_cccd_callback_${diagnosticGattStatus(status)}")
                     bleDiagnostics.subscriptionConfirmed()
@@ -216,16 +232,16 @@ class IccoaConnector : ProjectionConnector {
                 }
             }
         override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,status:Int) {
-            if (g !== gatt || received.get()) return
+            if (g !== gatt || !c.matches(bootstrap?.client) || received.get()) return
             if (status != BluetoothGatt.GATT_SUCCESS) fail("ble_write_callback_${diagnosticGattStatus(status)}")
             else if (c.uuid == client) bleDiagnostics.writeCallbackSucceeded()
         }
         @Deprecated("API 30–32")
         override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic) {
-            if (g === gatt && c.uuid == server) receive(c.value)
+            if (g === gatt && c.matches(bootstrap?.server)) receive(c.value)
         }
         override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic,value:ByteArray) {
-            if (g === gatt && c.uuid == server) receive(value)
+            if (g === gatt && c.matches(bootstrap?.server)) receive(value)
         }
     }
     override fun remembered(id:String) = pairs.has(id)
@@ -244,7 +260,7 @@ class IccoaConnector : ProjectionConnector {
         this.pin = pin
         state(State.JOINING,"GATT",30)
         val device = checkNotNull(gatt)
-        val c = device.getService(CARLINK_SERVICE).getCharacteristic(client)
+        val c = checkNotNull(bootstrap).client
         val channel = IccoaClientProfile.channel(context)
         val bytes = if (pin == null) profile.clientInfoQuick(Build.MODEL,channel)
             else profile.clientInfo(pin,Build.MODEL,channel)
@@ -357,6 +373,7 @@ class IccoaConnector : ProjectionConnector {
     private fun finish(result:State,detail:String) {
         if (!closed.compareAndSet(false,true)) return
         pin = null
+        bootstrap = null
         phase = result
         synchronized(this) { fragments.clear() }
         bleHandler.removeCallbacksAndMessages(null)

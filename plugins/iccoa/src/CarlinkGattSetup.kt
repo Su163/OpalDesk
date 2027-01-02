@@ -7,9 +7,10 @@ internal class CarlinkGattSetup(
     private val discover: () -> Unit,
     private val fail: (String) -> Unit,
 ) {
-    private enum class Stage { IDLE, CONNECT, RETRY, MTU, SERVICES, SUBSCRIBE, READY, FAILED }
+    private enum class Stage { IDLE, CONNECT, RETRY, MTU, SERVICES, WAIT_TABLE, SUBSCRIBE, READY, FAILED }
     private var stage = Stage.IDLE
     private var retried = false
+    private var tableRetries = 0
     private var generation = 0
 
     private fun enter(next: Stage, delay: Long, timeout: () -> Unit) {
@@ -43,14 +44,43 @@ internal class CarlinkGattSetup(
 
     fun mtuComplete() {
         if (stage != Stage.MTU) return
+        requestTable()
+    }
+
+    private fun requestTable() {
         enter(Stage.SERVICES, 12000) { linkFailed("ble_services_timeout") }
         discover()
     }
 
-    fun servicesReady(): Boolean {
+    /** Handle each discovery response once. Only a selected peer with ICCOA evidence gets retries. */
+    fun servicesReady(problem: String? = null, retryIncomplete: Boolean = false): Boolean {
         if (stage != Stage.SERVICES) return false
+        if (problem != null) {
+            if (!retryIncomplete || tableRetries == TABLE_RETRY_DELAYS.size) {
+                linkFailed(problem)
+            } else {
+                val delay = TABLE_RETRY_DELAYS[tableRetries++]
+                if (tableRetries == TABLE_RETRY_DELAYS.size && !retried) {
+                    // Last try: a fresh public GATT client, never a hidden cache reset or another peer.
+                    retried = true
+                    enter(Stage.RETRY, delay, reconnect)
+                } else {
+                    enter(Stage.WAIT_TABLE, delay, ::requestTable)
+                }
+            }
+            return false
+        }
         enter(Stage.SUBSCRIBE, 8000) { linkFailed("ble_subscribe_timeout") }
         return true
+    }
+
+    private companion object {
+        val TABLE_RETRY_DELAYS = longArrayOf(1500L, 5000L)
+    }
+
+    /** A public Service Changed callback can wake a pending retry; never overlap discovery. */
+    fun databaseChanged() {
+        if (stage == Stage.WAIT_TABLE) requestTable()
     }
 
     // Carlink peers may publish a CCCD but never acknowledge writes to it.
