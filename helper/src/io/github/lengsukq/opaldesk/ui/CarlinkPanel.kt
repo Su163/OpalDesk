@@ -52,6 +52,7 @@ internal fun CarlinkPanel(version: Long, zh: Boolean) {
                 CarlinkHint(if (zh) "手机投向车机 · 请驻车操作" else "Phone to receiver · Set up while parked")
             }
         }
+        CarOutputSection(version,zh)
         if (!session.active) {
             CarlinkStart(version, session, zh)
             return@Column

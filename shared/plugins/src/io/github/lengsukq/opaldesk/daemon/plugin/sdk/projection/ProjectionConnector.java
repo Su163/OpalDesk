@@ -22,6 +22,13 @@ public interface ProjectionConnector extends AutoCloseable {
         /** Called on a worker after peer authentication and PLAY. The caller retains media.
          * Returned socket carries plugin-private controls and session lifetime, never video frames. */
         ParcelFileDescriptor project(int width, int height, int fps, ParcelFileDescriptor media);
+        /** Optional session-only density (0 = native host policy). identity is opaque and local to this user. */
+        default ParcelFileDescriptor projectConfigured(int width, int height, int fps, int dpi,
+                String calibrationKey, ParcelFileDescriptor media) { return project(width, height, fps, media); }
+        /** Receiver touch in encoded output pixels; empty consumes event. Absent contact is (-1,-1). */
+        default int[] mapReceiverTouch(int action, int x, int y, int x2, int y2) { return new int[]{x,y,x2,y2}; }
+        /** Optional strictly bounded aggregate diagnostic. No coordinates, identity, or input contents. */
+        default void reportReceiverInputDiagnostics(String summary) {}
     }
     int apiVersion();
     void initialize(Context context, Host host, Map<String,String> settings);

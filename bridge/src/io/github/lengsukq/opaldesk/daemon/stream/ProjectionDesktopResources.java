@@ -48,6 +48,8 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
             new io.github.lengsukq.opaldesk.daemon.input.RemoteTouchSequence();
     private int currentBitrate;
     private int negotiatedBitrate;
+    private int configuredDpi;
+    void useProjectionDensity(int dpi) { configuredDpi = dpi; }
     private ProjectionPcmLease pcmLease;
     private java.util.function.Supplier<? extends java.util.Collection<Integer>> audioUids;
     private boolean deviceAudioGranted;
@@ -152,7 +154,7 @@ public class ProjectionDesktopResources implements io.github.lengsukq.opaldesk.d
             System.out.println("OPALDESK_PROJECTION_GEOMETRY_REQUEST " + width + "x" + height + "@" + requested.fps);
             currentBitrate = requested.bitrateKbps;
             negotiatedBitrate = currentBitrate;
-            int dpi = DisplayGeometryUtil.computeProjectionDesktopDpi(width, height);
+            int dpi = configuredDpi == 0 ? DisplayGeometryUtil.computeProjectionDesktopDpi(width, height) : configuredDpi;
             sink = new RemoteStreamSink(DisplaySink.SINK_REMOTE_WIFI, listener);
             sink.setMaxBitrateKbps(OpalCastCompositorBridge.resolveMaxBitrateKbpsForSink(DisplaySink.SINK_REMOTE_WIFI));
             sink.setRepeatPreviousFrameAfterUs(RemoteStreamSink.resolveRepeatPreviousFrameAfterUs("", requested.fps));

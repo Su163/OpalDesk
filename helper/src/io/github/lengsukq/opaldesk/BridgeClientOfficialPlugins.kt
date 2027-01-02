@@ -166,7 +166,7 @@ internal fun BridgeClient.connectorBytes(id:Id, version:Long):ByteArray {
 }
 
 internal fun BridgeClient.project(id:Id, version:Long, width:Int, height:Int, fps:Int,
-                                  media:ParcelFileDescriptor):ParcelFileDescriptor? {
+                                  media:ParcelFileDescriptor, configuredDpi:Int = 0):ParcelFileDescriptor? {
     val svc = getService() ?: return null
     val pair = ParcelFileDescriptor.createSocketPair()
     val started = pair[1].use { control ->
@@ -178,6 +178,7 @@ internal fun BridgeClient.project(id:Id, version:Long, width:Int, height:Int, fp
             it.writeInt(fps)
             it.writeFileDescriptor(media.fileDescriptor)
             it.writeFileDescriptor(control.fileDescriptor)
+            if (configuredDpi != 0) it.writeInt(configuredDpi)
         }) { it.readInt() == 1 }
     }
     if (started == true) return pair[0]

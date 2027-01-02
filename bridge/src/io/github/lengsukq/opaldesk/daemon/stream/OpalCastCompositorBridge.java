@@ -378,9 +378,9 @@ public final class OpalCastCompositorBridge implements RemoteStreamServer.Sessio
     }
 
     /** Transfer ownership only after construction. A failed start drains via ProjectionSessions. */
-    public boolean startProjection(Id id, long version, int width, int height, int fps,
+    public boolean startProjection(Id id, long version, int width, int height, int fps, int dpi,
                                    ParcelFileDescriptor media, ParcelFileDescriptor control) throws Exception {
-        return CastSessionControl.startProjection(this, id, version, width, height, fps, media, control);
+        return CastSessionControl.startProjection(this, id, version, width, height, fps, dpi, media, control);
     }
 
     /** Authenticated projection plugins use the same exclusive registry and DeX lifecycle. */

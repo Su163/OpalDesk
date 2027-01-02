@@ -43,10 +43,11 @@ final class OfficialPluginTransactions {
             int width = data.readInt(), height = data.readInt(), fps = data.readInt();
             media = data.readFileDescriptor();
             control = data.readFileDescriptor();
+            int dpi = data.dataAvail() == 0 ? 0 : readCarDensity(data, id, version);
             if (media != null && control != null && data.dataAvail() == 0
                     && isSocket(media)
                     && isSocket(control)
-                    && remote.startProjection(id, version, width, height, fps, media, control)) {
+                    && remote.startProjection(id, version, width, height, fps, dpi, media, control)) {
                 media = control = null;
                 reply.writeInt(1);
                 return;
@@ -59,6 +60,16 @@ final class OfficialPluginTransactions {
             close(reader);
         }
         reply.writeInt(0);
+    }
+
+    private static int readCarDensity(Parcel data, Id id, long version) {
+        if (id != Id.ICCOA || version < 2018 || data.dataAvail() != Integer.BYTES)
+            throw new IllegalArgumentException("Unexpected projection settings");
+        int dpi = data.readInt();
+        if (dpi < io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.MIN_CAST_DPI ||
+                dpi > io.github.lengsukq.opaldesk.daemon.geometry.DisplayGeometryUtil.MAX_CAST_DPI)
+            throw new IllegalArgumentException("Invalid density");
+        return dpi;
     }
 
     private static boolean isSocket(ParcelFileDescriptor fd) throws android.system.ErrnoException {

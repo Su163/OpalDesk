@@ -87,7 +87,7 @@ final class CastSessionControl {
         }
     }
 
-    static boolean startProjection(OpalCastCompositorBridge self, Id id, long version, int width, int height, int fps,
+    static boolean startProjection(OpalCastCompositorBridge self, Id id, long version, int width, int height, int fps, int dpi,
                                    ParcelFileDescriptor media, ParcelFileDescriptor control) throws Exception {
         var provider = OfficialPluginRuntime.acquireProvider(id, version);
         var handedOff = new java.util.concurrent.atomic.AtomicBoolean();
@@ -96,7 +96,11 @@ final class CastSessionControl {
             var profile = new ProjectionResources.VideoProfile(width, height, fps, 8000, ProjectionResources.VideoProfile.H264);
             String owner = "plugin/" + id.value;
             return Boolean.TRUE.equals(self.projectionSessions.launch(owner,
-                    () -> self.reserveProjectionDesktop(false),
+                    () -> {
+                        var resources = self.reserveProjectionDesktop(false);
+                        if (resources != null) resources.useProjectionDensity(dpi);
+                        return resources;
+                    },
                     resources -> {
                         var session = provider.create(resources, profile, media, control, settings, ended -> {
                             self.projectionSessions.ended(owner, ended);

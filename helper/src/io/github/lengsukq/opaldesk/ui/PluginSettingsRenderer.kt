@@ -52,7 +52,7 @@ private val panelRenderers: Map<String, PluginPanel> = mapOf(
 @Composable
 internal fun RegisteredPluginSettings(
     id: String, version: Long, bundled: Boolean, connected: Boolean, isZh: Boolean,
-    onOpenMoonlightLab: (() -> Unit)?,
+    onOpenMoonlightLab: (() -> Unit)?, carOutputOnly: Boolean = false,
 ) {
     val onPhone = LocalView.current.display?.displayId == Display.DEFAULT_DISPLAY
     val scope = rememberCoroutineScope()
@@ -83,6 +83,8 @@ internal fun RegisteredPluginSettings(
     val values = registered.associate { it.id to it.value }
     fun change(option: PluginSettingOption, value: String) {
         if (!connected || !onPhone || saving || (option.kind != "ACTION" && option.value == value)) return
+        val invalid = if (id == "iccoa") invalidCarOutputField(option.id,value,isZh) else null
+        if (invalid != null) { message = invalid; return }
         saving = true
         message = ""
         scope.launch {
@@ -112,7 +114,12 @@ internal fun RegisteredPluginSettings(
                 else (if (advanced) "Hide advanced settings" else "Advanced settings (certificate / USB network)"),
                 compact = true, filled = false, onClick = { advanced = !advanced })
         }
-        registered.filter { advanced || it.id !in advancedIds }.forEach { option ->
+        val carMode = values["resolution_mode"]
+        registered.filter { option ->
+            (!carOutputOnly || option.id in carOutputFields) &&
+                (carMode == null || carMode == "custom" || option.id !in customCarDimensions) &&
+                (advanced || option.id !in advancedIds)
+        }.forEach { option ->
             key(option.id) {
                 if (option.kind == "HOST_PANEL") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

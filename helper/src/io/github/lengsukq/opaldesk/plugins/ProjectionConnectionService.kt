@@ -91,6 +91,10 @@ class ProjectionConnectionService : Service() {
         private val main = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         private val closed = AtomicBoolean()
+        private val touchOwner = CarTouchSession.ticket()
+        private val diagnosticGate = CarInputDiagnosticGate()
+        private var offsetX = 0
+        private var offsetY = 0
         private var transport:ProjectionTransport? = null
         private var callback:ConnectivityManager.NetworkCallback? = null
         private var receiver:BroadcastReceiver? = null
@@ -135,7 +139,10 @@ class ProjectionConnectionService : Service() {
                         if (!id.matchesEntryApi(id.hostApi, result.apiVersion())) throw LinkageError()
                         check(BridgeClient.officialPluginState()[id].version == version)
                         val settings = checkNotNull(BridgeClient.readOfficialPluginSettings(id.value,version))
-                        result.initialize(applicationContext,this@Attempt,settings.associate { it.id to it.value })
+                        val values = settings.associate { it.id to it.value }
+                        offsetX = values["offset_x"]?.toIntOrNull() ?: 0
+                        offsetY = values["offset_y"]?.toIntOrNull() ?: 0
+                        result.initialize(applicationContext,this@Attempt,values)
                         result
                     }
                     connector = plugin
@@ -271,8 +278,29 @@ class ProjectionConnectionService : Service() {
             if (closed.get()) return null
             return BridgeClient.project(id,version,width,height,fps,media)
         }
+        override fun projectConfigured(width:Int,height:Int,fps:Int,dpi:Int,calibrationKey:String,
+                                       media:ParcelFileDescriptor):ParcelFileDescriptor? {
+            if (closed.get() || id != Id.ICCOA || version < 2018 || (dpi != 0 && dpi !in 80..640) ||
+                width !in 2..8192 || height !in 2..8192 || fps !in 1..240) return null
+            val control = BridgeClient.project(id,version,width,height,fps,media,dpi) ?: return null
+            if (!CarTouchSession.open(touchOwner,CarTouchPreferences(applicationContext),CarGeometry(width,height,fps,dpi),
+                    calibrationKey,offsetX,offsetY) { !closed.get() }) {
+                control.close()
+                return null
+            }
+            return control
+        }
+        override fun mapReceiverTouch(action:Int,x:Int,y:Int,x2:Int,y2:Int):IntArray =
+            if (id == Id.ICCOA && !closed.get()) CarTouchSession.route(touchOwner,action,x,y,x2,y2) else intArrayOf()
+
+        override fun reportReceiverInputDiagnostics(summary:String) {
+            if (id == Id.ICCOA && !closed.get() && diagnosticGate.accept(summary,SystemClock.elapsedRealtime()))
+                OpalLogStore.i("ProjectionInput",summary)
+        }
+
         fun finish(state:State,detail:String) {
             if (!closed.compareAndSet(false,true)) return
+            CarTouchSession.end(touchOwner)
             val report = evidence?.finish()
             main.post {
                 val code = detail.takeIf { state == State.FAILED && it.matches(Regex("[a-zA-Z_][a-zA-Z_0-9]{0,47}")) }.orEmpty()

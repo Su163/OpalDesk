@@ -66,6 +66,7 @@ fun OutputResolutionSectionContent(
     compactMode: Boolean = false,
 ) {
     val ctx = LocalContext.current
+    if (CarOutputSettingsEntry()) return
     val savedPresets by AppPrefs.customResolutionPresetsFlow.collectAsState()
     val profileState by ProfileConfigStore.stateFlow.collectAsState()
     val activeSlot = profileState.activeSavedSlot

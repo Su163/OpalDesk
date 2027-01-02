@@ -546,6 +546,7 @@ class ExternalDesktopActivity : ComponentActivity() {
                                 text = directComposingText,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             )
+                            if (curExtSession.isRemoteCastDisplay) io.github.lengsukq.opaldesk.ui.CarTouchTarget(currentDisplayId)
                         }
                     }
                 }
