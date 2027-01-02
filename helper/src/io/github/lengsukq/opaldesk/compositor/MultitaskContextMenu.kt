@@ -184,6 +184,12 @@ internal fun MultitaskContextMenu(
                         }
                     }
                 }
+                PlacementRow(ChromeGlyph.RELOAD, stringResource(R.string.window_header_reload)) {
+                    if (!claim()) return@PlacementRow
+                    BridgeClient.sendWindowActionAsyncImpl(window.windowId, BridgeProtocol.WinAction.RELOAD_APP,
+                        grant, stillTargets = { current -> stillTargets(current) && identity.stillIn(current) })
+                    ui.contextMenuTarget = null
+                }
                 PlacementRow(ChromeGlyph.MAXIMIZE, stringResource(R.string.taskbar_ctx_maximize)) {
                     if (!claim()) return@PlacementRow
                     BridgeClient.sendWindowActionAsyncImpl(window.windowId, BridgeProtocol.WinAction.TOGGLE_FULLSCREEN,

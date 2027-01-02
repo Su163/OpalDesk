@@ -94,16 +94,22 @@ data class MultitaskLayoutBook(
     val stackedRightPermille: Int = 0,
     val toolbarHidden: Boolean = false,
     val toolbarAutoHide: Boolean = false,
+    val twinPermille: Int = 0,
+    val twinLeftPermille: Int = 0,
 ) {
     internal fun splitFor(preset: MultitaskPreset): Int = when (preset) {
         MultitaskPreset.STACKED -> stackedPermille
         MultitaskPreset.STACKED_RIGHT -> stackedRightPermille
+        MultitaskPreset.TWIN -> twinPermille
+        MultitaskPreset.TWIN_LEFT -> twinLeftPermille
         else -> 0
     }
 
     internal fun withSplit(preset: MultitaskPreset, permille: Int): MultitaskLayoutBook = when (preset) {
         MultitaskPreset.STACKED -> copy(stackedPermille = splitOrAuto(permille))
         MultitaskPreset.STACKED_RIGHT -> copy(stackedRightPermille = splitOrAuto(permille))
+        MultitaskPreset.TWIN -> copy(twinPermille = splitOrAuto(permille))
+        MultitaskPreset.TWIN_LEFT -> copy(twinLeftPermille = splitOrAuto(permille))
         else -> this
     }
 

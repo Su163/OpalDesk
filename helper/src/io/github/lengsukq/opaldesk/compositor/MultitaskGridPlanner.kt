@@ -23,7 +23,7 @@ internal object MultitaskGridPlanner {
     fun plan(
         bar: WindowRect, body: WindowRect, density: Float, order: List<Int>, requestedPage: Int,
         focused: Int?, preset: MultitaskPreset, custom: MultitaskGrid?,
-        appAspects: Map<Int, Pair<Int, Int>> = emptyMap(),
+        appAspects: Map<Int, Pair<Int, Int>> = emptyMap(), splitPermille: Int = 0,
     ): MultitaskLayout {
         val side = if (preset.railOnRight) MultitaskRailEdge.RIGHT else MultitaskRailEdge.LEFT
         val spec = custom ?: MultitaskGrid(
@@ -81,6 +81,13 @@ internal object MultitaskGridPlanner {
         val slots = linkedMapOf<Int, WindowRect>()
         val mains = order.take(main.size)
         fill(slots, mains, area, main, byColumn = false)
+        // Resize only the two live mains; the preview rail is independent.
+        val twin = if (custom == null && preset.isTwin && mains.size == 2 && main.columns == 2)
+            TwinPaneDivider.create(area, minW, density, splitPermille) else null
+        if (twin != null) {
+            slots[mains[0]] = area.copy(right = twin.boundary)
+            slots[mains[1]] = area.copy(left = twin.boundary)
+        }
         val pages = if (visible) 1 + (count - 1) / rail.size else 1
         val page = requestedPage.coerceIn(0, pages - 1)
         if (visible) {
@@ -118,7 +125,8 @@ internal object MultitaskGridPlanner {
         val dropArea = if (custom?.hasOrientedSlots == true) freeMultitaskDropArea(target, fitted.values, previewMin) else target
         return MultitaskLayout(bar, fitted.values.firstOrNull() ?: body, fitted, order, page, pages,
             !sideRail, preset, dropArea, focused, main.size, rail.size, body.bottom, custom, edge,
-            nativeReference = reference, nativeSlotFrames = native)
+            nativeReference = reference, nativeSlotFrames = native, twinDivider = twin,
+            splitPermille = if (custom == null && preset.isTwin) splitPermille else 0)
     }
 
     private val MultitaskRailEdge.side get() = this == MultitaskRailEdge.LEFT || this == MultitaskRailEdge.RIGHT

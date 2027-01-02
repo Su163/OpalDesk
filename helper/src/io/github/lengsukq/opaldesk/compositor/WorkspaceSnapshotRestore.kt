@@ -104,7 +104,7 @@ private fun WorkspaceMemorySession.restoreMulti(snapshot: WorkspaceSnapshot, own
     state.paneTabs = snapshot.paneTabs
         ?.let { PaneTabCodec.decode("{\"paneTabs\":$it}") }
         ?.copy(pendingSwitch = null) ?: PaneTabState()
-    if (state.requestedPreset.isStacked) state.restoredSplitPermille = snapshot.splitPermille
+    if (state.requestedPreset.isStacked || state.requestedPreset.isTwin) state.restoredSplitPermille = snapshot.splitPermille
     state.page = plan.page
     state.lastMainFocus = plan.primary
     // Preserve both primaries even when the last-created task in the daemon is a rail app.

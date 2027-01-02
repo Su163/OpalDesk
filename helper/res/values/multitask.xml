@@ -65,4 +65,6 @@
     <string name="multitask_auto_hide_toolbar">Auto-hide toolbar</string>
     <string name="multitask_disable_auto_hide_toolbar">Keep toolbar visible</string>
     <string name="multitask_reveal_toolbar">Show workspace toolbar</string>
+    <string name="multitask_twin_split_adjust">Resize the two main panes horizontally. Drag or use the left and right keys; double-tap to reset.</string>
+    <string name="multitask_saved_groups">Saved task groups</string>
 </resources>

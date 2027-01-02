@@ -65,4 +65,6 @@
     <string name="multitask_auto_hide_toolbar">自动隐藏工作区工具栏</string>
     <string name="multitask_disable_auto_hide_toolbar">关闭自动隐藏工具栏</string>
     <string name="multitask_reveal_toolbar">显示工作区工具栏</string>
+    <string name="multitask_twin_split_adjust">左右拖动调整双主屏比例，双击复位；也可使用左右方向键。</string>
+    <string name="multitask_saved_groups">已存任务组</string>
 </resources>

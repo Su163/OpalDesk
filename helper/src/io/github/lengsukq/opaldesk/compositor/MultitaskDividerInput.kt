@@ -12,13 +12,13 @@ import kotlin.math.abs
  * claims it. Once rejected, this sequence cannot become a click or be handed to another finger. */
 internal enum class MultitaskDividerIntent { WAIT, RESIZE, PASS;
     companion object {
-        fun at(displacement: Offset, slop: Float): MultitaskDividerIntent {
+        fun at(displacement: Offset, slop: Float, horizontalMotion: Boolean = false): MultitaskDividerIntent {
             if (!displacement.x.isFinite() || !displacement.y.isFinite()) return PASS
             val x = abs(displacement.x)
             val y = abs(displacement.y)
             return when {
                 maxOf(x, y) <= slop -> WAIT
-                y > x -> RESIZE
+                (if (horizontalMotion) x > y else y > x) -> RESIZE
                 else -> PASS
             }
         }
@@ -56,7 +56,9 @@ internal suspend fun PointerInputScope.trackMultitaskDivider(
         }
         val slop = if (mouse) viewConfiguration.touchSlop * .5f else viewConfiguration.touchSlop
         var owner: MultitaskSplitDrag? = null
-        var previousY = down.position.y
+        val horizontal = input.layout.twinDivider != null
+        fun axis(p: Offset) = if (horizontal) p.x else p.y
+        var previous = axis(down.position)
         try {
             while (true) {
                 val event = awaitPointerEvent(pass)
@@ -80,7 +82,7 @@ internal suspend fun PointerInputScope.trackMultitaskDivider(
                 }
                 if (owner == null) {
                     if (!change.pressed) break // Plain taps are handled by the standard tap detector.
-                    when (MultitaskDividerIntent.at(change.position - down.position, slop)) {
+                    when (MultitaskDividerIntent.at(change.position - down.position, slop, horizontal)) {
                         MultitaskDividerIntent.WAIT -> continue
                         MultitaskDividerIntent.PASS -> { change.consume(); break }
                         MultitaskDividerIntent.RESIZE -> {
@@ -91,8 +93,9 @@ internal suspend fun PointerInputScope.trackMultitaskDivider(
                 }
                 val active = owner
                 if (input.state.splitDrag !== active) break
-                active.move(change.position.y - previousY)
-                previousY = change.position.y
+                val now = axis(change.position)
+                active.move(now - previous)
+                previous = now
                 change.consume()
                 if (released) {
                     input.state.endSplit(active, commit = true)?.let(commit)

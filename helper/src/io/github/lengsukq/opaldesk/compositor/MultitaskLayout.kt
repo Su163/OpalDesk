@@ -57,7 +57,9 @@ internal data class MultitaskLayout(
     val emptyMains: List<WindowRect> = emptyList(),
     val mainCells: List<WindowRect> = emptyList(),
     val temporaryDivider: WindowRect? = null,
+    val twinDivider: TwinPaneDivider? = null,
 ) {
+    val adjustableSplit get() = split ?: twinDivider?.axis
     val emptyLower get() = newAppRail?.takeIf { split != null && order.size == 1 }
     val workspaceTop get() = if (split == null) toolbar.top else main.top
     val mainIds: List<Int> = order.take(mainCapacity)
@@ -300,7 +302,7 @@ internal object MultitaskLayoutPolicy {
                 val fallback = if (requestedPreset.railOnRight) MultitaskPreset.TWIN else MultitaskPreset.TWIN_LEFT
                 return plan(canvasW, canvasH, density, topInsetDp, order, requestedPage, fallback, focusedMainId,
                     toolbarHidden = toolbarHidden, appAspects = appAspects, toolbarAutoHide = toolbarAutoHide,
-                    vdCapacity = vdCapacity)?.copy(splitPermille = splitPermille)
+                    vdCapacity = vdCapacity)?.copy(splitPermille = splitPermille, twinDivider = null)
             }
             if (order.isNotEmpty()) return stackedLayout(split, canvasW, top, canvasH, density, order,
                 requestedPage, focusedMainId, requestedPreset, splitPermille).copy(vdCapacity = vdCapacity)
@@ -329,7 +331,7 @@ internal object MultitaskLayoutPolicy {
         if (grid != null || preset.isTwin ||
             (requestedPreset in setOf(MultitaskPreset.AUTO, MultitaskPreset.LEFT, MultitaskPreset.RIGHT) &&
                 body.width >= px(600f) && availableHeight >= px(AUTO_GRID_MIN_WORKSPACE_DP))) {
-            return MultitaskGridPlanner.plan(bar, body, density, order, requestedPage, focusedMainId, preset, grid, appAspects)
+            return MultitaskGridPlanner.plan(bar, body, density, order, requestedPage, focusedMainId, preset, grid, appAspects, splitPermille)
                 .copy(toolbarHidden = compact, toolbarAutoHide = autoHide, vdCapacity = vdCapacity)
         }
         val horizontal = preset == MultitaskPreset.TOP

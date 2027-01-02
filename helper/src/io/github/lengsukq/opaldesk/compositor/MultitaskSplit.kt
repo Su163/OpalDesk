@@ -56,7 +56,7 @@ internal data class MultitaskSplit(
 
 /** MOVE invalidates the draw-only guide. No live window, Surface, input frame or slot changes until UP. */
 internal class MultitaskSplitDrag(val layout: MultitaskLayout) {
-    private val split = requireNotNull(layout.split)
+    private val split = requireNotNull(layout.adjustableSplit)
     private var delta = 0f
     var height by mutableIntStateOf(split.height)
         private set

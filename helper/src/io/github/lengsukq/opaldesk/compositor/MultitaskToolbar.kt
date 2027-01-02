@@ -268,6 +268,11 @@ private fun AppStrip(
                 }
             }
         }
+        // Reuse the slot/mode-bound workspace templates rather than starting a second group model.
+        if (scene.windows.isNotEmpty()) MultitaskButton(ChromeGlyph.STAGE_MANAGER,
+            stringResource(R.string.multitask_saved_groups)) {
+            if (!ui.multitask.interacting && !ui.multitask.launchInProgress) ui.openExposeOverview()
+        }
         for (window in scene.windows.sortedBy { it.windowId }) key(window.windowId) {
             val active = layout.primary == window.windowId
             val name = rememberWindowAppTitle(window, appLabels[window.appKey])

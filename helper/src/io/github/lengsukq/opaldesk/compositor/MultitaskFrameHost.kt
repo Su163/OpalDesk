@@ -131,7 +131,7 @@ internal class MultitaskState {
     val interacting get() = drag != null || splitDrag != null
 
     fun beginSplit(layout: MultitaskLayout): MultitaskSplitDrag? {
-        if (interacting || launchInProgress || layout != currentLayout || layout.split == null) return null
+        if (interacting || launchInProgress || layout != currentLayout || layout.adjustableSplit == null) return null
         splitToolsOpen = false
         return MultitaskSplitDrag(layout).also { splitDrag = it }
     }

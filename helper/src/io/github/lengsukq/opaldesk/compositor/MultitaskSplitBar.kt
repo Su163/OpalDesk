@@ -153,7 +153,7 @@ internal data class MultitaskSplitInput(
     private val generation: Long = ui.multitask.modeGeneration,
 ) {
     val state get() = ui.multitask
-    val split = requireNotNull(layout.split)
+    val split = requireNotNull(layout.adjustableSplit)
 
     fun ownsMembers(scene: CompositorScene): Boolean = members?.stillIn(scene) == true
 

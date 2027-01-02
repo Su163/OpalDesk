@@ -127,6 +127,8 @@ internal fun MultitaskModeSurface(
             return@Box
         }
         MultitaskEmphasisReturn(layout) { ui.multitask.emphasis = null }
+        if (ui.multitask.emphasis == null && !ui.multitask.pickerOpen && ui.contextMenuTarget == null)
+            TwinPaneDividerHandle(ui, layout, byId)
         if (stacked) MultitaskSplitBar(ui, layout, byId, icons, ::togglePicker)
         // Overlay, never reserve another row or cover the video. Retain the original app
         // strip and gesture owner while its active shortcut is being dragged out.

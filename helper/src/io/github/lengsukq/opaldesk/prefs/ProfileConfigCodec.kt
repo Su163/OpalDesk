@@ -225,6 +225,8 @@ internal object ProfileConfigCodec {
         if (book == MultitaskLayoutBook()) return
         append(",\"multitaskLayouts\":{")
         book.selected?.let { append("\"selected\":").append(MiniJson.quote(it)).append(',') }
+        if (book.twinPermille != 0) append("\"twinPermille\":").append(book.twinPermille).append(',')
+        if (book.twinLeftPermille != 0) append("\"twinLeftPermille\":").append(book.twinLeftPermille).append(',')
         if (book.stackedPermille != 0) append("\"stackedPermille\":").append(book.stackedPermille).append(',')
         if (book.stackedRightPermille != 0) append("\"stackedRightPermille\":").append(book.stackedRightPermille).append(',')
         if (book.toolbarHidden) append("\"toolbarHidden\":true,")
@@ -254,6 +256,8 @@ internal object ProfileConfigCodec {
             MultitaskNamedLayout(id, name, grid)
         }
         return MultitaskLayoutBook.decode(obj["selected"] as? String, entries).copy(
+            twinPermille = MultitaskLayoutBook.splitOrAuto(obj.int("twinPermille", 0)),
+            twinLeftPermille = MultitaskLayoutBook.splitOrAuto(obj.int("twinLeftPermille", 0)),
             stackedPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedPermille", 0)),
             stackedRightPermille = MultitaskLayoutBook.splitOrAuto(obj.int("stackedRightPermille", 0)),
             toolbarHidden = obj["toolbarHidden"] == true,
