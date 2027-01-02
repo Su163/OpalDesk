@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector
 import io.github.lengsukq.opaldesk.daemon.plugin.sdk.projection.ProjectionConnector.State
 import java.io.*
@@ -34,10 +36,13 @@ class IccoaConnector : ProjectionConnector {
     private val closed = AtomicBoolean()
     private val devices = ConcurrentHashMap<String,BluetoothDevice>()
     private val candidates = CarlinkScanBook()
+    private var genericVisible = false
+    private var selectedHint = AdvertisementHint.NONE
     private val client = UUID.fromString("2abcc850-9935-4f8a-ba84-123456789101")
     private val server = UUID.fromString("2abcc850-9935-4f8a-ba84-123456789102")
     private val fragments = CarlinkOfferReader()
     private val bleDiagnostics = CarlinkBleDiagnostics()
+    private val gattObservation = CarlinkGattObservation { Log.i("OpalIccoaGatt", it) }
     private val step = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var scanCycle: CarlinkScanCycle? = null
     @Volatile private var phase = State.CLOSED
@@ -46,9 +51,8 @@ class IccoaConnector : ProjectionConnector {
     @Volatile private var pin:String? = null
     @Volatile private var wire:DataOutputStream? = null
     @Volatile private var geometry = ""
-    private val submitted = AtomicBoolean()
+    private val handoff = CarlinkBootstrapGate()
     private val joined = AtomicBoolean()
-    private val received = AtomicBoolean()
 
     override fun apiVersion() = 3
     override fun initialize(context:Context, host:ProjectionConnector.Host, settings:Map<String,String>) {
@@ -101,13 +105,19 @@ class IccoaConnector : ProjectionConnector {
             val device = result.device
             val id = device.address
             val name = result.scanRecord?.deviceName?.takeIf { it.isNotBlank() } ?: device.name
-            val hint = (result.scanRecord?.serviceUuids.orEmpty() +
-                result.scanRecord?.serviceData.orEmpty().keys).any { isCarlinkService(it.uuid) }
-            val label = candidates.update(id, name, hint) ?: return@guarded
+            val hint = advertisementHint((result.scanRecord?.serviceUuids.orEmpty() +
+                result.scanRecord?.serviceData.orEmpty().keys).map { it.uuid })
+            val now = SystemClock.elapsedRealtime()
+            val seen = result.timestampNanos / 1_000_000L
+            if (!candidates.update(id, name, hint, seen, now)) return@guarded
             devices[id] = device
-            host.device(id, label)
+            publishCandidate(id, now)
         }
     }
+    private fun publishCandidate(id: String, now: Long) {
+        candidates.label(id, now, genericVisible)?.let { host.device(id, it) }
+    }
+
     override fun scan() = guarded("bluetooth") {
         state(State.SCANNING,timeout=60)
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -130,9 +140,20 @@ class IccoaConnector : ProjectionConnector {
         ))
         scanCycle = cycle
         cycle.start()
+        // Prioritize service evidence in the ICCOA-only scan without extra scan starts that can
+        // trigger Android rate limits. Keep the unfiltered and legacy/extended compatibility path.
+        bleHandler.postDelayed({
+            if (!closed.get() && phase == State.SCANNING) {
+                genericVisible = true
+                val now = SystemClock.elapsedRealtime()
+                candidates.identities().forEach { publishCandidate(it, now) }
+            }
+        }, ICCOA_PRIORITY_MS)
     }
     override fun select(id:String) = guarded("ble_connect") {
         require(phase == State.SCANNING)
+        selectedHint = requireNotNull(candidates.evidence(id, SystemClock.elapsedRealtime()))
+        gattObservation.selected(selectedHint)
         state(State.JOINING,"GATT")
         scanCycle?.close()
         selected = id
@@ -151,7 +172,17 @@ class IccoaConnector : ProjectionConnector {
         discover = {
             guarded("ble_services") { check(checkNotNull(gatt).discoverServices()) }
         },
-        fail = ::fail
+        fail = ::fail,
+        bondState = {
+            val value = when (gatt?.device?.bondState) {
+                BluetoothDevice.BOND_NONE -> CarlinkBond.NONE
+                BluetoothDevice.BOND_BONDING -> CarlinkBond.BONDING
+                BluetoothDevice.BOND_BONDED -> CarlinkBond.BONDED
+                else -> CarlinkBond.UNKNOWN
+            }
+            gattObservation.bond(value)
+            value
+        },
     )
 
     private fun openGatt() {
@@ -172,21 +203,41 @@ class IccoaConnector : ProjectionConnector {
 
     private val callback = object:BluetoothGattCallback() {
         override fun onConnectionStateChange(g:BluetoothGatt,status:Int,newState:Int) = guarded("ble_link") {
-            if (g !== gatt || received.get()) return@guarded
+            if (g !== gatt || handoff.received()) return@guarded
             if (status != 0 || newState == BluetoothProfile.STATE_DISCONNECTED) {
                 setup.linkFailed("ble_link_" + diagnosticGattStatus(status))
             } else if (newState == BluetoothProfile.STATE_CONNECTED) {
-                setup.connected { g.requestMtu(512) }
+                setup.connected {
+                    gattObservation.mtuPending()
+                    g.requestMtu(512).also { accepted ->
+                        if (!accepted) gattObservation.mtu(-1, false)
+                    }
+                }
             }
         }
         override fun onMtuChanged(g:BluetoothGatt, mtu:Int, status:Int) = guarded("ble_mtu") {
-            if (g === gatt) setup.mtuComplete()
+            if (g === gatt) {
+                gattObservation.mtu(status, true)
+                setup.mtuComplete()
+            }
         }
         override fun onServiceChanged(g: BluetoothGatt) = guarded("ble_services") {
-            if (g === gatt) setup.databaseChanged()
+            if (g !== gatt) return@guarded
+            gattObservation.changed()
+            // A table change cannot restart a submitted PIN or an already accepted network.
+            when (handoff.changed()) {
+                CarlinkBootstrapGate.OnChange.STOP -> return@guarded fail("ble_services")
+                CarlinkBootstrapGate.OnChange.NETWORK_OWNED -> return@guarded
+                CarlinkBootstrapGate.OnChange.REBUILD -> Unit
+            }
+            if (bootstrap != null) {
+                bootstrap = null
+                state(State.JOINING, "GATT")
+            }
+            setup.databaseChanged()
         }
         override fun onServicesDiscovered(g:BluetoothGatt,status:Int) = guarded("not_carlink") {
-            if (g !== gatt) return@guarded
+            if (g !== gatt || !setup.awaitingServices()) return@guarded
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 setup.servicesReady("ble_service_status_${diagnosticGattStatus(status)}")
                 return@guarded
@@ -195,9 +246,12 @@ class IccoaConnector : ProjectionConnector {
             val matching = services.filter { it.uuid == CARLINK_SERVICE }.map {
                 CarlinkGattEndpoints(it.getCharacteristic(client), it.getCharacteristic(server))
             }
-            val table = resolveCarlinkGatt(candidates.advertised(selected), services.size, matching,
+            val table = resolveCarlinkGatt(selectedHint != AdvertisementHint.NONE, services.size, matching,
                 canWrite = { it.properties and CLIENT_WRITE_PROPERTIES != 0 },
                 canSubscribe = { it.properties and SERVER_UPDATE_PROPERTIES != 0 })
+            gattObservation.table(CarlinkTableEvidence.summarize(services.map { it.uuid },
+                matching.any { it.client != null }, matching.any { it.server != null },
+                table is CarlinkGattTable.Complete))
             if (table is CarlinkGattTable.Missing) {
                 setup.servicesReady(table.reason, table.mayRetry)
                 return@guarded
@@ -232,7 +286,7 @@ class IccoaConnector : ProjectionConnector {
                 }
             }
         override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,status:Int) {
-            if (g !== gatt || !c.matches(bootstrap?.client) || received.get()) return
+            if (g !== gatt || !c.matches(bootstrap?.client) || handoff.received()) return
             if (status != BluetoothGatt.GATT_SUCCESS) fail("ble_write_callback_${diagnosticGattStatus(status)}")
             else if (c.uuid == client) bleDiagnostics.writeCallbackSucceeded()
         }
@@ -246,17 +300,36 @@ class IccoaConnector : ProjectionConnector {
     }
     override fun remembered(id:String) = pairs.has(id)
     override fun forget(id:String) { if (phase == State.SCANNING) pairs.forget(id) }
-    private fun readyToPair() = task("saved_pair") {
-        remembered = pairs.read(selected)?.let { try { WirelessPair.decode(it) } finally { it.fill(0) } }
-        if (remembered != null) submit(null) else state(State.PAIRING, timeout = 120)
+    private fun readyToPair() {
+        val connection = gatt ?: return
+        val ports = bootstrap ?: return
+        // Key store I/O remains off the GATT handler. Revalidate the exact table before any prompt/write.
+        task("saved_pair") {
+            val result = runCatching {
+                pairs.read(selected)?.let { try { WirelessPair.decode(it) } finally { it.fill(0) } }
+            }
+            bleHandler.post {
+                if (closed.get() || connection !== gatt || ports !== bootstrap || !setup.ready()) return@post
+                guarded("saved_pair") {
+                    remembered = result.getOrThrow()
+                    if (remembered != null) submit(null) else state(State.PAIRING, timeout = 120)
+                }
+            }
+        }
     }
-    override fun pair(pin:String) = guarded("pairing") {
-        require(phase == State.PAIRING && pin.matches(Regex("[0-9]{6}")))
-        submit(pin)
+    override fun pair(pin:String) {
+        bleHandler.post {
+            if (closed.get() || phase != State.PAIRING || !setup.ready() || bootstrap == null || handoff.submitted()) return@post
+            guarded("pairing") {
+                require(pin.matches(Regex("[0-9]{6}")))
+                submit(pin)
+            }
+        }
     }
     @Suppress("DEPRECATION")
     private fun submit(pin:String?) {
-        check(submitted.compareAndSet(false,true))
+        check(setup.ready() && bootstrap != null)
+        if (!handoff.submit()) return
         this.pin = pin
         state(State.JOINING,"GATT",30)
         val device = checkNotNull(gatt)
@@ -280,11 +353,11 @@ class IccoaConnector : ProjectionConnector {
         }
     }
     @Synchronized private fun receive(bytes:ByteArray) = guarded("wifi_offer") {
-        if (received.get() || !submitted.get()) return@guarded
+        if (handoff.received() || !handoff.submitted()) return@guarded
         bleDiagnostics.fragmentReceived()
         val offer = fragments.append(bytes) ?: return@guarded
         bleDiagnostics.offerParsed()
-        received.set(true)
+        if (!handoff.acceptOffer()) return@guarded
         state(State.JOINING,"Wi-Fi",60)
         val lease = object:ProjectionConnector.NetworkLease {
                 override fun connected(transport:ProjectionTransport) {
@@ -368,7 +441,7 @@ class IccoaConnector : ProjectionConnector {
             output.flush()
         }
     }
-    private fun fail(stage:String) = finish(State.FAILED,bleDiagnostics.failureCode(stage))
+    private fun fail(stage:String) = finish(State.FAILED,gattObservation.failure(bleDiagnostics.failureCode(stage)))
     override fun close() = finish(State.CLOSED,"")
     private fun finish(result:State,detail:String) {
         if (!closed.compareAndSet(false,true)) return

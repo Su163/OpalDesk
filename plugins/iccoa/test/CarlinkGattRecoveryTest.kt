@@ -16,12 +16,14 @@ class CarlinkGattRecoveryTest {
     private var opens = 0
     private var queries = 0
     private val setup: CarlinkGattSetup = CarlinkGattSetup(
-        { delay, fn -> timers += delay to fn }, { open() }, { queries++ }, { errors += it })
+        { delay, fn -> timers += delay to fn }, { open() }, { queries++ }, { errors += it },
+        { CarlinkBond.NONE })
 
     private fun open() {
         opens++
         setup.connecting()
         setup.connected { false }
+        timers.last().second() // Receiver has settled; discovery is now allowed.
     }
 
     private fun table(rows: List<CarlinkGattEndpoints<Ch>>, hint: Boolean? = true, count: Int = rows.size) {
@@ -46,7 +48,6 @@ class CarlinkGattRecoveryTest {
         assertEquals(2, queries)
         table(listOf(complete))
         table(listOf(complete))
-        setup.databaseChanged()
         timers.toList().forEach { it.second() }
         assertEquals(listOf(writer.handle), prompts)
         assertEquals(1, opens)

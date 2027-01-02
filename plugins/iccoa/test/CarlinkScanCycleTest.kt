@@ -93,7 +93,9 @@ class CarlinkScanCycleTest {
 
         fun advertise(mode: Mode, id: String, name: String, hasService: Boolean = false) {
             if (!cycle.accepts(mode)) return
-            book.update(id, name, hasService)?.let {
+            val hint = if (hasService) AdvertisementHint.SHORT else AdvertisementHint.NONE
+            book.update(id, name, hint, 100, 100)
+            book.label(id, 100, true)?.let {
                 choices[id] = it
                 notifications++
             }
