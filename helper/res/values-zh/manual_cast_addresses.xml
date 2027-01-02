@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_manual_recent">最近使用的地址</string>
+    <string name="cast_manual_clear">清除记录</string>
+    <string name="cast_manual_range_show">按指定范围查找</string>
+    <string name="cast_manual_range_hide">收起指定范围</string>
+    <string name="cast_manual_range_hint">只显示范围内已通过 mDNS 公告的 OpalCast 设备，并检查已配对地址是否在线。首次跨网段请先手动输入 IP。选择结果不会立即连接。</string>
+    <string name="cast_manual_range_placeholder">例如：192.168.2.10-192.168.2.25</string>
+    <string name="cast_manual_range_invalid">请输入私网 IPv4 起止地址（最多 32 个）或 /27 至 /32 网段。</string>
+    <string name="cast_manual_range_find">查找设备</string>
+    <string name="cast_manual_range_cancel">停止查找</string>
+    <string name="cast_manual_range_forget">清除范围</string>
+    <string name="cast_manual_range_network">请连接允许访问的 Wi-Fi 或以太网，并检查本地网络权限。</string>
+    <string name="cast_manual_range_partial">已到时间上限，部分地址未检查。可重试或缩小范围。</string>
+    <string name="cast_manual_range_empty">未找到 OpalCast 服务。也可以直接输入已知地址和端口。</string>
+    <string name="cast_manual_range_choose">选中设备填入地址，再选择连接方式。</string>
+</resources>

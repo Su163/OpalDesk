@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_manual_recent">Recent addresses</string>
+    <string name="cast_manual_clear">Clear history</string>
+    <string name="cast_manual_range_show">Find in an IP range</string>
+    <string name="cast_manual_range_hide">Hide range search</string>
+    <string name="cast_manual_range_hint">Show OpalCast devices announced by mDNS in this range and check previously paired addresses. For a new device across subnets, enter its IP first. Selecting a result does not connect.</string>
+    <string name="cast_manual_range_placeholder">Example: 192.168.2.10-192.168.2.25</string>
+    <string name="cast_manual_range_invalid">Enter a private IPv4 range of at most 32 addresses or a /27 to /32 subnet.</string>
+    <string name="cast_manual_range_find">Find devices</string>
+    <string name="cast_manual_range_cancel">Stop search</string>
+    <string name="cast_manual_range_forget">Clear range</string>
+    <string name="cast_manual_range_network">Connect to a permitted Wi-Fi or Ethernet network and check local network access.</string>
+    <string name="cast_manual_range_partial">Time limit reached. Retry or narrow the range to check the remaining addresses.</string>
+    <string name="cast_manual_range_empty">No OpalCast service found. You can still enter a known address and port.</string>
+    <string name="cast_manual_range_choose">Choose a device to fill its address, then choose how to connect.</string>
+</resources>

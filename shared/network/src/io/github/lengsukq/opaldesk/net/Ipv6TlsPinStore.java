@@ -46,6 +46,15 @@ public final class Ipv6TlsPinStore {
 
     private static String domainKey(String host) { return "ipv6-domain:" + Ipv6PairingLink.normalizeHost(host); }
 
+    /** Discovery is permitted only at an address whose certificate was saved after permanent
+     * approval. Returns a public fingerprint, never the credential/invitation. No migration or write. */
+    public static String approvedLanFingerprintAt(Context context, String host) {
+        SharedPreferences store = prefs(context);
+        if (store == null || host == null) return "";
+        String pin = normalize(store.getString("lan-" + hostKey(host), ""));
+        return pin.matches("[0-9a-f]{64}") ? pin : "";
+    }
+
     private static boolean requiresGlobalIpv6(Context context, String host, int port) {
         Ipv6PairingLink invite = inviteFor(host, port);
         SharedPreferences store = prefs(context);

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lengsukq.opaldesk.BridgeService
 import io.github.lengsukq.opaldesk.R
 import io.github.lengsukq.opaldesk.cast.DiscoveredOpalPeer
+import io.github.lengsukq.opaldesk.cast.CastPeerAddressBook
 import io.github.lengsukq.opaldesk.cast.OpalPeerCastMutex
 import io.github.lengsukq.opaldesk.cast.PeerFloatingAppService
 import io.github.lengsukq.opaldesk.cast.UsbTetherGatewayPolicy
@@ -103,7 +104,7 @@ internal fun ConsoleInterconnectCard(
     var localManualConnectExpanded by remember { mutableStateOf(false) }
     var localTrustedPeersExpanded by remember { mutableStateOf(false) }
     var showWebCastQr by remember { mutableStateOf(false) }
-    var peerHostText by remember { mutableStateOf("") }
+    var peerHostText by remember(ctx) { mutableStateOf(CastPeerAddressBook(ctx).recent().firstOrNull().orEmpty()) }
 
     val manualConnectExpanded = navController?.isExpanded(ConsoleSectionKeys.MANUAL_CONNECT, false)
         ?: localManualConnectExpanded
@@ -556,6 +557,9 @@ private fun ManualPeerConnectCollapsible(
     onConnectPeerCast: (String, Int, String) -> Unit,
     onOpenFloatingAppPicker: (String, Int, String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val addresses = remember(context) { CastPeerAddressBook(context) }
+    var recent by remember(addresses) { mutableStateOf(addresses.recent()) }
     val shape = RoundedCornerShape(13.dp)
     Column(
         modifier = Modifier
@@ -618,6 +622,7 @@ private fun ManualPeerConnectCollapsible(
                         accent = OpalPalette.AccentEmerald,
                         onClick = {
                             parsedPeer?.let { (host, port) ->
+                                recent = addresses.record(peerHostText)
                                 onConnectPeerCast(host, port, host)
                             }
                         },
@@ -631,12 +636,18 @@ private fun ManualPeerConnectCollapsible(
                         accent = OpalPalette.AccentBlue,
                         onClick = {
                             parsedPeer?.let { (host, port) ->
+                                recent = addresses.record(peerHostText)
                                 onOpenFloatingAppPicker(host, port, host)
                             }
                         },
                         modifier = Modifier.weight(1f),
                     )
                 }
+                ManualCastAddressOptions(addresses, recent, lockedOut || !expanded, onPeerHostTextChange, onClear = {
+                    addresses.clear()
+                    recent = emptyList()
+                    onPeerHostTextChange("")
+                })
             }
         }
     }
