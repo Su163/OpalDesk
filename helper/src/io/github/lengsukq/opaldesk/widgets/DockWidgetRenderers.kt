@@ -88,7 +88,8 @@ internal fun DockWidgetsStripHost(
         if (!canSwipe) return
         slideDir = if (delta >= 0) 1 else -1
         val count = activeWidgets.size
-        activeIndex = ((safeIndex + delta) % count + count) % count
+        // Read the live state: the long-lived wheel handler can serve many pages.
+        activeIndex = DockPageStep.next(activeIndex, delta, count)
     }
 
     val slotW = if (vertical) tileSizeDp.dp else (tileSizeDp * 2.75f + 12f).coerceIn(124f, 156f).dp
@@ -144,10 +145,14 @@ internal fun DockWidgetsStripHost(
                     while (true) {
                         val ev = awaitPointerEvent()
                         if (ev.type == PointerEventType.Scroll) {
-                            val scroll = ev.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
-                            val delta = if (kotlin.math.abs(scroll.x) > kotlin.math.abs(scroll.y)) scroll.x else scroll.y
-                            if (delta > 0.1f) stepPage(1)
-                            else if (delta < -0.1f) stepPage(-1)
+                            val change = ev.changes.firstOrNull { !it.isConsumed && !it.pressed &&
+                                it.scrollDelta != Offset.Zero } ?: continue
+                            val scroll = change.scrollDelta
+                            val delta = DockPageStep.direction(scroll.x, scroll.y)
+                            if (delta != 0) {
+                                stepPage(delta)
+                                change.consume() // A widget page and its parent Dock must not both move.
+                            }
                         }
                     }
                 }

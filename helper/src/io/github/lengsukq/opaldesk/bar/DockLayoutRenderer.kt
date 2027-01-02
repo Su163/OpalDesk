@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.lengsukq.opaldesk.ui.desktopMouseWheel
 
 internal data class DockLayoutEntry(
     val component: String,
@@ -72,11 +74,17 @@ internal fun DockLayoutRenderer(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 renderRegions.forEachIndexed { index, region ->
-                    if (region.isNotEmpty() && renderSizes[index] > 0f) LazyRow(
-                        modifier = Modifier.width(renderSizes[index].dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                    ) {
-                        items(region, key = { it.key }) { render(it, Modifier.animateItem()) }
+                    if (region.isNotEmpty() && renderSizes[index] > 0f) {
+                        val state = rememberLazyListState()
+                        LazyRow(
+                            state = state,
+                            modifier = Modifier.width(renderSizes[index].dp)
+                                .desktopMouseWheel(state, horizontal = true, mapWheelToRow = true),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                        ) {
+                            items(region, key = { it.key }) { render(it, Modifier.animateItem()) }
+                        }
                     }
                 }
             }
