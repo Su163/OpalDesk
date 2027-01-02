@@ -20,6 +20,8 @@ import io.github.lengsukq.opaldesk.net.UsbAdbIdentity
 import io.github.lengsukq.opaldesk.net.UsbAdbReceiverLauncher
 import io.github.lengsukq.opaldesk.net.UsbAdbReverseRoute
 import io.github.lengsukq.opaldesk.net.UsbAdbTransport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
@@ -34,6 +36,12 @@ internal object UsbAdbSenderController {
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
     private val main = Handler(Looper.getMainLooper())
+    private val scans = UsbDeviceScanScheduler(
+        Dispatchers.IO.asExecutor(),
+        { callback -> main.post(callback) },
+    )
+    private var grantToVerify: String? = null
+    private data class DeviceSnapshot(val candidates: List<UsbDevice>, val checkedName: String?, val permitted: Boolean)
     private const val ACTION_PERMISSION = "io.github.lengsukq.opaldesk.USB_ADB_PERMISSION"
     private const val PREF = "opal_usb_adb"
     private var ctx: Context? = null
@@ -71,8 +79,10 @@ internal object UsbAdbSenderController {
             if (device.deviceName != pendingDevice ||
                 permissionNonce == null || intent.getStringExtra("nonce") != permissionNonce) return
             clearPermission()
-            if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) ||
-                manager?.hasPermission(device) != true) {
+            scans.invalidate() // A poll launched before the grant may still have cached "not permitted".
+            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                grantToVerify = device.deviceName
+            } else {
                 blockedDevice = device.deviceName
                 publish(Phase.ERROR)
             }
@@ -147,6 +157,8 @@ internal object UsbAdbSenderController {
     }
 
     private fun deactivate() {
+        scans.invalidate()
+        grantToVerify = null
         main.removeCallbacks(tick)
         clearPermission()
         active?.cancel()
@@ -171,10 +183,30 @@ internal object UsbAdbSenderController {
         val app = ctx ?: return
         val usb = manager ?: run { publish(Phase.ERROR); return }
         if (!_state.value.enabled) return
-        val candidates = runCatching {
-            usb.deviceList.values.filter { UsbAdbTransport.findAdbInterface(it) != null }
-        }.getOrElse { publish(Phase.ERROR); return }
+        val pendingAtPoll = grantToVerify ?: pendingDevice
+        val shouldCheckGrant = active?.finished != false || pendingAtPoll != null
+        scans.poll(read = {
+            val devices = usb.deviceList.values.filter { UsbAdbTransport.findAdbInterface(it) != null }
+            val candidate = if (shouldCheckGrant) devices.singleOrNull() ?: devices.firstOrNull { it.deviceName == pendingAtPoll } else null
+            DeviceSnapshot(devices, candidate?.deviceName, candidate != null && usb.hasPermission(candidate))
+        }, deliver = { result ->
+            result.fold(
+                onSuccess = { applyDeviceSnapshot(app, usb, it) },
+                onFailure = { publish(Phase.ERROR) },
+            )
+        })
+    }
+
+    private fun applyDeviceSnapshot(app: Context, usb: UsbManager, snapshot: DeviceSnapshot) {
+        val candidates = snapshot.candidates
         val names = candidates.map { it.deviceName }.toSet()
+        grantToVerify?.let { name ->
+            grantToVerify = null
+            if (name in names && (snapshot.checkedName != name || !snapshot.permitted)) {
+                blockedDevice = name
+                publish(Phase.ERROR)
+            }
+        }
         if (blockedDevice !in names) blockedDevice = null
         active?.let { attempt ->
             if (attempt.device !in names) {
@@ -187,7 +219,7 @@ internal object UsbAdbSenderController {
         }
         if (pendingDevice != null) {
             if (pendingDevice !in names) clearPermission()
-            else if (candidates.any { it.deviceName == pendingDevice && usb.hasPermission(it) }) clearPermission()
+            else if (pendingDevice == snapshot.checkedName && snapshot.permitted) clearPermission()
             else if (android.os.SystemClock.elapsedRealtime() >= permissionDeadline) {
                 blockedDevice = pendingDevice
                 clearPermission()
@@ -206,7 +238,9 @@ internal object UsbAdbSenderController {
             publish(Phase.WAITING)
             return
         }
-        if (!usb.hasPermission(device)) {
+        // A session may have ended while its inexpensive detach-only scan was in flight.
+        if (snapshot.checkedName != device.deviceName) return
+        if (!snapshot.permitted) {
             pendingDevice = device.deviceName
             permissionDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L
             val request = ++nextRequest
