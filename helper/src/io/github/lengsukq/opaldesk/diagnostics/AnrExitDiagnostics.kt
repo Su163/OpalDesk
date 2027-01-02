@@ -17,6 +17,7 @@ data class AnrExitSnapshot(
     val pssKb: Long,
     val rssKb: Long,
     val historySummary: String,
+    val processScope: String = "unknown",
 )
 
 /**
@@ -98,32 +99,44 @@ object AnrExitDiagnostics {
             "at=$ts pss=${snapshot.pssKb}KB desc=${snapshot.description.ifEmpty { "<empty>" }}"
     }
 
-    fun captureLatestAnrExit(ctx: Context): AnrExitSnapshot? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    /** Sentry Android 8.64 stamps AppExitInfo events with ApplicationExitInfo.timestamp (milliseconds).
+     * A live ANR or another process exit must never inherit the newest historical exit's reason. */
+    fun matchReportedExit(mechanism: String?, timestampMs: Long?, exits: List<AnrExitSnapshot>): AnrExitSnapshot? {
+        if (mechanism != "AppExitInfo" && mechanism != "HistoricalAppExitInfo") return null
+        if (timestampMs == null || timestampMs <= 0) return null
+        return exits.singleOrNull { it.timestampMs == timestampMs }
+    }
+
+    fun captureRecentAnrExits(ctx: Context): List<AnrExitSnapshot> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
         return runCatching {
             val am = ctx.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                ?: return null
+                ?: return emptyList()
             val exits = am.getHistoricalProcessExitReasons(ctx.packageName, 0, MAX_HISTORY_ITEMS)
-            if (exits.isEmpty()) return null
-            val anrExits = exits.filter { it.reason == ApplicationExitInfo.REASON_ANR }
-            val latest = anrExits.firstOrNull() ?: return null
+                .filter { it.reason == ApplicationExitInfo.REASON_ANR }
+                .sortedByDescending { it.timestamp }
             val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
-            val history = anrExits.take(3).joinToString(" | ") { info ->
+            val history = exits.map { info ->
                 val desc = sanitizeDescription(info.description).take(120)
-                val cat = classifyAnrDescription(info.description)
-                "${fmt.format(Date(info.timestamp))} [$cat/${importanceLabel(info.importance)}] $desc"
+                "${fmt.format(Date(info.timestamp))} [${classifyAnrDescription(info.description)}/${importanceLabel(info.importance)}] $desc"
             }
-            val cleanDesc = sanitizeDescription(latest.description)
-            AnrExitSnapshot(
-                category = classifyAnrDescription(latest.description),
-                importanceLabel = importanceLabel(latest.importance),
-                importanceCode = latest.importance,
-                description = cleanDesc,
-                timestampMs = latest.timestamp,
-                pssKb = latest.pss,
-                rssKb = latest.rss,
-                historySummary = history,
-            )
-        }.getOrNull()
+            exits.mapIndexed { index, exit ->
+                AnrExitSnapshot(
+                    category = classifyAnrDescription(exit.description),
+                    importanceLabel = importanceLabel(exit.importance),
+                    importanceCode = exit.importance,
+                    description = sanitizeDescription(exit.description),
+                    timestampMs = exit.timestamp,
+                    pssKb = exit.pss,
+                    rssKb = exit.rss,
+                    historySummary = history.drop(index).take(3).joinToString(" | "),
+                    processScope = when (exit.processName) {
+                        null, "" -> "unknown"
+                        ctx.packageName -> "main"
+                        else -> "other"
+                    },
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 }

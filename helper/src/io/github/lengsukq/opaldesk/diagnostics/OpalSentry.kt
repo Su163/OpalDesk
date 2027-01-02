@@ -58,7 +58,7 @@ object OpalSentry {
     private var initialized = false
 
     @Volatile
-    private var cachedLatestAnrExit: AnrExitSnapshot? = null
+    private var cachedAnrExits: List<AnrExitSnapshot>? = null
 
     fun isConfigured(): Boolean = BuildConfig.SENTRY_DSN.isNotBlank()
 
@@ -131,14 +131,17 @@ object OpalSentry {
                             if (daemonTail.isNotBlank()) {
                                 event.setExtra("recent_daemon_logs", DiagnosticSanitizer.sanitizeText(daemonTail))
                             }
-                            val isAnr = event.exceptions.orEmpty().any { ex ->
+                            val anr = event.exceptions.orEmpty().firstOrNull { ex ->
                                 AnrExitDiagnostics.isAnrEvent(ex.type, ex.value, ex.mechanism?.type)
                             }
-                            if (isAnr) {
-                                val anrExit = cachedLatestAnrExit ?: AnrExitDiagnostics.captureLatestAnrExit(appCtx)?.also {
-                                    cachedLatestAnrExit = it
-                                }
+                            if (anr != null) {
+                                val exits = cachedAnrExits ?: if (Looper.myLooper() != Looper.getMainLooper()) {
+                                    AnrExitDiagnostics.captureRecentAnrExits(appCtx).also { cachedAnrExits = it }
+                                } else emptyList()
+                                val anrExit = AnrExitDiagnostics.matchReportedExit(anr.mechanism?.type, event.timestamp?.time, exits)
+                                event.setTag("anr_exit_match", if (anrExit != null) "event_timestamp" else "unmatched")
                                 if (anrExit != null) {
+                                    event.setTag("anr_exit_process", anrExit.processScope)
                                     event.setTag("anr_exit_category", anrExit.category)
                                     event.setTag("anr_exit_importance", anrExit.importanceLabel)
                                     if (anrExit.description.isNotEmpty()) {
@@ -156,8 +159,9 @@ object OpalSentry {
                     }
                 }
                 syncExecutor.execute {
-                    val anrExit = AnrExitDiagnostics.captureLatestAnrExit(appCtx) ?: return@execute
-                    cachedLatestAnrExit = anrExit
+                    val exits = AnrExitDiagnostics.captureRecentAnrExits(appCtx)
+                    cachedAnrExits = exits
+                    val anrExit = exits.firstOrNull() ?: return@execute
                     if (AnrExitDiagnostics.isWithinRecentLogWindow(anrExit.timestampMs, System.currentTimeMillis())) {
                         OpalLogStore.w("ANR", AnrExitDiagnostics.formatStartupLogLine(anrExit))
                     }
