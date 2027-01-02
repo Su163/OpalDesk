@@ -131,10 +131,10 @@ internal fun DexDisplayCastSettingsSection(bridge: BridgeClient, isZh: Boolean, 
             io.github.lengsukq.opaldesk.ui.WiredDisplayRotationOptions()
         }
         DexSettingsDivider()
-        if (isLocalSlot) OpalText(
-            packText("ui.dex_display_cast_settings.profile_1_uses_the_phone.881ecff9", "Profile 1 uses the phone display. Select profiles 2–5 in Desktop & Startup to change resolution.", "槽位 1 跟随本机主屏。如需修改下方分辨率，请在「桌面与启动」选择槽位 2–5。", isZh),
-            fontSize = 12.sp, color = OpalPalette.TextSecondary,
-        )
+        if (isLocalSlot) {
+            io.github.lengsukq.opaldesk.ui.LocalCanvasResolutionSection(activeSlot, profileState.loadRevision)
+            return@DexSettingsGroupCard
+        }
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.NATIVE_OUTPUT),
             title = SettingId.NATIVE_OUTPUT.title(isZh),

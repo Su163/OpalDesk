@@ -106,6 +106,7 @@ data class WorkspaceProfileConfig(
     val startupMode: WorkspaceLaunchMode = WorkspaceLaunchMode.DESKTOP,
     val multitaskLayouts: MultitaskLayoutBook = MultitaskLayoutBook(),
     val appearance: WorkspaceSlotAppearance = WorkspaceSlotAppearance(),
+    val localCanvasResolution: CustomResolutionSpec? = null,
 ) {
     val windowChromeStyle: WindowChromeStyle? get() = appearance.windowChrome
     val isLocalOnlySlot: Boolean
@@ -400,7 +401,7 @@ object ProfileConfigStore {
         }
     }
 
-    private fun persistSlotsLocked(ctx: Context?, next: ProfileStoreState, confirm: (() -> Unit)? = null) {
+    internal fun persistSlotsLocked(ctx: Context?, next: ProfileStoreState, confirm: (() -> Unit)? = null) {
         val file = ctx?.let { File(it.applicationContext.filesDir, STORE_FILE_NAME) }
         if (confirm != null) {
             confirm()
@@ -573,22 +574,10 @@ object ProfileConfigStore {
             val cur = _stateFlow.value
             val existing = cur.slots.firstOrNull { it.id == clamped } ?: cur.slots.first()
             if (clamped == 0) {
-                val guarded = existing.copy(
-                    autoCustomResolutionEnabled = false,
-                    customResolution = null,
-                    externalNative1To1 = false,
-                )
-                val nextSlots = cur.slots.map { if (it.id == 0) guarded else it }
-                val nextWorking = if (cur.activeSlotId == 0) {
-                    cur.workingConfig.copy(
-                        autoCustomResolutionEnabled = false,
-                        customResolution = null,
-                        externalNative1To1 = false,
-                    )
-                } else {
-                    cur.workingConfig
-                }
-                val next = cur.copy(slots = nextSlots, workingConfig = nextWorking)
+                // Display 0 never receives physical mode overrides; keep the independent virtual canvas intact.
+                val guarded = existing.withoutPhysicalOutput()
+                val next = cur.copy(slots = cur.slots.map { if (it.id == 0) guarded else it },
+                    workingConfig = if (cur.activeSlotId == 0) cur.workingConfig.withoutPhysicalOutput() else cur.workingConfig)
                 persistSlotsLocked(ctx, next)
                 return@synchronized guarded
             }
@@ -758,6 +747,7 @@ object ProfileConfigStore {
                 autoCustomResolutionEnabled = if (clamped == 0) false else cur.workingConfig.autoCustomResolutionEnabled,
                 customResolution = if (clamped == 0) null else cur.workingConfig.customResolution,
                 externalNative1To1 = if (clamped == 0) false else cur.workingConfig.externalNative1To1,
+                localCanvasResolution = if (clamped == 0) existingTarget.localCanvasResolution else null,
                 boundTargets = nextTargetBindings.toList(),
                 appWindowBounds = mergedBounds,
                 savedLayout = nextLayout,

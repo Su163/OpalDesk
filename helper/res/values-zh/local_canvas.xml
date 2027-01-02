@@ -1,0 +1,8 @@
+<resources>
+    <string name="local_canvas_title">本机桌面画布</string>
+    <string name="local_canvas_explain">只调整本机工作区，不改手机屏幕、外接屏或投屏分辨率。画布与屏幕比例不同时等比居中留边，点击位置不拉伸。</string>
+    <string name="local_canvas_native">跟随本机屏幕</string>
+    <string name="local_canvas_apply">保存到本机槽位</string>
+    <string name="local_canvas_invalid">宽高须为偶数，长边 640–4096、短边 480–2560 像素。</string>
+    <string name="local_canvas_save_failed">槽位已切换或保存失败，请重新选择。</string>
+</resources>

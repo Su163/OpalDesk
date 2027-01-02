@@ -154,6 +154,10 @@ internal object ProfileConfigCodec {
                 append(",\"slotDockEdge\":").append(MiniJson.quote(bars.position.name))
                 append(",\"slotTopVisible\":").append(bars.topVisible)
             }
+            if (p.isLocalOnlySlot) p.localCanvasResolution?.let {
+                append(",\"localCanvasWidth\":").append(it.width)
+                append(",\"localCanvasHeight\":").append(it.height)
+            }
             appendMultitaskLayouts(p.multitaskLayouts)
             append(",\"autoCustomResolutionEnabled\":").append(p.autoCustomResolutionEnabled && !p.isLocalOnlySlot)
             append(",\"externalNative1To1\":").append(p.externalNative1To1 && !p.isLocalOnlySlot)
@@ -355,6 +359,7 @@ internal object ProfileConfigCodec {
                         autoRestoreLayout = po.bool("autoRestoreLayout", false),
                         autoCustomResolutionEnabled = autoCustomRes,
                         customResolution = parsedCustomRes,
+                        localCanvasResolution = if (id == 0) LocalCanvasResolutionPrefs.parse(po.int("localCanvasWidth", 0), po.int("localCanvasHeight", 0)) else null,
                         externalNative1To1 = native1To1,
                         boundTargets = boundTargetsList,
                         appCustomDpis = dpisMap,

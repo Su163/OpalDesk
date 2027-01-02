@@ -112,7 +112,7 @@ internal fun formatSlotResolutionSummary(
     compact: Boolean = false,
 ): String {
     if (slot.isLocalOnlySlot) {
-        return stringResource(R.string.slot_res_local_native)
+        return slot.localCanvasResolution?.shortResolutionText ?: stringResource(R.string.slot_res_local_native)
     }
     val spec = slot.customResolution
     if (slot.autoCustomResolutionEnabled && spec != null) {

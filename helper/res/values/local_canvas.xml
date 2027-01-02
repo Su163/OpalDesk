@@ -1,0 +1,8 @@
+<resources>
+    <string name="local_canvas_title">Local desktop canvas</string>
+    <string name="local_canvas_explain">Changes only this workspace, not the phone display, external monitors or casting. Different aspect ratios are fitted with borders, without stretching content or touch.</string>
+    <string name="local_canvas_native">Use device dimensions</string>
+    <string name="local_canvas_apply">Save to local profile</string>
+    <string name="local_canvas_invalid">Use even pixel dimensions: long edge 640–4096, short edge 480–2560.</string>
+    <string name="local_canvas_save_failed">Profile changed or could not be saved. Select it again.</string>
+</resources>

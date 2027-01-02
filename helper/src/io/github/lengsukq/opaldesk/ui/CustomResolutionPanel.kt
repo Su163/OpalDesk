@@ -343,37 +343,8 @@ fun OutputResolutionSectionContent(
         )
 
         if (isLocalSlot) {
-            val infoShape = RoundedCornerShape(12.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(infoShape)
-                    .background(OpalPalette.AccentBlue.copy(alpha = if (OpalPalette.isDark) 0.14f else 0.08f))
-                    .border(0.8.dp, OpalPalette.AccentBlue.copy(alpha = 0.40f), infoShape)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                OpalText(
-                    text = stringResource(R.string.res_local_slot_notice),
-                    fontSize = 11.sp,
-                    color = OpalPalette.TextPrimary,
-                    lineHeight = 15.5.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1, 2).forEach { targetIdx ->
-                        val targetSlot = profileState.slots.getOrNull(targetIdx) ?: return@forEach
-                        OpalButton(
-                            label = stringResource(R.string.res_jump_to_slot_btn, targetSlot.id + 1, targetSlot.name),
-                            compact = true,
-                            filled = false,
-                            accent = OpalPalette.AccentBlue,
-                            onClick = {
-                                BridgeClient.switchProfileSlotAndApplyDisplayAsync(ctx, targetSlot.id)
-                            },
-                        )
-                    }
-                }
-            }
+            LocalCanvasResolutionSection(activeSlot, profileState.loadRevision)
+            return@Column
         }
         // 1. Active Output Status + Quick Reset Pill
         Row(

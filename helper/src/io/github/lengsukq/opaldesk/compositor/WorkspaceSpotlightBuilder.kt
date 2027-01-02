@@ -79,6 +79,7 @@ internal fun buildWorkspaceConsoleSpotlightState(
         resolutionSummary = when {
             extDisplay != null -> formatCompactResolutionBadge(extDisplay.width, extDisplay.height, extDisplay.refreshRateHz)
             remote.connected -> formatCompactResolutionBadge(remote.width, remote.height, (remote.fpsX100 / 100f).roundToInt().coerceAtLeast(24))
+            activeSlot.isLocalOnlySlot -> activeSlot.localCanvasResolution?.shortResolutionText ?: ctx.packString(R.string.slot_res_local_native)
             !activeSlot.isLocalOnlySlot && activeSlot.autoCustomResolutionEnabled && activeSlot.customResolution != null ->
                 formatCompactResolutionBadge(activeSlot.customResolution.width, activeSlot.customResolution.height, activeSlot.customResolution.fps)
             !activeSlot.isLocalOnlySlot && activeSlot.externalNative1To1 -> ctx.packString(R.string.slot_res_native_1to1)

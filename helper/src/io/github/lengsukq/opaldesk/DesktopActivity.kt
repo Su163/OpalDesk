@@ -223,11 +223,12 @@ class DesktopActivity : ComponentActivity() {
             resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels,
             targetViewProvider = { composeView },
         )
+        val localViewport = io.github.lengsukq.opaldesk.external.LocalCanvasFrame(this, composeView)
         val root = HardwareMouseDetectingFrameLayout(this,
             shouldSuppressSystemPointerIcon = { pointer.showVirtualCursorState.value },
             onHardwareMouseSeen = { pointer.hideCursor() },
         ).apply {
-            addView(composeView, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(localViewport, android.widget.FrameLayout.LayoutParams(-1, -1))
             bindPrecisionPointer(pointer, { composeView }) {
                 DesktopSessionCoordinator.canEnterLocal()
             }
@@ -236,6 +237,9 @@ class DesktopActivity : ComponentActivity() {
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         composeView.setContent {
             OpalTheme {
+                val profiles by io.github.lengsukq.opaldesk.prefs.ProfileConfigStore.stateFlow.collectAsState()
+                val localSpec = profiles.activeSavedSlot.takeIf { it.isLocalOnlySlot }?.localCanvasResolution
+                LaunchedEffect(localSpec) { localViewport.bind(localSpec) }
                 val imeController = rememberNativeImeHostController()
                 activeImeController = imeController
                 val imePendingShow by imeController.pendingShowFlow.collectAsState()

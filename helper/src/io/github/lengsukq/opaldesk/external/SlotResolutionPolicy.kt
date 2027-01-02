@@ -151,7 +151,7 @@ object SlotResolutionPolicy {
         compact: Boolean = false,
     ): String {
         if (slot.isLocalOnlySlot) {
-            return packText("ui.slot_resolution_policy.native.cc4eb2cd", "Native", "本机原生", isZh)
+            return slot.localCanvasResolution?.shortResolutionText ?: packText("ui.slot_resolution_policy.native.cc4eb2cd", "Native", "本机原生", isZh)
         }
         val spec = slot.customResolution
         if (slot.autoCustomResolutionEnabled && spec != null) {
