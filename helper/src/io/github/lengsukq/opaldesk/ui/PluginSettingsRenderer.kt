@@ -117,6 +117,7 @@ internal fun RegisteredPluginSettings(
         val carMode = values["resolution_mode"]
         registered.filter { option ->
             (!carOutputOnly || option.id in carOutputFields) &&
+                (carOutputOnly || !onPhone || id != "iccoa" || carMode == null || option.id !in carOutputFields) &&
                 (carMode == null || carMode == "custom" || option.id !in customCarDimensions) &&
                 (advanced || option.id !in advancedIds)
         }.forEach { option ->
