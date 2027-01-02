@@ -85,6 +85,7 @@ internal fun MediaSettingsControls() {
         OpalText(stringResource(if (route == BridgeProtocol.AudioRoute.SPLIT_BY_APP)
             R.string.settings_audio_split_hint else R.string.settings_audio_all_hint),
             color = OpalPalette.TextSecondary, fontSize = 12.sp)
+        CastAudioDestinationControls()
         HostAudioPreferenceSelector()
         OpalSwitchRow(
             modifier = Modifier.settingSearchHighlight(SettingId.MIC),

@@ -5,7 +5,7 @@
     <string name="settings_force_phone_speaker_toast_on">Host audio override enabled</string>
     <string name="settings_force_phone_speaker_toast_off">Restored default system audio output</string>
     <string name="settings_force_phone_speaker_badge">Host audio override</string>
-    <string name="host_audio_policy_title">Host audio output</string>
+    <string name="host_audio_policy_title">Wired display: host audio preference</string>
     <string name="host_audio_policy_system">System</string>
     <string name="host_audio_policy_speaker">Speaker</string>
     <string name="host_audio_policy_headsets">Headset friendly</string>
@@ -13,4 +13,15 @@
     <string name="wired_stability_compat_title">Wired display compatibility</string>
     <string name="wired_stability_compat_hint">For unstable wired displays. Prefer Presentation where supported and skip automatic resolution changes on connection. Off by default; reconnect to apply.</string>
     <string name="settings_force_phone_speaker_toast_failed">Audio routing could not be changed on this device</string>
+    <string name="cast_destination_title">Media output</string>
+    <string name="cast_destination_choose">Choose output</string>
+    <string name="cast_destination_slot">Current slot: %1$s</string>
+    <string name="cast_destination_receiver">Cast receiver</string>
+    <string name="cast_destination_phone">Keep on phone</string>
+    <string name="cast_destination_hint">OpalCast and CarLink: keep video on the display and play media through the phone’s selected speaker or headphones. This is saved for the current slot.</string>
+    <string name="cast_destination_car_hint">For Bluetooth audio, select a paired media device. When returning audio to CarLink, reconnect the head unit to negotiate its audio channel.</string>
+    <string name="cast_destination_car_saved">Saved. Reconnect CarLink to restore receiver audio.</string>
+    <string name="cast_destination_unsupported">This connection uses the system or plugin’s audio route. The OpalCast and CarLink preference does not change it.</string>
+    <string name="cast_destination_system_picker">Choose speaker or headphones in Android</string>
+    <string name="cast_destination_picker_unavailable">No Android sound settings are available.</string>
 </resources>

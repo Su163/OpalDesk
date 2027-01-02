@@ -5,7 +5,7 @@
     <string name="settings_force_phone_speaker_toast_on">已启用本机音频覆盖策略</string>
     <string name="settings_force_phone_speaker_toast_off">已恢复系统默认音频输出</string>
     <string name="settings_force_phone_speaker_badge">本机音频覆盖</string>
-    <string name="host_audio_policy_title">本机音频输出</string>
+    <string name="host_audio_policy_title">有线外屏的本机音频偏好</string>
     <string name="host_audio_policy_system">跟随系统</string>
     <string name="host_audio_policy_speaker">强制扬声器</string>
     <string name="host_audio_policy_headsets">耳机兼容</string>
@@ -13,4 +13,15 @@
     <string name="wired_stability_compat_title">有线外屏稳定兼容模式</string>
     <string name="wired_stability_compat_hint">外屏反复重连时可开启。支持时优先采用独立演示模式，连接时跳过自动分辨率调整。默认关闭，重新连接后生效。</string>
     <string name="settings_force_phone_speaker_toast_failed">此设备暂时无法切换音频路由</string>
+    <string name="cast_destination_title">媒体声音出口</string>
+    <string name="cast_destination_choose">选择输出设备</string>
+    <string name="cast_destination_slot">当前槽位：%1$s</string>
+    <string name="cast_destination_receiver">投屏端播放</string>
+    <string name="cast_destination_phone">留在手机</string>
+    <string name="cast_destination_hint">适用于 OpalCast 和 CarLink：画面继续投屏，声音可留在手机，由系统选定的扬声器或耳机播放。按当前槽位保存。</string>
+    <string name="cast_destination_car_hint">要走蓝牙，请在系统中选择支持媒体音频的已配对设备。切回车机播放后，请重连 CarLink，重新协商音频通道。</string>
+    <string name="cast_destination_car_saved">偏好已保存，请重连 CarLink 后恢复车机声音。</string>
+    <string name="cast_destination_unsupported">当前连接由系统或插件管理音频出口，不受 OpalCast 和 CarLink 的投屏音频设置影响。</string>
+    <string name="cast_destination_system_picker">在系统中选择扬声器或耳机</string>
+    <string name="cast_destination_picker_unavailable">此设备未提供可打开的声音设置。</string>
 </resources>

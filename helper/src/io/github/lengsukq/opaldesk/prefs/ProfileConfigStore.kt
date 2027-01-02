@@ -74,6 +74,7 @@ data class SlotDisplayPreferences(
     val pseudoBlackout: Boolean = false,
     val audioBitrate: Int = 256_000,
     val trackpadSensitivity: Float = AppPrefs.DEFAULT_TRACKPAD_SENSITIVITY,
+    val castAudioOnPhone: Boolean = false,
 ) {
     fun normalized() = copy(
         desktopUiScale = DesktopScalePolicy.sanitize(desktopUiScale, external = true),

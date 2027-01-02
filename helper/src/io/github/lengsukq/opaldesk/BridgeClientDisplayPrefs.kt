@@ -157,6 +157,7 @@ internal fun BridgeClient.syncSlotDisplayPrefsSync(svc: IBinder, profile: Worksp
 
 internal fun BridgeClient.syncSlotCastPrefsSync(svc: IBinder, profile: WorkspaceProfileConfig) {
     val prefs = profile.displayPreferences
+    sendCastAudioDestination(svc, prefs.castAudioOnPhone)
     transact(svc, BridgeProtocol.Tx.SET_CAST_AUDIO_BITRATE, oneway = false, writeArgs = { d -> d.writeInt(prefs.audioBitrate) }) { it.readInt() }
     transact(svc, BridgeProtocol.Tx.SET_PSEUDO_BLACKOUT_MODE, oneway = false, writeArgs = { d -> d.writeInt(if (prefs.pseudoBlackout) 1 else 0) }) { it.readInt() }
 }

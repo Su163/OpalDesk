@@ -25,6 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,8 +138,7 @@ internal fun ControlCenterQuickTab(
     }
 
     val dndEnabled by OpalNotificationStore.doNotDisturbFlow.collectAsState()
-    val forcePhoneSpeaker by AppPrefs.forcePhoneSpeakerFlow.collectAsState()
-    val preferLocalAudio by AppPrefs.preferLocalAudioFlow.collectAsState()
+    var showAudioDestination by remember { mutableStateOf(false) }
     val mediaSnap by OpalMediaSessionMonitor.snapshotFlow.collectAsState()
     val isMuted = mediaVolume == 0
     val imeLocalEnabled = dexImeDisplayMode == BridgeProtocol.DexImeDisplayMode.ALWAYS_LOCAL
@@ -226,24 +227,12 @@ internal fun ControlCenterQuickTab(
         }
         add(
             QuickBentoSpec(
-                title = stringResource(if (preferLocalAudio) R.string.host_audio_policy_headsets else R.string.host_audio_policy_speaker),
-                subtitle = stringResource(if (forcePhoneSpeaker) R.string.common_enabled else R.string.common_disabled),
-                active = forcePhoneSpeaker,
+                title = stringResource(R.string.cast_destination_title),
+                subtitle = stringResource(R.string.cast_destination_choose),
+                active = showAudioDestination,
                 accent = OpalPalette.AccentCyan,
-                icon = { tint ->
-                    OpalGlyphIcon(glyph = ChromeGlyph.MIC, tint = tint, size = 14.dp)
-                },
-                onClick = {
-                    val next = !forcePhoneSpeaker
-                    BridgeClient.setForcePhoneSpeakerAsync(ctx, next) { ok ->
-                        val msg = ctx.getString(
-                            if (!ok) R.string.settings_force_phone_speaker_toast_failed
-                            else if (next) R.string.settings_force_phone_speaker_toast_on
-                            else R.string.settings_force_phone_speaker_toast_off,
-                        )
-                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-                    }
-                },
+                icon = { tint -> OpalText(text = "♫", color = tint, fontSize = 14.sp) },
+                onClick = { showAudioDestination = !showAudioDestination },
             ),
         )
         if (contextualSlot == QuickControlSlot.TRACKPAD) {
@@ -327,6 +316,10 @@ internal fun ControlCenterQuickTab(
                 )
             }
         }
+    }
+
+    if (showAudioDestination) {
+        io.github.lengsukq.opaldesk.ui.CastAudioDestinationControls(showWiredPreferences = true)
     }
 
     if (showHostScreenToggle && !hostScreenOff) {

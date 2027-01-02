@@ -133,6 +133,7 @@ internal object ProfileConfigCodec {
             append(",\"autoBlackout\":").append(display.autoBlackout)
             append(",\"pseudoBlackout\":").append(display.pseudoBlackout)
             append(",\"audioBitrate\":").append(display.audioBitrate)
+            append(",\"castAudioOnPhone\":").append(display.castAudioOnPhone)
             append(",\"trackpadSensitivity\":").append(display.trackpadSensitivity)
             append(",\"maxVdCount\":").append(p.maxVdCount)
             append(",\"inputBackendMode\":").append(p.inputBackendMode)
@@ -384,6 +385,7 @@ internal object ProfileConfigCodec {
                             autoBlackout = po.bool("autoBlackout", legacy.autoBlackout),
                             pseudoBlackout = po.bool("pseudoBlackout", legacy.pseudoBlackout),
                             audioBitrate = po.int("audioBitrate", legacy.audioBitrate),
+                            castAudioOnPhone = po.bool("castAudioOnPhone", false),
                             trackpadSensitivity = po.double("trackpadSensitivity", legacy.trackpadSensitivity.toDouble()).toFloat(),
                         ).normalized(),
                     )
