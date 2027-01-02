@@ -14,5 +14,8 @@ class IccoaSettingsTest {
         assertTrue(options.getValue(RESOLUTION_DPI).accepts("219"))
         assertFalse(options.getValue(RESOLUTION_DPI).accepts("9999"))
         assertTrue(options.getValue(RESOLUTION_MODE).accepts("smooth"))
+        val touchBasis = options.getValue("touch_basis")
+        assertTrue(listOf("auto","declared","video").all(touchBasis::accepts))
+        assertFalse(touchBasis.accepts("guess"))
     }
 }

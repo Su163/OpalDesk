@@ -7,7 +7,7 @@ import org.junit.Test
 
 class CarlinkInputBufferTest {
     private fun touch(action: Int, i: Int = 5, second: Int = -1, index: Int = 0) =
-        CarlinkInput.Touch(CarTouch(action,i,8,second,if(second < 0) -1 else 88,index))
+        CarlinkInput.Touch(CarlinkWireTouch(CarTouch(action,i,8,second,if(second < 0) -1 else 88,index),0,0))
 
     private fun read(buffer: CarlinkInputBuffer) = generateSequence { buffer.poll()?.command }.toList()
 

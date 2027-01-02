@@ -17,7 +17,7 @@ internal class CarlinkSession(
         fun pause()
         fun resume()
         fun idr()
-        fun touch(event:CarTouch)
+        fun touch(event:CarlinkWireTouch)
         fun key(code:Int)
         fun cancel()
     }
@@ -169,8 +169,11 @@ internal class CarlinkSession(
         if (paused || stopped.get()) return@synchronized
         if (event.optInt("type") == 1) {
             delivery.observeBasis(event.optInt("width",0),event.optInt("height",0),video)
-            val touch = contacts.next(event, video)
-            if (touch != null) delivery.enqueue(CarlinkInput.Touch(touch))
+            val touch = contacts.nextRaw(event, video)
+            if (touch != null) {
+                delivery.observeRaw(touch,video)
+                delivery.enqueue(CarlinkInput.Touch(touch))
+            }
             else {
                 delivery.invalidPacket()
                 cancelInput()

@@ -32,7 +32,7 @@ class IccoaConnector : ProjectionConnector {
     @Volatile private var touchBasis: IccoaVideoConfig? = null
     @Volatile private var calibrationKey = ""
     private val touchGate = CarlinkProjectedTouchGate(
-        map = { event -> displayPlan?.let { hostBridge.touch(event,it.width,it.height) } },
+        map = { event -> touchBasis?.let { basis -> displayPlan?.let { hostBridge.touchRaw(event,basis,it) } } },
         send = { event -> send(Commands.TOUCH,event.action,event.x,event.y,event.x2,event.y2,event.index) },
         sendCancel = { send(Commands.CANCEL) },
     )
@@ -449,16 +449,10 @@ class IccoaConnector : ProjectionConnector {
         override fun idr() = send(Commands.IDR)
         override fun key(code:Int) = send(Commands.KEY,code)
         override fun cancel() = cancelProjectedTouch()
-        override fun touch(event:CarTouch) = deliverProjectedTouch(event)
+        override fun touch(event:CarlinkWireTouch) = touchGate.apply(event)
     }
 
     private fun cancelProjectedTouch() = touchGate.cancel()
-
-    private fun deliverProjectedTouch(event: CarTouch) {
-        val basis = touchBasis ?: return
-        val plan = displayPlan ?: return
-        touchGate.apply(plan.touch(event,basis))
-    }
 
     private fun send(command:Int,vararg values:Int) {
         val output = wire ?: return

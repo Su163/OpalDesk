@@ -16,6 +16,7 @@ class UsbMuxTest {
         listener.close()
         val mux = UsbMux(phone.getInputStream(),phone.getOutputStream())
         val received = LinkedBlockingQueue<CarTouch>()
+        val rawReceived = LinkedBlockingQueue<CarlinkWireTouch>()
         val errors = LinkedBlockingQueue<String>()
         val session = CarlinkSession(UsbLink(mux),object:CarlinkSession.Media {
             override fun start(config:IccoaVideoConfig,rtp:Socket):Boolean {
@@ -30,7 +31,10 @@ class UsbMuxTest {
             override fun pause() {}
             override fun resume() {}
             override fun cancel() {}
-            override fun touch(event:CarTouch) { received.add(event) }
+            override fun touch(event:CarlinkWireTouch) {
+                rawReceived.add(event)
+                received.add(event.toVideo(IccoaVideoConfig("127.0.0.1",1280,720)))
+            }
             override fun key(code:Int) {}
         },errors::add)
         val wire = DataInputStream(car.getInputStream())
@@ -109,6 +113,14 @@ class UsbMuxTest {
             assertEquals(CarTouch(0,123,45,-1,-1,0),received.poll(2,TimeUnit.SECONDS))
             packet(5,cipher.encrypt("""{"type":1,"action":1,"count":0}""".toByteArray()))
             assertEquals(CarTouch(1,123,45,-1,-1,0),received.poll(2,TimeUnit.SECONDS))
+            rawReceived.poll(2,TimeUnit.SECONDS); rawReceived.poll(2,TimeUnit.SECONDS)
+            packet(5,cipher.encrypt("""{"type":1,"action":0,"width":960,"height":540,"x0":1000,"y0":600}""".toByteArray()))
+            packet(5,cipher.encrypt("""{"type":1,"action":1,"count":0}""".toByteArray()))
+            val rawDown = rawReceived.poll(2,TimeUnit.SECONDS)!!
+            assertEquals(CarlinkWireTouch(CarTouch(0,1000,600,-1,-1,0),960,540),rawDown)
+            assertEquals(rawDown.copy(points=rawDown.points.copy(action=1)),rawReceived.poll(2,TimeUnit.SECONDS))
+            assertEquals(CarTouch(0,1279,719,-1,-1,0),received.poll(2,TimeUnit.SECONDS))
+            assertEquals(CarTouch(1,1279,719,-1,-1,0),received.poll(2,TimeUnit.SECONDS))
             assertTrue(errors.toString(),errors.isEmpty())
         } finally {
             car.close()

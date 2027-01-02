@@ -43,6 +43,11 @@ class IccoaExtensionImpl : ProjectionProvider {
             "false", emptyList(),0,0,0),
         Option("audio", Kind.SWITCH, "桌面应用声音", "Desktop audio", "", "", "true", emptyList(),0,0,0),
         Option("touch", Kind.SWITCH, "车机反向控制", "Head unit input", "", "", "true", emptyList(),0,0,0),
+        Option("touch_basis", Kind.SELECT, "触控坐标基准", "Touch coordinate basis",
+            "自动按报文尺寸，成功校准后使用验证映射。切换基准需支持原始触控的新版主端，重连生效。",
+            "Auto uses reported dimensions until verified calibration. Switching basis requires a compatible host and reconnect.",
+            "auto", listOf(Choice("auto","自动验证","Auto (verified)"),
+                Choice("declared","报文尺寸","Reported dimensions"), Choice("video","编码尺寸","Encoded dimensions")),0,0,0),
         Option("offset_x", Kind.SLIDER, "触控水平偏移 (px)", "Touch X offset (px)", "", "", "0", emptyList(),-100,100,1),
         Option("offset_y", Kind.SLIDER, "触控垂直偏移 (px)", "Touch Y offset (px)", "", "", "0", emptyList(),-100,100,1)
     ))
@@ -111,6 +116,7 @@ private class DesktopSession(
                         else host.recoverBitrate()
                     }
                 }, 2, 2, TimeUnit.SECONDS)
+                workers.scheduleAtFixedRate({ touch.report() },5,5,TimeUnit.SECONDS)
                 val ack = FileOutputStream(control.fileDescriptor)
                 ack.write(if (audio?.isActive == true) 2 else 1)
                 val commands = DataInputStream(FileInputStream(control.fileDescriptor))
@@ -129,7 +135,7 @@ private class DesktopSession(
                         Commands.TOUCH -> {
                             val event = CarTouch(commands.readInt(),commands.readInt(),commands.readInt(),
                                 commands.readInt(),commands.readInt(),commands.readInt())
-                            if (canInput()) touch.apply(event)
+                            if (canInput()) touch.apply(event) else touch.skipped()
                         }
                         else -> error("Unknown projection command")
                     }
@@ -191,6 +197,7 @@ private class DesktopSession(
             workers.shutdownNow()
             while (!workers.awaitTermination(1,TimeUnit.SECONDS)) { /* keep lease until workers exit */ }
             runCatching { touch.cancel() }
+            runCatching { touch.report() }
             runCatching { media.close() }
             runCatching { control.close() }
             try {
@@ -203,6 +210,13 @@ private class DesktopSession(
 }
 
 private class TouchTarget(private val host: ProjectionResources) {
+    private val diagnostics = CarlinkInjectionDiagnostics()
+    fun skipped() = diagnostics.skipped()
+    fun report() { diagnostics.summary()?.let(System.out::println) }
+    private fun invalid(cancelContact: Boolean = true) {
+        diagnostics.invalid()
+        if (cancelContact) cancel()
+    }
     private var downTime = 0L
     private var last: CarTouch? = null
     private var first = 0
@@ -210,18 +224,18 @@ private class TouchTarget(private val host: ProjectionResources) {
     fun apply(t: CarTouch) {
         val count = if (t.x2 >= 0) 2 else 1
         val prior = last
-        if (t.index !in 0 until count) { cancel(); return }
+        if (t.index !in 0 until count) { invalid(); return }
         when (t.action) {
-            0 -> { cancel(); if (count != 1) return; first=0; downTime=SystemClock.uptimeMillis() }
+            0 -> { cancel(); if (count != 1) { invalid(false); return }; first=0; downTime=SystemClock.uptimeMillis() }
             5 -> {
-                if (prior == null || prior.x2 >= 0 || count != 2) { cancel(); return }
+                if (prior == null || prior.x2 >= 0 || count != 2) { invalid(); return }
                 if (t.index == 0) first = 1-first
             }
-            6 -> if (prior == null || prior.x2 < 0 || count != 2) { cancel(); return }
-            1 -> if (prior == null || prior.x2 >= 0 || count != 1) { cancel(); return }
-            2 -> if (prior == null || (prior.x2 >= 0) != (count == 2)) return
-            3 -> if (prior == null) return
-            else -> return
+            6 -> if (prior == null || prior.x2 < 0 || count != 2) { invalid(); return }
+            1 -> if (prior == null || prior.x2 >= 0 || count != 1) { invalid(); return }
+            2 -> if (prior == null || (prior.x2 >= 0) != (count == 2)) { invalid(false); return }
+            3 -> if (prior == null) { invalid(false); return }
+            else -> { invalid(false); return }
         }
         val props = Array(count) { i -> MotionEvent.PointerProperties().apply {
             id = if (i == 0) first else 1-first
@@ -234,7 +248,11 @@ private class TouchTarget(private val host: ProjectionResources) {
         } }
         val event = MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),t.action or (t.index shl 8),
             count,props,points,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
-        val accepted = try { host.injectMotion(event) } finally { event.recycle() }
+        var accepted = false
+        try { accepted = host.injectMotion(event) } finally {
+            diagnostics.record(t.action,accepted)
+            event.recycle()
+        }
         if (!accepted) {
             if (t.action != 3) cancel()
             last = null

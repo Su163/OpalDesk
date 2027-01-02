@@ -16,6 +16,9 @@ internal class IccoaHostBridge(
         String::class.java, ParcelFileDescriptor::class.java)
     private val mapper = method("mapReceiverTouch", Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!,
         Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
+    private val rawMapper = method("mapReceiverTouchRaw", Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
     private val diagnostics = method("reportReceiverInputDiagnostics", String::class.java)
 
     private fun method(name: String, vararg parameters: Class<*>): Method? =
@@ -39,6 +42,25 @@ internal class IccoaHostBridge(
         val points = runCatching {
             method.invoke(host,event.action or (event.index shl 8),event.x,event.y,event.x2,event.y2) as? IntArray
         }.getOrNull() ?: return null
+        return mapped(event,points,width,height)
+    }
+
+    /** A new host maps unclipped receiver pixels. Legacy ABI is the only legitimate fallback. */
+    fun touchRaw(wire: CarlinkWireTouch, video: IccoaVideoConfig, plan: IccoaDisplayPlan): CarTouch? {
+        val event = wire.points
+        val method = rawMapper
+        if (method != null) {
+            val result = try {
+                method.invoke(host,event.action or (event.index shl 8),event.x,event.y,event.x2,event.y2,
+                    wire.sourceWidth,wire.sourceHeight)
+            } catch (_: ReflectiveOperationException) { return null }
+            if (result != null) return (result as? IntArray)?.let { mapped(event,it,plan.width,plan.height) }
+            // A default optional method returns null to explicitly indicate an older host implementation.
+        }
+        return touch(plan.touch(wire.toVideo(video),video),plan.width,plan.height)
+    }
+
+    private fun mapped(event: CarTouch, points: IntArray, width: Int, height: Int): CarTouch? {
         if (points.size != 4 || points[0] !in 0 until width || points[1] !in 0 until height) return null
         val secondValid = if (event.x2 < 0) points[2] == -1 && points[3] == -1
             else points[2] in 0 until width && points[3] in 0 until height
